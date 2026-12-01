@@ -2,7 +2,7 @@ name: NexusHungerGames
 version: '${version}'
 main: us.jcedeno.nexus.hungergames.HungerGamesPlugin
 api-version: '26.3'
-description: Hunger Games: pedestals, tiered chests, refills, deathmatch
+description: "Hunger Games: pedestals, tiered chests, refills, deathmatch"
 dependencies:
   server:
     NexusCore:

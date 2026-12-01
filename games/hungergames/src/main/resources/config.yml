@@ -1,5 +1,6 @@
 game:
   mode: solo
+  disconnect-grace-seconds: 0
 hungergames:
   # random chooses a fresh seed each boot. A signed 64-bit integer reproduces a map.
   seed: random
