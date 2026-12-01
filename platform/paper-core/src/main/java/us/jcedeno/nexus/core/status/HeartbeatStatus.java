@@ -9,7 +9,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Server;
+import org.bukkit.plugin.Plugin;
 import us.jcedeno.nexus.client.AgentClient;
 import us.jcedeno.nexus.proto.v1.GameState;
 import us.jcedeno.nexus.proto.v1.InstanceHeartbeat;
@@ -18,6 +20,7 @@ import us.jcedeno.nexus.proto.v1.PlayerRef;
 
 /** Thread-safe game status and the main-thread snapshot used by the heartbeat bridge. */
 public final class HeartbeatStatus implements ServerStatus {
+    private static final String DRAIN_CLOSED = "nexus.drainClosed";
     private final Supplier<ServerContext> context;
     private final AgentClient agent;
     private final Logger logger;
@@ -27,6 +30,7 @@ public final class HeartbeatStatus implements ServerStatus {
     private volatile GameState state;
     private volatile int openSlots = -1;
     private volatile boolean drainRequested;
+    private DrainAdmissions admissions;
 
     /** The agent is absent in standalone mode. */
     public HeartbeatStatus(Supplier<ServerContext> context, AgentClient agent, Logger logger) {
@@ -37,6 +41,13 @@ public final class HeartbeatStatus implements ServerStatus {
             case SERVER_KIND_MINIGAME, SERVER_KIND_CUSTOM_GAME -> GameState.GAME_STATE_WAITING;
             default -> GameState.GAME_STATE_UNSPECIFIED;
         };
+    }
+
+    /** Installs the managed server's admission gate before the first heartbeat. Call on the server thread. */
+    public void installAdmissionGate(Plugin plugin, Component denial) {
+        var gate = new DrainAdmissions(this, denial);
+        plugin.getServer().getPluginManager().registerEvents(gate, plugin);
+        admissions = gate;
     }
 
     @Override
@@ -101,6 +112,10 @@ public final class HeartbeatStatus implements ServerStatus {
             InstanceHeartbeat.Builder heartbeat = InstanceHeartbeat.newBuilder()
                 .setGameState(state).putAllMetadata(metadata).setMaxPlayers(context.get().maxPlayers())
                 .setTps(tps.length > 0 ? tps[0] : 20).setMspt(server.getAverageTickTime());
+            heartbeat.removeMetadata(DRAIN_CLOSED);
+            if (admissions != null && !admissions.hasPendingLogins() && drainRequested) {
+                heartbeat.putMetadata(DRAIN_CLOSED, "true");
+            }
             server.getOnlinePlayers().forEach(player -> heartbeat.addPlayers(
                 PlayerRef.newBuilder().setUuid(player.getUniqueId().toString()).setName(player.getName())));
             heartbeat.setOpenSlots(advertisedSlots(heartbeat.getPlayersCount()));

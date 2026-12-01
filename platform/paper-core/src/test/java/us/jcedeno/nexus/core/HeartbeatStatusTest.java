@@ -34,8 +34,8 @@ class HeartbeatStatusTest {
         AgentClient agent = mock(AgentClient.class);
         var ack = new CompletableFuture<HeartbeatResponse>();
         var cleared = new CompletableFuture<HeartbeatResponse>();
-        when(agent.heartbeat(any())).thenReturn(ack, cleared,
-            CompletableFuture.completedFuture(HeartbeatResponse.getDefaultInstance()));
+        when(agent.heartbeat(any())).thenReturn(ack).thenReturn(cleared)
+            .thenReturn(CompletableFuture.completedFuture(HeartbeatResponse.getDefaultInstance()));
         Server server = mock(Server.class);
         Player player = mock(Player.class);
         UUID id = UUID.randomUUID();
