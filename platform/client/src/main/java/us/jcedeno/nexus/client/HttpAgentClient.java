@@ -17,7 +17,12 @@ public final class HttpAgentClient implements AgentClient {
 
     /** Uses an explicit agent endpoint with a short independent deadline for identity. */
     public HttpAgentClient(URI baseUrl) {
-        transport = new ConnectTransport(baseUrl, null, Duration.ofSeconds(3));
+        this(baseUrl, ConnectTransport.DEFAULT_MAX_RESPONSE_BYTES);
+    }
+
+    /** Uses an explicit agent endpoint and response byte limit. */
+    public HttpAgentClient(URI baseUrl, int maxResponseBytes) {
+        transport = new ConnectTransport(baseUrl, null, Duration.ofSeconds(3), maxResponseBytes);
     }
 
     @Override

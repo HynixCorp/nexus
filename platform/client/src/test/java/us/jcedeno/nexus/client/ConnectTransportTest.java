@@ -10,6 +10,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -17,6 +18,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import us.jcedeno.nexus.proto.v1.CreateServerRequest;
 import us.jcedeno.nexus.proto.v1.GetServerRequest;
 import us.jcedeno.nexus.proto.v1.GetServerResponse;
@@ -146,6 +149,54 @@ class ConnectTransportTest {
             var failure = assertThrows(ExecutionException.class, () -> client.getServer("slow").get(1, TimeUnit.SECONDS));
             assertThat(failure.getCause()).isInstanceOfSatisfying(NexusRpcException.class,
                 error -> assertThat(error.code()).isEqualTo("deadline_exceeded"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void rejectsOversizedResponsesBeforeTheBodyEnds(boolean declaresLength) throws Exception {
+        var finishBody = new CountDownLatch(1);
+        var attempts = new AtomicInteger();
+        int status = declaresLength ? 200 : 503;
+        server.createContext(SERVICE + "GetServer", exchange -> {
+            attempts.incrementAndGet();
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                exchange.getResponseHeaders().set("Content-Type", declaresLength ? "application/proto" : "application/json");
+                exchange.sendResponseHeaders(status, declaresLength ? 4096 : 0);
+                if (declaresLength) {
+                    exchange.getResponseBody().write(0);
+                    exchange.getResponseBody().flush();
+                } else {
+                    exchange.getResponseBody().write(new byte[32]);
+                    exchange.getResponseBody().flush();
+                    exchange.getResponseBody().write(new byte[33]);
+                    exchange.getResponseBody().flush();
+                }
+                finishBody.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try (var client = new HttpControlPlaneClient(base, "", Duration.ofSeconds(5), 64)) {
+            var failure = assertThrows(ExecutionException.class, () -> client.getServer("large").get(2, TimeUnit.SECONDS));
+            assertThat(failure.getCause()).isInstanceOfSatisfying(NexusRpcException.class, error -> {
+                assertThat(error.code()).isEqualTo("resource_exhausted");
+                assertThat(error.httpStatus()).isEqualTo(status);
+            });
+            assertThat(attempts).hasValue(1);
+        } finally {
+            finishBody.countDown();
+        }
+    }
+
+    @Test
+    void acceptsAResponseExactlyAtTheLimit() throws Exception {
+        var expected = Server.newBuilder().setId("exact").build();
+        byte[] bytes = GetServerResponse.newBuilder().setServer(expected).build().toByteArray();
+        server.createContext(SERVICE + "GetServer", exchange -> respond(exchange, 200, "application/proto", bytes));
+        try (var client = new HttpControlPlaneClient(base, "", Duration.ofSeconds(2), bytes.length)) {
+            assertThat(client.getServer("exact").get(2, TimeUnit.SECONDS)).isEqualTo(expected);
         }
     }
 

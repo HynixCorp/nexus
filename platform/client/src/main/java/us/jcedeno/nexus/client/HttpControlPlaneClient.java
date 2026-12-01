@@ -16,7 +16,12 @@ public final class HttpControlPlaneClient implements ControlPlaneClient {
 
     /** Creates a client with a caller-supplied deadline. */
     public HttpControlPlaneClient(URI baseUrl, String token, Duration timeout) {
-        transport = new ConnectTransport(baseUrl, token, timeout);
+        this(baseUrl, token, timeout, ConnectTransport.DEFAULT_MAX_RESPONSE_BYTES);
+    }
+
+    /** Creates a client with a caller-supplied deadline and response byte limit. */
+    public HttpControlPlaneClient(URI baseUrl, String token, Duration timeout, int maxResponseBytes) {
+        transport = new ConnectTransport(baseUrl, token, timeout, maxResponseBytes);
     }
 
     @Override

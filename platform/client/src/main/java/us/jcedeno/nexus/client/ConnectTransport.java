@@ -1,11 +1,11 @@
 package us.jcedeno.nexus.client;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.MessageLite;
 import com.google.protobuf.Parser;
-import com.google.protobuf.Struct;
-import com.google.protobuf.Value;
-import com.google.protobuf.util.JsonFormat;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.URI;
@@ -14,28 +14,39 @@ import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /** Asynchronous unary Connect transport using unframed binary protobuf over HTTP. */
 public final class ConnectTransport implements AutoCloseable {
+    static final int DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
     private static final int ATTEMPTS = 3;
     private static final String PROTO = "application/proto";
     private final URI baseUrl;
     private final String token;
     private final Duration timeout;
+    private final int maxResponseBytes;
     private final HttpClient http;
     private volatile boolean closed;
 
-    /** Creates a transport whose timeout covers all attempts and response body reads. */
+    /** Creates a transport with an 8 MiB response limit and a timeout covering all attempts and body reads. */
     public ConnectTransport(URI baseUrl, String token, Duration timeout) {
+        this(baseUrl, token, timeout, DEFAULT_MAX_RESPONSE_BYTES);
+    }
+
+    /** Creates a transport with a positive byte limit for both successful and error responses. */
+    public ConnectTransport(URI baseUrl, String token, Duration timeout, int maxResponseBytes) {
         Objects.requireNonNull(baseUrl);
         if ((!"http".equalsIgnoreCase(baseUrl.getScheme()) && !"https".equalsIgnoreCase(baseUrl.getScheme()))
             || baseUrl.getHost() == null || baseUrl.getRawQuery() != null || baseUrl.getRawFragment() != null
@@ -45,9 +56,11 @@ public final class ConnectTransport implements AutoCloseable {
         if (timeout.isNegative() || timeout.isZero() || timeout.compareTo(Duration.ofDays(1)) > 0) {
             throw new IllegalArgumentException("RPC timeout must be positive and at most one day");
         }
+        if (maxResponseBytes <= 0) throw new IllegalArgumentException("RPC response limit must be positive");
         this.baseUrl = baseUrl;
         this.token = token == null ? "" : token;
         this.timeout = timeout;
+        this.maxResponseBytes = maxResponseBytes;
         this.http = HttpClient.newBuilder().connectTimeout(timeout.dividedBy(2).isZero() ? timeout : timeout.dividedBy(2))
             .version(HttpClient.Version.HTTP_1_1).followRedirects(HttpClient.Redirect.NEVER).build();
     }
@@ -93,7 +106,12 @@ public final class ConnectTransport implements AutoCloseable {
         CompletableFuture<HttpResponse<byte[]>> exchange;
         try {
             if (!token.isBlank()) builder.header("Authorization", "Bearer " + token);
-            exchange = http.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+            exchange = http.sendAsync(builder.build(), info -> {
+                if (info.headers().firstValueAsLong("Content-Length").orElse(0) > maxResponseBytes) {
+                    throw new ResponseTooLarge(info.statusCode(), maxResponseBytes);
+                }
+                return new LimitedResponseBody(info.statusCode(), maxResponseBytes);
+            });
         } catch (RuntimeException e) {
             result.completeExceptionally(rpcError(e));
             return;
@@ -113,7 +131,7 @@ public final class ConnectTransport implements AutoCloseable {
             NexusRpcException error = rpcError(cause);
             long backoff = ThreadLocalRandom.current().nextLong(25, 75) << (attempt - 1);
             boolean beforeSend = cause instanceof HttpConnectTimeoutException || cause instanceof ConnectException;
-            if (attempt < ATTEMPTS && (beforeSend || (idempotent && retryable(error)))
+            if (!(cause instanceof ResponseTooLarge) && attempt < ATTEMPTS && (beforeSend || (idempotent && retryable(error)))
                 && deadline - System.nanoTime() > TimeUnit.MILLISECONDS.toNanos(backoff)) {
                 CompletableFuture.delayedExecutor(backoff, TimeUnit.MILLISECONDS).execute(
                     () -> attempt(endpoint, body, parser, idempotent, deadline, attempt + 1, result));
@@ -155,30 +173,94 @@ public final class ConnectTransport implements AutoCloseable {
         };
         String message = "RPC returned HTTP " + status;
         try {
-            Struct.Builder error = Struct.newBuilder();
-            JsonFormat.parser().merge(new String(body, StandardCharsets.UTF_8), error);
-            Value errorCode = error.getFieldsOrDefault("code", Value.getDefaultInstance());
-            Value errorMessage = error.getFieldsOrDefault("message", Value.getDefaultInstance());
-            if (errorCode.hasStringValue() && !errorCode.getStringValue().isEmpty()) {
-                code = errorCode.getStringValue();
-                if (errorMessage.hasStringValue() && !errorMessage.getStringValue().isEmpty()) {
-                    message = errorMessage.getStringValue();
-                }
+            var error = JsonParser.parseString(new String(body, StandardCharsets.UTF_8)).getAsJsonObject();
+            String errorCode = jsonString(error.get("code"));
+            if (!errorCode.isEmpty()) {
+                code = errorCode;
+                String errorMessage = jsonString(error.get("message"));
+                if (!errorMessage.isEmpty()) message = errorMessage;
             }
-        } catch (InvalidProtocolBufferException ignored) {
+        } catch (JsonParseException | IllegalStateException ignored) {
             // Intermediaries may return HTML or an empty response.
         }
         return new NexusRpcException(code, message, status, null);
     }
 
+    private static String jsonString(JsonElement element) {
+        return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()
+            ? element.getAsString() : "";
+    }
+
     private static NexusRpcException rpcError(Throwable cause) {
         return switch (cause) {
             case NexusRpcException error -> error;
+            case ResponseTooLarge overflow -> new NexusRpcException("resource_exhausted", overflow.getMessage(), overflow.status, overflow);
             case HttpTimeoutException ignored -> new NexusRpcException("deadline_exceeded", "RPC deadline exceeded", 0, cause);
             case TimeoutException ignored -> new NexusRpcException("deadline_exceeded", "RPC deadline exceeded", 0, cause);
             case IOException ignored -> new NexusRpcException("unavailable", "Could not reach RPC endpoint", 0, cause);
             default -> new NexusRpcException("internal", "RPC transport failed", 0, cause);
         };
+    }
+
+    private static final class LimitedResponseBody implements HttpResponse.BodySubscriber<byte[]> {
+        private final HttpResponse.BodySubscriber<byte[]> body = HttpResponse.BodySubscribers.ofByteArray();
+        private final int status;
+        private final int limit;
+        private int remaining;
+        private Flow.Subscription subscription;
+
+        private LimitedResponseBody(int status, int limit) {
+            this.status = status;
+            this.limit = limit;
+            remaining = limit;
+        }
+
+        @Override
+        public CompletionStage<byte[]> getBody() {
+            return body.getBody();
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            this.subscription = subscription;
+            body.onSubscribe(subscription);
+        }
+
+        @Override
+        public void onNext(List<ByteBuffer> buffers) {
+            for (ByteBuffer buffer : buffers) {
+                remaining -= buffer.remaining();
+                if (remaining < 0) {
+                    overflow();
+                    return;
+                }
+            }
+            body.onNext(buffers);
+        }
+
+        @Override
+        public void onError(Throwable failure) {
+            body.onError(failure);
+        }
+
+        @Override
+        public void onComplete() {
+            body.onComplete();
+        }
+
+        private void overflow() {
+            body.onError(new ResponseTooLarge(status, limit));
+            subscription.cancel();
+        }
+    }
+
+    private static final class ResponseTooLarge extends RuntimeException {
+        private final int status;
+
+        private ResponseTooLarge(int status, int limit) {
+            super("RPC response exceeds " + limit + " bytes");
+            this.status = status;
+        }
     }
 
     @Override

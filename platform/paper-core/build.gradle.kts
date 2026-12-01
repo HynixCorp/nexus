@@ -8,12 +8,17 @@ dependencies {
     api(project(":platform:client"))
     api(project(":platform:protocol"))
     implementation(libs.configurate.yaml)
-    implementation(libs.protobuf.java.util)
+    compileOnly(libs.gson)
     implementation(libs.caffeine)
 }
 
 tasks.shadowJar {
     archiveBaseName = "nexus-core"
+    dependencies {
+        // Paper provides Gson and Guava to plugins through the server classloader.
+        exclude(dependency("com.google.code.gson:gson:.*"))
+        exclude(dependency("com.google.guava:guava:.*"))
+    }
     val base = "us.jcedeno.nexus.core.lib"
     relocate("io.nats", "$base.nats")
     relocate("org.spongepowered.configurate", "$base.configurate")

@@ -6,7 +6,7 @@ plugins {
 dependencies {
     api(project(":platform:protocol"))
     api(libs.jnats)
-    implementation(libs.protobuf.java.util)
+    implementation(libs.gson)
 }
 
 tasks.test {

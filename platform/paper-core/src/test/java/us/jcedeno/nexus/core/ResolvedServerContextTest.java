@@ -43,4 +43,18 @@ class ResolvedServerContextTest {
         assertThat(context.ownerUuid()).isEmpty();
         assertThat(context.maxPlayers()).isEqualTo(18);
     }
+
+    @Test
+    void keepsScalarAndStructuredSettingsAvailableAsStrings() {
+        var properties = new Properties();
+        properties.setProperty("nexus.settings", """
+            {"number":2.5e2,"enabled":true,"label":"Cove","items":["a",null],"object":{"key":"value"},"unset":null}
+            """);
+        var context = ResolvedServerContext.resolve(ServerIdentity.getDefaultInstance(), Map.of("NEXUS_SETTINGS", "[]"),
+            properties, 8, Logger.getAnonymousLogger());
+
+        assertThat(context.settings()).containsExactlyInAnyOrderEntriesOf(Map.of(
+            "number", "250", "enabled", "true", "label", "Cove", "items", "[\"a\",null]",
+            "object", "{\"key\":\"value\"}", "unset", "null"));
+    }
 }

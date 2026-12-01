@@ -1,9 +1,8 @@
 package us.jcedeno.nexus.core.status;
 
-import com.google.protobuf.InvalidProtocolBufferException;
-import com.google.protobuf.Struct;
-import com.google.protobuf.Value;
-import com.google.protobuf.util.JsonFormat;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -85,20 +84,21 @@ public record ResolvedServerContext(
     private static Map<String, String> parseSettings(String json, String source, Logger logger) {
         if (json == null || json.isBlank()) return Map.of();
         try {
-            Struct.Builder object = Struct.newBuilder();
-            JsonFormat.parser().merge(json, object);
+            var object = JsonParser.parseString(json).getAsJsonObject();
             Map<String, String> result = new HashMap<>();
-            for (var entry : object.getFieldsMap().entrySet()) {
-                Value value = entry.getValue();
-                String text = switch (value.getKindCase()) {
-                    case STRING_VALUE -> value.getStringValue();
-                    case NUMBER_VALUE -> java.math.BigDecimal.valueOf(value.getNumberValue()).stripTrailingZeros().toPlainString();
-                    default -> JsonFormat.printer().omittingInsignificantWhitespace().print(value);
-                };
+            for (var entry : object.entrySet()) {
+                var value = entry.getValue();
+                String text = value.toString();
+                if (value.isJsonPrimitive()) {
+                    var primitive = value.getAsJsonPrimitive();
+                    text = primitive.isNumber()
+                        ? BigDecimal.valueOf(primitive.getAsDouble()).stripTrailingZeros().toPlainString()
+                        : primitive.getAsString();
+                }
                 result.put(entry.getKey(), text);
             }
             return result;
-        } catch (InvalidProtocolBufferException | NumberFormatException e) {
+        } catch (JsonParseException | IllegalStateException | NumberFormatException e) {
             logger.warning("Invalid settings JSON in " + source);
             return Map.of();
         }
