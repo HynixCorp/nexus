@@ -2,13 +2,17 @@ package us.jcedeno.nexus.uhc.combat;
 
 import static us.jcedeno.nexus.uhc.config.Rule.*;
 
+import com.destroystokyo.paper.event.player.PlayerLaunchProjectileEvent;
 import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.entity.AbstractHorse;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.Player;
+import org.bukkit.entity.Enemy;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Tameable;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -16,6 +20,8 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityMountEvent;
 import org.bukkit.event.entity.EntityPotionEffectEvent;
@@ -24,6 +30,9 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.PotionSplashEvent;
 import org.bukkit.event.entity.LingeringPotionSplashEvent;
 import org.bukkit.event.inventory.BrewEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -56,18 +65,27 @@ public final class MatchRules implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void protect(EntityDamageEvent event) {
-        Player attacker = attacker(event);
+        if (event.getEntity() instanceof Item item && match.matchWorld(item.getWorld())
+                && !match.rules().enabled(ITEM_BURNING) && switch (event.getCause()) {
+                    case FIRE, FIRE_TICK, HOT_FLOOR, LAVA -> true;
+                    default -> false;
+                }) {
+            event.setCancelled(true);
+            item.setFireTicks(0);
+            return;
+        }
         if (event.getEntity() instanceof Player target) {
             if (match.practicing(target)) {
+                Player attacker = attacker(event);
                 if (attacker != null && !match.practicing(attacker)) event.setCancelled(true);
                 return;
             }
-            if (!match.playing(target) || match.frozen(target) || !canAttack(attacker, target.getUniqueId())) {
+            if (!match.playing(target) || match.frozen(target) || !canAttack(attacker(event), target.getUniqueId())) {
                 event.setCancelled(true);
             }
-        } else {
+        } else if (event.getEntity() instanceof Mannequin) {
             UUID owner = match.bodies().owner(event.getEntity().getUniqueId());
-            if (owner != null && (!match.started() || !canAttack(attacker, owner))) event.setCancelled(true);
+            if (owner != null && (!match.started() || !canAttack(attacker(event), owner))) event.setCancelled(true);
         }
     }
 
@@ -76,18 +94,39 @@ public final class MatchRules implements Listener {
         if (!match.playing(attacker) || match.frozen(attacker)) return false;
         if (attacker.getUniqueId().equals(victim)) return true;
         if (!match.pvpEnabled()) return false;
-        return match.session().teams().friendlyFire() || match.session().teams().teamOf(attacker.getUniqueId())
-                .map(team -> !team.members().contains(victim)).orElse(true);
+        return match.session().teams().friendlyFire() || !match.allies(attacker.getUniqueId(), victim);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void damage(EntityDamageEvent event) {
         if (!match.started()) return;
         Entity entity = event.getEntity();
-        UUID victim = entity instanceof Player player ? player.getUniqueId() : match.bodies().owner(entity.getUniqueId());
+        UUID victim = entity instanceof Player player && match.playing(player) ? player.getUniqueId()
+                : entity instanceof Mannequin ? match.bodies().owner(entity.getUniqueId()) : null;
         if (victim != null) {
             Player attacker = attacker(event);
             match.session().damage(victim, attacker == null ? null : attacker.getUniqueId(), event.getFinalDamage());
+            if (attacker != null && !attacker.getUniqueId().equals(victim) && event.getFinalDamage() > 0
+                    && event instanceof EntityDamageByEntityEvent hit && hit.getDamager() instanceof org.bukkit.entity.AbstractArrow) {
+                match.session().stat(attacker.getUniqueId(), "projectile_hits", 1);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void shoot(EntityShootBowEvent event) {
+        if (event.getEntity() instanceof Player player && match.playing(player)) {
+            match.session().stat(player.getUniqueId(), "projectile_shots", 1);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void mobs(EntityDeathEvent event) {
+        var entity = event.getEntity();
+        if (entity instanceof Player || entity instanceof Mannequin) return;
+        Player killer = entity.getKiller();
+        if (killer != null && match.playing(killer) && match.matchWorld(entity.getWorld())) {
+            match.session().stat(killer.getUniqueId(), entity instanceof Enemy ? "hostile_mob_kills" : "passive_mob_kills", 1);
         }
     }
 
@@ -203,6 +242,13 @@ public final class MatchRules implements Listener {
         Player player = event.getPlayer();
         if (match.frozen(player) || (!match.playing(player) && !match.practicing(player))) {
             event.setCancelled(true);
+            return;
+        }
+        if (match.playing(player) && ((!match.rules().enabled(BEDS) && event.getClickedBlock() != null
+                && Tag.BEDS.isTagged(event.getClickedBlock().getType())
+                && event.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK)
+                || (!match.rules().enabled(TRIDENTS) && event.getMaterial() == Material.TRIDENT))) {
+            event.setCancelled(true);
         }
     }
 
@@ -225,6 +271,39 @@ public final class MatchRules implements Listener {
         if (!match.playing(event.getPlayer()) || match.frozen(event.getPlayer())) event.setCancelled(true);
     }
 
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void trade(InventoryOpenEvent event) {
+        if (event.getInventory().getType() == InventoryType.MERCHANT && event.getPlayer() instanceof Player player
+                && match.playing(player) && !match.rules().enabled(TRADING)) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void launch(PlayerLaunchProjectileEvent event) {
+        Player player = event.getPlayer();
+        if (!match.playing(player)) return;
+        Material type = event.getItemStack().getType();
+        if (match.frozen(player) || (type == Material.TRIDENT && !match.rules().enabled(TRIDENTS))
+                || ((type == Material.SPLASH_POTION || type == Material.LINGERING_POTION) && blockedPotion(event.getItemStack()))) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void thrownTrident(PlayerLaunchProjectileEvent event) {
+        if (event.getItemStack().getType() == Material.TRIDENT && match.playing(event.getPlayer())) {
+            match.session().stat(event.getPlayer().getUniqueId(), "projectile_shots", 1);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void tridentDamage(EntityDamageByEntityEvent event) {
+        if (!match.started() || !match.matchWorld(event.getEntity().getWorld()) || match.rules().enabled(TRIDENTS)) return;
+        if (event.getDamager() instanceof org.bukkit.entity.Trident
+                || (event.getDamager() instanceof Player player && player.getInventory().getItemInMainHand().getType() == Material.TRIDENT)) {
+            event.setCancelled(true);
+        }
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void mount(EntityMountEvent event) {
         if (event.getEntity() instanceof Player player && event.getMount() instanceof AbstractHorse
@@ -242,22 +321,32 @@ public final class MatchRules implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void consume(PlayerItemConsumeEvent event) {
         if (match.frozen(event.getPlayer()) || (match.playing(event.getPlayer())
-                && event.getItem().getType() == Material.POTION && !match.rules().enabled(POTIONS))) {
+                && event.getItem().getType() == Material.POTION && blockedPotion(event.getItem()))) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(ignoreCancelled = true)
     public void brew(BrewEvent event) {
-        if (match.started() && match.worlds().owns(event.getBlock().getWorld()) && !match.rules().enabled(POTIONS)) {
+        if (match.started() && match.matchWorld(event.getBlock().getWorld())
+                && (!match.rules().enabled(POTIONS) || event.getResults().stream().anyMatch(this::blockedPotion))) {
             event.setCancelled(true);
         }
+    }
+
+    private boolean blockedPotion(ItemStack item) {
+        if (!match.rules().enabled(POTIONS)) return true;
+        int tier = match.rules().number(POTION_TIER);
+        if (!(item.getItemMeta() instanceof PotionMeta potion)) return false;
+        var base = potion.getBasePotionType();
+        return (base != null && base.getPotionEffects().stream().anyMatch(effect -> effect.getAmplifier() >= tier))
+                || potion.getCustomEffects().stream().anyMatch(effect -> effect.getAmplifier() >= tier);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void splash(PotionSplashEvent event) {
         if (!match.started() || !match.worlds().owns(event.getEntity().getWorld())) return;
-        if (!match.rules().enabled(POTIONS)) {
+        if (blockedPotion(event.getEntity().getItem())) {
             event.setCancelled(true);
         } else if (event.getEntity().getShooter() instanceof Player attacker) {
             event.getAffectedEntities().stream().filter(Player.class::isInstance).map(Player.class::cast)
@@ -268,6 +357,6 @@ public final class MatchRules implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void linger(LingeringPotionSplashEvent event) {
         if (match.started() && match.worlds().owns(event.getEntity().getWorld())
-                && (!match.rules().enabled(POTIONS) || !match.pvpEnabled())) event.setCancelled(true);
+                && (blockedPotion(event.getEntity().getItem()) || !match.pvpEnabled())) event.setCancelled(true);
     }
 }

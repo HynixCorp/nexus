@@ -214,11 +214,12 @@ public final class MatchMenus {
                 lore.add(state(player, match.scenarios().enabled(scenario.id())));
                 ItemStack item = icon(scenario.icon(), Component.text(scenario.displayName()), lore);
                 int slot = index - start;
-                if (edit && match.host(player) && match.stage() != UhcStage.ENDING) {
+                if (edit && match.host(player) && match.stage() != UhcStage.ENDING
+                        && (!scenario.lobbyOnly() || match.stage() == UhcStage.LOBBY)) {
                     view.set(slot, item, click -> {
                         if (match.host(player) && match.stage() != UhcStage.ENDING) {
                             action(player, () -> {
-                                boolean active = match.scenarios().toggle(scenario.id());
+                                boolean active = match.toggleScenario(scenario.id());
                                 match.text().broadcast("command.scenario-toggled", "scenario", scenario.displayName(), "status", state(player, active));
                             });
                         }

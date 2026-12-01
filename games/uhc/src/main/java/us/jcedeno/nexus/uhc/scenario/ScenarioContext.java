@@ -10,11 +10,13 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import us.jcedeno.nexus.game.team.Team;
 import us.jcedeno.nexus.game.GameSession;
+import us.jcedeno.nexus.uhc.ui.UhcText;
 
 /** What a scenario may access. Extend (do not replace) as the UHC core grows. */
 public interface ScenarioContext {
     Plugin plugin();
     GameSession session();
+    UhcText text();
     /** True after the game started (scatter finished). */
     boolean started();
     /** True once PvP is enabled. */
@@ -23,6 +25,7 @@ public interface ScenarioContext {
     long elapsedSeconds();
     /** Whether this is one of the current match dimensions. */
     boolean matchWorld(World world);
+    Optional<World> dimension(World.Environment environment);
     /** Whether this player can participate in survival gameplay now. */
     boolean playing(Player player);
     /** Active combat-body owner, or null for any other entity. */

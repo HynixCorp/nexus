@@ -19,6 +19,7 @@ public final class ScenarioManager implements AutoCloseable {
     private final ScenarioContext context;
     private final Map<String, Scenario> available = new LinkedHashMap<>();
     private final Map<String, List<Listener>> enabled = new LinkedHashMap<>();
+    private final Set<String> selected = new LinkedHashSet<>();
 
     /** Creates a fresh registry from the built-in scenario catalog. */
     public ScenarioManager(ScenarioContext context) {
@@ -43,7 +44,7 @@ public final class ScenarioManager implements AutoCloseable {
     public int enabledCount() { return enabled.size(); }
 
     /** The enabled IDs in activation order, for the settings editor. */
-    public String selection() { return String.join(",", enabled.keySet()); }
+    public String selection() { return String.join(",", selected); }
 
     /** Validates the full selection before applying a settings change. */
     public void select(String csv) {
@@ -54,14 +55,22 @@ public final class ScenarioManager implements AutoCloseable {
             require(id);
             wanted.add(id);
         }
-        wanted.forEach(id -> validate(id, wanted));
+        Set<String> effective = new LinkedHashSet<>();
+        for (String id : wanted) expand(id, effective);
+        effective.forEach(id -> validate(id, effective));
         List<String> previous = List.copyOf(enabled.keySet());
         try {
-            replace(wanted);
+            replace(effective);
+            selected.clear();
+            selected.addAll(wanted);
         } catch (RuntimeException failure) {
             replace(previous);
             throw failure;
         }
+    }
+
+    private void expand(String id, Set<String> effective) {
+        if (effective.add(id)) require(id).includes().forEach(included -> expand(included, effective));
     }
 
     private void replace(Collection<String> wanted) {
@@ -76,13 +85,13 @@ public final class ScenarioManager implements AutoCloseable {
     /** Toggles one scenario, checking incompatibilities in both directions. */
     public boolean toggle(String id) {
         Scenario scenario = require(id);
-        if (enabled(scenario.id())) {
-            disable(scenario.id());
-            return false;
+        if (enabled(scenario.id()) && !selected.contains(scenario.id())) {
+            throw new IllegalArgumentException(scenario.displayName() + " is included in an active scenario pack");
         }
-        validate(scenario.id(), enabled.keySet());
-        enable(scenario.id());
-        return true;
+        var wanted = new LinkedHashSet<>(selected);
+        if (!wanted.remove(scenario.id())) wanted.add(scenario.id());
+        select(String.join(",", wanted));
+        return enabled(scenario.id());
     }
 
     private Scenario require(String id) {
@@ -151,6 +160,7 @@ public final class ScenarioManager implements AutoCloseable {
 
     @Override
     public void close() {
-        List.copyOf(enabled.keySet()).reversed().forEach(this::disable);
+        replace(List.of());
+        selected.clear();
     }
 }

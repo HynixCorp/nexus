@@ -39,6 +39,22 @@ class WinnerDeciderTest {
                 .contains(List.of());
     }
 
+    @Test
+    void hiddenSidesKeepTheMatchRunningInsideOnePublicTeamAndAwardAcrossTeams() {
+        var red = team("red");
+        var blue = team("blue");
+        Participant loyal = player(ALIVE, red);
+        Participant redMole = player(ALIVE, red);
+        Participant blueMole = player(ELIMINATED, blue);
+        java.util.function.Function<Participant, String> side = p ->
+                p == redMole || p == blueMole ? "mole:1" : WinnerDecider.side(p);
+
+        assertThat(WinnerDecider.decide(List.of(loyal, redMole, blueMole), false, side)).isEmpty();
+        when(loyal.state()).thenReturn(ELIMINATED);
+        assertThat(WinnerDecider.decide(List.of(loyal, redMole, blueMole), false, side))
+                .contains(List.of(redMole, blueMole));
+    }
+
     private static Participant player(Participant.State state, Team team) {
         Participant player = mock(Participant.class);
         when(player.uuid()).thenReturn(UUID.randomUUID());

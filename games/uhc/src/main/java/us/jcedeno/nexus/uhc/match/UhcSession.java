@@ -99,7 +99,7 @@ public final class UhcSession implements GameSession {
                 if (ticks - at <= KILL_CREDIT_TICKS) hits.put(id, at - startedAt);
             });
             return new SavedEntrant(entrant.uuid, entrant.name, entrant.state, Map.copyOf(entrant.stats), hits,
-                    entrant.damageDealt, entrant.damageTaken, deadlines.remaining(entrant.uuid, now));
+                    entrant.damageDealt, entrant.damageTaken, deadlines.remaining(entrant.uuid, now), entrant.timePlayed());
         }).toList();
         return new Saved(resultId, ticks - startedAt, entrants);
     }
@@ -117,6 +117,8 @@ public final class UhcSession implements GameSession {
             entrant.hits.putAll(entry.hits());
             entrant.damageDealt = entry.damageDealt();
             entrant.damageTaken = entry.damageTaken();
+            entrant.playedTicks = entry.playedTicks();
+            if (entrant.state == DISCONNECTED) entrant.playedAt = ticks;
             roster.put(entrant.uuid, entrant);
             if (entrant.state == DISCONNECTED) {
                 long remaining = entry.state() == ALIVE ? rules.number(Rule.DQ) * 1_000_000_000L : entry.remainingNanos();
@@ -127,7 +129,7 @@ public final class UhcSession implements GameSession {
 
     record Saved(UUID resultId, long elapsedTicks, List<SavedEntrant> entrants) {}
     record SavedEntrant(UUID uuid, String name, Participant.State state, Map<String, Long> stats, Map<UUID, Long> hits,
-                        double damageDealt, double damageTaken, long remainingNanos) {}
+                        double damageDealt, double damageTaken, long remainingNanos, long playedTicks) {}
 
     /** Drives the active phase. The owning match registers the tick callback. */
     public void tick() {
@@ -188,6 +190,7 @@ public final class UhcSession implements GameSession {
             started = true;
             startedAt = ticks;
             resultId = UUID.randomUUID();
+            roster.values().stream().filter(WinnerDecider::active).forEach(Entrant::beginPlaying);
             plugin.getLogger().info("Started UHC match " + resultId);
         }
         new PhaseChangeEvent(this, previous, next).callEvent();
@@ -212,6 +215,7 @@ public final class UhcSession implements GameSession {
 
     private void activate(Player player, Entrant entrant) {
         deadlines.clear(entrant.uuid);
+        if (started && entrant.state != DISCONNECTED) entrant.beginPlaying();
         entrant.state = ALIVE;
         spectators.remove(player);
         publishSlots();
@@ -288,6 +292,7 @@ public final class UhcSession implements GameSession {
     public void eliminate(Participant participant, EliminationCause cause) {
         Entrant entrant = roster.get(participant.uuid());
         if (entrant != participant || ended || !WinnerDecider.active(entrant)) return;
+        entrant.stopPlaying();
         entrant.state = ELIMINATED;
         deadlines.clear(entrant.uuid);
         stat(entrant.uuid, "deaths", 1);
@@ -320,6 +325,7 @@ public final class UhcSession implements GameSession {
         List<Participant> awarded = winners.stream().distinct().filter(p -> roster.get(p.uuid()) == p).toList();
         awarded.forEach(p -> stat(p.uuid(), "wins", 1));
         ended = true;
+        roster.values().forEach(Entrant::stopPlaying);
         pendingPhases.clear();
         publishSlots();
         var result = MatchResult.newBuilder().setGameType(definition.id()).setMode(mode())
@@ -331,7 +337,9 @@ public final class UhcSession implements GameSession {
                 result.putStats(entrant.uuid.toString(), StatDeltas.newBuilder()
                         .putAllDeltas(entrant.stats)
                         .putDeltas("damage_dealt", (long) entrant.damageDealt)
-                        .putDeltas("damage_taken", (long) entrant.damageTaken).build());
+                        .putDeltas("damage_taken", (long) entrant.damageTaken)
+                        .putDeltas("seconds_played", entrant.timePlayed() / 20)
+                        .putDeltas("matches_played", 1).build());
             }
         }
         awarded.forEach(p -> result.addWinners(roster.get(p.uuid()).ref()));
@@ -397,6 +405,8 @@ public final class UhcSession implements GameSession {
         private State state = SPECTATING;
         private double damageDealt;
         private double damageTaken;
+        private long playedAt = -1;
+        private long playedTicks;
 
         private Entrant(Player player) {
             this(player.getUniqueId(), player.getName());
@@ -420,8 +430,19 @@ public final class UhcSession implements GameSession {
             return switch (key) {
                 case "damage_dealt" -> (long) damageDealt;
                 case "damage_taken" -> (long) damageTaken;
+                case "seconds_played" -> timePlayed() / 20;
+                case "matches_played" -> started && state != SPECTATING ? 1 : 0;
                 default -> stats.getOrDefault(key, 0L);
             };
+        }
+
+        private void beginPlaying() { playedAt = ticks; }
+
+        private long timePlayed() { return playedTicks + (playedAt < 0 ? 0 : ticks - playedAt); }
+
+        private void stopPlaying() {
+            playedTicks = timePlayed();
+            playedAt = -1;
         }
 
         private PlayerRef ref() { return PlayerRef.newBuilder().setUuid(uuid.toString()).setName(name).build(); }

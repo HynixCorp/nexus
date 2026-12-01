@@ -25,7 +25,12 @@ nether: true
 nether-close-seconds: 2400
 end: false
 horses: false
+beds: true
+tridents: true
+villager-trading: true
+item-burning: true
 potions: true
+potion-max-tier: 5
 strength: false
 absorption: false
 golden-heads: true
@@ -52,4 +57,5 @@ whitelist: false
 ore-alert-count: 12
 ore-alert-window-seconds: 90
 end-delay-seconds: 20
+staff-near-radius: 100
 scenarios: ""

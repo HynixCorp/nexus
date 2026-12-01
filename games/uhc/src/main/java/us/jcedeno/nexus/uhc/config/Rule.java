@@ -28,7 +28,12 @@ public enum Rule {
     NETHER_CLOSE("nether-close-seconds", "Nether closes (seconds, -1 disables)", -1, 86400),
     END("end", "End"),
     HORSES("horses", "Horse riding"),
+    BEDS("beds", "Bed use"),
+    TRIDENTS("tridents", "Trident use"),
+    TRADING("villager-trading", "Villager trading"),
+    ITEM_BURNING("item-burning", "Dropped items burn"),
     POTIONS("potions", "Potion brewing and use"),
+    POTION_TIER("potion-max-tier", "Maximum brewed potion tier", 1, 5),
     STRENGTH("strength", "Strength effect"),
     ABSORPTION("absorption", "Absorption effect"),
     HEADS("golden-heads", "Golden heads"),
@@ -54,6 +59,7 @@ public enum Rule {
     ORE_ALERT("ore-alert-count", "Diamond alert threshold", 1, 64),
     ORE_WINDOW("ore-alert-window-seconds", "Diamond alert window (seconds)", 1, 1800),
     END_DELAY("end-delay-seconds", "Ending duration (seconds)", 1, 300),
+    STAFF_RADIUS("staff-near-radius", "Staff proximity radius (blocks)", 8, 512),
     SCENARIOS("scenarios", "Scenarios (comma-separated IDs)", "");
 
     private final String key;

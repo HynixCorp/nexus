@@ -54,6 +54,22 @@ final class BestPvE extends PlayerBonuses {
         creditedKiller(event).ifPresent(killer -> disqualified.remove(killer.getUniqueId()));
     }
 
+    @Override public Map<String, String> snapshot() {
+        var state = new HashMap<String, String>();
+        state.put("next", Long.toString(nextReward));
+        bonuses.forEach((id, bonus) -> state.put("bonus/" + id, bonus.toString()));
+        disqualified.forEach(id -> state.put("dq/" + id, "true"));
+        return state;
+    }
+
+    @Override public void restore(Map<String, String> state) {
+        nextReward = Long.parseLong(state.get("next"));
+        state.forEach((key, value) -> {
+            if (key.startsWith("bonus/")) bonuses.put(UUID.fromString(key.substring(6)), Double.parseDouble(value));
+            if (key.startsWith("dq/")) disqualified.add(UUID.fromString(key.substring(3)));
+        });
+    }
+
     @Override void stop() {
         super.stop();
         disqualified.clear();

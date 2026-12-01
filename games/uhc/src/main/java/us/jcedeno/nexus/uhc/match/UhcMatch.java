@@ -52,6 +52,8 @@ import us.jcedeno.nexus.uhc.config.UhcSettings;
 import us.jcedeno.nexus.uhc.scenario.ScenarioContext;
 import us.jcedeno.nexus.uhc.scenario.ScenarioManager;
 import us.jcedeno.nexus.uhc.scenario.UhcPlayerReadyEvent;
+import us.jcedeno.nexus.uhc.scenario.impl.Moles;
+import us.jcedeno.nexus.uhc.scenario.impl.UhcRun;
 import us.jcedeno.nexus.uhc.team.Backpacks;
 import us.jcedeno.nexus.uhc.ui.UhcText;
 import us.jcedeno.nexus.uhc.world.MatchWorlds;
@@ -78,6 +80,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     private final Set<UUID> frozen = new HashSet<>();
     private final Set<UUID> equipped = new HashSet<>();
     private final Set<UUID> moderators = new HashSet<>();
+    private final Set<UUID> guests = new HashSet<>();
     private final Set<String> whitelist = new HashSet<>();
     private final Map<UUID, PlayerSnapshot> deathSnapshots = new HashMap<>();
     private final Map<UUID, Arrival> arrivals = new HashMap<>();
@@ -89,6 +92,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     private long hudNanos;
     private final String owner;
     private UhcSettings rules;
+    private UhcSettings lobbyRules;
     private UhcStage stage = LOBBY;
     private MatchWorlds worlds;
     private WorldPreparation preparation;
@@ -177,6 +181,9 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         plugin.getLogger().info("Resumed UHC match " + saved.session().resultId() + " at " + elapsedSeconds() + "s");
     }
 
+    /** Queues a fresh checkpoint after a significant gameplay change. */
+    public void requestCheckpoint() { checkpointDirty = started(); }
+
     private void checkpoint() {
         if (!started() || session.state() != GameState.GAME_STATE_IN_GAME) return;
         long start = System.nanoTime();
@@ -249,7 +256,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     /** Core services shared by the UI. */
     public NexusApi api() { return api; }
     /** UHC translation access. */
-    public UhcText text() { return text; }
+    @Override public UhcText text() { return text; }
     /** Registered UHC scenarios. */
     public ScenarioManager scenarios() { return scenarios; }
     /** Active match dimensions, or null before preparation. */
@@ -263,7 +270,34 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     /** Whether the server owner or an authorized moderator can configure this match. */
     public boolean host(Player player) { return owner.equalsIgnoreCase(player.getUniqueId().toString()) || player.hasPermission("nexus.uhc.host"); }
     /** Whether a player can use moderation commands. */
-    public boolean staff(Player player) { return host(player) || player.hasPermission("nexus.uhc.moderate"); }
+    public boolean staff(Player player) {
+        return host(player) || player.hasPermission("nexus.uhc.moderate") || guests.contains(player.getUniqueId());
+    }
+
+    /** Gives or removes temporary moderation access for one spectator. */
+    public void guest(Player player, boolean enabled) {
+        UUID id = player.getUniqueId();
+        if (enabled) {
+            if (stage.locked() && session.inContention(id)) throw new IllegalArgumentException("Guest staff cannot be contenders");
+            if (!moderators.contains(id)) toggleModerator(player);
+            guests.add(id);
+        } else if (guests.remove(id) && !staff(player) && moderator(player)) {
+            toggleModerator(player);
+        }
+    }
+
+    /** Follows a participant with the camera, or returns it to free flight. */
+    public void spectate(Player viewer, Player target) {
+        if (!session.spectators().isSpectator(viewer)) throw new IllegalArgumentException("Spectator mode is required");
+        viewer.setSpectatorTarget(null);
+        if (target != null && playing(target)) {
+            viewer.teleportAsync(target.getLocation()).thenAccept(moved -> {
+                if (moved && viewer.isOnline() && session.spectators().isSpectator(viewer) && playing(target)) {
+                    viewer.setSpectatorTarget(target);
+                }
+            });
+        }
+    }
     /** Whether a player has opted into spectator moderation. */
     public boolean moderator(Player player) { return moderators.contains(player.getUniqueId()); }
     /** Whether the player is immobilized by scatter or moderation. */
@@ -271,6 +305,45 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     /** Whether lobby PvP practice is enabled for admitted, nonstaff-mode players. */
     public boolean practicing(Player player) { return !stage.locked() && player.getWorld() == lobby && !frozen(player)
                 && rules.enabled(PRACTICE) && session.active(player.getUniqueId()); }
+    @Override public Optional<World> dimension(World.Environment environment) {
+        return Optional.ofNullable(worlds == null ? null : worlds.get(environment));
+    }
+
+    /** Changes scenarios, keeping launch-sensitive rules fixed once countdown starts. */
+    public boolean toggleScenario(String id) {
+        var scenario = scenarios.find(id).orElseThrow(() -> new IllegalArgumentException("Unknown scenario " + id));
+        if (scenario.lobbyOnly()) requireLobby();
+        if (stage == ENDING) throw new IllegalArgumentException("The match has ended");
+        boolean enabled = scenarios.toggle(id);
+        checkpointDirty = started();
+        return enabled;
+    }
+
+    /** The enabled hidden-team scenario, if any. */
+    public Optional<Moles> moles() {
+        return scenarios.enabled("moles") ? scenarios.find("moles").map(Moles.class::cast) : Optional.empty();
+    }
+
+    /** Returns the participant's competition side, including a secret faction when assigned. */
+    public String side(Participant participant) {
+        if (scenarios.enabled("moles")) {
+            String hidden = moles().orElseThrow().side(participant.uuid());
+            if (hidden != null) return hidden;
+        }
+        return WinnerDecider.side(participant);
+    }
+
+    /**
+     * Tests friendly-fire protection. Once moles are assigned, only a hidden faction protects its members:
+     * shielding public teammates would let a team find its mole by checking whose hits land.
+     */
+    public boolean allies(UUID attacker, UUID victim) {
+        Moles hidden = moles().orElse(null);
+        if (hidden != null && hidden.assigned()) return hidden.allies(attacker, victim);
+        Team team = session.teams().teamOf(attacker).orElse(null);
+        return team != null && team == session.teams().teamOf(victim).orElse(null);
+    }
+
     @Override public boolean matchWorld(World world) { return worlds != null && worlds.owns(world); }
     @Override public UUID combatBodyOwner(UUID entity) { return bodies.owner(entity); }
     @Override public java.util.Optional<Inventory> backpack(Team team) { return backpacks.existing(team); }
@@ -289,12 +362,18 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
 
     /** Adds a currently connected player to the lobby, unfreezes a reconnect, or admits a spectator. */
     public boolean join(Player player) {
-        if (whitelistOn && !host(player) && !whitelisted(player)
+        if (whitelistOn && !staff(player) && !whitelisted(player)
                 && !session.inContention(player.getUniqueId())) {
             player.kick(text.get(player, "whitelist.denied"));
             return false;
         }
         player.showBossBar(bar);
+        if (guests.contains(player.getUniqueId())) {
+            moderators.add(player.getUniqueId());
+            session.spectators().makeSpectator(player);
+            if (started()) player.teleportAsync(worlds.center());
+            return true;
+        }
         Participant participant = session.join(player);
         if (recovered) text.send(player, "match.resumed", "time", formatTime(elapsedSeconds()));
         if (stage == ENDING || participant.state() != Participant.State.ALIVE) {
@@ -353,6 +432,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         if (stage != LOBBY) return Optional.of("host.stage-blocked");
         if (api.status().drainRequested()) return Optional.of("host.draining");
         if (session.alive().size() < rules.number(MIN_PLAYERS)) return Optional.of("host.roster-blocked");
+        if (scenarios.enabled("moles") && rules.teamSize() < 2) return Optional.of("host.moles-teams");
         return Optional.empty();
     }
 
@@ -446,6 +526,9 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     /** Enters or exits spectator moderation, preserving the fairness of an active match. */
     public boolean toggleModerator(Player player) {
         UUID id = player.getUniqueId();
+        if (moderators.contains(id) && guests.contains(id)) {
+            throw new IllegalArgumentException("Guest staff remain in spectator moderation");
+        }
         if (moderators.remove(id)) {
             if (!stage.locked()) {
                 session.join(player);
@@ -588,6 +671,11 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                     switchTo(LOBBY);
                     text.broadcast("match.countdown-cancelled");
                 } else if (ticks >= countdownTicks) {
+                    if (scenarios.enabled("uhcrun")) {
+                        lobbyRules = rules;
+                        rules = scenarios.find("uhcrun").map(UhcRun.class::cast).orElseThrow().launchRules(rules);
+                        session.configure(rules);
+                    }
                     worlds = new MatchWorlds(plugin, lobby, rules);
                     preparation = new WorldPreparation(worlds, rules);
                     switchTo(PREPARING);
@@ -685,6 +773,11 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         worlds = null;
         preparation = null;
         preparationCancelled = false;
+        if (lobbyRules != null) {
+            rules = lobbyRules;
+            lobbyRules = null;
+            session.configure(rules);
+        }
         switchTo(LOBBY);
     }
 
@@ -760,7 +853,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     }
 
     private Optional<List<Participant>> decideWinner(boolean timeExpired) {
-        return WinnerDecider.decide(session.participants(), timeExpired);
+        return WinnerDecider.decide(session.participants(), timeExpired, this::side);
     }
 
     private void finish(Collection<Participant> winners, boolean announce) {

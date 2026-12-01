@@ -85,6 +85,20 @@ public final class UhcTeams implements TeamService {
     @Override public boolean friendlyFire() { return friendlyFire; }
     @Override public void friendlyFire(boolean enabled) { friendlyFire = enabled; }
 
+    /** Whether this participant leads the supplied team. */
+    public boolean leads(Team team, UUID player) {
+        Roster roster = groups.get(team.id());
+        return roster == team && !roster.members.isEmpty() && roster.members.getFirst().equals(player);
+    }
+
+    /** Transfers leadership within an existing chosen team without altering its membership. */
+    public boolean transfer(UUID leader, UUID to) {
+        Roster team = members.get(leader);
+        if (team == null || !leads(team, leader) || members.get(to) != team) return false;
+        team.members.addFirst(to);
+        return true;
+    }
+
     @Override
     public Team create(UUID leader) {
         Roster previous = members.get(leader);

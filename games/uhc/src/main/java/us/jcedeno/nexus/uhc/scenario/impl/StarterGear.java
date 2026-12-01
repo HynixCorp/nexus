@@ -28,5 +28,15 @@ abstract class StarterGear extends Rule {
     }
     abstract void equip(Player player);
     void replenish(Player player) {}
+    @Override public java.util.Map<String, String> snapshot() {
+        var state = new java.util.HashMap<String, String>();
+        issued.forEach(id -> state.put(id.toString(), "issued"));
+        return state;
+    }
+
+    @Override public void restore(java.util.Map<String, String> state) {
+        state.keySet().forEach(id -> issued.add(UUID.fromString(id)));
+    }
+
     @Override void stop() { issued.clear(); }
 }

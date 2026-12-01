@@ -23,6 +23,12 @@ public interface Scenario {
     /** Ids of scenarios this one cannot run with. */
     default List<String> incompatibleWith() { return List.of(); }
 
+    /** Rules activated with this pack. */
+    default List<String> includes() { return List.of(); }
+
+    /** Whether selection must be finalized before countdown. */
+    default boolean lobbyOnly() { return false; }
+
     default void enable(ScenarioContext context) {}
     default void disable() {}
     /** Small detached state that the scenario needs to resume a match. */

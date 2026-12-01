@@ -36,5 +36,19 @@ final class Limitations extends Rule {
         }
     }
 
+    @Override public Map<String, String> snapshot() {
+        var state = new HashMap<String, String>();
+        harvested.forEach((id, counts) -> counts.forEach((ore, count) -> state.put(id + "/" + ore, count.toString())));
+        return state;
+    }
+
+    @Override public void restore(Map<String, String> state) {
+        state.forEach((key, value) -> {
+            var segments = key.split("/", 2);
+            harvested.computeIfAbsent(UUID.fromString(segments[0]), ignored -> new HashMap<>())
+                    .put(segments[1], Integer.parseInt(value));
+        });
+    }
+
     @Override void stop() { harvested.clear(); }
 }

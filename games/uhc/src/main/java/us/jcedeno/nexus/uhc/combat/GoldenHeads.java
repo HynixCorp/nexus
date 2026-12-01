@@ -114,6 +114,9 @@ public final class GoldenHeads implements Listener, AutoCloseable {
             });
         } else {
             match.session().stat(player.getUniqueId(), "gapples_eaten", 1);
+            if (type == Material.ENCHANTED_GOLDEN_APPLE) {
+                match.session().stat(player.getUniqueId(), "enchanted_gapples_eaten", 1);
+            }
         }
     }
 

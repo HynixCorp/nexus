@@ -50,5 +50,15 @@ final class Kings extends PlayerBonuses {
                         }));
     }
 
+    @Override public Map<String, String> snapshot() {
+        var state = new HashMap<String, String>();
+        kings.forEach((team, king) -> state.put(team, king.toString()));
+        return state;
+    }
+
+    @Override public void restore(Map<String, String> state) {
+        state.forEach((team, king) -> kings.put(team, UUID.fromString(king)));
+    }
+
     @Override void stop() { super.stop(); kings.clear(); }
 }

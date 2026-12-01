@@ -1,0 +1,3 @@
+description: "<gray>Fallen players leave a blaze below the height threshold or a ghast above it."
+blaze-below-y: 50
+ghast-height-offset: 20

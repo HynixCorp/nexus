@@ -42,5 +42,17 @@ final class NoClean extends Rule {
         if (playing(attacker) && !target.equals(attacker.getUniqueId())) deadlines.remove(attacker.getUniqueId());
     }
 
+    @Override public Map<String, String> snapshot() {
+        var state = new HashMap<String, String>();
+        deadlines.forEach((id, end) -> {
+            if (end > context.elapsedSeconds()) state.put(id.toString(), end.toString());
+        });
+        return state;
+    }
+
+    @Override public void restore(Map<String, String> state) {
+        state.forEach((id, end) -> deadlines.put(UUID.fromString(id), Long.parseLong(end)));
+    }
+
     @Override void stop() { deadlines.clear(); }
 }

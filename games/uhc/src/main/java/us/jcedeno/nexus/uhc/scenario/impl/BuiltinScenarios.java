@@ -38,6 +38,7 @@ public final class BuiltinScenarios {
                 new Kings(),
                 new Limitations(),
                 new LuckyLeaves(),
+                new Moles(),
                 new NineSlots(),
                 new NoClean(),
                 new NoFall(),
@@ -51,8 +52,10 @@ public final class BuiltinScenarios {
                 new Timber(),
                 new Timebomb(),
                 new TripleOres(),
+                new UhcRun(),
                 new Unbreakable(),
                 new VanillaPlus(),
+                new VengefulSpirits(),
                 new VeinMiner(),
                 new Webcage(),
                 new XPHunter());

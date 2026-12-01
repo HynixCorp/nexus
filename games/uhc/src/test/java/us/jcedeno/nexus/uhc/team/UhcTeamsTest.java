@@ -39,6 +39,23 @@ class UhcTeamsTest {
         assertThat(teams.teams()).hasSize(3).allMatch(team -> team.members().size() == 1);
     }
 
+    @Test
+    void leaderCanHandTheTeamToAMemberWithoutChangingTheRoster() {
+        var entrants = entrants(3);
+        var teams = new UhcTeams(SettingsFixtures.rules(Map.of("uhc.team-mode", "chosen", "uhc.team-size", "3")),
+                () -> entrants, entrants::contains);
+        var team = teams.create(entrants.get(0));
+        teams.join(team, entrants.get(1));
+
+        assertThat(teams.transfer(entrants.get(1), entrants.get(0))).isFalse();
+        assertThat(teams.transfer(entrants.get(0), entrants.get(2))).isFalse();
+        assertThat(teams.transfer(entrants.get(0), entrants.get(1))).isTrue();
+        assertThat(teams.leads(team, entrants.get(1))).isTrue();
+        assertThat(teams.leads(team, entrants.get(0))).isFalse();
+        assertThat(team.members()).containsExactlyInAnyOrder(entrants.get(0), entrants.get(1));
+        assertThat(teams.snapshot().groups().getFirst().members()).containsExactly(entrants.get(1), entrants.get(0));
+    }
+
     private static List<UUID> entrants(int count) {
         return IntStream.range(0, count).mapToObj(ignored -> UUID.randomUUID()).toList();
     }

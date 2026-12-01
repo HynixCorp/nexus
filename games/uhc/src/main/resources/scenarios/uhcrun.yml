@@ -1,0 +1,8 @@
+description: "<gray>Accelerated timers, tools, smelting and ore XP. Includes CutClean, HasteyBoys, Timber and LuckyLeaves."
+timer-percent: 50
+nether: false
+random-tick-speed: 12
+speed-level: 1
+books-per-craft: 3
+ore-extra-xp: 3
+smelt-ticks: 40

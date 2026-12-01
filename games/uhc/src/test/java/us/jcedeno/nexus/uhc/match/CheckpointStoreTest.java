@@ -68,7 +68,7 @@ class CheckpointStoreTest {
         UUID player = UUID.randomUUID();
         UUID attacker = UUID.randomUUID();
         var participant = new UhcSession.SavedEntrant(player, "Entrant", State.DISCONNECTED, Map.of("kills", 2L),
-                Map.of(attacker, 40L), 33.5, 20.0, 500_000_000);
+                Map.of(attacker, 40L), 33.5, 20.0, 500_000_000, ticks);
         var position = new MatchWorlds.Position(Environment.NORMAL, 0.5, 66, 0.5, 0, 0);
         return new MatchCheckpoint(MatchCheckpoint.VERSION, UhcStage.MEETUP, ticks, true,
                 Map.of(Rule.SCENARIOS, "noclean"), Set.of(player.toString()),
