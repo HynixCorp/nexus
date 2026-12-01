@@ -11,6 +11,7 @@ public final class BuiltinScenarios {
     public static List<Scenario> all() {
         return List.of(
                 new Absorptionless(),
+                new Backpacks(),
                 new BareBones(),
                 new BestPvE(),
                 new BleedingSweets(),

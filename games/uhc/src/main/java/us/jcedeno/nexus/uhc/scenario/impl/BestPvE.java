@@ -10,7 +10,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.PlayerDeathEvent;
+import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
 
 /** Damage-free players earn extra hearts each interval. A kill restores eligibility. */
 final class BestPvE extends PlayerBonuses {
@@ -51,10 +51,8 @@ final class BestPvE extends PlayerBonuses {
         }
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public void kill(PlayerDeathEvent event) {
-        Player killer = event.getEntity().getKiller();
-        if (playing(killer) && playing(event.getEntity()) && !killer.equals(event.getEntity())) disqualified.remove(killer.getUniqueId());
+    @EventHandler public void kill(ParticipantEliminatedEvent event) {
+        creditedKiller(event).ifPresent(killer -> disqualified.remove(killer.getUniqueId()));
     }
 
     @Override void stop() {

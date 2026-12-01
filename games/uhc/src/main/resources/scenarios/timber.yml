@@ -1,3 +1,5 @@
-description: "<gray>Fells connected logs and lets unsupported leaves decay."
+description: "<gray>Fells connected logs and accelerates the decay of unsupported natural leaves."
 require-axe: true
 max-blocks: 64
+leaf-limit: 96
+leaf-delay-ticks: 12

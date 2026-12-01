@@ -5,6 +5,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -16,8 +17,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
+import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
 import us.jcedeno.nexus.game.participant.Participant;
+import us.jcedeno.nexus.uhc.match.UhcMatch;
 import us.jcedeno.nexus.uhc.scenario.Scenario;
 import us.jcedeno.nexus.uhc.scenario.ScenarioContext;
 
@@ -51,6 +55,7 @@ abstract class Rule implements Scenario, Listener {
 
     @Override public final void enable(ScenarioContext context) {
         this.context = context;
+        settings = new YamlConfiguration();
         try (var stream = context.plugin().getResource("scenarios/" + id + ".yml")) {
             if (stream != null) {
                 settings = YamlConfiguration.loadConfiguration(new InputStreamReader(stream, StandardCharsets.UTF_8));
@@ -73,17 +78,33 @@ abstract class Rule implements Scenario, Listener {
     void start() {}
     void stop() {}
     boolean playing(Player player) {
-        return player != null && context != null && context.started()
-                && player.getGameMode() != GameMode.SPECTATOR
-                && context.session().participant(player.getUniqueId())
+        if (player == null || context == null || player.getGameMode() == GameMode.SPECTATOR) return false;
+        if (context instanceof UhcMatch match) return match.playing(player);
+        return context.started() && context.session().participant(player.getUniqueId())
                         .filter(member -> member.state() == Participant.State.ALIVE).isPresent();
     }
 
     void online(Consumer<Player> action) {
         if (context.started()) context.session().alive().stream()
                 .filter(member -> member.state() == Participant.State.ALIVE)
-                .forEach(member -> member.player().filter(player -> !player.isDead()
-                        && player.getGameMode() != GameMode.SPECTATOR).ifPresent(action));
+                .forEach(member -> member.player().filter(this::playing)
+                        .filter(player -> !player.isDead()).ifPresent(action));
+    }
+
+    Optional<Player> creditedKiller(ParticipantEliminatedEvent event) {
+        if (context.session() != event.session()) return Optional.empty();
+        return event.killer().filter(killer -> !killer.uuid().equals(event.participant().uuid()))
+                .flatMap(Participant::player).filter(this::playing);
+    }
+
+    void later(long ticks, Runnable action) {
+        var delayed = new BukkitRunnable() {
+            @Override public void run() {
+                tasks.removeIf(task -> task.getTaskId() == getTaskId());
+                action.run();
+            }
+        };
+        tasks.add(delayed.runTaskLater(context.plugin(), ticks));
     }
 
     void repeat(long ticks, Runnable action) {

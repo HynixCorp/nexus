@@ -17,6 +17,7 @@ import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
@@ -43,6 +44,7 @@ final class Timebomb extends Rule {
         List<Block> chests = new ArrayList<>();
         String token = UUID.randomUUID().toString();
         // Work within one already-loaded chunk. Leave excess loot in the normal death drops.
+        storeIfRoom(center, token, event.getDrops(), chests);
         for (int dy = 0; dy <= 2 && !event.getDrops().isEmpty(); dy++) {
             for (int dx = -1; dx <= 1 && !event.getDrops().isEmpty(); dx++) {
                 for (int dz = -1; dz <= 1 && !event.getDrops().isEmpty(); dz++) {
@@ -51,23 +53,7 @@ final class Timebomb extends Rule {
                             || ((center.getX() + dx) >> 4) != (center.getX() >> 4)
                             || ((center.getZ() + dz) >> 4) != (center.getZ() >> 4)) continue;
                     Block block = center.getRelative(dx, dy, dz);
-                    if (!block.isEmpty() || !block.getRelative(0, 1, 0).isEmpty()) continue;
-                    block.setType(Material.CHEST, false);
-                    Chest chest = (Chest) block.getState();
-                    chest.getPersistentDataContainer().set(marker, PersistentDataType.STRING, token);
-                    chest.update();
-                    var inventory = chest.getBlockInventory();
-                    var iterator = event.getDrops().listIterator();
-                    while (iterator.hasNext()) {
-                        var item = iterator.next();
-                        var overflow = inventory.addItem(item.clone());
-                        if (overflow.isEmpty()) iterator.remove();
-                        else {
-                            iterator.set(overflow.get(0));
-                            break;
-                        }
-                    }
-                    chests.add(block);
+                    storeIfRoom(block, token, event.getDrops(), chests);
                 }
             }
         }
@@ -82,6 +68,30 @@ final class Timebomb extends Rule {
             display.text(countdown(seconds));
         });
         bombs.add(new Bomb(chests, token, label, context.elapsedSeconds() + seconds));
+    }
+
+    private void storeIfRoom(Block block, String token, List<ItemStack> drops, List<Block> chests) {
+        if (block.getY() < block.getWorld().getMinHeight() || block.getY() >= block.getWorld().getMaxHeight() - 1
+                || !block.isEmpty() || !block.getRelative(0, 1, 0).isEmpty()) return;
+        block.setType(Material.CHEST, false);
+        Chest chest = (Chest) block.getState();
+        chest.getPersistentDataContainer().set(marker, PersistentDataType.STRING, token);
+        chest.update();
+        transfer(drops, chest.getBlockInventory());
+        chests.add(block);
+    }
+
+    static void transfer(List<ItemStack> drops, Inventory inventory) {
+        var iterator = drops.listIterator();
+        while (iterator.hasNext()) {
+            var overflow = inventory.addItem(iterator.next().clone());
+            if (overflow.isEmpty()) {
+                iterator.remove();
+            } else {
+                iterator.set(overflow.get(0));
+                return;
+            }
+        }
     }
 
     private Component countdown(long remaining) {

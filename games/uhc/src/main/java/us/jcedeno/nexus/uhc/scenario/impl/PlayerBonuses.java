@@ -13,6 +13,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
 
 /** Owns transient max-health modifiers and renewable potion effects for living participants. */
 abstract class PlayerBonuses extends Rule {
@@ -46,6 +47,14 @@ abstract class PlayerBonuses extends Rule {
     }
 
     void effect(Player player, PotionEffectType type, int amplifier, int duration) {
+        // The match can disable strength potions. Apply a power's attack bonus independently.
+        if (type.equals(PotionEffectType.STRENGTH)) {
+            var attack = player.getAttribute(Attribute.ATTACK_DAMAGE);
+            if (attack != null && attack.getModifier(key) == null) {
+                attack.addTransientModifier(new AttributeModifier(key, 3.0 * (amplifier + 1), AttributeModifier.Operation.ADD_NUMBER));
+            }
+            return;
+        }
         PotionEffect current = player.getPotionEffect(type);
         if (current != null && (current.getAmplifier() > amplifier || (current.getAmplifier() == amplifier
                 && (current.isInfinite() || current.getDuration() > duration)))) return;
@@ -55,7 +64,13 @@ abstract class PlayerBonuses extends Rule {
         }
     }
 
+    @EventHandler public void eliminated(ParticipantEliminatedEvent event) {
+        if (event.session() == context.session()) event.participant().player().ifPresent(this::remove);
+    }
+
     private void remove(Player player) {
+        var attack = player.getAttribute(Attribute.ATTACK_DAMAGE);
+        if (attack != null && attack.getModifier(key) != null) attack.removeModifier(key);
         var attribute = player.getAttribute(Attribute.MAX_HEALTH);
         if (attribute != null && attribute.getModifier(key) != null) {
             attribute.removeModifier(key);

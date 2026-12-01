@@ -9,7 +9,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.PlayerDeathEvent;
+import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
 
 /** After a kill, damage protection lasts until the killer attacks or the timer expires. */
 final class NoClean extends Rule {
@@ -19,12 +19,9 @@ final class NoClean extends Rule {
 
     private final Map<UUID, Long> deadlines = new HashMap<>();
 
-    @EventHandler(ignoreCancelled = true)
-    public void kill(PlayerDeathEvent event) {
-        Player killer = event.getEntity().getKiller();
-        if (playing(event.getEntity()) && playing(killer) && !killer.equals(event.getEntity())) {
-            deadlines.put(killer.getUniqueId(), context.elapsedSeconds() + integer("seconds", 20, 1, 300));
-        }
+    @EventHandler public void kill(ParticipantEliminatedEvent event) {
+        creditedKiller(event).ifPresent(killer -> deadlines.put(killer.getUniqueId(),
+                context.elapsedSeconds() + integer("seconds", 20, 1, 300)));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

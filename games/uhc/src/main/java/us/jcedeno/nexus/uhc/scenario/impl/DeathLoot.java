@@ -17,7 +17,7 @@ final class DeathLoot {
         // Use the registered UHC recipe result so healing, consumption and stats match crafted heads.
         var recipe = Bukkit.getRecipe(new NamespacedKey(rule.context.plugin(), "golden_head"));
         ItemStack head = recipe == null ? new ItemStack(Material.GOLDEN_APPLE) : recipe.getResult().clone();
-        if (recipe == null) head.editMeta(meta -> meta.customName(rule.message("head-name", "<gold>Golden Head")));
+        head.editMeta(meta -> meta.customName(rule.message("head-name", "<gold>Golden Head")));
         event.getDrops().add(head);
     }
 }

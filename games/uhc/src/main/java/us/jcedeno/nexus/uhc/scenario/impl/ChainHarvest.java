@@ -1,5 +1,7 @@
 package us.jcedeno.nexus.uhc.scenario.impl;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.World;
@@ -35,16 +37,21 @@ abstract class ChainHarvest extends Rule {
                 cell.y() >= world.getMinHeight() && cell.y() < world.getMaxHeight()
                 && world.isChunkLoaded(cell.x() >> 4, cell.z() >> 4)
                 && world.getBlockAt(cell.x(), cell.y(), cell.z()).getType() == type);
+        List<Block> broken = new ArrayList<>();
+        broken.add(block);
         harvesting = true;
         try {
             for (int i = 1; i < cells.size(); i++) {
                 if (player.isDead() || player.getInventory().getItemInMainHand().getType() != tool) break;
                 var cell = cells.get(i);
                 Block next = world.getBlockAt(cell.x(), cell.y(), cell.z());
-                if (next.getType() == type) player.breakBlock(next);
+                if (next.getType() == type && player.breakBlock(next)) broken.add(next);
             }
         } finally {
             harvesting = false;
         }
+        afterHarvest(broken);
     }
+
+    void afterHarvest(List<Block> broken) {}
 }

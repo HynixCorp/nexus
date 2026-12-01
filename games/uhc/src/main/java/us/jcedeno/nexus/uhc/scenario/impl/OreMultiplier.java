@@ -22,12 +22,19 @@ abstract class OreMultiplier extends Rule {
         for (Item entity : event.getItems()) {
             ItemStack drop = entity.getItemStack();
             // Silk Touch blocks must never be placeable for a second multiplied harvest.
-            if (OreTypes.isOre(drop.getType())) continue;
+            if (drop.isEmpty() || OreTypes.isOre(drop.getType())) continue;
             var sizes = Harvest.stacks(drop.getAmount(), integer("multiplier", multiplier, 1, 8), drop.getMaxStackSize());
             drop.setAmount(sizes.getFirst());
             entity.setItemStack(drop);
-            for (int size : sizes.subList(1, sizes.size())) {
-                entity.getWorld().dropItemNaturally(entity.getLocation(), drop.asQuantity(size));
+            if (sizes.size() > 1) {
+                // Paper permits removing drops from this event but forbids appending entities.
+                var at = entity.getLocation();
+                later(1, () -> {
+                    if (event.isCancelled() || !event.getItems().contains(entity)) return;
+                    for (int size : sizes.subList(1, sizes.size())) {
+                        at.getWorld().dropItemNaturally(at, drop.asQuantity(size));
+                    }
+                });
             }
         }
     }

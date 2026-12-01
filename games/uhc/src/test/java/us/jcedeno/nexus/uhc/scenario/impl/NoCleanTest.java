@@ -8,7 +8,7 @@ import org.bukkit.damage.DamageSource;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.PlayerDeathEvent;
+import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -63,11 +63,13 @@ class NoCleanTest {
     }
 
     private void rewardKill(Player killer) {
-        Player victim = entrant();
-        when(victim.getKiller()).thenReturn(killer);
-        var death = mock(PlayerDeathEvent.class);
-        when(death.getEntity()).thenReturn(victim);
-        scenario.kill(death);
+        Participant victim = mock(Participant.class);
+        when(victim.uuid()).thenReturn(UUID.randomUUID());
+        var credited = session.participant(killer.getUniqueId()).orElseThrow();
+        UUID killerId = killer.getUniqueId();
+        when(credited.uuid()).thenReturn(killerId);
+        when(credited.player()).thenReturn(Optional.of(killer));
+        scenario.kill(new ParticipantEliminatedEvent(session, victim, GameSession.EliminationCause.KILLED, Optional.of(credited)));
     }
 
     private EntityDamageEvent hit(Player target) {
