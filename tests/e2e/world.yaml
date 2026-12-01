@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nexus-e2e-world
+data:
+  server.properties: |
+    level-type=minecraft:flat
+    generate-structures=false
+    allow-nether=false
+    view-distance=3
+    simulation-distance=3
+  bukkit.yml: |
+    settings:
+      allow-end: false

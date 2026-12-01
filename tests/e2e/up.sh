@@ -114,6 +114,7 @@ for entry in nexus-minio-admin:minio nexus-snapshot-reader:snapshot nexus-templa
 done
 
 k apply -f deploy/local/postgres-k3d.yaml
+k apply -f "$e2e/world.yaml"
 k rollout status statefulset/nexus-local-postgres --timeout=180s
 helm upgrade --install nexus deploy/helm/nexus --namespace "$namespace" --skip-crds \
   --wait --wait-for-jobs --timeout 6m -f deploy/helm/nexus/values-dev.yaml -f "$e2e/values-e2e.yaml" \

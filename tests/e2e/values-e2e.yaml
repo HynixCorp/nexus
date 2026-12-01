@@ -7,7 +7,7 @@ operator:
     requests: {cpu: 50m, memory: 64Mi}
 proxy:
   env:
-    - {name: JDK_JAVA_OPTIONS, value: "-XX:ActiveProcessorCount=2"}
+    - {name: JDK_JAVA_OPTIONS, value: "-XX:ActiveProcessorCount=2 -XX:+UseSerialGC -Xmx192m"}
   resources:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {memory: 384Mi}
@@ -19,17 +19,19 @@ minio:
   storage: {size: 2Gi}
 serverTemplates:
   lobby:
-    spec:
-      memoryMB: 768
-      jvmFlags: ["-XX:ActiveProcessorCount=2"]
+    spec: &warm-world
+      memoryMB: 896
+      jvmFlags: ["-XX:ActiveProcessorCount=2", "-XX:+UseSerialGC"]
+      files: &world-files
+        - {source: "configmap://nexus-e2e-world/server.properties", path: server.properties, initialOnly: true}
+        - {source: "configmap://nexus-e2e-world/bukkit.yml", path: bukkit.yml, initialOnly: true}
   fightclub:
-    spec:
-      memoryMB: 768
-      jvmFlags: ["-XX:ActiveProcessorCount=2"]
+    spec: *warm-world
   survival-vanilla:
     spec:
       memoryMB: 1024
-      jvmFlags: ["-XX:ActiveProcessorCount=2"]
+      jvmFlags: ["-XX:ActiveProcessorCount=2", "-XX:+UseSerialGC"]
+      files: *world-files
       lifecycle: {idleTimeoutSeconds: 120, wakeOnPing: true}
       persistence: {backupIntervalSeconds: 0}
       options:

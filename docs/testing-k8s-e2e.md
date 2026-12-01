@@ -17,7 +17,7 @@ If k3d fails because Docker's default bridge pools are full, choose a subnet unu
 NEXUS_E2E_SUBNET=10.126.42.0/24 tests/e2e/up.sh --reuse-images
 ```
 
-The stack uses arm64 images built from the checkout, the Helm development values plus [E2E overrides](../tests/e2e/values-e2e.yaml), and the local Postgres manifest. It uses the Helm chart's authenticated NATS and MinIO settings. The lobby and FightClub fleets each keep one joinable Paper server warm. The survival template uses a 120-second idle deadline and disables periodic snapshots so the test can identify the final offline save.
+The stack uses arm64 images built from the checkout, the Helm development values plus [E2E overrides](../tests/e2e/values-e2e.yaml), and the local Postgres manifest. It uses the Helm chart's authenticated NATS and MinIO settings. The lobby and FightClub fleets each keep one joinable Paper server warm. The fixture seeds flat worlds to reduce startup memory. The survival template uses a 120-second idle deadline and disables periodic snapshots so the test can identify the final offline save.
 
 The runner creates a player-owned server with a fresh slug. It sends that hostname in the Minecraft handshake to the loopback ServiceLB mapping. Local DNS overrides are unnecessary. For an independent lifecycle check via the control plane, run `NEXUS_E2E_WAKE=api tests/e2e/run.sh`. The default checks wake via Velocity status ping.
 
@@ -40,3 +40,11 @@ With the base chart and development values, `helm upgrade --install` created sev
 ### Root-owned private build artifacts prevent plugin loading
 
 Run the jar aggregator with `umask 077` as used by the local bootstrap, then build the two runtime images from those artifacts. Inside the resulting pods, the Velocity plugin and the Paper plugins were owned by root with mode `0600`, while the images ran as UID 1000. Velocity reported `java.nio.file.AccessDeniedException: plugins/nexus-proxy.jar` and still passed its TCP readiness probe. The E2E bootstrap now applies a public umask only to jar assembly. Normalize plugin modes when copying them into the final images and add a runtime-user readability check to the image smoke tests. [Local bootstrap](../deploy/local/up.sh) · [Paper Dockerfile](../deploy/docker/paper-runtime/Dockerfile) · [Velocity Dockerfile](../deploy/docker/velocity/Dockerfile)
+
+### Cold Paper startup exceeded the initial fixture budget
+
+With the 768 MiB Paper fixture cap and normal terrain, the FightClub pod repeatedly died with `OOMKilled` and exit code 137 around spawn generation. The preflight proxy and MinIO pods also recorded `OOMKilled` during that run. The Kubernetes API subsequently returned TLS handshake timeouts. This occurred on a 7.75 GiB Docker Desktop VM shared with other projects. The fixture now uses flat worlds, 896 MiB warm Paper limits, two active processors and Serial GC on each JVM, and a 192 MiB Velocity heap. The first live run used the original values and the retry used the reduced-load fixture. For performance sizing, reproduce with the intended terrain generator and dedicated Docker memory. [World fixture](../tests/e2e/world.yaml) · [E2E values](../tests/e2e/values-e2e.yaml)
+
+### Control plane initially exits while NATS starts
+
+On cold Helm installs, the control plane logged `could not connect to NATS with the configured URL` and restarted while the broker image was being pulled. Velocity also logged `UnknownHostException: nexus-nats` before the headless Service acquired a ready endpoint. Both recovered after JetStream became available. A bounded retry around the initial control-plane broker connection would let the process report unready during dependency startup. [Control-plane startup](../services/cmd/controlplane/main.go#L87) · [NATS Service](../deploy/helm/nexus/templates/nats.yaml#L11)
