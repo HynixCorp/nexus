@@ -36,6 +36,8 @@ var playerName = regexp.MustCompile(`^[A-Za-z0-9_]{1,16}$`)
 
 // Config configures browser origin, JWT signing, upstreams and challenge storage.
 type Config struct {
+	// ValidateLinkIssuer checks the backing workload for scoped lobby tokens.
+	ValidateLinkIssuer                       func(context.Context, platform.Claims) bool
 	Origin                                   string
 	SigningKey                               ed25519.PrivateKey
 	ServiceKey                               ed25519.PublicKey
@@ -173,6 +175,9 @@ func (s *Service) CreateLinkCode(ctx context.Context, req *connect.Request[v1.Cr
 	}
 	if claims.Role != "lobby" && claims.Role != "proxy" {
 		return nil, rpcError(connect.CodePermissionDenied, "only lobbies and proxies can issue codes")
+	}
+	if claims.ServerUID != "" && (s.config.ValidateLinkIssuer == nil || !s.config.ValidateLinkIssuer(ctx, claims)) {
+		return nil, rpcError(connect.CodeUnauthenticated, "lobby credential has no active MinecraftServer")
 	}
 	player, err := normalizePlayer(req.Msg.Player.GetUuid(), req.Msg.Player.GetName())
 	if err != nil {

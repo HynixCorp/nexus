@@ -13,6 +13,7 @@ import (
 	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
 	"github.com/InfinityZ25/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/InfinityZ25/nexus/services/internal/platform"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -194,4 +195,53 @@ func BrowserClaims(ctx context.Context, req connect.AnyRequest) (claims platform
 		return claims, true, denied
 	}
 	return claims, true, nil
+}
+
+// FilterBrowserResponse removes internal routes and private metadata from browser
+// responses. The control plane invokes this only after BrowserClaims handles a call.
+func FilterBrowserResponse(req connect.AnyRequest, response connect.AnyResponse) {
+	switch msg := response.Any().(type) {
+	case *v1.ListServersResponse:
+		list, ok := req.Any().(*v1.ListServersRequest)
+		if !ok {
+			return
+		}
+		for i, server := range msg.Servers {
+			if list.PublicOnly {
+				msg.Servers[i] = publicServer(server)
+			} else {
+				msg.Servers[i] = withoutPodAddress(server)
+			}
+		}
+	case *v1.CreateServerResponse:
+		msg.Server = withoutPodAddress(msg.Server)
+	case *v1.UpdateServerResponse:
+		msg.Server = withoutPodAddress(msg.Server)
+	case *v1.StartServerResponse:
+		msg.Server = withoutPodAddress(msg.Server)
+	case *v1.StopServerResponse:
+		msg.Server = withoutPodAddress(msg.Server)
+	}
+}
+
+func withoutPodAddress(server *v1.Server) *v1.Server {
+	if server == nil || server.Address == nil {
+		return server
+	}
+	clean := proto.CloneOf(server)
+	clean.Address = nil
+	return clean
+}
+
+func publicServer(server *v1.Server) *v1.Server {
+	if server == nil {
+		return nil
+	}
+	return &v1.Server{
+		Id: server.Id, Slug: server.Slug, DisplayName: server.DisplayName,
+		Description: server.Description, Kind: server.Kind, GameType: server.GameType,
+		Visibility: server.Visibility, Hostnames: server.Hostnames, Phase: server.Phase,
+		GameState: server.GameState, Region: server.Region,
+		OnlinePlayers: server.OnlinePlayers, MaxPlayers: server.MaxPlayers,
+	}
 }

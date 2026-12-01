@@ -97,7 +97,7 @@ func NewPostgresStore(ctx context.Context, db *pgxpool.Pool) (*PostgresStore, er
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback(ctx)
+	defer tx.Rollback(context.WithoutCancel(ctx))
 	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(1308925201)"); err != nil {
 		return nil, err
 	}
