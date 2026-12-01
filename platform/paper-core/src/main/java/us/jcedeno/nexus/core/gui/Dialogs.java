@@ -24,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickCallback;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
@@ -136,11 +137,14 @@ public final class Dialogs implements Listener, AutoCloseable {
 
     @Override
     public void close() {
-        Schedulers.sync(plugin, () -> {
-            closed = true;
-            HandlerList.unregisterAll(this);
-            List.copyOf(pending.values()).forEach(active -> active.cancel(true));
-        });
+        if (Bukkit.isPrimaryThread()) closeOnMain();
+        else Schedulers.sync(plugin, this::closeOnMain);
+    }
+
+    private void closeOnMain() {
+        closed = true;
+        HandlerList.unregisterAll(this);
+        List.copyOf(pending.values()).forEach(active -> active.cancel(true));
     }
 
     private <T> CompletableFuture<Optional<T>> show(
