@@ -26,6 +26,12 @@ tasks.processResources {
 
 tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJar") {
     archiveClassifier = "all"
+    // Paper 26.3 ships protobuf-java 4.29 on the server classpath and plugin classloaders are parent-first,
+    // so our newer generated code would bind to the old runtime and fail its gencode/runtime check.
+    // EVERY Paper plugin relocates protobuf to the single copy bundled in nexus-core: nexus-core rewrites and
+    // bundles the runtime + generated classes; dependent plugins (compileOnly) only get their references rewritten
+    // and resolve the classes from nexus-core via `join-classpath`.
+    relocate("com.google.protobuf", "us.jcedeno.nexus.core.lib.protobuf")
     filesMatching("META-INF/services/**") { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
     mergeServiceFiles()
 }

@@ -18,6 +18,7 @@ tasks.shadowJar {
     relocate("io.nats", "$base.nats")
     relocate("org.spongepowered.configurate", "$base.configurate")
     relocate("com.github.benmanes.caffeine", "$base.caffeine")
-    // NOTE: protobuf + nexus client/protocol classes are NOT relocated: dependent plugins
-    // (lobby, games) compile against them and resolve them from nexus-core's classloader.
+    // NOTE: nexus client/protocol classes keep their package: dependent plugins (lobby, games) compile against
+    // them and resolve them from nexus-core's classloader. com.google.protobuf is relocated for ALL Paper plugins
+    // in the nexus.paper-plugin convention (Paper 26.3 bundles an older protobuf-java on the parent classpath).
 }
