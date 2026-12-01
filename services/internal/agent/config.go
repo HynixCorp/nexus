@@ -26,16 +26,16 @@ const (
 
 // Config describes a single Paper instance and its runtime dependencies.
 type Config struct {
-	Identity                             *pb.ServerIdentity
-	DataDir, PluginDir, Namespace, PodIP string
-	VelocitySecret, ControlToken         string
-	MemoryMB, RetainSnapshots            int
-	Snapshot                             bool
-	SnapshotPrefix                       string
-	BackupInterval, Grace                time.Duration
-	Plugins                              []string
-	Templates                            []api.TemplateFile
-	S3Endpoint, S3Bucket, S3Region       string
+	Identity                                     *pb.ServerIdentity
+	DataDir, PluginDir, Namespace, PodIP, PodUID string
+	VelocitySecret, ControlToken                 string
+	MemoryMB, RetainSnapshots                    int
+	Snapshot                                     bool
+	SnapshotPrefix                               string
+	BackupInterval, Grace                        time.Duration
+	Plugins                                      []string
+	Templates                                    []api.TemplateFile
+	S3Endpoint, S3Bucket, S3Region               string
 }
 
 // LoadConfig parses the operator's environment plus local runtime overrides.
@@ -67,6 +67,7 @@ func readConfig(env func(string) string) (Config, error) {
 		},
 		DataDir: valueOr(env("NEXUS_DATA_DIR"), "/data"), PluginDir: valueOr(env("NEXUS_PLUGIN_DIR"), "/opt/nexus/plugins"),
 		Namespace:      valueOr(env("NEXUS_POD_NAMESPACE"), env("POD_NAMESPACE")),
+		PodUID:         env("NEXUS_POD_UID"),
 		PodIP:          valueOr(env("NEXUS_POD_IP"), env("POD_IP")),
 		VelocitySecret: env("NEXUS_VELOCITY_SECRET"), ControlToken: env("NEXUS_TOKEN"),
 		S3Endpoint: env("NEXUS_S3_ENDPOINT"), S3Bucket: env("NEXUS_S3_BUCKET"),

@@ -24,15 +24,22 @@ import (
 
 const snapshotSuffix = ".tar.zst"
 
+type receipt struct {
+	PodUID       string `json:"pod_uid,omitempty"`
+	RetirementID string `json:"retirement_id,omitempty"`
+	Kind         string `json:"kind,omitempty"`
+}
 type snapshotManifest struct {
-	Key       string    `json:"key"`
-	Size      int64     `json:"size"`
-	SHA256    string    `json:"sha256"`
-	CreatedAt time.Time `json:"created_at"`
+	receipt
+	Uninitialized bool      `json:"uninitialized,omitempty"`
+	Key           string    `json:"key"`
+	Size          int64     `json:"size"`
+	SHA256        string    `json:"sha256"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 func (m snapshotManifest) ref() api.SnapshotRef {
-	return api.SnapshotRef{Key: m.Key, SizeBytes: m.Size, SHA256: m.SHA256, Time: metav1.NewTime(m.CreatedAt)}
+	return api.SnapshotRef{Kind: m.Kind, PodUID: m.PodUID, RetirementID: m.RetirementID, Key: m.Key, SizeBytes: m.Size, SHA256: m.SHA256, Time: metav1.NewTime(m.CreatedAt)}
 }
 
 type snapshots struct {
@@ -109,7 +116,11 @@ func (s snapshots) restore(ctx context.Context, data *os.Root, manifest snapshot
 }
 
 func (s snapshots) save(ctx context.Context, data *os.Root, now time.Time) (snapshotManifest, error) {
-	manifest := snapshotManifest{CreatedAt: now.UTC()}
+	return s.saveWithReceipt(ctx, data, now, receipt{Kind: "periodic"})
+}
+
+func (s snapshots) saveWithReceipt(ctx context.Context, data *os.Root, now time.Time, proof receipt) (snapshotManifest, error) {
+	manifest := snapshotManifest{Uninitialized: proof.Kind == "restore-unchanged", receipt: proof, CreatedAt: now.UTC()}
 	manifest.Key = s.prefix + "/snapshots/" + manifest.CreatedAt.Format(time.RFC3339Nano) + snapshotSuffix
 	hash := sha256.New()
 	input, output := io.Pipe()
@@ -127,6 +138,10 @@ func (s snapshots) save(ctx context.Context, data *os.Root, now time.Time) (snap
 	}
 	manifest.Size = counter.size
 	manifest.SHA256 = hex.EncodeToString(hash.Sum(nil))
+	return s.publish(ctx, manifest)
+}
+
+func (s snapshots) publish(ctx context.Context, manifest snapshotManifest) (snapshotManifest, error) {
 	body, err := json.Marshal(manifest)
 	if err != nil {
 		return snapshotManifest{}, err

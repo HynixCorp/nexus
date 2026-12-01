@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -31,14 +32,16 @@ type localService struct {
 	address  *pb.Address
 	events   *eventBus
 
-	latest   atomic.Pointer[pb.ServerHeartbeatEvent]
-	active   atomic.Bool
-	ready    atomic.Bool
-	drain    atomic.Bool
-	recycle  atomic.Bool
-	stopping atomic.Bool
-	changed  chan struct{}
-	requests chan shutdownRequest
+	latest                        atomic.Pointer[pb.ServerHeartbeatEvent]
+	active                        atomic.Bool
+	ready                         atomic.Bool
+	drain                         atomic.Bool
+	drainMu                       sync.Mutex
+	requestID, deliveredID, ackID string
+	recycle                       atomic.Bool
+	stopping                      atomic.Bool
+	changed                       chan struct{}
+	requests                      chan shutdownRequest
 }
 
 func newLocal(cfg Config, address string, bus *eventBus) *localService {
@@ -67,13 +70,21 @@ func (s *localService) Heartbeat(_ context.Context, request *connect.Request[pb.
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid heartbeat values"))
 	}
 	id := s.identity
+	s.drainMu.Lock()
+	defer s.drainMu.Unlock()
+	draining := s.draining()
+	s.ackID = ""
+	if draining && s.deliveredID == s.requestID && heartbeat.GetMetadata()["nexus.drainClosed"] == "true" && heartbeat.OpenSlots == 0 && len(heartbeat.Players) == 0 {
+		s.ackID = s.requestID
+	}
+	s.deliveredID = s.requestID
 	s.latest.Store(&pb.ServerHeartbeatEvent{
 		ServerId: id.ServerId, Kind: id.Kind, GameType: id.GameType, Fleet: id.Fleet, Region: id.Region,
 		Address: s.address, At: timestamppb.Now(), Heartbeat: heartbeat,
 	})
 	wake(s.changed)
 	s.events.heartbeat()
-	return connect.NewResponse(&pb.HeartbeatResponse{DrainRequested: s.draining()}), nil
+	return connect.NewResponse(&pb.HeartbeatResponse{DrainRequested: draining}), nil
 }
 
 func (s *localService) ReportMatchResult(_ context.Context, request *connect.Request[pb.ReportMatchResultRequest]) (*connect.Response[pb.ReportMatchResultResponse], error) {
@@ -106,6 +117,20 @@ func (s *localService) RequestShutdown(_ context.Context, request *connect.Reque
 		s.events.heartbeat()
 	}
 	return connect.NewResponse(&pb.RequestShutdownResponse{}), nil
+}
+
+func (s *localService) setRequest(drain bool, id string) {
+	s.drainMu.Lock()
+	defer s.drainMu.Unlock()
+	if !drain {
+		id = ""
+	}
+	if s.requestID != id {
+		s.ackID = ""
+		s.deliveredID = ""
+		s.requestID = id
+	}
+	s.setDrain(drain)
 }
 
 func (s *localService) setDrain(value bool) {

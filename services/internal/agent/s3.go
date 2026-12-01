@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -32,7 +34,19 @@ type s3Store struct {
 	transfer *transfermanager.Client
 }
 
-func newS3Store(ctx context.Context, cfg Config) (*s3Store, error) {
+// ManifestReader reads validated snapshot references with the operator's ambient S3 identity.
+func ManifestReader(ctx context.Context, endpoint, region string) (func(context.Context, string, string) (api.SnapshotRef, error), error) {
+	store, err := newS3Store(ctx, Config{S3Endpoint: endpoint, S3Region: region})
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, bucket, prefix string) (api.SnapshotRef, error) {
+		m, err := (snapshots{store: store, bucket: bucket, prefix: strings.TrimSuffix(prefix, "/")}).latest(ctx)
+		return m.ref(), err
+	}, nil
+}
+
+func newS3Store(ctx context.Context, cfg Config, credentials ...func(*awsconfig.LoadOptions) error) (*s3Store, error) {
 	if cfg.S3Endpoint != "" {
 		endpoint, err := url.Parse(cfg.S3Endpoint)
 		if err != nil || endpoint.Host == "" || (endpoint.Scheme != "https" && endpoint.Scheme != "http") {
@@ -41,9 +55,10 @@ func newS3Store(ctx context.Context, cfg Config) (*s3Store, error) {
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = 30 * time.Second
-	awsCfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.S3Region),
+	options := []func(*awsconfig.LoadOptions) error{awsconfig.WithRegion(cfg.S3Region),
 		awsconfig.WithHTTPClient(&http.Client{Transport: transport}),
-	)
+	}
+	awsCfg, err := awsconfig.LoadDefaultConfig(ctx, append(options, credentials...)...)
 	if err != nil {
 		return nil, fmt.Errorf("configure S3: %w", err)
 	}

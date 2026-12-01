@@ -141,7 +141,7 @@ func TestServerWatchAndPatchStayScoped(t *testing.T) {
 	defer cancel()
 	resource := serverResource{client.Resource(api.GroupVersion.WithResource("minecraftservers")).Namespace("nexus"), "test"}
 	var drains []bool
-	if err := resource.watchOnce(ctx, func(value bool) { drains = append(drains, value) }); err != nil && !errors.Is(err, context.Canceled) {
+	if err := resource.watchOnce(ctx, func(a map[string]string) { drains = append(drains, a[api.AnnotationDrainRequested] == "true") }); err != nil && !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	if len(drains) != 2 || drains[0] || !drains[1] {

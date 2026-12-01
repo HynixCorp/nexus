@@ -41,7 +41,7 @@ func startPaper(cfg Config, args []string) (paperProcess, error) {
 	child.Dir = cfg.DataDir
 	child.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		key, _, _ := strings.Cut(entry, "=")
-		return key == "NEXUS_VELOCITY_SECRET" || strings.HasPrefix(key, "AWS_") ||
+		return key == "NEXUS_VELOCITY_SECRET" || strings.HasPrefix(key, "AWS_") || strings.HasPrefix(key, "NEXUS_TEMPLATE_AWS_") ||
 			(key == "NEXUS_TOKEN" && cfg.Identity.Kind != pb.ServerKind_SERVER_KIND_LOBBY)
 	})
 	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

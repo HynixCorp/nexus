@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 	"io/fs"
 	"log/slog"
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
@@ -27,6 +30,8 @@ type runtime struct {
 	metrics    *metrics
 	log        *slog.Logger
 	lastBackup map[string]string
+	saveID     atomic.Pointer[string]
+	templates  objectStore
 }
 
 // Run prepares the world, supervises Paper and performs a graceful shutdown when ctx is canceled.
@@ -64,9 +69,28 @@ func Run(ctx context.Context, cfg Config, cmd []string, forward <-chan os.Signal
 		cfg: cfg, service: service, metrics: metrics, log: logger,
 		report: annotations{log: logger, applied: make(map[string]string)},
 	}
+	runCtx, stopRun := context.WithCancel(ctx)
+	defer stopRun()
 	if cluster != nil {
 		r.report.patch = cluster.patch
-		go cluster.watchDrain(workers, logger, service.setDrain)
+		observe := func(a map[string]string) {
+			id := a[api.AnnotationRetirementID]
+			service.setRequest(a[api.AnnotationDrainRequested] == "true", id)
+			if cfg.Snapshot && id != "" && a[api.AnnotationSaveRequest] == id {
+				r.saveID.Store(&id)
+				stopRun()
+			}
+		}
+		if cfg.Snapshot {
+			read, cancel := context.WithTimeout(ctx, 5*time.Second)
+			obj, err := cluster.read(read)
+			cancel()
+			if err != nil {
+				return err
+			}
+			observe(obj.GetAnnotations())
+		}
+		go cluster.watchDrain(workers, logger, observe)
 	}
 	r.report.report(ctx, "restoring", nil, nil)
 	data, unlock, err := lockData(cfg.DataDir)
@@ -80,9 +104,29 @@ func Run(ctx context.Context, cfg Config, cmd []string, forward <-chan os.Signal
 		return err
 	}
 	r.store = store
-	prepareCtx, cancelPrepare := context.WithTimeout(ctx, 15*time.Minute)
+	if r.saveID.Load() != nil {
+		return r.retireBeforeStart()
+	}
+	for _, file := range cfg.Templates {
+		u, err := url.Parse(file.Source)
+		if err == nil && u.Scheme == "s3" {
+			key, secret := os.Getenv("NEXUS_TEMPLATE_AWS_ACCESS_KEY_ID"), os.Getenv("NEXUS_TEMPLATE_AWS_SECRET_ACCESS_KEY")
+			if key == "" || secret == "" {
+				return fmt.Errorf("S3 templates require template reader credentials")
+			}
+			r.templates, err = newS3Store(ctx, cfg, awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(key, secret, "")))
+			if err != nil {
+				return err
+			}
+			break
+		}
+	}
+	prepareCtx, cancelPrepare := context.WithTimeout(runCtx, 15*time.Minute)
 	err = r.prepare(prepareCtx)
 	cancelPrepare()
+	if r.saveID.Load() != nil {
+		return r.retireBeforeStart()
+	}
 	if err != nil {
 		return fmt.Errorf("prepare Paper: %w", err)
 	}
@@ -91,8 +135,17 @@ func Run(ctx context.Context, cfg Config, cmd []string, forward <-chan os.Signal
 	}
 
 	r.report.report(ctx, "starting", nil, nil)
+	if r.saveID.Load() != nil {
+		return r.retireBeforeStart()
+	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if cfg.Snapshot {
+		// The marker is the boundary after which local bytes may contain JVM writes.
+		if err := markInitialized(r.data); err != nil {
+			return err
+		}
 	}
 	service.active.Store(true)
 	paper, err := startPaper(cfg, cmd)
@@ -100,7 +153,7 @@ func Run(ctx context.Context, cfg Config, cmd []string, forward <-chan os.Signal
 		return fmt.Errorf("start Paper: %w", err)
 	}
 	defer service.active.Store(false)
-	return r.supervise(ctx, paper, forward)
+	return r.supervise(runCtx, paper, forward)
 }
 
 func (r *runtime) prepare(ctx context.Context) error {
@@ -111,6 +164,11 @@ func (r *runtime) prepare(ctx context.Context) error {
 		case err == nil:
 			if !info.Mode().IsRegular() {
 				return fmt.Errorf("invalid data initialization marker")
+			}
+			// A previous container initialized this emptyDir. Preserve its offline
+			// world before making any changes or starting another JVM.
+			if _, err := r.saveSnapshot(ctx, "recovery"); err != nil {
+				return err
 			}
 			restored = true
 		case !errors.Is(err, fs.ErrNotExist):
@@ -130,13 +188,13 @@ func (r *runtime) prepare(ctx context.Context) error {
 				if err != nil {
 					return err
 				}
-				restored = true
+				restored = !manifest.Uninitialized
 				r.log.Info("snapshot restored", "key", manifest.Key, "bytes", manifest.Size)
 			}
 		}
 	}
 	mount := valueOr(os.Getenv("NEXUS_TEMPLATE_DIR"), templateMount)
-	if err := applyTemplates(ctx, r.data, r.store.store, mount, r.cfg.Templates, restored); err != nil {
+	if err := applyTemplates(ctx, r.data, r.templates, mount, r.cfg.Templates, restored); err != nil {
 		return err
 	}
 	if err := installPlugins(r.data, r.cfg); err != nil {
@@ -144,9 +202,6 @@ func (r *runtime) prepare(ctx context.Context) error {
 	}
 	if err := renderPaper(r.data, r.cfg); err != nil {
 		return err
-	}
-	if r.cfg.Snapshot {
-		return markInitialized(r.data)
 	}
 	return nil
 }
@@ -199,7 +254,7 @@ func (r *runtime) supervise(ctx context.Context, paper paperProcess, forward <-c
 			return r.shutdown(paper, backup, true)
 		case <-r.service.changed:
 			// A first heartbeat or a changed drain flag is handled immediately.
-			if !r.service.ready.Load() || r.service.draining() != (r.report.applied[api.AnnotationAgentState] == "draining") {
+			if r.service.draining() || !r.service.ready.Load() || r.service.draining() != (r.report.applied[api.AnnotationAgentState] == "draining") {
 				r.observe(ctx)
 			}
 		case <-status.C:
@@ -258,7 +313,20 @@ func (r *runtime) observe(ctx context.Context) {
 	if event != nil {
 		r.service.ready.Store(true)
 	}
-	r.report.report(ctx, r.phase(), r.lastBackup, event)
+	s := r.service
+	s.drainMu.Lock()
+	event = s.latest.Load()
+	extra := make(map[string]string, len(r.lastBackup)+3)
+	for k, v := range r.lastBackup {
+		extra[k] = v
+	}
+	if s.requestID != "" && event != nil {
+		extra[api.AnnotationDrainAck] = s.ackID
+		extra[api.AnnotationPlayers] = fmt.Sprint(len(event.GetHeartbeat().GetPlayers()))
+		extra[api.AnnotationGameState] = strings.TrimPrefix(event.GetHeartbeat().GetGameState().String(), "GAME_STATE_")
+	}
+	s.drainMu.Unlock()
+	r.report.report(ctx, r.phase(), extra, event)
 }
 
 func (r *runtime) shutdown(paper paperProcess, backup <-chan backupResult, recycle bool) error {
@@ -318,12 +386,59 @@ func (r *runtime) shutdown(paper paperProcess, backup <-chan backupResult, recyc
 
 func (r *runtime) saveSnapshot(ctx context.Context, operation string) (snapshotManifest, error) {
 	start := time.Now()
-	manifest, err := r.store.save(ctx, r.data, start)
+	proof := receipt{Kind: "periodic", PodUID: r.cfg.PodUID}
+	if id := r.saveID.Load(); operation == "hibernate" && id != nil {
+		proof.Kind = "final"
+		proof.RetirementID = *id
+	}
+	manifest, err := r.store.saveWithReceipt(ctx, r.data, start, proof)
 	r.metrics.record(operation, start, transferred(manifest, err))
 	if err == nil {
 		r.log.Info("snapshot committed", "operation", operation, "key", manifest.Key, "bytes", manifest.Size)
 	}
 	return manifest, err
+}
+
+// A restart during a failed final upload still has the initialized local world.
+// A partial first restore has no initialized marker. Its files must never be uploaded.
+func (r *runtime) retireBeforeStart() error {
+	ctx, cancel := context.WithTimeout(context.Background(), r.cfg.Grace)
+	defer cancel()
+	id := *r.saveID.Load()
+	latest, err := r.store.latest(ctx)
+	if err != nil && !errors.Is(err, errObjectMissing) {
+		return err
+	}
+	if latest.RetirementID == id && latest.PodUID == r.cfg.PodUID && (latest.Kind == "final" || latest.Kind == "restore-unchanged") {
+		return nil
+	}
+	_, statErr := r.data.Lstat(initialized)
+	switch {
+	case statErr == nil:
+		latest, err = r.saveSnapshot(ctx, "hibernate")
+	case !errors.Is(statErr, fs.ErrNotExist):
+		return statErr
+	case errors.Is(err, errObjectMissing):
+		// First boot: represent the never-started world with a valid empty archive.
+		tmp, e := os.MkdirTemp("", "nexus-unstarted-")
+		if e != nil {
+			return e
+		}
+		defer os.RemoveAll(tmp)
+		root, e := os.OpenRoot(tmp)
+		if e != nil {
+			return e
+		}
+		defer root.Close()
+		latest, err = r.store.saveWithReceipt(ctx, root, time.Now(), receipt{r.cfg.PodUID, id, "restore-unchanged"})
+	default:
+		latest.receipt = receipt{r.cfg.PodUID, id, "restore-unchanged"}
+		latest, err = r.store.publish(ctx, latest)
+	}
+	if err != nil {
+		return err
+	}
+	return r.reportFinalSnapshot(ctx, latest)
 }
 
 func (r *runtime) reportFinalSnapshot(ctx context.Context, manifest snapshotManifest) error {
@@ -389,13 +504,9 @@ func configureSnapshots(ctx context.Context, cfg Config) (snapshots, error) {
 	if cfg.Snapshot && (cfg.SnapshotPrefix == "" || cfg.S3Bucket == "") {
 		return snapshots{}, fmt.Errorf("snapshot mode requires NEXUS_S3_BUCKET and NEXUS_SERVER_ID or NEXUS_SNAPSHOT_PREFIX")
 	}
-	needsStore := cfg.Snapshot
-	for _, template := range cfg.Templates {
-		source, err := url.Parse(template.Source)
-		needsStore = needsStore || (err == nil && source.Scheme == "s3")
-	}
+
 	s := snapshots{bucket: cfg.S3Bucket, prefix: cfg.SnapshotPrefix, retain: cfg.RetainSnapshots}
-	if needsStore {
+	if cfg.Snapshot {
 		store, err := newS3Store(ctx, cfg)
 		if err != nil {
 			return snapshots{}, err

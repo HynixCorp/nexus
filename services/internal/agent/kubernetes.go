@@ -64,11 +64,11 @@ func (s *serverResource) patch(ctx context.Context, annotations map[string]strin
 	if err != nil {
 		return err
 	}
-	_, err = s.client.Patch(ctx, s.name, types.MergePatchType, body, metav1.PatchOptions{})
+	_, err = s.client.Patch(ctx, s.name, types.MergePatchType, body, metav1.PatchOptions{FieldManager: "nexus-agent"})
 	return err
 }
 
-func (s *serverResource) watchDrain(ctx context.Context, logger *slog.Logger, onChange func(bool)) {
+func (s *serverResource) watchDrain(ctx context.Context, logger *slog.Logger, onChange func(map[string]string)) {
 	delay := time.Second
 	for ctx.Err() == nil {
 		if err := s.watchOnce(ctx, onChange); err != nil && ctx.Err() == nil {
@@ -86,14 +86,17 @@ func (s *serverResource) watchDrain(ctx context.Context, logger *slog.Logger, on
 	}
 }
 
-func (s *serverResource) watchOnce(ctx context.Context, onChange func(bool)) error {
+func (s *serverResource) read(ctx context.Context) (*unstructured.Unstructured, error) {
+	return s.client.Get(ctx, s.name, metav1.GetOptions{})
+}
+func (s *serverResource) watchOnce(ctx context.Context, onChange func(map[string]string)) error {
 	readCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	obj, err := s.client.Get(readCtx, s.name, metav1.GetOptions{})
 	cancel()
 	if err != nil {
 		return err
 	}
-	onChange(obj.GetAnnotations()[api.AnnotationDrainRequested] == "true")
+	onChange(obj.GetAnnotations())
 	timeout := int64(120)
 	watchCtx, stopWatch := context.WithTimeout(ctx, 125*time.Second)
 	defer stopWatch()
@@ -109,10 +112,10 @@ func (s *serverResource) watchOnce(ctx context.Context, onChange func(bool)) err
 		switch event.Type {
 		case watch.Modified, watch.Added:
 			if obj, ok := event.Object.(*unstructured.Unstructured); ok && obj.GetName() == s.name {
-				onChange(obj.GetAnnotations()[api.AnnotationDrainRequested] == "true")
+				onChange(obj.GetAnnotations())
 			}
 		case watch.Deleted:
-			onChange(true)
+			onChange(map[string]string{api.AnnotationDrainRequested: "true"})
 			return nil
 		case watch.Error:
 			return fmt.Errorf("MinecraftServer watch returned an error event")
