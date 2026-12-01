@@ -47,7 +47,11 @@ spec:
           image: {{ .Values.nats.image | quote }}
           args: ["-c", "/etc/nexus-nats/nats.conf"]
           env:
-            {{- range $role := list "controlplane" "proxy" "agent" "lobby" }}
+            {{- $roles := list "controlplane" "proxy" }}
+            {{- if not .Values.nats.perServer.enabled }}
+            {{- $roles = concat $roles (list "agent" "lobby") }}
+            {{- end }}
+            {{- range $role := $roles }}
             - name: NATS_{{ upper $role }}_PASSWORD
               valueFrom:
                 secretKeyRef:

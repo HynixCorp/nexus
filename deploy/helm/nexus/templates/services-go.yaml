@@ -72,6 +72,23 @@ spec:
               value: "$(POD_NAMESPACE)"
             - name: NEXUS_LEASE_NAME
               value: {{ $resource | quote }}
+            - {name: NEXUS_PAPER_MODERATION, value: {{ $.Values.auth.paperModeration | quote }}}
+            - {name: NEXUS_WORKLOAD_TOKEN_TTL, value: {{ $.Values.auth.workloadTokenTTL | quote }}}
+            {{- with $.Values.nats.perServer }}
+            {{- if .enabled }}
+            {{- $endpoint := .workloadURL }}
+            {{- if $.Values.nats.enabled }}
+            {{- $endpoint = default (printf "nats://%s-nats:4222" (include "nexus.fullname" $)) $endpoint }}
+            {{- if ne .account "$G" }}
+            {{- fail "bundled NATS places per-server logins in the $G account" }}
+            {{- end }}
+            {{- end }}
+            - {name: NEXUS_NATS_WORKLOAD_URL, value: {{ required "nats.perServer.workloadURL is required with external NATS" $endpoint | quote }}}
+            - {name: NEXUS_NATS_AUTH_ACCOUNT, value: {{ .account | quote }}}
+            - {name: NEXUS_NATS_AUTH_SIGNING_SEED_FILE, value: /var/run/nexus/nats-auth/account.seed}
+            - {name: NEXUS_NATS_AUTH_CURVE_SEED_FILE, value: /var/run/nexus/nats-auth/curve.seed}
+            {{- end }}
+            {{- end }}
             - name: NEXUS_PLAY_DOMAIN
               value: {{ $.Values.global.playDomain | quote }}
             - name: NEXUS_DATABASE_URL
@@ -104,8 +121,12 @@ spec:
             {{- end }}
             {{- end }}
             {{- else if eq $name "operator" }}
+            - {name: NEXUS_NATS_PER_SERVER, value: {{ $.Values.nats.perServer.enabled | quote }}}
+            - {name: NEXUS_PAPER_MODERATION, value: {{ $.Values.auth.paperModeration | quote }}}
+            {{- if not $.Values.nats.perServer.enabled }}
             - {name: NEXUS_NATS_SECRET, value: {{ include "nexus.natsSecret" (dict "root" $ "role" "agent") | quote }}}
             - {name: NEXUS_LOBBY_NATS_SECRET, value: {{ include "nexus.natsSecret" (dict "root" $ "role" "lobby") | quote }}}
+            {{- end }}
             - {name: NEXUS_CREDENTIAL_WAIT, value: {{ $config.credentialWait | quote }}}
             - {name: NEXUS_NAMESPACE, value: "$(POD_NAMESPACE)"}
             - {name: NEXUS_CONTROLPLANE_URL, value: {{ include "nexus.controlplaneURL" $ | quote }}}
@@ -129,6 +150,9 @@ spec:
           {{- if eq $name "controlplane" }}
           volumeMounts:
             - {name: signing, mountPath: /var/run/nexus/signing, readOnly: true}
+            {{- if $.Values.nats.perServer.enabled }}
+            - {name: nats-auth, mountPath: /var/run/nexus/nats-auth, readOnly: true}
+            {{- end }}
             {{- if $.Values.auth.web.origin }}
             - {name: web-signing, mountPath: /var/run/nexus/web-signing, readOnly: true}
             {{- end }}
@@ -152,6 +176,11 @@ spec:
             secretName: {{ include "nexus.jwtSecret" $ | quote }}
             items:
               - {key: {{ $.Values.auth.jwt.key | quote }}, path: key.pem}
+        {{- if $.Values.nats.perServer.enabled }}
+        - name: nats-auth
+          secret:
+            secretName: {{ required "nats.perServer.signingSecret is required with per-server NATS credentials" $.Values.nats.perServer.signingSecret | quote }}
+        {{- end }}
         {{- if $.Values.auth.web.origin }}
         - name: web-signing
           secret:

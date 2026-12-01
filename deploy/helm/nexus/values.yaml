@@ -7,6 +7,13 @@ global:
   playDomain: play.localhost
 
 auth:
+  # Managed Paper servers enforce mutes and take reports. Lobby, Persistent,
+  # Minigame and CustomGame pods then receive NEXUS_MODERATION_ENABLED, a
+  # server-scoped control-plane token and the two moderation event subjects.
+  paperModeration: false
+  # Lifetime of issued workload tokens. The control plane renews the stored
+  # token at half of this; the pod agent reloads it without a restart.
+  workloadTokenTTL: 24h
   jwt:
     existingSecret: nexus-jwt
     key: private-key.pem
@@ -125,7 +132,28 @@ nats:
   resources:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {memory: 512Mi}
-  # Each Secret holds NEXUS_NATS_URL and, for bundled NATS, password.
+  # Per-server broker credentials through a NATS auth callout answered by the
+  # control plane. Each game pod logs in as nexus-server-<id> with the password
+  # in its own nexus-nats-server-<id> Secret and may publish only its own
+  # heartbeat, match results and nexus_servers key. Replaces the shared agent
+  # and lobby users.
+  perServer:
+    enabled: false
+    # Broker URL written into workload Secrets, without credentials. Required
+    # for external NATS; bundled NATS defaults to its release Service.
+    workloadURL: ""
+    # Broker account that game workloads join. Bundled NATS uses $G.
+    account: "$G"
+    # Secret with account.seed and curve.seed, mounted only into the control plane.
+    # Create both with: controlplane nats-keys <new-directory>
+    signingSecret: nexus-nats-workload-auth
+    # Public keys printed by that command, trusted by bundled NATS.
+    issuer: ""
+    xkey: ""
+    # Seconds the broker waits for the control plane to authorize a login.
+    timeoutSeconds: 4
+  # Each Secret holds NEXUS_NATS_URL and, for bundled NATS, password. The agent
+  # and lobby Secrets are unused when perServer is enabled.
   credentials:
     controlplane: nexus-nats-controlplane
     proxy: nexus-nats-proxy
@@ -256,7 +284,7 @@ serverTemplates:
       lifecycle: {idleTimeoutSeconds: 600, wakeOnPing: true}
       persistence: {mode: Snapshot, retainSnapshots: 5}
       options:
-        - {key: wakeOnJoin, label: Wake on player join, type: bool, defaultValue: "true"}
+        - {key: wakeOnJoin, displayName: Wake on player join, type: bool, defaultValue: "true"}
       placement: {priorityClassName: nexus-free}
 
 serverFleets:
