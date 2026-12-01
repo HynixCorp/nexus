@@ -176,6 +176,13 @@ func TestCustomDomainRequiresBothProofsAndInvalidatesCache(t *testing.T) {
 		alias: challenge.Msg.CnameTarget + ".",
 	}
 	must(t, s.verifyDomains(t.Context()))
+	if reply := resolve(t, s, host, "", false, false); reply.Server != nil {
+		t.Fatalf("a claim that just failed was rechecked before its backoff: %v", reply)
+	}
+	// Renewing the lease, as the dashboard does after a DNS change, resets the backoff.
+	_, err = s.AddCustomDomain(lobby(t), req)
+	must(t, err)
+	must(t, s.verifyDomains(t.Context()))
 	route := resolve(t, s, host, "", false, false)
 	if route.Server.GetId() != server.Id || !slices.Contains(route.Server.Hostnames, host) {
 		t.Fatalf("verified domain did not resolve: %v", route)

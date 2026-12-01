@@ -308,7 +308,39 @@ const (
 	domainRetry = time.Hour
 	// domainFailures is the number of consecutive definitive failures that unverify a route.
 	domainFailures = 3
+	// domainPendingMin and domainPendingMax bound the exponential backoff between
+	// DNS checks of an unproven claim or challenge. Renewing the lease resets it.
+	domainPendingMin = time.Minute
+	domainPendingMax = time.Hour
+	// domainRevalidateBatch and domainPendingBatch cap the verified routes and the
+	// unproven claims one verification pass handles. Verified routes have their
+	// own share so pending claims can never crowd out their revalidation.
+	domainRevalidateBatch = 32
+	domainPendingBatch    = 64
+	// domainWorkers is the number of concurrent DNS checks in one pass. With 5s
+	// lookups a full pass needs about (32+64)/16*5s = 30s of its one-minute budget.
+	domainWorkers = 16
+	// domainLookupTimeout bounds the DNS lookups of one check.
+	domainLookupTimeout = 5 * time.Second
+	// domainChallengeLimit caps concurrent pending challenges against one hostname.
+	domainChallengeLimit = 4
 )
+
+// pendingRetry returns when an unproven claim with the given number of
+// consecutive failed checks is next checked: exponential backoff from
+// domainPendingMin to domainPendingMax, never later than the lease end so an
+// abandoned claim is released on time.
+func pendingRetry(now time.Time, failures int, lease time.Time) time.Time {
+	delay := domainPendingMax
+	if shift := failures - 1; shift < 16 {
+		delay = min(domainPendingMin<<max(shift, 0), domainPendingMax)
+	}
+	next := now.Add(delay)
+	if !lease.IsZero() && lease.Before(next) {
+		return lease
+	}
+	return next
+}
 
 // challengeKey names a claim on a hostname that another server currently
 // holds. '#' cannot occur in a hostname, so a challenge never routes.
@@ -415,7 +447,18 @@ func (s *Service) AddCustomDomain(ctx context.Context, req *connect.Request[v1.A
 			if domain.ClaimedAt.IsZero() {
 				domain.ClaimedAt = now
 			}
+			// Renewing usually follows a DNS change, so check again on the next pass.
+			domain.CheckAfter, domain.Failures = time.Time{}, 0
 			return put(tx, hostnames, key, server.Id, domain)
+		}
+		if host, challenge := claimHost(key); challenge {
+			pending, err := countChallenges(tx, host)
+			if err != nil {
+				return err
+			}
+			if pending >= domainChallengeLimit {
+				return rpcError(connect.CodeResourceExhausted, "too many servers are already challenging this hostname; try again after a challenge expires")
+			}
 		}
 		if !administrator {
 			owner := server.OwnerUuid
@@ -558,20 +601,44 @@ func (s *Service) verifyDomains(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	group, ctx := errgroup.WithContext(ctx)
-	group.SetLimit(8)
+	// Verified routes are dispatched before any pending claim, so a pass that
+	// runs out of budget still revalidates them. Each check succeeds or fails on
+	// its own: no shared cancellation, so one failed write never aborts the pass.
+	slices.SortStableFunc(candidates, func(a, b record[hostnameRecord]) int {
+		return boolRank(b.value.Verified) - boolRank(a.value.Verified)
+	})
+	var group errgroup.Group
+	group.SetLimit(domainWorkers)
+	var mu sync.Mutex
+	var failures []error
 	for _, candidate := range candidates {
 		if ctx.Err() != nil {
 			break
 		}
 		group.Go(func() error {
+			var err error
 			if candidate.value.Verified {
-				return s.revalidateDomain(ctx, candidate)
+				err = s.revalidateDomain(ctx, candidate)
+			} else {
+				err = s.verifyDomain(ctx, candidate)
 			}
-			return s.verifyDomain(ctx, candidate)
+			if err != nil {
+				mu.Lock()
+				failures = append(failures, fmt.Errorf("hostname %s: %w", candidate.id, err))
+				mu.Unlock()
+			}
+			return nil
 		})
 	}
-	return group.Wait()
+	group.Wait()
+	return errors.Join(failures...)
+}
+
+func boolRank(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
 }
 
 // aliasState is the outcome of comparing a hostname's CNAME with its expected target.
@@ -647,18 +714,20 @@ func (s *Service) verifyDomain(ctx context.Context, candidate record[hostnameRec
 	host, _ := claimHost(candidate.id)
 	proven := false
 	if !claim.PlanBlocked {
-		verify, cancel := context.WithTimeout(ctx, 5*time.Second)
+		verify, cancel := context.WithTimeout(ctx, domainLookupTimeout)
 		defer cancel()
 		txt, err := s.resolve.LookupTXT(verify, "_nexus-verify."+host+".")
 		proven = err == nil && slices.Contains(txt, claim.Token) && s.aliasState(verify, host, claim.Target) == aliasMatches
 	}
 	if !proven {
-		if !claim.LeaseUntil.IsZero() {
-			return nil
-		}
-		// A claim from before leases existed starts its lease now.
+		// Back off so unproven claims cannot monopolize the worker.
 		return s.updateClaim(ctx, candidate, false, func(current *hostnameRecord) bool {
-			current.ClaimedAt, current.LeaseUntil = now, now.Add(domainLease)
+			if current.LeaseUntil.IsZero() {
+				// A claim from before leases existed starts its lease now.
+				current.ClaimedAt, current.LeaseUntil = now, now.Add(domainLease)
+			}
+			current.Failures++
+			current.CheckAfter = pendingRetry(now, current.Failures, current.LeaseUntil)
 			return true
 		})
 	}
@@ -735,7 +804,7 @@ func (s *Service) promoteClaim(ctx context.Context, candidate record[hostnameRec
 func (s *Service) revalidateDomain(ctx context.Context, candidate record[hostnameRecord]) error {
 	now := s.now().UTC()
 	host, _ := claimHost(candidate.id)
-	verify, cancel := context.WithTimeout(ctx, 5*time.Second)
+	verify, cancel := context.WithTimeout(ctx, domainLookupTimeout)
 	defer cancel()
 	state := s.aliasState(verify, host, candidate.value.Target)
 	demote := state == aliasDiffers && candidate.value.Failures+1 >= domainFailures

@@ -3,6 +3,7 @@ package controlplane
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -164,11 +165,19 @@ func (s memoryTx) listServers(q serverQuery) ([]listedServer, error) {
 	return matched[:min(len(matched), q.limit)], nil
 }
 
+// dueDomains returns up to domainRevalidateBatch verified routes, then up to
+// domainPendingBatch unproven claims and challenges, whose check_after has
+// passed. Each group is ordered by check_after (never-checked rows first) and
+// then by id, so the longest-waiting rows always go first and a backlog of
+// failing claims cannot starve revalidation.
 func (s postgresTx) dueDomains(now time.Time) ([]row, error) {
-	rows, err := s.tx.Query(s.ctx, `SELECT id, group_id, document FROM hostnames
-		WHERE (document->>'dedicated') IS NULL AND ((document->>'verified') = 'false'
-			OR COALESCE((document->>'check_after')::timestamptz, '-infinity'::timestamptz) <= $1)
-		ORDER BY id`, now)
+	const due = `SELECT id, group_id, document FROM hostnames
+		WHERE (document->>'dedicated') IS NULL AND (document->>'verified') = %s
+			AND COALESCE((document->>'check_after')::timestamptz, '-infinity'::timestamptz) <= $1
+		ORDER BY COALESCE((document->>'check_after')::timestamptz, '-infinity'::timestamptz), id COLLATE "C"
+		LIMIT %s`
+	query := "(" + fmt.Sprintf(due, "'true'", "$2") + ") UNION ALL (" + fmt.Sprintf(due, "'false'", "$3") + ")"
+	rows, err := s.tx.Query(s.ctx, query, now, domainRevalidateBatch, domainPendingBatch)
 	if err != nil {
 		return nil, err
 	}
@@ -180,16 +189,76 @@ func (s postgresTx) dueDomains(now time.Time) ([]row, error) {
 }
 
 func (s memoryTx) dueDomains(now time.Time) ([]row, error) {
-	var result []row
+	type dueRow struct {
+		row
+		checkAfter time.Time
+	}
+	var verified, pending []dueRow
 	for _, r := range s.data[hostnames] {
 		var domain hostnameRecord
 		if err := json.Unmarshal(r.data, &domain); err != nil {
 			return nil, err
 		}
-		if !domain.Dedicated && (!domain.Verified || !domain.CheckAfter.After(now)) {
-			result = append(result, r)
+		if domain.Dedicated || domain.CheckAfter.After(now) {
+			continue
+		}
+		if domain.Verified {
+			verified = append(verified, dueRow{r, domain.CheckAfter})
+		} else {
+			pending = append(pending, dueRow{r, domain.CheckAfter})
 		}
 	}
-	slices.SortFunc(result, func(a, b row) int { return cmp.Compare(a.id, b.id) })
+	var result []row
+	for _, group := range []struct {
+		rows  []dueRow
+		limit int
+	}{{verified, domainRevalidateBatch}, {pending, domainPendingBatch}} {
+		slices.SortFunc(group.rows, func(a, b dueRow) int {
+			return cmp.Or(a.checkAfter.Compare(b.checkAfter), cmp.Compare(a.id, b.id))
+		})
+		for _, r := range group.rows[:min(len(group.rows), group.limit)] {
+			result = append(result, r.row)
+		}
+	}
 	return result, nil
+}
+
+// domainDirectory holds hostname queries that both stores implement but that
+// are not yet part of the transaction interface.
+type domainDirectory interface {
+	// pendingChallenges counts the challenges filed against host.
+	pendingChallenges(host string) (int, error)
+}
+
+var (
+	_ domainDirectory = postgresTx{}
+	_ domainDirectory = memoryTx{}
+)
+
+// countChallenges counts the pending challenges filed against host.
+func countChallenges(tx transaction, host string) (int, error) {
+	directory, ok := tx.(domainDirectory)
+	if !ok {
+		return 0, errors.New("store cannot count hostname challenges")
+	}
+	return directory.pendingChallenges(host)
+}
+
+func (s postgresTx) pendingChallenges(host string) (int, error) {
+	prefix := challengeKey(host, "")
+	var count int
+	err := s.tx.QueryRow(s.ctx, `SELECT count(*) FROM hostnames
+		WHERE (document->>'dedicated') IS NULL AND left(id, length($1)) = $1`, prefix).Scan(&count)
+	return count, err
+}
+
+func (s memoryTx) pendingChallenges(host string) (int, error) {
+	prefix := challengeKey(host, "")
+	count := 0
+	for id := range s.data[hostnames] {
+		if strings.HasPrefix(id, prefix) {
+			count++
+		}
+	}
+	return count, nil
 }

@@ -767,6 +767,7 @@ func TestCustomDomainLeaseChallengeAndRevalidation(t *testing.T) {
 			t.Fatal("an unproven challenge took the route")
 		}
 		dns.set(host, challenge.VerificationToken, challenge.CnameTarget+".")
+		now = now.Add(domainPendingMin) // the failed challenge backs off first
 		must(t, s.verifyDomains(t.Context()))
 		if routed(host) != second.Id {
 			t.Fatal("fresh DNS proof did not move the route")
