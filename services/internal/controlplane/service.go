@@ -1,0 +1,223 @@
+// Package controlplane implements the Nexus networking APIs and background workers.
+package controlplane
+
+import (
+	"context"
+	"crypto/ed25519"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	"github.com/InfinityZ25/nexus/services/gen/nexus/v1/nexusv1connect"
+	"github.com/InfinityZ25/nexus/services/internal/platform"
+	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// Config configures the namespace, routing and time limits used by the service.
+type Config struct {
+	Namespace       string
+	PlayDomain      string
+	PingCooldown    time.Duration
+	DefaultBootTime time.Duration
+	TicketTimeout   time.Duration
+	ReservationTTL  time.Duration
+}
+
+// DefaultConfig returns the baseline control-plane settings.
+func DefaultConfig() Config {
+	return Config{
+		Namespace: "nexus", PlayDomain: "play.example.test",
+		PingCooldown: time.Minute, DefaultBootTime: 30 * time.Second,
+		TicketTimeout: 5 * time.Minute, ReservationTTL: 15 * time.Second,
+	}
+}
+
+// EventBus publishes Nexus messages and provides live server heartbeats.
+type EventBus interface {
+	Publish(context.Context, string, []byte) error
+	Servers() []LiveServer
+	Ready() bool
+}
+
+// Service implements the generated Connect handlers.
+type Service struct {
+	config         Config
+	store          Store
+	kube           client.Client
+	catalog        client.Reader
+	bus            EventBus
+	log            *slog.Logger
+	now            func() time.Time
+	resolve        dnsResolver
+	hostCache      *hostCache
+	matches        *matchmaker
+	operationLocks [64]chan struct{}
+}
+
+// NewService constructs a service with the given external dependencies.
+func NewService(config Config, store Store, kube client.Client, bus EventBus, log *slog.Logger) (*Service, error) {
+	var valid bool
+	if config.PlayDomain, valid = normalizeHost(config.PlayDomain); !valid || len(config.PlayDomain) > 189 {
+		return nil, errors.New("play domain is not a valid DNS name")
+	}
+	if config.Namespace == "" || config.PingCooldown <= 0 || config.DefaultBootTime < time.Second ||
+		config.DefaultBootTime > 30*time.Minute || config.TicketTimeout < time.Second || config.ReservationTTL <= 0 {
+		return nil, errors.New("namespace and positive control-plane durations are required (boot time 1s to 30m)")
+	}
+	if log == nil {
+		log = slog.Default()
+	}
+	s := &Service{
+		config: config, store: store, kube: kube, catalog: kube, bus: bus, log: log, now: time.Now,
+		resolve: systemResolver(), hostCache: newHostCache(),
+	}
+	for i := range s.operationLocks {
+		s.operationLocks[i] = make(chan struct{}, 1)
+	}
+	s.matches = newMatchmaker(config.TicketTimeout, config.ReservationTTL)
+	return s, nil
+}
+
+var rpcCalls = prometheus.NewCounterVec(prometheus.CounterOpts{
+	Name: "nexus_controlplane_rpc_requests_total",
+	Help: "Completed Nexus RPCs by procedure and outcome.",
+}, []string{"procedure", "code"})
+
+var rpcDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+	Name: "nexus_controlplane_rpc_duration_seconds",
+	Help: "Duration of Nexus RPC handling.",
+}, []string{"procedure"})
+
+func init() { prometheus.MustRegister(rpcCalls, rpcDuration) }
+
+// Handler mounts the authenticated Connect services and HTTP health probes.
+func (s *Service) Handler(publicKey ed25519.PublicKey, synced func() bool) http.Handler {
+	mux := http.NewServeMux()
+	options := connect.WithInterceptors(s.interceptor(publicKey))
+	mux.Handle(nexusv1connect.NewServerServiceHandler(s, options))
+	mux.Handle(nexusv1connect.NewTemplateServiceHandler(s, options))
+	mux.Handle(nexusv1connect.NewPlayerServiceHandler(s, options))
+	mux.Handle(nexusv1connect.NewMatchmakingServiceHandler(s, options))
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok\n"))
+	})
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+		if (synced != nil && !synced()) || !s.bus.Ready() || s.store.Ping(ctx) != nil {
+			http.Error(w, "not ready", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte("ready\n"))
+	})
+	return mux
+}
+
+type identityKey struct{}
+
+func identity(ctx context.Context) platform.Claims {
+	claims, _ := ctx.Value(identityKey{}).(platform.Claims)
+	return claims
+}
+
+func (s *Service) interceptor(publicKey ed25519.PublicKey) connect.UnaryInterceptorFunc {
+	return func(next connect.UnaryFunc) connect.UnaryFunc {
+		return func(ctx context.Context, req connect.AnyRequest) (response connect.AnyResponse, err error) {
+			started := time.Now()
+			procedure := req.Spec().Procedure
+			defer func() {
+				if panicValue := recover(); panicValue != nil {
+					s.log.ErrorContext(ctx, "RPC panic", "procedure", procedure, "panic", panicValue)
+					response, err = nil, rpcError(connect.CodeInternal, "internal error")
+				}
+				var rpcErr *connect.Error
+				if err != nil && !errors.As(err, &rpcErr) {
+					s.log.ErrorContext(ctx, "RPC failed", "procedure", procedure, "error", err)
+					switch {
+					case errors.Is(err, context.DeadlineExceeded):
+						err = rpcError(connect.CodeDeadlineExceeded, "request deadline exceeded")
+					case errors.Is(err, context.Canceled):
+						err = rpcError(connect.CodeCanceled, "request canceled")
+					default:
+						err = rpcError(connect.CodeInternal, "internal error")
+					}
+				}
+				code := "ok"
+				if err != nil {
+					code = connect.CodeOf(err).String()
+				}
+				elapsed := time.Since(started)
+				rpcCalls.WithLabelValues(procedure, code).Inc()
+				rpcDuration.WithLabelValues(procedure).Observe(elapsed.Seconds())
+				s.log.InfoContext(ctx, "RPC", "procedure", procedure, "code", code, "elapsed", elapsed)
+			}()
+
+			token := strings.Fields(req.Header().Get("Authorization"))
+			if len(token) != 2 || !strings.EqualFold(token[0], "Bearer") {
+				return nil, rpcError(connect.CodeUnauthenticated, "a bearer token is required")
+			}
+			claims, err := platform.VerifyToken(publicKey, token[1], s.now())
+			if err != nil {
+				return nil, rpcError(connect.CodeUnauthenticated, "invalid bearer token")
+			}
+			if !procedureAllowed(claims, procedure, req.Any()) {
+				return nil, rpcError(connect.CodePermissionDenied, "service role cannot perform this action")
+			}
+			return next(context.WithValue(ctx, identityKey{}, claims), req)
+		}
+	}
+}
+
+func procedureAllowed(claims platform.Claims, procedure string, message any) bool {
+	if claims.Role == "admin" {
+		return true
+	}
+	switch procedure {
+	case nexusv1connect.ServerServiceResolveHostProcedure, nexusv1connect.PlayerServiceTouchProfileProcedure:
+		return claims.Role == "proxy"
+	case nexusv1connect.ServerServiceGetServerProcedure:
+		request, _ := message.(*v1.GetServerRequest)
+		return claims.Role == "proxy" || claims.Role == "lobby" ||
+			request != nil && (claims.Role == "server" || claims.Role == "agent") &&
+				strings.HasSuffix(claims.Subject, ":"+request.Id)
+	case nexusv1connect.PlayerServiceGetProfileProcedure, nexusv1connect.PlayerServiceGetStatsProcedure,
+		nexusv1connect.PlayerServiceLeaderboardProcedure, nexusv1connect.MatchmakingServiceGetQueuesProcedure:
+		return claims.Role == "lobby" || claims.Role == "proxy" || claims.Role == "server"
+	default:
+		return claims.Role == "lobby" || claims.Role == "proxy"
+	}
+}
+
+func rpcError(code connect.Code, message string) error {
+	return connect.NewError(code, errors.New(message))
+}
+
+func invalid(message string) error { return rpcError(connect.CodeInvalidArgument, message) }
+
+func playerID(raw string) (string, error) {
+	id, err := uuid.Parse(raw)
+	if err != nil || id == uuid.Nil {
+		return "", invalid("a valid player UUID is required")
+	}
+	return id.String(), nil
+}
+
+func optionalPlayerID(raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	return playerID(raw)
+}
+
+func actor(ctx context.Context, raw string) (string, error) {
+	if identity(ctx).Role == "admin" {
+		return optionalPlayerID(raw)
+	}
+	return playerID(raw)
+}

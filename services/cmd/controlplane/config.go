@@ -1,0 +1,131 @@
+package main
+
+import (
+	"crypto/ed25519"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"time"
+
+	cp "github.com/InfinityZ25/nexus/services/internal/controlplane"
+	"github.com/InfinityZ25/nexus/services/internal/platform"
+)
+
+type config struct {
+	cp.Config
+	apiAddr, metricsAddr  string
+	store, database, nats string
+	kubeconfig            string
+	privateKeyFile        string
+	publicKeyFile         string
+}
+
+func parseConfig(args []string) (config, error) {
+	cfg := config{Config: cp.DefaultConfig()}
+	fs := flag.NewFlagSet("controlplane", flag.ContinueOnError)
+	fs.StringVar(&cfg.apiAddr, "addr", platform.Env("NEXUS_CONTROLPLANE_ADDR", ":8080"), "Connect and probe listen address")
+	fs.StringVar(&cfg.metricsAddr, "metrics-addr", platform.Env("NEXUS_METRICS_ADDR", ":9090"), "Prometheus listen address")
+	fs.StringVar(&cfg.store, "store", platform.Env("NEXUS_STORE", "postgres"), "metadata store (postgres or memory)")
+	fs.StringVar(&cfg.database, "database-url", platform.Env("NEXUS_DATABASE_URL", ""), "PostgreSQL DSN")
+	fs.StringVar(&cfg.nats, "nats-url", platform.Env("NEXUS_NATS_URL", "nats://localhost:4222"), "JetStream-enabled NATS URL")
+	fs.StringVar(&cfg.Namespace, "namespace", platform.Env("NEXUS_NAMESPACE", platform.Env("POD_NAMESPACE", cfg.Namespace)), "Kubernetes resource namespace")
+	fs.StringVar(&cfg.PlayDomain, "play-domain", platform.Env("NEXUS_PLAY_DOMAIN", cfg.PlayDomain), "wildcard routing base domain")
+	fs.StringVar(&cfg.kubeconfig, "kubeconfig", platform.Env("KUBECONFIG", ""), "optional kubeconfig path")
+	fs.StringVar(&cfg.privateKeyFile, "jwt-private-key-file", platform.Env("NEXUS_JWT_PRIVATE_KEY_FILE", ""), "Ed25519 signing key file")
+	fs.StringVar(&cfg.publicKeyFile, "jwt-public-key-file", platform.Env("NEXUS_JWT_PUBLIC_KEY_FILE", ""), "Ed25519 verification key file")
+
+	durations := []struct {
+		env, name, description string
+		target                 *time.Duration
+		input                  *string
+	}{
+		{env: "NEXUS_PING_COOLDOWN", name: "ping-cooldown", description: "minimum delay between ping wakes", target: &cfg.PingCooldown},
+		{env: "NEXUS_DEFAULT_BOOT_TIME", name: "default-boot-time", description: "initial boot ETA", target: &cfg.DefaultBootTime},
+		{env: "NEXUS_TICKET_TIMEOUT", name: "ticket-timeout", description: "matchmaking ticket lifetime", target: &cfg.TicketTimeout},
+		{env: "NEXUS_RESERVATION_TTL", name: "reservation-ttl", description: "reserved slot lifetime", target: &cfg.ReservationTTL},
+	}
+	for i := range durations {
+		d := &durations[i]
+		d.input = fs.String(d.name, platform.Env(d.env, d.target.String()), d.description)
+	}
+	if err := fs.Parse(args); err != nil {
+		return cfg, err
+	}
+	if fs.NArg() != 0 {
+		return cfg, errors.New("unexpected positional arguments")
+	}
+	for _, d := range durations {
+		value, err := time.ParseDuration(*d.input)
+		if err != nil {
+			return cfg, fmt.Errorf("invalid --%s: %w", d.name, err)
+		}
+		*d.target = value
+	}
+	if cfg.store != "memory" && cfg.store != "postgres" {
+		return cfg, errors.New("--store must be postgres or memory")
+	}
+	if cfg.store == "postgres" && cfg.database == "" {
+		return cfg, errors.New("NEXUS_DATABASE_URL is required for the postgres store")
+	}
+	if cfg.apiAddr == "" || cfg.metricsAddr == "" || cfg.nats == "" {
+		return cfg, errors.New("API address, metrics address and NATS URL are required")
+	}
+	return cfg, nil
+}
+
+func (cfg config) verificationKey() (ed25519.PublicKey, error) {
+	if cfg.publicKeyFile != "" {
+		raw, err := os.ReadFile(cfg.publicKeyFile)
+		if err != nil {
+			return nil, err
+		}
+		return platform.ParseEd25519Public(raw)
+	}
+	key, err := loadSigningKey(cfg.privateKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(key)
+	return key.Public().(ed25519.PublicKey), nil
+}
+
+func loadSigningKey(path string) (ed25519.PrivateKey, error) {
+	if path == "" {
+		return nil, errors.New("set NEXUS_JWT_PRIVATE_KEY_FILE or provide a verification key file")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(raw)
+	return platform.ParseEd25519Private(raw)
+}
+
+func printToken(args []string) error {
+	fs := flag.NewFlagSet("controlplane token", flag.ContinueOnError)
+	path := fs.String("jwt-private-key-file", platform.Env("NEXUS_JWT_PRIVATE_KEY_FILE", ""), "Ed25519 signing key file")
+	role := fs.String("role", "", "service role (admin, agent, lobby, proxy, or server)")
+	subject := fs.String("subject", "", "service subject, such as proxy:edge")
+	ttl := fs.Duration("ttl", 24*time.Hour, "token lifetime")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 || *ttl < time.Second {
+		return errors.New("token requires a subject, role, and a lifetime of at least one second")
+	}
+	key, err := loadSigningKey(*path)
+	if err != nil {
+		return err
+	}
+	defer clear(key)
+	now := time.Now()
+	token, err := platform.SignToken(key, platform.Claims{
+		Subject: *subject, Role: *role, IssuedAt: now.Unix(), ExpiresAt: now.Add(*ttl).Unix(),
+	})
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Println(token)
+	return err
+}

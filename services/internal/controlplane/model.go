@@ -1,0 +1,240 @@
+package controlplane
+
+import (
+	"cmp"
+	"crypto/rand"
+	"encoding/base32"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	core "k8s.io/api/core/v1"
+)
+
+type planRecord struct {
+	Rank          int   `json:"rank"`
+	MaxOwned      int32 `json:"max_owned"`
+	MaxMemoryMB   int32 `json:"max_memory_mb"`
+	Persistent    bool  `json:"persistent"`
+	CustomDomains int   `json:"custom_domains"`
+}
+
+var defaultPlans = map[string]planRecord{
+	"free": {Rank: 0, MaxOwned: 1, MaxMemoryMB: 2048, Persistent: true},
+	"plus": {Rank: 1, MaxOwned: 3, MaxMemoryMB: 4096, Persistent: true, CustomDomains: 3},
+	"pro":  {Rank: 2, MaxOwned: 10, MaxMemoryMB: 8192, Persistent: true, CustomDomains: 10},
+}
+
+type serverRecord struct {
+	Server          *v1.Server    `json:"server"`
+	BootTime        time.Duration `json:"boot_time,omitempty"`
+	WakeOnPing      bool          `json:"wake_on_ping,omitempty"`
+	LastPingWake    time.Time     `json:"last_ping_wake,omitempty"`
+	WakeRequestedAt time.Time     `json:"wake_requested_at,omitempty"`
+	SnapshotPrefix  string        `json:"snapshot_prefix,omitempty"`
+	Managed         bool          `json:"managed,omitempty"`
+	Deleting        bool          `json:"deleting,omitempty"`
+	KubeUID         string        `json:"kube_uid,omitempty"`
+	KubeVersion     string        `json:"kube_version,omitempty"`
+}
+
+type hostnameRecord struct {
+	Verified  bool   `json:"verified"`
+	Dedicated bool   `json:"dedicated,omitempty"`
+	Token     string `json:"token,omitempty"`
+	Target    string `json:"target,omitempty"`
+}
+
+type wakeRecord struct {
+	Requested time.Time     `json:"requested"`
+	Duration  time.Duration `json:"duration,omitempty"`
+	Source    string        `json:"source"`
+}
+
+var encodedID = base32.NewEncoding("0123456789abcdefghjkmnpqrstvwxyz").WithPadding(base32.NoPadding)
+
+func newServerID() string {
+	var bits [5]byte
+	rand.Read(bits[:])
+	return "srv-" + encodedID.EncodeToString(bits[:])
+}
+
+var reservedSlugs = map[string]bool{
+	"admin": true, "api": true, "cdn": true, "controlplane": true, "discord": true,
+	"join": true, "lobby": true, "mail": true, "minecraft": true, "nexus": true, "play": true,
+	"proxy": true, "status": true, "support": true, "www": true,
+}
+
+func slugFromName(name string) string {
+	var result strings.Builder
+	for _, ch := range strings.ToLower(name) {
+		if result.Len() >= 63 {
+			break
+		}
+		switch {
+		case ch >= 'a' && ch <= 'z', ch >= '0' && ch <= '9':
+			result.WriteRune(ch)
+		case result.Len() > 0 && !strings.HasSuffix(result.String(), "-"):
+			result.WriteByte('-')
+		}
+	}
+	return strings.TrimSuffix(result.String(), "-")
+}
+
+func reserveSlug(tx transaction, playDomain, explicit, displayName, serverID string) (string, error) {
+	base := strings.ToLower(strings.TrimSpace(explicit))
+	if explicit != "" {
+		if !validLabel(base) || reservedSlugs[base] {
+			return "", invalid("slug must be a valid, unreserved DNS label")
+		}
+	} else {
+		base = slugFromName(displayName)
+		if base == "" || reservedSlugs[base] {
+			base = serverID
+		}
+	}
+	candidate := base
+	for retry := 0; retry < 8; retry++ {
+		_, exists, err := tx.get(hostnames, candidate+"."+playDomain)
+		if err != nil {
+			return "", err
+		}
+		if !exists {
+			return candidate, nil
+		}
+		if explicit != "" {
+			return "", rpcError(connect.CodeAlreadyExists, "slug is already in use")
+		}
+		candidate = strings.TrimRight(base[:min(54, len(base))], "-") + "-" + newServerID()[4:]
+	}
+	return "", rpcError(connect.CodeAlreadyExists, "could not allocate a unique slug")
+}
+
+func validLabel(label string) bool {
+	if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+		return false
+	}
+	for _, ch := range label {
+		if !(ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func kind(kind api.ServerKind) v1.ServerKind {
+	switch kind {
+	case api.KindLobby:
+		return v1.ServerKind_SERVER_KIND_LOBBY
+	case api.KindMinigame:
+		return v1.ServerKind_SERVER_KIND_MINIGAME
+	case api.KindPersistent:
+		return v1.ServerKind_SERVER_KIND_PERSISTENT
+	case api.KindCustomGame:
+		return v1.ServerKind_SERVER_KIND_CUSTOM_GAME
+	case api.KindLimbo:
+		return v1.ServerKind_SERVER_KIND_LIMBO
+	default:
+		return v1.ServerKind_SERVER_KIND_UNSPECIFIED
+	}
+}
+
+func serverPhase(phase api.ServerPhase) v1.ServerPhase {
+	if phase == "" {
+		phase = api.PhasePending
+	}
+	return v1.ServerPhase(v1.ServerPhase_value["SERVER_PHASE_"+strings.ToUpper(string(phase))])
+}
+
+func resources(memory int32, limits core.ResourceRequirements) *v1.Resources {
+	memory = cmp.Or(memory, 1024)
+	if limit := limits.Limits.Memory(); !limit.IsZero() {
+		bytes := limit.Value()
+		memory = int32(min(math.MaxInt32, (bytes-1)/(1<<20)+1))
+	}
+	cpu := limits.Limits.Cpu().MilliValue()
+	if cpu == 0 {
+		cpu = limits.Requests.Cpu().MilliValue()
+	}
+	return &v1.Resources{MemoryMb: memory, CpuMillis: int32(min(cpu, math.MaxInt32))}
+}
+
+func saveServer(tx transaction, record serverRecord) error {
+	return put(tx, servers, record.Server.Id, record.Server.OwnerUuid, record)
+}
+
+func readServer(tx transaction, id string) (serverRecord, error) {
+	record, found, err := get[serverRecord](tx, servers, id)
+	if err != nil {
+		return record, err
+	}
+	if !found || record.Deleting {
+		return record, rpcError(connect.CodeNotFound, "server not found")
+	}
+	return record, nil
+}
+
+func hydrateServer(tx transaction, record serverRecord) (*v1.Server, error) {
+	members, err := scan[string](tx, serverMembers, record.Server.Id)
+	if err != nil {
+		return nil, err
+	}
+	domains, err := scan[hostnameRecord](tx, hostnames, record.Server.Id)
+	if err != nil {
+		return nil, err
+	}
+	record.Server.MemberUuids = make([]string, 0, len(members))
+	for _, member := range members {
+		record.Server.MemberUuids = append(record.Server.MemberUuids, member.value)
+	}
+	record.Server.Hostnames = make([]string, 0, len(domains))
+	for _, domain := range domains {
+		if domain.value.Verified {
+			record.Server.Hostnames = append(record.Server.Hostnames, domain.id)
+		}
+	}
+	return record.Server, nil
+}
+
+func ownedCount(tx transaction, owner string) (int32, error) {
+	records, err := scan[serverRecord](tx, servers, owner)
+	if err != nil {
+		return 0, err
+	}
+	var count int32
+	for _, row := range records {
+		if row.value.Deleting || row.value.Server.Phase == v1.ServerPhase_SERVER_PHASE_TERMINATED {
+			continue
+		}
+		count++
+	}
+	return count, nil
+}
+
+func playerPlan(tx transaction, player string) (string, planRecord, error) {
+	profile, _, err := get[*v1.PlayerProfile](tx, players, player)
+	if err != nil {
+		return "", planRecord{}, err
+	}
+	id := cmp.Or(profile.GetPlan(), "free")
+	p, err := namedPlan(tx, id)
+	return id, p, err
+}
+
+func namedPlan(tx transaction, id string) (planRecord, error) {
+	plan, found, err := get[planRecord](tx, plans, id)
+	if err == nil && !found {
+		err = fmt.Errorf("unknown plan %q", id)
+	}
+	return plan, err
+}
+
+func allowsPlayer(server *v1.Server, player string) bool {
+	return server.Visibility != v1.Visibility_VISIBILITY_PRIVATE ||
+		player != "" && (server.OwnerUuid == player || slices.Contains(server.MemberUuids, player))
+}
