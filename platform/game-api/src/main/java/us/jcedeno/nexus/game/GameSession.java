@@ -52,9 +52,15 @@ public interface GameSession {
     TeamService teams();
     SpectatorService spectators();
 
-    /** Declare winners, report the match result + stats, fire GameEndEvent and enter ENDING. */
+    /**
+     * Freeze winners and stats, submit the result, fire GameEndEvent once, and enter ENDING.
+     * In framework sessions termination supersedes pending gameplay transitions, start, and enter.
+     */
     void end(Collection<Participant> winners);
-    /** Ask the platform to recycle this server after {@code delay} (sends remaining players to lobby). */
+    /**
+     * Ask the platform to recycle this server after {@code delay}. Framework sessions flush a
+     * pending result up to the configured deadline before sending the first recycle request.
+     */
     void recycle(Duration delay);
 
     /** Per-player stat delta accumulated into the MatchResult ("kills", "wins", "deaths", ...). */

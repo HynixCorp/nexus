@@ -4,7 +4,7 @@ import us.jcedeno.nexus.game.GameSession;
 import org.bukkit.event.Event;
 import org.bukkit.event.HandlerList;
 
-/** Fired once when the match first enters play. */
+/** Fired before the first gameplay enter, unless a phase-change listener already ended the match. */
 public final class GameStartEvent extends Event {
     private static final HandlerList HANDLERS = new HandlerList();
     private final GameSession session;

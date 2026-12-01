@@ -5,4 +5,5 @@ game:
   invite-seconds: 60
   kill-credit-seconds: 10
   recycle-seconds: 15
+  result-flush-seconds: 30
   shutdown-retry-seconds: 5

@@ -126,17 +126,6 @@ class SessionTest {
         game.recordHit(event);
     }
 
-    @Test void shutdownWaitsForResultRpcAndRunsAfterTransportFailure() {
-        var report = new CompletableFuture<Void>();
-        when(status.reportMatchResult(any())).thenReturn(report);
-        var p = game.join(player("Avery"));
-        game.transition(phase(GameState.GAME_STATE_IN_GAME));
-        game.end(List.of(p));
-        verify(status, never()).requestShutdown(anyString(), any());
-        report.completeExceptionally(new IllegalStateException("transport unavailable"));
-        verify(status).requestShutdown("match ended", Duration.ofSeconds(15));
-    }
-
     @Test void endingReportsOneResultExcludingSpectatorsAndRequestsOneRecycle() {
         var entrant = game.join(player("Avery"));
         game.join(player("Sam"));

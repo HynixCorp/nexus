@@ -17,6 +17,8 @@ final class PhaseDriver {
     private Phase current;
     private long ticks;
     private boolean switching;
+    private boolean superseded;
+    private boolean entered;
     private boolean closed;
     private boolean exiting;
     private List<Listener> active = List.of();
@@ -27,6 +29,14 @@ final class PhaseDriver {
         this.changed = changed;
     }
 
+    /** Termination discards queued transitions and supersedes an enter still on the stack. */
+    void supersede(Phase next) {
+        if (closed) return;
+        pending.clear();
+        superseded = switching;
+        transition(next);
+    }
+
     void transition(Phase next) {
         if (closed) throw new IllegalStateException("phase driver closed");
         pending.add(Objects.requireNonNull(next));
@@ -35,15 +45,24 @@ final class PhaseDriver {
         try {
             while (!pending.isEmpty()) {
                 next = pending.remove();
+                superseded = false;
                 Phase previous = current;
                 exitCurrent();
                 if (closed) return;
+                if (superseded) {
+                    // onExit ended the match before the destination became visible.
+                    next = pending.remove();
+                    superseded = false;
+                }
                 current = next;
                 ticks = 0;
                 active = List.copyOf(next.listeners());
                 active.forEach(register);
-                changed.accept(previous, next);
-                if (!closed) next.onEnter();
+                if (!closed && !superseded) changed.accept(previous, next);
+                if (!closed && !superseded) {
+                    entered = true;
+                    next.onEnter();
+                }
             }
         } catch (RuntimeException failure) {
             try {
@@ -64,10 +83,11 @@ final class PhaseDriver {
         exiting = true;
         // Keep the exiting phase visible to callbacks; nested transitions are queued.
         try {
-            previous.onExit();
+            if (entered) previous.onExit();
         } finally {
             active.forEach(unregister);
             active = List.of();
+            entered = false;
             current = null;
             exiting = false;
         }
