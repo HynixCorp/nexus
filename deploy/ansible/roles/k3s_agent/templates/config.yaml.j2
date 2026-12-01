@@ -1,5 +1,5 @@
 server: {{ k3s_join_url | to_json }}
-token: {{ k3s_agent_token | mandatory | to_json }}
+token: {{ k3s_join_token | default(k3s_agent_token) | mandatory | to_json }}
 node-name: {{ inventory_hostname | to_json }}
 node-ip: {{ nexus_overlay_ip.stdout | trim | to_json }}
 flannel-iface: tailscale0

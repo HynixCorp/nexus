@@ -19,6 +19,21 @@
   no_log: true
   notify: Restart k3s-agent
 
+- name: Prepare systemd limits directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/k3s-agent.service.d
+    state: directory
+    mode: '0755'
+
+- name: Set the descriptor ceiling inherited by the runtime
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/k3s-agent.service.d/limits.conf
+    mode: '0644'
+    content: |
+      [Service]
+      LimitNOFILE=1048576
+  notify: Restart k3s-agent
+
 - name: Inspect installed version
   ansible.builtin.command: /usr/local/bin/k3s --version
   register: installed_k3s

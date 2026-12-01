@@ -36,6 +36,7 @@
 - name: Read enrollment state
   ansible.builtin.command: tailscale status --json
   register: tailscale_status
+  failed_when: tailscale_status.stdout | length == 0
   changed_when: false
 
 - name: Register the machine
