@@ -1,0 +1,4 @@
+description: "<gray>Each player can harvest a limited number of iron, gold and diamond ore blocks."
+diamond: 16
+gold: 32
+iron: 64

@@ -3,15 +3,21 @@ package us.jcedeno.nexus.uhc.scenario.impl;
 import java.util.List;
 import us.jcedeno.nexus.uhc.scenario.Scenario;
 
-/**
- * Registry of every built-in scenario. Owned by the UHC scenarios workstream; the UHC core's
- * ScenarioManager only calls {@link #all()}.
- */
+/** Registry of the UHC scenarios available to the host. */
 public final class BuiltinScenarios {
     private BuiltinScenarios() {}
 
-    /** Fresh instances of all built-in scenarios (scenarios must not share state across games). */
+    /** Creates isolated rule instances for one session. */
     public static List<Scenario> all() {
-        return List.of();
+        return List.of(
+                new BloodDiamonds(),
+                new BloodGold(),
+                new CutClean(),
+                new Diamondless(),
+                new DoubleOres(),
+                new Goldless(),
+                new Ironless(),
+                new Limitations(),
+                new TripleOres());
     }
 }
