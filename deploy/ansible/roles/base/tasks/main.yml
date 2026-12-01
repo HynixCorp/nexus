@@ -1,0 +1,130 @@
+---
+- name: Check access settings before hardening
+  ansible.builtin.assert:
+    that:
+      - nexus_admin is match('^[a-z_][a-z0-9_-]*$')
+      - nexus_admin_keys | length > 0
+      - nexus_public_iface in ansible_facts.interfaces
+      - nexus_public_iface != 'tailscale0'
+      - nexus_overlay_ip.stdout | trim == ansible_host
+    fail_msg: Supply admin public keys and connect over the enrolled host's Tailscale IPv4 address.
+
+- name: Install host packages
+  ansible.builtin.apt:
+    name: [sudo, curl, chrony, nftables, unattended-upgrades, openssh-server]
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Configure the operator account
+  ansible.builtin.user:
+    name: "{{ nexus_admin }}"
+    groups: sudo
+    append: true
+    shell: /bin/bash
+    create_home: true
+
+- name: Configure sudo for key-based administration
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/90-{{ nexus_admin }}"
+    content: "{{ nexus_admin }} ALL=(ALL:ALL) NOPASSWD: ALL\n"
+    validate: /usr/sbin/visudo -cf %s
+    mode: '0440'
+
+- name: Create the admin SSH directory
+  ansible.builtin.file:
+    path: "/home/{{ nexus_admin }}/.ssh"
+    state: directory
+    owner: "{{ nexus_admin }}"
+    mode: '0700'
+
+- name: Install the operator's authorized keys
+  ansible.builtin.copy:
+    dest: "/home/{{ nexus_admin }}/.ssh/authorized_keys"
+    content: "{{ nexus_admin_keys | join('\n') }}\n"
+    owner: "{{ nexus_admin }}"
+    mode: '0600'
+
+- name: Require public-key SSH
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/00-nexus.conf
+    mode: '0644'
+    content: |
+      PubkeyAuthentication yes
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin prohibit-password
+  notify: Reload validated sshd
+
+- name: Configure networking and virtual memory
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/90-nexus.conf
+    mode: '0644'
+    content: |
+      net.ipv4.ip_forward=1
+      net.core.somaxconn=4096
+      vm.swappiness=1
+  notify: Load sysctls
+
+- name: Raise file descriptor limits
+  ansible.builtin.copy:
+    dest: /etc/security/limits.d/90-minecraft.conf
+    mode: '0644'
+    content: |
+      * soft nofile 65536
+      * hard nofile 1048576
+
+- name: Disable active swap
+  ansible.builtin.command: swapoff -a
+  when: ansible_facts.swaptotal_mb | int > 0
+
+- name: Disable fstab swap after reboot
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#\s]+\s+\S+\s+swap\s+.*)$'
+    replace: '# \1'
+
+- name: Enable security updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    mode: '0644'
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+- name: Enable time synchronization
+  ansible.builtin.systemd_service:
+    name: chrony
+    enabled: true
+    state: started
+
+- name: Install public ingress rules
+  ansible.builtin.template:
+    src: ingress.nft.j2
+    dest: /etc/nexus-ingress.nft
+    validate: /usr/sbin/nft -c -f %s
+    mode: '0644'
+  notify: Apply ingress rules
+
+- name: Install firewall unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nexus-ingress.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Nexus ingress policy before Kubernetes DNAT
+      After=nftables.service
+      Before=k3s.service k3s-agent.service
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/nft -f /etc/nexus-ingress.nft
+      ExecReload=/usr/sbin/nft -f /etc/nexus-ingress.nft
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Enable firewall
+  ansible.builtin.systemd_service:
+    name: nexus-ingress
+    daemon_reload: true
+    enabled: true
+    state: started

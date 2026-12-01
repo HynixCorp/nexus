@@ -1,0 +1,13 @@
+domain          = "example.org"
+zone_id         = "replace-with-zone-id"
+account_id      = "replace-with-r2-account-id"
+storage_backend = "r2"
+bucket_name     = "replace-with-globally-unique-bucket"
+dedicated_ipv4  = { rented = "192.0.2.10" }
+dedicated_ipv6  = {}
+publish_srv     = false
+
+# For B2 set storage_backend = "b2" and b2_region to your account region.
+# Optional always-on edges. Replace with current provider plan/image/key IDs.
+# vultr_edges = { edge-vultr = { region = "ewr", plan = "vc2-1c-2gb", os_id = 2284, ssh_key_ids = ["your-key-id"] } }
+# linode_edges = { edge-linode = { region = "us-east", plan = "g6-standard-1", image = "linode/ubuntu24.04", ssh_public_keys = ["your-public-key"] } }

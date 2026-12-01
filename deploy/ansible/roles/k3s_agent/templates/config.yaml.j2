@@ -1,0 +1,12 @@
+server: {{ k3s_join_url | to_json }}
+token: {{ k3s_agent_token | mandatory | to_json }}
+node-name: {{ inventory_hostname | to_json }}
+node-ip: {{ nexus_overlay_ip.stdout | trim | to_json }}
+flannel-iface: tailscale0
+node-label:
+  - nexus.jcedeno.us/pool=dedicated
+  - {{ ('nexus.jcedeno.us/node-pool=' ~ nexus_node_pool) | to_json }}
+  - {{ ('topology.kubernetes.io/region=' ~ nexus_region) | to_json }}
+{% if nexus_edge | bool %}
+  - svccontroller.k3s.cattle.io/enablelb=true
+{% endif %}

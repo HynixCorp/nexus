@@ -1,0 +1,62 @@
+---
+- name: Check supported operating system
+  ansible.builtin.assert:
+    that: ansible_facts.distribution in ['Debian', 'Ubuntu']
+
+- name: Ensure apt can verify HTTPS repositories
+  ansible.builtin.apt:
+    name: ca-certificates
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install the Tailscale archive signing key
+  ansible.builtin.get_url:
+    url: "https://pkgs.tailscale.com/stable/{{ ansible_facts.distribution | lower }}/{{ ansible_facts.distribution_release }}.noarmor.gpg"
+    dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+    mode: '0644'
+
+- name: Configure the signed Tailscale archive
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/tailscale.list
+    content: "deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/{{ ansible_facts.distribution | lower }} {{ ansible_facts.distribution_release }} main\n"
+    mode: '0644'
+  register: tailscale_repository
+
+- name: Install Tailscale
+  ansible.builtin.apt:
+    name: tailscale
+    update_cache: "{{ tailscale_repository.changed }}"
+
+- name: Enable tailscaled
+  ansible.builtin.systemd_service:
+    name: tailscaled
+    enabled: true
+    state: started
+
+- name: Read enrollment state
+  ansible.builtin.command: tailscale status --json
+  register: tailscale_status
+  changed_when: false
+
+- name: Register the machine
+  when: (tailscale_status.stdout | from_json).BackendState != 'Running'
+  block:
+    - name: Stage enrollment credential in tmpfs
+      ansible.builtin.copy:
+        dest: /run/nexus-tailscale-key
+        content: "{{ tailscale_auth_key | mandatory }}"
+        mode: '0600'
+      no_log: true
+    - name: Enroll with the inventory name
+      ansible.builtin.command:
+        argv: [tailscale, up, '--auth-key=file:/run/nexus-tailscale-key', '--accept-dns=false', '--hostname={{ inventory_hostname }}']
+  always:
+    - name: Remove enrollment credential
+      ansible.builtin.file:
+        path: /run/nexus-tailscale-key
+        state: absent
+
+- name: Read the Kubernetes node address
+  ansible.builtin.command: tailscale ip -4
+  changed_when: false
+  register: nexus_overlay_ip

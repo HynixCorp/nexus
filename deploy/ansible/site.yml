@@ -1,0 +1,28 @@
+---
+- name: Enroll Linux machines in the tailnet
+  hosts: all
+  become: true
+  roles:
+    - role: tailscale
+      tags: [overlay]
+
+- name: Configure Linux hosts
+  hosts: all
+  serial: 1
+  become: true
+  roles:
+    - base
+
+- name: Bootstrap the k3s server
+  hosts: k3s_servers
+  serial: 1
+  become: true
+  roles:
+    - k3s_server
+
+- name: Join dedicated k3s agents
+  hosts: k3s_agents
+  serial: 1
+  become: true
+  roles:
+    - k3s_agent

@@ -1,0 +1,17 @@
+# Scope this transaction to one independent table. Preserve k3s and Tailscale chains.
+add table inet nexus_ingress
+flush table inet nexus_ingress
+table inet nexus_ingress {
+  chain public_input {
+    type filter hook prerouting priority mangle; policy accept;
+    iifname != "{{ nexus_public_iface }}" return
+    ct state established,related return
+    meta l4proto { icmp, ipv6-icmp } return
+    udp sport 67 udp dport 68 return
+    udp sport 547 udp dport 546 return
+{% if nexus_edge | bool %}
+    tcp dport 25565 return
+{% endif %}
+    drop
+  }
+}

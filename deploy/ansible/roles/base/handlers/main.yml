@@ -1,0 +1,19 @@
+---
+- name: Validate sshd configuration
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false
+  listen: Reload validated sshd
+
+- name: Reload SSH
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded
+  listen: Reload validated sshd
+
+- name: Load sysctls
+  ansible.builtin.command: sysctl --system
+
+- name: Apply ingress rules
+  ansible.builtin.systemd_service:
+    name: nexus-ingress
+    state: reloaded

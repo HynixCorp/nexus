@@ -1,0 +1,32 @@
+---
+all:
+  vars:
+    ansible_user: nexusadmin
+    nexus_admin: nexusadmin
+    nexus_admin_keys: []  # Supply your Ed25519 public keys before running base.
+    nexus_public_iface: eth0
+    nexus_region: home
+    nexus_node_pool: home-dedicated
+    nexus_edge: false
+    k3s_version: v1.37.2+k3s1
+    k3s_join_url: https://100.64.0.10:6443
+    # Store these three values in an encrypted vars file passed with -e @vault.yml.
+    # tailscale_auth_key, k3s_server_token, k3s_agent_token
+  children:
+    k3s_servers:
+      hosts:
+        home-control:
+          ansible_host: 100.64.0.10
+    k3s_agents:
+      hosts:
+        i7-4790k-a:
+          ansible_host: 100.64.0.11
+        i7-4790k-b:
+          ansible_host: 100.64.0.12
+        mac-mini-linux-vm:
+          ansible_host: 100.64.0.13
+        rented-edge:
+          ansible_host: 100.64.0.14
+          nexus_region: ewr
+          nexus_node_pool: ewr-dedicated
+          nexus_edge: true
