@@ -27,4 +27,4 @@ Choose a guide by what you want to do. The [glossary](glossary.md) explains term
 - Build on [NexusCore](../platform/paper-core/README.md), the [game API](../platform/game-api/README.md) and [test support](../platform/testing/README.md).
 - Inspect the [Paper](../deploy/docker/paper-runtime/README.md), [Velocity](../deploy/docker/velocity/README.md) and [local MinIO](../deploy/local/minio/README.md) runtime images.
 - Exercise real clients with [headless multiplayer scenarios](testing-e2e.md) or test controllers, storage and routing with [Kubernetes E2E](testing-k8s-e2e.md).
-- Consult the [roadmap](ROADMAP.md), [December 2026 platform review](reviews/2026-12-01-platform-review.md) and [security reporting policy](../SECURITY.md).
+- Check the current [project status](STATUS.md). Consult the [roadmap](ROADMAP.md), [December 2026 platform review](reviews/2026-12-01-platform-review.md) and [security reporting policy](../SECURITY.md).
