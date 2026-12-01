@@ -21,7 +21,7 @@ sequenceDiagram
         O->>S: Confirm again after removal
         O->>O: Record snapshot and Hibernated if still desired
     else Missing or mismatched
-        O->>O: Keep pod and retry; Failed if already lost
+        O->>O: Retain pod and retry, report Failed if already lost
     end
     V->>C: ResolveHost on eligible ping or authenticated join
     C->>O: Desired Running via CR

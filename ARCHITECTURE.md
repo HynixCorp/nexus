@@ -63,7 +63,7 @@ sequenceDiagram
         O->>S: Confirm again after removal
         O->>O: Record snapshot and Hibernated if still desired
     else Missing or mismatched
-        O->>O: Keep pod and retry; Failed if already lost
+        O->>O: Retain pod and retry, report Failed if already lost
     end
     V->>C: ResolveHost on eligible ping or authenticated join
     C->>O: Desired Running via CR
@@ -84,7 +84,7 @@ sequenceDiagram
 
 ### Object storage
 
-The default prefix is `servers/<id>/`. Under it, `snapshots/<RFC3339 timestamp>.tar.zst` holds the compressed archive. `latest.json` is its commit record. Readers verify size and SHA-256 of the compressed stream on restore before promoting staged files. A known snapshot sets `NEXUS_REQUIRE_SNAPSHOT=true` on replacement, so a missing manifest fails startup. Default retention is five archives. Template objects use keys from the template's files list, for example under `templates/` or `maps/`. Secrets, runtime caches and plugin jars have distinct handling during backup. [Archive rules](docs/agent.md) · [Manifest implementation](services/internal/agent/snapshot.go)
+The default prefix is `servers/<id>/`. Under it, `snapshots/<RFC3339 timestamp>.tar.zst` holds the compressed archive. `latest.json` is its commit record. Readers verify size and SHA-256 of the compressed stream on restore before promoting staged files. A known snapshot sets `NEXUS_REQUIRE_SNAPSHOT=true` on replacement, so a missing manifest fails startup. Default retention is five archives. Template objects use keys from the template's files list, for example under `templates/` or `maps/`. The archive excludes runtime caches and plugin jars and clears the modern forwarding secret in Paper's configuration. [Archive rules](docs/agent.md) · [Manifest implementation](services/internal/agent/snapshot.go)
 
 | Manifest field | Meaning |
 | --- | --- |
@@ -92,7 +92,7 @@ The default prefix is `servers/<id>/`. Under it, `snapshots/<RFC3339 timestamp>.
 | `pod_uid`, `retirement_id`, `kind` | Receipt for the managed pod and, on requested retirement, that attempt. `periodic` includes recovery backups. `final` and `restore-unchanged` can authorize retirement. |
 | `uninitialized` | Optional boolean for a saved, still-uninitialized world. |
 
-`status.lastSnapshot` and the `last-snapshot` annotation use the CR SnapshotRef spelling (`sizeBytes`, `time`); the object-store manifest uses `size`, `created_at`. Explicit world deletion queues cleanup on JetStream. Operating the archive-deletion consumer is a separate deployment responsibility. [SnapshotRef](services/api/v1alpha1/minecraftserver_types.go) · [Control plane](docs/controlplane.md)
+`status.lastSnapshot` and the `last-snapshot` annotation use the CR SnapshotRef spelling (`sizeBytes`, `time`). The object-store manifest uses `size`, `created_at`. Explicit world deletion queues cleanup on JetStream. Operating the archive-deletion consumer is a separate deployment responsibility. [SnapshotRef](services/api/v1alpha1/minecraftserver_types.go) · [Control plane](docs/controlplane.md)
 
 ## Routing and wake
 
@@ -104,11 +104,11 @@ Velocity selects the least occupied eligible Ready lobby, preferring its configu
 
 ## Matchmaking and results
 
-The matchmaker runs in **one active control-plane process**. Tickets and seat reservations live in memory. A party leader enqueues the current roster for a game and mode. The matchmaker combines fresh server KV data with catalog readiness, prefers the requested region and packs the party into the fullest waiting or starting instance with enough unreserved seats. When no candidate fits, it computes additional fleet demand. The operator counts starting capacity toward the target and caps creation at maxReplicas.
+The base chart runs one control-plane replica. The matchmaker serializes queue changes through the store. With PostgreSQL it persists ordered tickets, assignment deadlines, retry state and seat reservations across process restarts. The development memory store loses them on restart. A party leader enqueues the current roster for a game and mode. The matchmaker combines fresh server KV data with catalog readiness, prefers the requested region and packs the party into the fullest waiting or starting instance with enough unreserved seats. When no candidate fits, it computes additional fleet demand. The operator counts starting capacity toward the target and caps creation at maxReplicas.
 
-Publishing an assignment reserves seats and leaves the ticket active at position zero. Each receiving proxy looks up the authoritative backend and checks readiness and each local player's access. It writes location on switch. The matchmaker waits for **every member's unexpired player KV entry** to name the target. Missing members receive retries after one second, two seconds, then every four seconds. The default reservation lasts 15 seconds. On timeout a still-live ticket requeues within its overall five-minute default lifetime. [Assignment sequence](docs/architecture/matchmaking.md) · [Matchmaker](services/internal/controlplane/matchmaking.go)
+The matchmaker commits the reservation before publishing the assignment and leaves the ticket active at position zero. Each receiving proxy looks up the authoritative backend and checks readiness and each local player's access. It writes location on switch. The matchmaker waits for **every member's unexpired player KV entry** to name the target. Seats remain accounted for until the heartbeat reflects arrivals or the reservation expires. Missing members receive retries after one second, two seconds, then every four seconds. The default reservation lasts 15 seconds. On timeout a still-live ticket requeues within its overall five-minute default lifetime. [Assignment sequence](docs/architecture/matchmaking.md) · [Matchmaker](services/internal/controlplane/matchmaking.go)
 
-Game API freezes a match UUID and result payload, retries local delivery and bounds the time recycle waits for acknowledgment. The agent publishes to JetStream. The stats consumer commits the result and player deltas together and deduplicates by server and `MatchResult.result_id` (deterministic content for legacy results). The plugin outbox lives in process memory. [Game API](platform/game-api/README.md) · [Result ingestion](services/internal/controlplane/players.go)
+Game API freezes a match UUID and result payload, retries local delivery and bounds the time recycle waits for acknowledgment. The local acknowledgment means the agent accepted the result into an in-memory queue. It publishes to a subject captured by JetStream and flushes its NATS connection. A pod loss before stream persistence can still lose an accepted result. The stats consumer commits the result and player deltas together and deduplicates by server and `MatchResult.result_id` (deterministic content for legacy results). The plugin outbox lives in process memory. [Game API](platform/game-api/README.md) · [Result ingestion](services/internal/controlplane/players.go)
 
 ## Placement and cloud burst
 
@@ -131,7 +131,7 @@ Service paths are `/nexus.v1.<Service>/<Method>`. Java clients use unary Connect
 | [ServerService](proto/nexus/v1/server.proto) | `CreateServer`, `GetServer`, `ListServers`, `UpdateServer`, `StartServer`, `StopServer`, `DeleteServer`, `ResolveHost`, `AddCustomDomain` |
 | [TemplateService](proto/nexus/v1/template.proto) | `ListTemplates` |
 
-PostgreSQL persists servers, members (including delegated admins), hostname claims, templates, players, plans, parties, invites, match results, stats, wakes, desired operations and the event outbox. Moderation maintains its audit, punishments, reports and outbox. Optional web services store challenges and Stripe bindings. The memory store supports disposable development. [Core migration](services/migrations/00001_controlplane.sql) · [Moderation migrations](services/internal/moderation/migrations/) · [Web auth](services/internal/webauth/) · [Billing](services/internal/billing/)
+PostgreSQL persists servers, members (including delegated admins), hostname claims, templates, players, plans, parties, invites, matchmaking tickets and reservations, match results, stats, wakes, desired operations and the event outbox. Moderation maintains its audit, punishments, reports and outbox. Optional web services store challenges and Stripe bindings. The memory store supports disposable development. [Control-plane migrations](services/migrations/) · [Moderation migrations](services/internal/moderation/migrations/) · [Web auth](services/internal/webauth/) · [Billing](services/internal/billing/)
 
 ### NATS subjects and JetStream
 
@@ -165,7 +165,7 @@ Game credentials are role-wide. A game credential can publish another server ID'
 
 ### Kubernetes contracts
 
-Group `nexus.jcedeno.us/v1alpha1` contains namespaced MinecraftServer (`mcs`, `mcserver`), ServerFleet (`mcf`), ServerTemplate (`mct`) and cluster-scoped NodePool (`np`). The control plane submits desired server state and fleet demand. The operator writes the three namespaced resources' status. The autoscaler owns NodePool status. [Types and constants](services/api/v1alpha1/) · [CRD schemas](deploy/helm/nexus/crds/)
+Group `nexus.jcedeno.us/v1alpha1` contains namespaced MinecraftServer (`mcs`, `mcserver`), ServerFleet (`mcf`), ServerTemplate (`mct`) and cluster-scoped NodePool (`np`). The control plane submits desired server state and fleet demand. The operator writes MinecraftServer and ServerFleet status and emits validation events for ServerTemplate. The autoscaler owns NodePool status. [Types and constants](services/api/v1alpha1/) · [CRD schemas](deploy/helm/nexus/crds/)
 
 | Metadata under `nexus.jcedeno.us/` unless noted | Writer and meaning |
 | --- | --- |
@@ -182,7 +182,7 @@ Internal reconciliation metadata includes `retirement`, `policy-stop`, `fleet-sc
 
 ### Managed pod environment
 
-Within each table cell, names following **NEXUS_** all carry that prefix. Settings are strings, merged with server overrides taking precedence over template defaults. The operator reserves its identity and credential variables. [Environment construction](services/internal/operator/pod.go) · [Additional agent options](docs/agent.md)
+Within each table cell, names following **NEXUS_** all carry that prefix. Settings are strings, merged with server overrides taking precedence over template defaults. The operator reserves its identity and credential variables. The agent removes AWS keys and the forwarding secret from the child JVM environment. [Environment construction](services/internal/operator/pod.go) · [Additional agent options](docs/agent.md)
 
 | Variables | Interpretation |
 | --- | --- |
