@@ -62,8 +62,8 @@ public final class UhcSettings {
         var defaults = new EnumMap<Rule, String>(Rule.class);
         for (Rule rule : Rule.values()) {
             String bundled = config.getDefaults() == null ? null : config.getDefaults().getString(rule.key());
+            if (rule == AUTO_START && bundled == null) bundled = Boolean.toString(official);
             String raw = config.getString(rule.key(), bundled);
-            if (rule == AUTO_START && raw == null) raw = Boolean.toString(official);
             try {
                 defaults.put(rule, rule.parse(raw == null ? "" : raw));
             } catch (IllegalArgumentException invalid) {

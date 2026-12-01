@@ -95,6 +95,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     private boolean pvp;
     private boolean whitelistOn;
     private boolean cleaned;
+    private boolean announceResult = true;
     private boolean preparationCancelled;
     private boolean autoStartPaused;
 
@@ -519,6 +520,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                     }));
                     clock = new MatchClock(rules);
                     switchTo(GRACE);
+                    if (stage == ENDING) return;
                     session.alive().forEach(p -> p.player().filter(this::playing).ifPresent(this::playerReady));
                     text.broadcast("match.grace", "time", rules.number(PVP));
                     advanceClock();
@@ -600,11 +602,12 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         if (pvp == enabled) return;
         pvp = enabled;
         if (enabled && stage == GRACE) switchTo(UhcStage.PVP);
-        text.broadcast(enabled ? "match.pvp" : "match.pvp-disabled");
+        if (started()) text.broadcast(enabled ? "match.pvp" : "match.pvp-disabled");
     }
 
     private void advanceClock() {
         for (var milestone : clock.advance(matchTicks)) {
+            if (stage == ENDING) return;
             switch (milestone.type()) {
                 case FINAL_HEAL -> heal();
                 case PVP -> setPvp(true);
@@ -624,11 +627,13 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                 }
                 case MEETUP -> {
                     switchTo(UhcStage.MEETUP);
+                    if (stage == ENDING) return;
                     Component coords = Component.text("0, 0");
                     text.broadcast("match.meetup", "coords", coords);
                 }
                 case DEATHMATCH -> {
                     switchTo(UhcStage.DEATHMATCH);
+                    if (stage == ENDING) return;
                     worlds.closeNether();
                     int count = session.alive().size();
                     double radius = Math.min(rules.number(CENTER_RADIUS), rules.number(BORDER_FINAL) / 2.0 - 2);
@@ -647,12 +652,13 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     }
 
     private void finish(Collection<Participant> winners, boolean announce) {
-        if (!announce) enterEnding();
+        announceResult = announce;
         session.end(winners);
     }
 
     private void endNormally(Collection<Participant> winners) {
         enterEnding();
+        if (!announceResult) return;
         if (winners.isEmpty()) text.broadcast("match.draw");
         else text.broadcast("match.winner", "players", String.join(", ", winners.stream().map(Participant::name).toList()));
     }
@@ -820,6 +826,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
 
     @Override
     public void close() {
+        session.logPendingResult();
         scenarios.close();
         heads.close();
         bodies.close();

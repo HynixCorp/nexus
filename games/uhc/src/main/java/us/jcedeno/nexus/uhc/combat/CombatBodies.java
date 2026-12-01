@@ -1,7 +1,9 @@
 package us.jcedeno.nexus.uhc.combat;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import net.kyori.adventure.text.Component;
@@ -16,6 +18,7 @@ public final class CombatBodies implements AutoCloseable {
     private final Map<UUID, Offline> offline = new HashMap<>();
     private final Map<UUID, UUID> entityOwners = new HashMap<>();
     private final Map<Chunk, Integer> tickets = new HashMap<>();
+    private final Set<Chunk> forceLoaded = new HashSet<>();
 
     /** Captures an offline player's inventory and optionally leaves a combat body. */
     public void disconnect(Player player, boolean spawnBody, Component label) {
@@ -46,7 +49,10 @@ public final class CombatBodies implements AutoCloseable {
             });
             entityOwners.put(mannequin.getUniqueId(), owner);
             chunk = position.getChunk();
-            if (tickets.merge(chunk, 1, Integer::sum) == 1) chunk.setForceLoaded(true);
+            if (tickets.merge(chunk, 1, Integer::sum) == 1 && !chunk.isForceLoaded()) {
+                chunk.setForceLoaded(true);
+                forceLoaded.add(chunk);
+            }
         }
         offline.put(owner, new Offline(snapshot, position.clone(), mannequin, chunk, health));
     }
@@ -91,7 +97,7 @@ public final class CombatBodies implements AutoCloseable {
             if (!entry.body().isDead()) entry.body().remove();
             if (tickets.merge(entry.chunk(), -1, Integer::sum) == 0) {
                 tickets.remove(entry.chunk());
-                entry.chunk().setForceLoaded(false);
+                if (forceLoaded.remove(entry.chunk())) entry.chunk().setForceLoaded(false);
             }
         }
         return entry;

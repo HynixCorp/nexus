@@ -1,13 +1,13 @@
 package us.jcedeno.nexus.uhc.match;
 
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -16,6 +16,7 @@ import org.bukkit.plugin.Plugin;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.game.GameDefinition;
 import us.jcedeno.nexus.game.GameSession;
+import us.jcedeno.nexus.game.MatchResultOutbox;
 import us.jcedeno.nexus.game.event.GameEndEvent;
 import us.jcedeno.nexus.game.event.GameStartEvent;
 import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
@@ -48,14 +49,18 @@ public final class UhcSession implements GameSession {
     private final Consumer<Collection<Participant>> onEnding;
     private UhcSettings rules;
     private Phase phase;
+    private final ArrayDeque<Phase> pendingPhases = new ArrayDeque<>();
     private long phaseTicks;
     private long ticks;
     private long startedAt;
+    private UUID resultId;
     private boolean advertised = true;
     private boolean started;
     private boolean ended;
+    private boolean switchingPhase;
+    private boolean dispatchingEnd;
     private boolean recycleRequested;
-    private CompletableFuture<Void> reporting = CompletableFuture.completedFuture(null);
+    private final MatchResultOutbox outbox;
     private int publishedSlots = -1;
 
     /** Creates a session with no admitted players or active phase. */
@@ -66,6 +71,8 @@ public final class UhcSession implements GameSession {
         this.rules = rules;
         this.definition = definition;
         this.onEnding = onEnding;
+        int flushSeconds = api.context().intSetting("game.result-flush-seconds", 30);
+        outbox = new MatchResultOutbox(plugin, api.status(), flushSeconds < 0 ? 30 : flushSeconds);
         spectators = new DefaultSpectatorService(plugin);
         teams = new UhcTeams(rules, () -> alive().stream().map(Participant::uuid).toList(), this::inContention);
     }
@@ -105,23 +112,48 @@ public final class UhcSession implements GameSession {
 
     @Override
     public void transition(Phase next) {
+        if (dispatchingEnd || (ended && next.gameState() != GAME_STATE_ENDING)) return;
+        if (next.gameState() == GAME_STATE_ENDING) pendingPhases.clear();
+        pendingPhases.addLast(next);
+        if (switchingPhase) return;
+        switchingPhase = true;
+        try {
+            while (!pendingPhases.isEmpty()) switchPhase(pendingPhases.removeFirst());
+        } finally {
+            pendingPhases.clear();
+            switchingPhase = false;
+        }
+    }
+
+    private void switchPhase(Phase next) {
         Phase previous = phase;
         if (previous != null) {
-            previous.onExit();
-            previous.listeners().forEach(HandlerList::unregisterAll);
+            try {
+                previous.onExit();
+            } finally {
+                previous.listeners().forEach(HandlerList::unregisterAll);
+                phase = null;
+            }
         }
+        if (ended && !pendingPhases.isEmpty()) next = pendingPhases.removeFirst();
+        if (ended && next.gameState() != GAME_STATE_ENDING) return;
         phase = next;
         phaseTicks = 0;
         next.listeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
         api.status().gameState(state());
         publishSlots();
         next.onEnter();
-        new PhaseChangeEvent(this, previous, next).callEvent();
-        if (!started && state() == GAME_STATE_IN_GAME) {
+        if (ended && next.gameState() != GAME_STATE_ENDING) return;
+
+        boolean begins = !started && next.gameState() == GAME_STATE_IN_GAME;
+        if (begins) {
             started = true;
             startedAt = ticks;
-            new GameStartEvent(this).callEvent();
+            resultId = UUID.randomUUID();
+            plugin.getLogger().info("Started UHC match " + resultId);
         }
+        new PhaseChangeEvent(this, previous, next).callEvent();
+        if (begins && !ended) new GameStartEvent(this).callEvent();
     }
 
     @Override
@@ -250,6 +282,7 @@ public final class UhcSession implements GameSession {
         List<Participant> awarded = winners.stream().distinct().filter(p -> roster.get(p.uuid()) == p).toList();
         awarded.forEach(p -> stat(p.uuid(), "wins", 1));
         ended = true;
+        pendingPhases.clear();
         publishSlots();
         var result = MatchResult.newBuilder().setGameType(definition.id()).setMode(mode())
                 .setDurationSeconds(started ? (ticks - startedAt) / 20 : 0);
@@ -264,26 +297,36 @@ public final class UhcSession implements GameSession {
             }
         }
         awarded.forEach(p -> result.addWinners(roster.get(p.uuid()).ref()));
+        if (resultId != null) result.setResultId(resultId.toString());
         MatchResult report = result.build();
-        if (started) {
-            reporting = api.status().reportMatchResult(report);
-            reporting.whenComplete((ignored, error) -> {
-                if (error != null) plugin.getLogger().warning("Could not report UHC result: " + error.getMessage());
-            });
+        if (started) outbox.submit(report);
+        dispatchingEnd = true;
+        try {
+            new GameEndEvent(this, awarded, report).callEvent();
+        } finally {
+            dispatchingEnd = false;
+            if (state() != GAME_STATE_ENDING) onEnding.accept(awarded);
         }
-        if (state() != GAME_STATE_ENDING) onEnding.accept(awarded);
-        new GameEndEvent(this, awarded, report).callEvent();
     }
 
     @Override
     public void recycle(Duration delay) {
         if (recycleRequested) return;
         recycleRequested = true;
+        outbox.flush(() -> shutdown(delay));
+    }
+
+    /** Keeps an unacknowledged result recoverable in the server log on disable. */
+    void logPendingResult() {
+        outbox.logPending("UHC disabled before match result was acknowledged");
+    }
+
+    private void shutdown(Duration delay) {
         if (api.standalone()) {
             Bukkit.getScheduler().runTaskLater(plugin, (Runnable) Bukkit::shutdown, Math.ceilDiv(delay.toMillis(), 50L));
             return;
         }
-        reporting.handle((ignored, error) -> null).thenRun(() -> requestShutdown(delay));
+        requestShutdown(delay);
     }
 
     private void requestShutdown(Duration delay) {
