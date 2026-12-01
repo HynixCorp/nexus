@@ -65,6 +65,8 @@ type Service struct {
 	snapshotTarget SnapshotTarget
 	purgeSnapshots SnapshotPurgeFunc
 	operationLocks [64]chan struct{}
+	// unboundWorkloadTokens is set only by the Kubernetes-free development mode.
+	unboundWorkloadTokens bool
 }
 
 // NewService constructs a service with the given external dependencies.

@@ -564,7 +564,11 @@ func (s *Service) isCurrentServerCredential(ctx context.Context, claims platform
 	}
 	var cr api.MinecraftServer
 	key := client.ObjectKey{Namespace: s.config.Namespace, Name: id}
-	if s.catalog.Get(ctx, key, &cr) != nil || s.credentialRole(&cr) != claims.Role ||
+	lookup := s.catalog.Get(ctx, key, &cr)
+	if s.unboundWorkloadToken(lookup) {
+		return true
+	}
+	if lookup != nil || s.credentialRole(&cr) != claims.Role ||
 		!cr.DeletionTimestamp.IsZero() || string(cr.UID) != claims.ServerUID {
 		return false
 	}

@@ -121,15 +121,31 @@ func start(ctx context.Context, cfg config, signingKey ed25519.PrivateKey, key e
 	gate.waitingFor("Kubernetes")
 	init, cancelInit := context.WithTimeout(ctx, time.Minute)
 	defer cancelInit()
-	kube, catalog, lease, err := kubernetes(cfg)
-	if err != nil {
-		return err
+	var kube client.Client
+	var reader client.Reader
+	var catalog informerSource
+	var campaign leaderCampaign
+	if cfg.kube {
+		cluster, informers, lease, err := kubernetes(cfg)
+		if err != nil {
+			return err
+		}
+		kube, reader, catalog, campaign = cluster, informers, informers, leaseCampaign(cfg, lease, log)
+	} else {
+		dev, err := developmentCatalog(cfg, log)
+		if err != nil {
+			return err
+		}
+		kube, reader, catalog, campaign = dev, dev, dev, singleProcessLeader(log)
 	}
 	service, err := cp.NewService(cfg.Config, store, kube, bus, log)
 	if err != nil {
 		return err
 	}
-	service.UseCatalogCache(catalog)
+	service.UseCatalogCache(reader)
+	if !cfg.kube {
+		service.AcceptUnboundWorkloadTokens()
+	}
 	issuer, err := cfg.snapshotIssuer()
 	if err != nil {
 		return err
@@ -160,7 +176,31 @@ func start(ctx context.Context, cfg config, signingKey ed25519.PrivateKey, key e
 		return err
 	}
 	defer clear(extensions.webKey)
-	return serve(ctx, cfg, service, catalog, lease, bus, conn, system, key, extensions, gate, log)
+	return serve(ctx, cfg, service, catalog, campaign, bus, conn, system, key, extensions, gate, log)
+}
+
+// informerSource is the part of controller-runtime's cache.Cache that serve
+// uses. The development mode supplies an in-memory implementation.
+type informerSource interface {
+	GetInformer(ctx context.Context, obj client.Object, opts ...cache.InformerGetOption) (cache.Informer, error)
+	Start(ctx context.Context) error
+}
+
+// leaderCampaign runs the leader-only workers while this process may act as
+// the leader, and returns when ctx ends or the workers fail.
+type leaderCampaign func(ctx context.Context, run func(leader context.Context) error) error
+
+// leaseCampaign runs the workers only while this replica holds the Lease.
+func leaseCampaign(cfg config, lease *resourcelock.LeaseLock, log *slog.Logger) leaderCampaign {
+	return func(ctx context.Context, run func(context.Context) error) error {
+		return cp.RunLeader(ctx, leaderelection.LeaderElectionConfig{
+			Lock: lease, LeaseDuration: 8 * time.Second, RenewDeadline: 5 * time.Second, RetryPeriod: time.Second,
+			Name: cfg.leaseName,
+		}, func(leader context.Context) error {
+			log.Info("acquired control-plane worker lease", "lease", cfg.leaseName)
+			return run(leader)
+		})
+	}
 }
 
 // natsRetry bounds the delay between attempts to reach the broker at startup.
@@ -300,7 +340,7 @@ func kubernetes(cfg config) (client.Client, cache.Cache, *resourcelock.LeaseLock
 	return kube, catalog, lease, nil
 }
 
-func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.Cache, lease *resourcelock.LeaseLock, bus *cp.NATSBus, conn, system *nats.Conn, key ed25519.PublicKey, extensions extensions, gate *startupGate, log *slog.Logger) error {
+func serve(ctx context.Context, cfg config, service *cp.Service, catalog informerSource, campaign leaderCampaign, bus *cp.NATSBus, conn, system *nats.Conn, key ed25519.PublicKey, extensions extensions, gate *startupGate, log *slog.Logger) error {
 	group, ctx := errgroup.WithContext(ctx)
 	templateInformer, err := catalog.GetInformer(ctx, &api.ServerTemplate{}, cache.BlockUntilSynced(false))
 	if err != nil {
@@ -350,11 +390,7 @@ func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.C
 		}
 		synced.Store(true)
 		defer synced.Store(false)
-		return cp.RunLeader(ctx, leaderelection.LeaderElectionConfig{
-			Lock: lease, LeaseDuration: 8 * time.Second, RenewDeadline: 5 * time.Second, RetryPeriod: time.Second,
-			Name: cfg.leaseName,
-		}, func(leader context.Context) error {
-			log.Info("acquired control-plane worker lease", "lease", cfg.leaseName)
+		return campaign(ctx, func(leader context.Context) error {
 			service.ResetCredentialQueue()
 			templates, err := templateInformer.AddEventHandler(service.TemplateEvents(leader))
 			if err != nil {
@@ -390,6 +426,6 @@ func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.C
 	group.Go(func() error { return bus.Run(ctx, service) })
 	gate.ready(extensions.handler(service, key, synced.Load, log))
 	log.Info("starting control plane", "version", platform.Version(), "namespace", cfg.Namespace,
-		"api_addr", cfg.apiAddr, "metrics_addr", cfg.metricsAddr, "store", cfg.store)
+		"api_addr", cfg.apiAddr, "metrics_addr", cfg.metricsAddr, "store", cfg.store, "kubernetes", cfg.kube)
 	return group.Wait()
 }

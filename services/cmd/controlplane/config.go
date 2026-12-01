@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	cp "github.com/InfinityZ25/nexus/services/internal/controlplane"
@@ -28,10 +29,21 @@ type config struct {
 	natsSystemURL, natsSystemURLFile                                 string
 	workloadTokenTTL                                                 time.Duration
 	s3Endpoint, s3Bucket                                             string
+	// kube is false in the Kubernetes-free development mode.
+	kube          bool
+	staticCatalog string
 }
 
 func parseConfig(args []string) (config, error) {
 	cfg := config{Config: cp.DefaultConfig(), workloadTokenTTL: cp.DefaultWorkloadTokenTTL}
+	kube := true
+	if value := os.Getenv("NEXUS_KUBE"); value != "" {
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return cfg, errors.New("NEXUS_KUBE must be a boolean")
+		}
+		kube = enabled
+	}
 	if value := os.Getenv("NEXUS_PAPER_MODERATION"); value != "" {
 		enabled, err := strconv.ParseBool(value)
 		if err != nil {
@@ -61,6 +73,8 @@ func parseConfig(args []string) (config, error) {
 	fs.BoolVar(&cfg.PaperModeration, "paper-moderation", cfg.PaperModeration, "issue tokens and moderation event grants to Paper workloads that enforce moderation")
 	fs.StringVar(&cfg.s3Endpoint, "s3-endpoint", os.Getenv("NEXUS_S3_ENDPOINT"), "MinIO endpoint for snapshot credential issuance")
 	fs.StringVar(&cfg.s3Bucket, "s3-bucket", os.Getenv("NEXUS_S3_BUCKET"), "bucket for the MinIO snapshot policy")
+	fs.BoolVar(&cfg.kube, "kube", kube, "use the Kubernetes API; false starts the single-process development mode (requires --store=memory)")
+	fs.StringVar(&cfg.staticCatalog, "static-catalog", os.Getenv("NEXUS_STATIC_CATALOG"), "development mode only: ServerTemplate, MinecraftServer and ServerFleet YAML file or directory")
 
 	durations := []struct {
 		env, name, description string
@@ -113,10 +127,34 @@ func parseConfig(args []string) (config, error) {
 	if cfg.natsWorkloadURL != "" && (cfg.natsSystemURL == "") == (cfg.natsSystemURLFile == "") {
 		return cfg, errors.New("per-server NATS credentials need exactly one system-account URL or URL file")
 	}
+	if err := cfg.validateDevMode(); err != nil {
+		return cfg, err
+	}
 	if cfg.apiAddr == "" || cfg.metricsAddr == "" || cfg.nats == "" {
 		return cfg, errors.New("API address, metrics address and NATS URL are required")
 	}
 	return cfg, nil
+}
+
+// validateDevMode keeps the Kubernetes-free development mode away from
+// anything durable or shared: it needs the memory store, and it refuses the
+// integrations that only make sense against a cluster.
+func (cfg config) validateDevMode() error {
+	if cfg.kube {
+		if cfg.staticCatalog != "" {
+			return errors.New("--static-catalog is only valid with --kube=false")
+		}
+		return nil
+	}
+	switch {
+	case cfg.store != "memory":
+		return errors.New("--kube=false is a development mode and requires --store=memory")
+	case cfg.natsWorkloadURL != "":
+		return errors.New("per-server NATS credentials need Kubernetes and cannot be used with --kube=false")
+	case cfg.snapshotMode != "disabled":
+		return errors.New("--kube=false requires --snapshot-issuer=disabled")
+	}
+	return nil
 }
 
 func (cfg config) connectNATSSystem() (*nats.Conn, error) {
@@ -221,11 +259,15 @@ func printToken(args []string) error {
 	role := fs.String("role", "", "service role (admin, agent, lobby, proxy, or server)")
 	subject := fs.String("subject", "", "service subject, such as proxy:edge")
 	ttl := fs.Duration("ttl", 24*time.Hour, "token lifetime")
+	serverUID := fs.String("server-uid", "", "bind a server token to a MinecraftServer UID like an issued workload token (development mode accepts any UID)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 || *ttl < time.Second {
 		return errors.New("token requires a subject, role, and a lifetime of at least one second")
+	}
+	if *serverUID != "" && (*role != "server" || !strings.HasPrefix(*subject, "server:")) {
+		return errors.New("--server-uid needs --role=server and a server:<id> subject")
 	}
 	key, err := loadSigningKey(*path)
 	if err != nil {
@@ -234,7 +276,7 @@ func printToken(args []string) error {
 	defer clear(key)
 	now := time.Now()
 	token, err := platform.SignToken(key, platform.Claims{
-		Subject: *subject, Role: *role, IssuedAt: now.Unix(), ExpiresAt: now.Add(*ttl).Unix(),
+		Subject: *subject, Role: *role, ServerUID: *serverUID, IssuedAt: now.Unix(), ExpiresAt: now.Add(*ttl).Unix(),
 	})
 	if err != nil {
 		return err
