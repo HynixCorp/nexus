@@ -1,0 +1,11 @@
+**
+!build/
+!build/plugins/
+!build/plugins/nexus-proxy*.jar
+!deploy/
+!deploy/docker/
+!deploy/docker/paper-runtime/
+!deploy/docker/paper-runtime/download.sh
+!deploy/docker/velocity/
+!deploy/docker/velocity/entrypoint.sh
+!deploy/docker/velocity/velocity.toml
