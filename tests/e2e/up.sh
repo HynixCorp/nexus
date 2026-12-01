@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+
+require docker k3d kubectl helm go openssl java
+cd "$root"
+docker info >/dev/null
+check_disk
+mkdir -p "$artifacts"
+if [[ ! -s "$state/tag" ]]; then
+  if cluster_exists; then
+    die "Cluster $cluster already exists without an E2E ownership record."
+  fi
+  mkdir -p "$state"
+  printf 'e2e-%s\n' "$(openssl rand -hex 6)" >"$state/tag"
+fi
+load_state
+started=$SECONDS
+
+exec > >(tee "$artifacts/up.log") 2>&1
+trap 'result=$?; if (( result != 0 )); then diagnostics; fi' EXIT
+
+check_disk
+(cd services && go build -o "$state/nexusctl" ./cmd/nexusctl)
+./gradlew --no-daemon --no-configuration-cache --max-workers=2 --console=plain pluginJars
+
+# Scope the BuildKit container and its cache to this run.
+if ! docker buildx inspect "nexus-$tag" >/dev/null 2>&1; then
+  docker buildx create --name "nexus-$tag" --driver docker-container >/dev/null
+fi
+build_image() {
+  check_disk
+  docker buildx build --builder "nexus-$tag" --load --platform linux/arm64 "$@"
+}
+images=()
+for component in "${components[@]}"; do
+  image="nexus.local/nexus-$component:$tag"
+  case "$component" in
+    controlplane|operator)
+      build_image -t "$image" -f deploy/docker/services/Dockerfile --build-arg "SERVICE=$component" . ;;
+    paper)
+      build_image -t "$image" -f deploy/docker/paper-runtime/Dockerfile . ;;
+    velocity)
+      build_image -t "$image" -f deploy/docker/velocity/Dockerfile . ;;
+    minio)
+      build_image -t "$image" deploy/local/minio ;;
+  esac
+  images+=("$image")
+done
+
+check_disk
+if ! cluster_exists; then
+  k3d cluster create --config "$e2e/k3d.yaml" --wait --timeout 3m
+fi
+k3d kubeconfig get "$cluster" >"$KUBECONFIG"
+kubectl wait --for=condition=Ready node --all --timeout=120s
+check_disk
+k3d image import --cluster "$cluster" "${images[@]}"
+k create namespace "$namespace" --dry-run=client -o yaml | k apply -f -
+k apply --server-side -f deploy/helm/nexus/crds
+k wait --for=condition=Established crd "${crds[@]}" --timeout=60s
+
+random_file() {
+  [[ -s "$state/$1" ]] || openssl rand -hex 24 | tr -d '\n' >"$state/$1"
+}
+secret() {
+  local name=$1
+  shift
+  k create secret generic "$name" --dry-run=client -o yaml "$@" | k apply --server-side -f -
+}
+[[ -s "$state/jwt.pem" ]] || "$state/nexusctl" tokens keygen -out "$state/jwt.pem"
+"$state/nexusctl" tokens mint -role proxy -id '*' -ttl 168h -key "$state/jwt.pem" |
+  tr -d '\n' >"$state/proxy-token"
+random_file forwarding
+random_file postgres-password
+printf 'postgres://nexus:%s@nexus-local-postgres:5432/nexus?sslmode=disable' \
+  "$(cat "$state/postgres-password")" >"$state/postgres-dsn"
+secret nexus-jwt --from-file="private-key.pem=$state/jwt.pem"
+secret nexus-runtime --from-file="NEXUS_VELOCITY_SECRET=$state/forwarding"
+secret nexus-proxy-token --from-file="NEXUS_TOKEN=$state/proxy-token"
+secret nexus-postgres --from-file="dsn=$state/postgres-dsn" --from-file="password=$state/postgres-password"
+for role in controlplane proxy agent lobby; do
+  random_file "nats-$role-password"
+  printf 'nats://%s:%s@nexus-nats:4222' "$role" "$(cat "$state/nats-$role-password")" >"$state/nats-$role-url"
+  secret "nexus-nats-$role" --from-file="NEXUS_NATS_URL=$state/nats-$role-url" \
+    --from-file="password=$state/nats-$role-password"
+done
+for entry in nexus-minio-admin:minio nexus-snapshot-reader:snapshot nexus-template-reader:template; do
+  name=${entry%%:*}
+  credential=${entry##*:}
+  random_file "$credential-access"
+  random_file "$credential-secret"
+  secret "$name" --from-file="AWS_ACCESS_KEY_ID=$state/$credential-access" \
+    --from-file="AWS_SECRET_ACCESS_KEY=$state/$credential-secret"
+done
+
+k apply -f deploy/local/postgres-k3d.yaml
+k rollout status statefulset/nexus-local-postgres --timeout=180s
+helm upgrade --install nexus deploy/helm/nexus --namespace "$namespace" --skip-crds \
+  --wait --wait-for-jobs --timeout 6m -f deploy/helm/nexus/values-dev.yaml -f "$e2e/values-e2e.yaml" \
+  --set-string "global.imageTag=$tag" --set-string "minio.image=nexus.local/nexus-minio:$tag"
+printf 'PASS cluster and Helm workloads ready in %ss. Run %s/run.sh for lifecycle assertions.\n' \
+  "$((SECONDS - started))" "$e2e"

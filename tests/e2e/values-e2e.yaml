@@ -1,0 +1,33 @@
+controlplane:
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+operator:
+  dataSize: 2Gi
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+proxy:
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 384Mi}
+nats:
+  storage: {size: 1Gi}
+  resources:
+    requests: {cpu: 50m, memory: 32Mi}
+minio:
+  storage: {size: 2Gi}
+serverTemplates:
+  lobby:
+    spec: {memoryMB: 768}
+  fightclub:
+    spec: {memoryMB: 768}
+  survival-vanilla:
+    spec:
+      memoryMB: 1024
+      lifecycle: {idleTimeoutSeconds: 120, wakeOnPing: true}
+      persistence: {backupIntervalSeconds: 0}
+serverFleets:
+  lobby:
+    spec: {maxReplicas: 2, scaleDownDelaySeconds: 15}
+  fightclub-solo:
+    enabled: true
+    spec: {maxReplicas: 1}
