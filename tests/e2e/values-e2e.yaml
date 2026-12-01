@@ -42,4 +42,4 @@ serverFleets:
   # Paused at install: run.sh warms FightClub after the lobby check (one Paper JVM at a time).
   fightclub-solo:
     enabled: true
-    spec: {minReplicas: 0, maxReplicas: 0, buffer: 0}
+    spec: {minReplicas: 0, maxReplicas: 0, buffer: 0, scaleDownDelaySeconds: 15}

@@ -43,9 +43,15 @@ build_image() {
   docker buildx build --builder "nexus-$tag" --load --platform linux/arm64 "$@"
 }
 images=()
+rebuilt=0
 for component in "${components[@]}"; do
   image="nexus.local/nexus-$component:$tag"
   if [[ $# == 0 ]]; then
+    # A rebuild reuses the run's tag. Remember the replaced image so down.sh can remove it.
+    if previous=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null); then
+      printf '%s\n' "$previous" >>"$state/superseded-image-ids"
+      rebuilt=1
+    fi
     case "$component" in
       controlplane|operator)
         build_image -t "$image" -f deploy/docker/services/Dockerfile --build-arg "SERVICE=$component" . ;;
@@ -128,6 +134,15 @@ k rollout status statefulset/nexus-local-postgres --timeout=180s
 helm upgrade --install nexus deploy/helm/nexus --namespace "$namespace" --skip-crds \
   --wait --wait-for-jobs --timeout 6m -f deploy/helm/nexus/values-dev.yaml -f "$e2e/values-e2e.yaml" \
   --set-string "global.imageTag=$tag" --set-string "minio.image=nexus.local/nexus-minio:$tag"
+if (( rebuilt )); then
+  # Same tag, new image: restart Helm workloads and recreate idle fleet members on the new build.
+  for deployment in nexus-controlplane nexus-operator nexus-proxy; do
+    k rollout restart "deployment/$deployment"
+    k rollout status "deployment/$deployment" --timeout=300s
+  done
+  k delete minecraftservers -l nexus.jcedeno.us/fleet --wait=false
+  k wait --for=delete pod -l nexus.jcedeno.us/fleet --timeout=240s
+fi
 # FightClub starts paused (values-e2e.yaml); run.sh warms it after checking the lobby.
 selector="nexus.jcedeno.us/fleet=lobby"
 k wait --for=create pod -l "$selector" --timeout=180s
