@@ -12,3 +12,7 @@ tasks.shadowJar {
     relocate("io.nats", "$base.nats")
     relocate("com.google.protobuf", "$base.protobuf")
 }
+
+tasks.test {
+    inputs.property("natsTestServer", providers.environmentVariable("NEXUS_TEST_NATS_SERVER").orElse(""))
+}

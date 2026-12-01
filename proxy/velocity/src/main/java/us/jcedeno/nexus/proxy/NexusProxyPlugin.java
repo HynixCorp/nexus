@@ -186,10 +186,12 @@ public final class NexusProxyPlugin {
     }
 
     private void partyEvent(PartyEvent e) {
-        var local = e.getMemberUuidsList().stream().distinct().map(this::local).flatMap(Optional::stream).toList();
         if (e.getType().equals("warp")) {
             transfer(e.getMemberUuidsList(), e.getTargetServerId(), "", "");
-        } else if (!local.isEmpty()) {
+            return;
+        }
+        var local = e.getMemberUuidsList().stream().distinct().map(this::local).flatMap(Optional::stream).toList();
+        if (!local.isEmpty()) {
             var text = messages.get(e.getType().equals("invite") ? "party-invite" : "party-update",
                     "id", e.getPartyId(), "name", e.getActor().getName(), "action", e.getType());
             local.forEach(p -> p.sendMessage(text));

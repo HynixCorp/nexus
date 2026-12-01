@@ -104,6 +104,19 @@ class ProxyRoutingTest {
         verify(player, never()).createConnectionRequest(any());
     }
 
+    @Test void failedLookupIgnoresTheEventAddressAndOnlyRetriesTheCurrentTicket() throws Exception {
+        start();
+        when(api.getServer("match")).thenReturn(CompletableFuture.failedFuture(new IllegalStateException("missing")));
+        assignment();
+        assignment();
+        verify(player, times(2)).sendMessage(plugin.messages.get("unavailable"));
+        plugin.hub(player);
+        assignment();
+        verify(api, times(2)).getServer("match");
+        verify(proxy, never()).registerServer(any());
+        verify(player, never()).createConnectionRequest(any());
+    }
+
     @Test void anAssignmentSupersedesPartyWarpAndPendingJoin() throws Exception {
         start();
         var login = new CompletableFuture<ResolveHostResponse>();

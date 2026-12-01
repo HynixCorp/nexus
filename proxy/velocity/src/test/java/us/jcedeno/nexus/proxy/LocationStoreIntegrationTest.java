@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class LocationStoreIntegrationTest {
     @Test
+    @SuppressWarnings("try")
     @EnabledIfEnvironmentVariable(named = "NEXUS_TEST_NATS_SERVER", matches = ".+")
     void reversesClaimsBetweenAuthenticatedProxiesAndFencesRefreshAndDelete(@TempDir Path temp) throws Exception {
         int port;
@@ -40,6 +41,10 @@ class LocationStoreIntegrationTest {
                     .setSessionStartedAt(Timestamp.newBuilder().setSeconds(1)).build();
             var newLogin = oldLogin.toBuilder().setProxyId("edge-b").setServerId("match")
                     .setSessionStartedAt(Timestamp.newBuilder().setSeconds(2)).setSessionId("b").build();
+            // Initially absent key, then takeover by a newer login.
+            assertThat(LocationStore.write(oldProxy, oldLogin, false)).isTrue();
+            assertThat(LocationStore.write(newProxy, newLogin, false)).isTrue();
+            assertThat(LocationStore.write(oldProxy, oldLogin, true)).isFalse();
             var legacy = oldLogin.toBuilder().clearSessionId().clearSessionStartedAt().build();
             kv.put(key, legacy.toByteArray());
             assertThat(LocationStore.write(newProxy, newLogin, false)).isTrue();

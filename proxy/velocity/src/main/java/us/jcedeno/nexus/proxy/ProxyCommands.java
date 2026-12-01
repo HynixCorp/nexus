@@ -72,7 +72,9 @@ final class ProxyCommands {
             default -> {
                 if (!(source instanceof Player p)) { say(source, "players-only"); return; }
                 if (!p.isActive()) return;
-                if (!plugin.routingReady() && !command.equals("leavequeue")) { say(p, "unavailable"); return; }
+                boolean routesPlayer = command.equals("play") || command.equals("join") || command.equals("hub")
+                        || (command.equals("party") && args.length > 0 && args[0].equalsIgnoreCase("warp"));
+                if (routesPlayer && !plugin.routingReady()) { say(p, "unavailable"); return; }
                 switch (command) {
                     case "hub" -> plugin.hub(p);
                     case "join" -> {
@@ -109,6 +111,7 @@ final class ProxyCommands {
 
     private void staff(String command, CommandSource source, String[] args) {
         boolean send = command.equals("send");
+        if (send && !plugin.routingReady()) { say(source, "unavailable"); return; }
         if (args.length != (send ? 2 : 1)) { usage(source, send ? "/send <player> <server-id>" : "/find <player>"); return; }
         var location = locate(args[0]);
         if (location.isEmpty()) { say(source, "not-found", "target", args[0]); return; }

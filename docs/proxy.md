@@ -6,6 +6,8 @@ NexusProxy runs on Velocity 4.3.1 with Java 25. It maps the hostname in a Minecr
 
 From the repository root, run `./gradlew :proxy:velocity:build --console=plain`. This runs the routing and registry tests and produces `proxy/velocity/build/libs/nexus-proxy-<version>-all.jar`. Install the shaded JAR in Velocity's `plugins/` directory. For a local proxy, use `./gradlew :proxy:velocity:runVelocity`. The run directory is `proxy/velocity/run/`.
 
+To include the two-proxy JetStream ownership test, set `NEXUS_TEST_NATS_SERVER` to the absolute path of a local `nats-server` executable before building. The test starts its own authenticated loopback broker.
+
 Point both `play.example.com` and `*.play.example.com` at the proxies. Point verified custom domains at that endpoint too. Each proxy needs access to the control plane, NATS and the game pods' Minecraft ports. Provision the JetStream buckets `nexus_servers` (30-second TTL) and `nexus_players` (60-second TTL). Run at least one READY lobby for wake-on-join.
 
 Merge these entries into the corresponding sections of the generated `velocity.toml`. Set `servers.try` to an ordered list of separately configured emergency lobbies if your deployment has them. Reserve dynamic server IDs for the registry.

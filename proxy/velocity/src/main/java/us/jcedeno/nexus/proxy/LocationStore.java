@@ -22,7 +22,7 @@ final class LocationStore {
         String subject = PREFIX + next.getPlayer().getUuid();
         var management = connection.jetStreamManagement();
         var js = connection.jetStream();
-        for (int attempt = 0; attempt < 8; attempt++) {
+        for (int attempt = 1; ; attempt++) {
             long revision = 0;
             try {
                 var entry = management.getLastMessage(STREAM, subject);
@@ -44,10 +44,9 @@ final class LocationStore {
                 js.publish(subject, headers, next.toByteArray(), options);
                 return true;
             } catch (JetStreamApiException conflict) {
-                if (conflict.getApiErrorCode() != JS_WRONG_LAST_SEQUENCE || attempt == 7) throw conflict;
+                if (conflict.getApiErrorCode() != JS_WRONG_LAST_SEQUENCE || attempt == 8) throw conflict;
             }
         }
-        throw new AssertionError();
     }
 
     private static int compareOwner(PlayerLocation left, PlayerLocation right) {
