@@ -9,7 +9,8 @@ option java_multiple_files = true;
 option java_package = "us.jcedeno.nexus.proto.v1";
 
 message Server {
-  // Stable id, DNS-label safe, e.g. "srv-7f3k2m9q". Also the MinecraftServer CR name.
+  // Stable id, DNS-label safe. New hosted servers use "srv-" + 26 base32 chars (128-bit, never reissued);
+  // legacy ids like "srv-7f3k2m9q" remain valid. Also the MinecraftServer CR name.
   string id = 1;
   // Unique human slug used for the dedicated hostname: <slug>.<play-domain>.
   string slug = 2;

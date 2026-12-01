@@ -54,7 +54,7 @@ The packages in `services/internal/webauth` and `services/internal/billing` are 
 
 1. Opt in when `NEXUS_WEB_ORIGIN` is set. In control-plane startup, load a private Ed25519 key from `NEXUS_WEB_JWT_PRIVATE_KEY_FILE` with the existing `loadSigningKey` helper and pass the control plane's existing public service key separately. For PostgreSQL, construct the challenge store with `webauth.NewPostgresStore(init, pool)` and call its `Prune(ctx, time.Now())` from a periodic worker. Local memory-mode testing can use `webauth.NewMemoryStore()`. The PostgreSQL constructor creates the challenge table and expiry index. Initialize it after the existing migrations.
 2. Build `authConfig := webauth.ConfigFromEnv(webSigningKey, servicePublicKey, challengeStore)`. Set `authConfig.ValidateLinkIssuer = service.IsCurrentWebLinkIssuer` using a small exported control-plane method that delegates to `s.isCurrentLobby(ctx, claims)`. This is called for scoped lobby credentials with a `server_uid`. Construct `webAuth, err := webauth.New(authConfig)`.
-3. Read `stripeConfig, err := billing.StripeConfigFromEnv(authConfig.Origin)`. If enabled, initialize `billing.NewPostgresStore(init, pool, controlplane.WriteBillingPlan)` with the adapter below. Pass that store to `billing.NewStripe(stripeConfig, stripeStore)`. Pass the resulting provider to `billing.NewService(payments)`. With billing disabled, use `billing.NewService(nil)` so the plans page can still query availability.
+3. Read `stripeConfig, err := billing.StripeConfigFromEnv(authConfig.Origin)`. If enabled, initialize `billing.NewPostgresStore(init, pool, service.WriteBillingPlan)` with the adapter below. Pass that store to `billing.NewStripe(stripeConfig, stripeStore)`. Pass the resulting provider to `billing.NewService(payments)`. With billing disabled, use `billing.NewService(nil)` so the plans page can still query availability.
 4. Mount the auth and billing handlers on the top-level API mux and wrap the entire mux, including the existing networking endpoints, so that they can see the same verified browser session.
 
    ```go
@@ -89,26 +89,7 @@ The packages in `services/internal/webauth` and `services/internal/billing` are 
 
    Browser cookie tokens are verified in `webauth.Middleware`. The existing `platform.VerifyToken` continues to handle service bearer tokens. Public browser listings omit member IDs, server settings and internal pod addresses.
 
-6. Implement the plan writer alongside the control plane's PostgreSQL store. It uses the supplied transaction and the same metadata lock and serialization as quota checks and `TouchProfile`. Imports include `context`, `github.com/jackc/pgx/v5`, Nexus `v1` messages and `timestamppb`.
-
-   ```go
-   // WriteBillingPlan applies a verified provider entitlement.
-   func WriteBillingPlan(ctx context.Context, tx pgx.Tx, id, plan string) error {
-       if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", metadataWriteLock); err != nil {
-           return err
-       }
-       metadata := postgresTx{ctx: ctx, tx: tx}
-       profile, found, err := get[*v1.PlayerProfile](metadata, players, id)
-       if err != nil {
-           return err
-       }
-       if !found {
-           profile = &v1.PlayerProfile{Uuid: id, Locale: "en_US", FirstSeen: timestamppb.Now()}
-       }
-       profile.Plan = plan
-       return put(metadata, players, id, plan, profile)
-   }
-   ```
+6. The plan writer is implemented by the control plane as `service.WriteBillingPlan` (services/internal/controlplane): it applies a verified provider entitlement in the supplied transaction under the same metadata lock as quota checks, and reconciles entitlements (pausing excess servers with the `over-quota` tag and unrouting excess custom domains; never deleting worlds). See docs/controlplane.md.
 
 ## Static deployment
 
