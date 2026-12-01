@@ -81,6 +81,9 @@ public final class UhcSettings {
                 }
             }
         }
+        if (!overrides.containsKey("uhc." + MIN_PLAYERS.key())) {
+            constrainMinimum(merged, capacity);
+        }
         try {
             return new UhcSettings(merged, capacity);
         } catch (IllegalArgumentException invalid) {
@@ -99,9 +102,13 @@ public final class UhcSettings {
         switch (mode) {
             case "solo", "ffa" -> values.put(TEAM_MODE, "ffa");
             case "red-vs-blue" -> values.put(TEAM_MODE, "red-vs-blue");
-            case "duos" -> {
+            case "duos", "doubles", "trios", "squads" -> {
                 values.put(TEAM_MODE, "random");
-                values.put(TEAM_SIZE, "2");
+                values.put(TEAM_SIZE, switch (mode) {
+                    case "trios" -> "3";
+                    case "squads" -> "4";
+                    default -> "2";
+                });
             }
             default -> {
                 if (mode.matches("(teams-|to)([2-9]|10)")) {

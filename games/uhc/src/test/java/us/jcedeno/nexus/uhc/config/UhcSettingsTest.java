@@ -1,0 +1,72 @@
+package us.jcedeno.nexus.uhc.config;
+
+import static org.assertj.core.api.Assertions.*;
+import static us.jcedeno.nexus.uhc.config.Rule.*;
+
+import java.util.ArrayList;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import us.jcedeno.nexus.uhc.config.UhcSettings.BorderStep;
+import us.jcedeno.nexus.uhc.config.UhcSettings.TeamMode;
+
+class UhcSettingsTest {
+    @Test
+    void appliesModeThenExplicitCustomRulesAndPlatformCapacity() {
+        var rules = UhcSettings.load(SettingsFixtures.yaml(), Map.of(
+                "game.mode", "teams-10",
+                "uhc.team-mode", "CHOSEN",
+                "uhc.apple-rate", "15",
+                "uhc.natural-regeneration", "TRUE",
+                "uhc.seed", "-25"), 30, warning -> { throw new AssertionError(warning); });
+
+        assertThat(rules.teamMode()).isEqualTo(TeamMode.CHOSEN);
+        assertThat(rules.teamSize()).isEqualTo(10);
+        assertThat(rules.maxPlayers()).isEqualTo(30);
+        assertThat(rules.number(APPLES)).isEqualTo(15);
+        assertThat(rules.enabled(NATURAL_REGEN)).isTrue();
+        assertThat(rules.worldSeed()).isEqualTo(-25);
+    }
+
+    @Test
+    void keepsAnExplicitSmallRosterOverride() {
+        var rules = SettingsFixtures.rules(Map.of("uhc.max-players", "2"));
+        assertThat(rules.maxPlayers()).isEqualTo(2);
+        assertThat(rules.number(MIN_PLAYERS)).isEqualTo(2);
+    }
+
+    @Test
+    void rejectsInvalidValuesWithoutDiscardingIndependentOverrides() {
+        var warnings = new ArrayList<String>();
+        var rules = UhcSettings.load(SettingsFixtures.yaml(), Map.of(
+                "uhc.flint-rate", "110", "uhc.nether", "maybe", "uhc.apple-rate", "15"), 100, warnings::add);
+
+        assertThat(warnings).hasSize(2);
+        assertThat(rules.number(FLINT)).isEqualTo(40);
+        assertThat(rules.enabled(NETHER)).isTrue();
+        assertThat(rules.number(APPLES)).isEqualTo(15);
+    }
+
+    @Test
+    void validatesOrderedBorderTransitionsAndFinalShrink() {
+        var rules = SettingsFixtures.rules(Map.of(
+                "uhc.border-start-size", "800",
+                "uhc.border-schedule", "1500:400:20, 2000:200:30",
+                "uhc.border-final-size", "120",
+                "uhc.border-final-shrink-seconds", "45"));
+        assertThat(rules.borderSteps()).containsExactly(
+                new BorderStep(1500, 400, 20), new BorderStep(2000, 200, 30), new BorderStep(3000, 120, 45));
+        assertThatIllegalArgumentException().isThrownBy(() -> rules.edit(BORDER_SCHEDULE, "1500:400:600,2000:200:30"));
+        assertThatIllegalArgumentException().isThrownBy(() -> rules.edit(BORDER_SCHEDULE, "1500:900:20"));
+        assertThatIllegalArgumentException().isThrownBy(() -> rules.edit(BORDER_FINAL, "201"));
+        assertThatIllegalArgumentException().isThrownBy(() -> rules.edit(DEATHMATCH, "3044"));
+        assertThat(rules.edit(DEATHMATCH, "3045").number(DEATHMATCH)).isEqualTo(3045);
+    }
+
+    @Test
+    void appliesSeedBlacklistToManualEdits() {
+        var rules = SettingsFixtures.rules(Map.of("uhc.seed-blacklist", "0,-2,42"));
+        assertThatIllegalArgumentException().isThrownBy(() -> rules.edit(SEED, "42"));
+        assertThatIllegalArgumentException().isThrownBy(() -> rules.edit(SEED_BLACKLIST, "unknown"));
+        assertThat(rules.edit(SEED, Long.toString(Long.MIN_VALUE)).worldSeed()).isEqualTo(Long.MIN_VALUE);
+    }
+}

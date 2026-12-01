@@ -136,6 +136,9 @@ public final class UhcTeams implements TeamService {
         }
     }
 
+    /** Whether a first-time late entrant can still be assigned. */
+    public boolean canAssign() { return rules.teamMode() != TeamMode.RED_VS_BLUE || available().isPresent(); }
+
     /** Assigns a late entrant to a team with available space. */
     public Team assign(UUID player) {
         Team existing = members.get(player);
@@ -154,7 +157,7 @@ public final class UhcTeams implements TeamService {
 
     private Optional<Roster> available() {
         return groups.values().stream().filter(group -> group.members.size() < teamSize())
-                .filter(group -> group.members.isEmpty() || group.alive())
+                .filter(group -> rules.teamMode() == TeamMode.RED_VS_BLUE || group.members.isEmpty() || group.alive())
                 .min(Comparator.comparingInt(group -> group.members.size()));
     }
 

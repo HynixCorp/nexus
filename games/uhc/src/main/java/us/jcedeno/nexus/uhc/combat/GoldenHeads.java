@@ -16,6 +16,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.ShapedRecipe;
@@ -41,17 +42,27 @@ public final class GoldenHeads implements Listener, AutoCloseable {
         Bukkit.addRecipe(recipe);
     }
 
-    /** Adds a victim's skull to death drops or places it above a fence at the death location. */
-    public void drop(Player victim, Location location, java.util.List<ItemStack> drops) {
-        if (!match.rules().enabled(HEADS)) return;
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void death(PlayerDeathEvent event) {
+        Player victim = event.getEntity();
+        if (match.playing(victim) && !event.getKeepInventory()) {
+            drop(victim, victim.getLocation(), event.getDrops());
+        }
+    }
+
+    private void drop(Player victim, Location location, java.util.List<ItemStack> drops) {
+        if (!match.rules().enabled(HEADS) || match.scenarios().enabled("goldenretriever")
+                || match.scenarios().enabled("barebones")) return;
         var base = location.getBlock();
-        var above = base.getRelative(0, 1, 0);
-        if (match.rules().enabled(HEAD_POLE) && base.isEmpty() && above.isEmpty()
+        if (match.rules().enabled(HEAD_POLE) && !match.scenarios().enabled("timebomb")
+                && base.getY() > location.getWorld().getMinHeight() && base.getY() < location.getWorld().getMaxHeight() - 1
+                && base.isEmpty() && base.getRelative(0, 1, 0).isEmpty()
                 && base.getRelative(0, -1, 0).getType().isSolid()) {
+            var above = base.getRelative(0, 1, 0);
             base.setType(Material.OAK_FENCE, false);
             above.setType(Material.PLAYER_HEAD, false);
             if (above.getState() instanceof Skull skull) {
-                skull.setPlayerProfile(victim.getPlayerProfile());
+                skull.setProfile(io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile(victim.getPlayerProfile()));
                 skull.update();
             }
             return;

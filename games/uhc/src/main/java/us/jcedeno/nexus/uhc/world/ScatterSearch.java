@@ -19,16 +19,23 @@ public final class ScatterSearch {
     private final int attemptLimit;
     private final Collection<Point> occupied;
     private CompletableFuture<List<Surface>> pending;
+    private Point preferred;
     private List<Location> result;
     private int attempts;
 
     /** Groups up to a full Red vs Blue side in one chunk. */
     public ScatterSearch(World world, int count, int minDistance, int attemptLimit, Collection<Point> occupied) {
+        this(world, count, minDistance, attemptLimit, occupied, null);
+    }
+
+    /** Tries the preferred chunk first before sampling the wider border. */
+    public ScatterSearch(World world, int count, int minDistance, int attemptLimit, Collection<Point> occupied, Point preferred) {
         this.world = world;
         this.count = count;
         this.minDistance = minDistance;
         this.attemptLimit = attemptLimit;
         this.occupied = List.copyOf(occupied);
+        this.preferred = preferred;
     }
 
     /** Polls outstanding work. Null means another tick is needed. An empty result means no safe placement. */
@@ -49,8 +56,10 @@ public final class ScatterSearch {
         }
         double diameter = world.getWorldBorder().getSize();
         for (int sampled = 0; sampled < 16 && attempts < attemptLimit; sampled++, attempts++) {
-            Point point = ScatterGeometry.sample(ThreadLocalRandom.current(), diameter, 4);
-            if (!ScatterGeometry.separated(point, occupied, minDistance)) {
+            Point point = preferred == null ? ScatterGeometry.sample(ThreadLocalRandom.current(), diameter, 4) : preferred;
+            boolean isPreferred = preferred != null;
+            preferred = null;
+            if (!isPreferred && !ScatterGeometry.separated(point, occupied, minDistance)) {
                 continue;
             }
             attempts++;

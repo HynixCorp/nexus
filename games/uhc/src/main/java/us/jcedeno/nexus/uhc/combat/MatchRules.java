@@ -26,6 +26,8 @@ import org.bukkit.event.entity.LingeringPotionSplashEvent;
 import org.bukkit.event.inventory.BrewEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -41,13 +43,8 @@ import java.util.concurrent.ThreadLocalRandom;
 /** Server-thread enforcement of lobby, combat and world rules. */
 public final class MatchRules implements Listener {
     private final UhcMatch match;
-    private final GoldenHeads heads;
-
-    /** Wires rule enforcement to the match and its head recipes. */
-    public MatchRules(UhcMatch match, GoldenHeads heads) {
-        this.match = match;
-        this.heads = heads;
-    }
+    /** Wires rule enforcement to the match. */
+    public MatchRules(UhcMatch match) { this.match = match; }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void move(PlayerMoveEvent event) {
@@ -109,7 +106,6 @@ public final class MatchRules implements Listener {
         event.deathMessage(null);
         event.setShowDeathMessages(false);
         if (match.playing(player)) {
-            heads.drop(player, player.getLocation(), event.getDrops());
             match.death(player, player.getKiller() == null ? EliminationCause.ENVIRONMENT : EliminationCause.KILLED);
         } else {
             event.getDrops().clear();
@@ -195,6 +191,21 @@ public final class MatchRules implements Listener {
     }
 
     private static boolean roll(int percent) { return ThreadLocalRandom.current().nextInt(100) < percent; }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void interact(PlayerInteractEvent event) {
+        Player player = event.getPlayer();
+        if (match.frozen(player) || (!match.playing(player) && !match.practicing(player))) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void pickup(EntityPickupItemEvent event) {
+        if (event.getEntity() instanceof Player player && (!match.playing(player) || match.frozen(player))) {
+            event.setCancelled(true);
+        }
+    }
 
     @EventHandler(ignoreCancelled = true)
     public void hunger(FoodLevelChangeEvent event) {

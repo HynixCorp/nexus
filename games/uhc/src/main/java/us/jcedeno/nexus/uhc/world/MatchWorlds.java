@@ -9,6 +9,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.bukkit.Bukkit;
@@ -31,6 +34,8 @@ public final class MatchWorlds {
     private final String name = "match_" + UUID.randomUUID().toString().replace("-", "");
     private final EnumMap<Environment, World> worlds = new EnumMap<>(Environment.class);
     private final List<Environment> pending = new ArrayList<>();
+    private final Map<UUID, CompletableFuture<Boolean>> evacuations = new HashMap<>();
+    private final List<CompletableFuture<Void>> deletions = new ArrayList<>();
     private Location center;
     private boolean netherClosed;
 
@@ -119,13 +124,7 @@ public final class MatchWorlds {
     }
 
     /** Closes portals and returns players on prepared overworld terrain. */
-    public void closeNether() {
-        netherClosed = true;
-        World nether = get(Environment.NETHER);
-        if (nether != null) {
-            nether.getPlayers().forEach(p -> p.teleportAsync(center()));
-        }
-    }
+    public void closeNether() { netherClosed = true; }
 
     /** Whether entry to the match Nether is allowed. */
     public boolean netherOpen() { return get(Environment.NETHER) != null && !netherClosed; }
@@ -135,14 +134,40 @@ public final class MatchWorlds {
         var reverse = new ArrayList<>(worlds.values());
         Collections.reverse(reverse);
         for (World world : reverse) {
-            world.getPlayers().forEach(player -> player.teleport(lobby.getSpawnLocation()));
-            Path path = world.getWorldPath();
-            if (Bukkit.unloadWorld(world, false)) {
-                worlds.remove(world.getEnvironment());
-                java.util.concurrent.CompletableFuture.runAsync(() -> deleteTree(path));
+            if (!world.getPlayers().isEmpty()) {
+                for (var player : world.getPlayers()) {
+                    evacuations.compute(player.getUniqueId(), (id, pending) -> pending != null && !pending.isDone()
+                            ? pending : player.teleportAsync(lobby.getSpawnLocation()));
+                }
+            } else {
+                unload(world);
             }
         }
-        return worlds.isEmpty();
+        evacuations.entrySet().removeIf(entry -> entry.getValue().isDone());
+        return worlds.isEmpty() && deletions.stream().allMatch(CompletableFuture::isDone);
+    }
+
+    /** Attempts best-effort cleanup when the server or plugin stops. */
+    public void shutdown() {
+        for (World world : List.copyOf(worlds.values())) {
+            if (world.getPlayers().isEmpty()) unload(world);
+        }
+    }
+
+    private void unload(World world) {
+        Path path = world.getWorldPath().toAbsolutePath().normalize();
+        Path level = Bukkit.getServer().getLevelDirectory().toAbsolutePath().normalize();
+        boolean isolated = !level.startsWith(path) && Bukkit.getWorlds().stream()
+                .filter(other -> other != world)
+                .noneMatch(other -> other.getWorldPath().toAbsolutePath().normalize().startsWith(path));
+        if (Bukkit.unloadWorld(world, false)) {
+            worlds.remove(world.getEnvironment());
+            if (isolated) {
+                deletions.add(CompletableFuture.runAsync(() -> deleteTree(path)));
+            } else {
+                plugin.getLogger().warning("Retained shared world directory " + path);
+            }
+        }
     }
 
     private void deleteTree(Path path) {

@@ -3,6 +3,7 @@ package us.jcedeno.nexus.uhc.match;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import static us.jcedeno.nexus.uhc.config.Rule.*;
 import us.jcedeno.nexus.uhc.config.UhcSettings;
 import us.jcedeno.nexus.uhc.config.UhcSettings.BorderStep;
@@ -45,6 +46,11 @@ public final class MatchClock {
             next++;
         }
         return schedule.subList(start, next);
+    }
+
+    /** Earliest scheduled event that has yet to occur. */
+    public Optional<Milestone> next() {
+        return next < schedule.size() ? Optional.of(schedule.get(next)) : Optional.empty();
     }
 
     /** Seconds since the beginning of grace. */

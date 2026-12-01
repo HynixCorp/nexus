@@ -11,17 +11,12 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EntityEquipment;
-import org.bukkit.plugin.Plugin;
 
 /** Tracks disconnect snapshots and killable mannequins with reference-counted chunk tickets. */
 public final class CombatBodies implements AutoCloseable {
-    private final Plugin plugin;
     private final Map<UUID, Offline> offline = new HashMap<>();
     private final Map<UUID, UUID> entityOwners = new HashMap<>();
     private final Map<Chunk, Integer> tickets = new HashMap<>();
-
-    /** Creates a body registry scoped to the current match. */
-    public CombatBodies(Plugin plugin) { this.plugin = plugin; }
 
     /** Captures an offline player's inventory and optionally leaves a combat body. */
     public void disconnect(Player player, boolean spawnBody, Component label) {
@@ -51,9 +46,9 @@ public final class CombatBodies implements AutoCloseable {
             });
             entityOwners.put(mannequin.getUniqueId(), owner);
             chunk = at.getChunk();
-            if (tickets.merge(chunk, 1, Integer::sum) == 1) chunk.addPluginChunkTicket(plugin);
+            if (tickets.merge(chunk, 1, Integer::sum) == 1) chunk.setForceLoaded(true);
         }
-        offline.put(owner, new Offline(snapshot, mannequin, chunk));
+        offline.put(owner, new Offline(snapshot, mannequin, chunk, snapshot.health(), PlayerSnapshot.maxHealth(player)));
     }
 
     /** Finds the owner of a combat body. */
@@ -61,9 +56,11 @@ public final class CombatBodies implements AutoCloseable {
 
     /** Takes a disconnect snapshot and despawns the body without dropping gear. */
     public Recovery recover(UUID player) {
-        Offline entry = remove(player);
+        Offline entry = offline.get(player);
         if (entry == null) return null;
-        return new Recovery(entry.snapshot(), entry.body() == null ? entry.snapshot().health() : entry.body().getHealth());
+        double health = entry.body() == null ? entry.health() : entry.body().getHealth();
+        remove(player);
+        return new Recovery(entry.snapshot(), health);
     }
 
     /** Destroys the body and drops the saved inventory exactly once. */
@@ -74,6 +71,20 @@ public final class CombatBodies implements AutoCloseable {
         return entry.snapshot();
     }
 
+    /** Returns where the player logged out, without loading a chunk. */
+    public Location location(UUID player) {
+        Offline entry = offline.get(player);
+        return entry == null ? null : entry.snapshot().location();
+    }
+
+    /** Applies the final heal to disconnected players as well as online ones. */
+    public void heal(UUID player) {
+        Offline entry = offline.get(player);
+        if (entry == null) return;
+        if (entry.body() != null && !entry.body().isDead()) entry.body().setHealth(entry.maxHealth());
+        offline.put(player, new Offline(entry.snapshot(), entry.body(), entry.chunk(), entry.maxHealth(), entry.maxHealth()));
+    }
+
     private Offline remove(UUID player) {
         Offline entry = offline.remove(player);
         if (entry != null && entry.body() != null) {
@@ -81,7 +92,7 @@ public final class CombatBodies implements AutoCloseable {
             if (!entry.body().isDead()) entry.body().remove();
             if (tickets.merge(entry.chunk(), -1, Integer::sum) == 0) {
                 tickets.remove(entry.chunk());
-                entry.chunk().removePluginChunkTicket(plugin);
+                entry.chunk().setForceLoaded(false);
             }
         }
         return entry;
@@ -93,5 +104,5 @@ public final class CombatBodies implements AutoCloseable {
     /** Original inventory and health remaining when the body was removed. */
     public record Recovery(PlayerSnapshot snapshot, double health) {}
 
-    private record Offline(PlayerSnapshot snapshot, Mannequin body, Chunk chunk) {}
+    private record Offline(PlayerSnapshot snapshot, Mannequin body, Chunk chunk, double health, double maxHealth) {}
 }

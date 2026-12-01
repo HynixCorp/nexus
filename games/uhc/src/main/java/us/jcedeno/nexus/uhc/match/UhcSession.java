@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
@@ -43,22 +44,26 @@ public final class UhcSession implements GameSession {
     private final DisconnectTimers deadlines = new DisconnectTimers();
     private final DefaultSpectatorService spectators;
     private final UhcTeams teams;
+    private final Consumer<Collection<Participant>> onEnding;
     private UhcSettings rules;
     private Phase phase;
     private long phaseTicks;
     private long ticks;
     private long startedAt;
+    private boolean advertised = true;
     private boolean started;
     private boolean ended;
     private boolean recycleRequested;
     private int publishedSlots = -1;
 
     /** Creates a session with no admitted players or active phase. */
-    public UhcSession(Plugin plugin, NexusApi api, UhcSettings rules, GameDefinition definition) {
+    public UhcSession(Plugin plugin, NexusApi api, UhcSettings rules, GameDefinition definition,
+                      Consumer<Collection<Participant>> onEnding) {
         this.plugin = plugin;
         this.api = api;
         this.rules = rules;
         this.definition = definition;
+        this.onEnding = onEnding;
         spectators = new DefaultSpectatorService(plugin);
         teams = new UhcTeams(rules, () -> alive().stream().map(Participant::uuid).toList(), this::inContention);
     }
@@ -68,6 +73,12 @@ public final class UhcSession implements GameSession {
         rules = updated;
         teams.configure(updated);
         api.status().metadata("mode", mode());
+        publishSlots();
+    }
+
+    /** Updates public matchmaking visibility while preserving direct whitelist admission. */
+    public void advertise(boolean visible) {
+        advertised = visible;
         publishSlots();
     }
 
@@ -115,7 +126,7 @@ public final class UhcSession implements GameSession {
     public Participant join(Player player) {
         UUID id = player.getUniqueId();
         Entrant entrant = roster.computeIfAbsent(id, ignored -> new Entrant(player));
-        if (entrant.state == ALIVE) {
+        if (entrant.state == ALIVE && !ended) {
             spectators.syncViewer(player);
         } else if (!ended && entrant.state == DISCONNECTED && !deadlines.expired(id, System.nanoTime())) {
             activate(player, entrant);
@@ -246,6 +257,7 @@ public final class UhcSession implements GameSession {
                 if (error != null) plugin.getLogger().warning("Could not report UHC result: " + error.getMessage());
             });
         }
+        if (state() != GAME_STATE_ENDING) onEnding.accept(awarded);
         new GameEndEvent(this, awarded, report).callEvent();
     }
 
@@ -261,10 +273,14 @@ public final class UhcSession implements GameSession {
         });
     }
 
-    private boolean openForAdmission() { return !ended && (state() == GAME_STATE_WAITING || phase.id().equals("countdown")) && !api.status().drainRequested(); }
+    private boolean openForAdmission() {
+        return !ended && phase != null && (state() == GAME_STATE_WAITING
+                || phase.id().equals(UhcStage.COUNTDOWN.id()) || phase.id().equals(UhcStage.PREPARING.id()))
+                && !api.status().drainRequested();
+    }
 
     private void publishSlots() {
-        int slots = openForAdmission() ? Math.max(0, rules.maxPlayers() - alive().size()) : 0;
+        int slots = advertised && openForAdmission() ? Math.max(0, rules.maxPlayers() - alive().size()) : 0;
         if (slots != publishedSlots) {
             api.status().openSlots(slots);
             publishedSlots = slots;

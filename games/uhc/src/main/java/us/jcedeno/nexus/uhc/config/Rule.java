@@ -95,7 +95,10 @@ public enum Rule {
     public String parse(String raw) {
         String value = raw.trim();
         return switch (kind) {
-            case TEXT -> value;
+            case TEXT -> {
+                if (value.length() > 2048) throw new IllegalArgumentException(label + " (maximum 2048 characters)");
+                yield value;
+            }
             case CHOICE -> {
                 String lower = value.toLowerCase(Locale.ROOT);
                 if (!java.util.List.of(choices.split("\\|")).contains(lower)) {

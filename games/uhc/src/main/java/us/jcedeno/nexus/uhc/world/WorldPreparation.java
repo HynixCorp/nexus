@@ -112,9 +112,7 @@ public final class WorldPreparation {
         for (int i = 0; i < COLUMNS_PER_TICK && columns < total; i++, columns++) {
             int x = columns % width - radius;
             int z = columns / width - radius;
-            if (radius > 0 || !MatchWorlds.safeGround(world.getBlockAt(x, floor, z).getType())) {
-                flatten(world, x, z);
-            }
+            flatten(world, x, z);
         }
         if (columns == total) {
             worlds.center(new Location(world, 0.5, floor + 1, 0.5));
