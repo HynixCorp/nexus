@@ -1,0 +1,14 @@
+version: v2
+inputs:
+  - directory: ../proto
+    paths:
+      - ../proto/nexus/v1/auth.proto
+      - ../proto/nexus/v1/common.proto
+      - ../proto/nexus/v1/matchmaking.proto
+      - ../proto/nexus/v1/player.proto
+      - ../proto/nexus/v1/server.proto
+      - ../proto/nexus/v1/template.proto
+plugins:
+  - local: protoc-gen-es
+    out: src/gen
+    opt: target=ts

@@ -1,0 +1,174 @@
+# Nexus web dashboard
+
+The dashboard covers public server discovery and live activity, player sign-in, server creation and management, profile and game stats, leaderboards, and hosting subscriptions. Server rules come from the same templates as the lobby. The control plane owns server lifecycle, visibility, DNS verification and quota enforcement.
+
+## Run locally
+
+Use Node.js 24 and pnpm 12.25.1.
+
+```sh
+cd web
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open `http://localhost:5173`. The development server uses a seeded Connect transport. Sign in with demo code `NEXUS7` or the simulated Microsoft button. The demo saves changes in browser storage, so use a fresh browser profile to start over. Demo checkouts update the local demo plan and make zero Stripe requests.
+
+For a real API, first mount the Go packages as described below, then use the Vite proxy:
+
+```sh
+cd web
+VITE_NEXUS_MOCK=false NEXUS_DEV_CONTROLPLANE_URL=http://localhost:8080 \
+  VITE_NEXUS_PLAY_DOMAIN=play.example.test pnpm dev
+```
+
+Set `NEXUS_WEB_ORIGIN=http://localhost:5173` on the API. The browser always sends Connect requests to its own origin. Vite forwards the original path, Origin header and cookies. Use `localhost` consistently. Register the loopback callback with Microsoft if testing that flow against the provider.
+
+## Configuration
+
+| Variable | Where | Purpose |
+| --- | --- | --- |
+| `VITE_NEXUS_PLAY_DOMAIN` | Web build and Vite dev server | Minecraft join domain, e.g. `play.example.test`. Match the control plane’s `NEXUS_PLAY_DOMAIN`. |
+| `VITE_NEXUS_MOCK` | Vite dev server | Defaults to seeded data. Set `false` for the real API. Production builds always use the real API. |
+| `NEXUS_DEV_CONTROLPLANE_URL` | Vite dev server | Proxy target. Defaults to `http://localhost:8080`. |
+| `NEXUS_WEB_ORIGIN` | Go | Exact browser origin without a trailing slash. Production requires HTTPS. |
+| `NEXUS_WEB_JWT_PRIVATE_KEY_FILE` | Go startup wiring | Suggested variable for the web Ed25519 signing key. Use a separate key from service credentials and share it across serving instances. The auth constructor receives this key explicitly. |
+| `NEXUS_MICROSOFT_CLIENT_ID`, `NEXUS_MICROSOFT_CLIENT_SECRET` | Go | Both enable Microsoft sign-in. Leave both empty for link-code-only sign-in. |
+| `NEXUS_STRIPE_ENABLED` | Go | Boolean flag, defaults to false. |
+| `NEXUS_STRIPE_SECRET_KEY`, `NEXUS_STRIPE_WEBHOOK_SECRET` | Go | Stripe API key and the dashboard webhook endpoint's signing secret. Use matching test or live credentials. |
+| `NEXUS_STRIPE_PLUS_PRICE_ID`, `NEXUS_STRIPE_PRO_PRICE_ID` | Go | Distinct recurring Stripe Price IDs. Amount and currency come from the hosted Stripe page. |
+
+## Player sign-in and checkout
+
+- Register a personal Microsoft accounts app as a **Web** application. The redirect URI is exactly `<NEXUS_WEB_ORIGIN>/auth/microsoft/callback`. The Go service requests Xbox sign-in scope, binds OAuth state to the browser's short-lived cookie, and uses S256 PKCE and the server-side client secret. It exchanges the Microsoft token for an Xbox user token, an XSTS token and a Minecraft access token, then reads the Minecraft Java profile. Nexus keeps the Minecraft UUID and name in the session and discards all provider tokens. The Microsoft/Xbox sequence follows [Microsoft's Xbox site sign-in documentation](https://learn.microsoft.com/en-us/gaming/gdk/docs/services/fundamentals/s2s-auth-calls/service-authentication/live-website-authentication).
+- New third-party Java game-service integrations may require Mojang approval for their client ID. Check the [Java Edition Game Service API Review process](https://help.minecraft.net/hc/es-es/articles/16254801392141-New-Java-Edition-Game-Service-API-Review-or-Application-Process).
+- The future lobby `/link` command calls `CreateLinkCode` with the connected player's verified UUID and name and a lobby bearer credential. Show the code privately to that player. Codes are six unambiguous characters and expire after five minutes. Redemption is atomic and limited across the API. The package also permits a trusted proxy to issue a code for its own connected player. Production needs the lobby command or equivalent proxy wiring to issue codes.
+- The browser receives a 30-minute Ed25519 JWT with `sub=player:<uuid>`, `role=player`, `iat` and `exp` in an HTTP-only, host-only, SameSite=Lax cookie. In HTTPS the cookie also has Secure and the `__Host-` prefix. Connect mutations use same-origin POSTs. Logout clears the browser cookie. A copied session token expires on its original schedule.
+- Configure recurring Plus and Pro prices and enable subscription updates and cancellation in the Stripe customer portal. Existing subscribers use that portal for billing and plan changes. Register an HTTPS **snapshot event** webhook at `/webhooks/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and `customer.subscription.{created,updated,deleted,paused,resumed}`. The handler verifies the raw body signature and reconciles current Stripe subscription state for the bound player and customer. An active or trialing subscription with a configured price grants its plan. If no eligible subscription remains, the Stripe-managed entitlement returns to Free. Checkout redirects display status. The webhook writes the entitlement. See [Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create) and [webhook signature handling](https://docs.stripe.com/events/manage-webhook-endpoints#signature-errors).
+
+## Control-plane wiring
+
+The packages in `services/internal/webauth` and `services/internal/billing` are mountable. The control-plane and lobby owners can wire them up as follows.
+
+1. Opt in when `NEXUS_WEB_ORIGIN` is set. In control-plane startup, load a private Ed25519 key from `NEXUS_WEB_JWT_PRIVATE_KEY_FILE` with the existing `loadSigningKey` helper and pass the control plane's existing public service key separately. For PostgreSQL, construct the challenge store with `webauth.NewPostgresStore(init, pool)` and call its `Prune(ctx, time.Now())` from a periodic worker. Local memory-mode testing can use `webauth.NewMemoryStore()`. The PostgreSQL constructor creates the challenge table and expiry index. Initialize it after the existing migrations.
+2. Build `authConfig := webauth.ConfigFromEnv(webSigningKey, servicePublicKey, challengeStore)`. Set `authConfig.ValidateLinkIssuer = service.IsCurrentWebLinkIssuer` using a small exported control-plane method that delegates to `s.isCurrentLobby(ctx, claims)`. This is called for scoped lobby credentials with a `server_uid`. Construct `webAuth, err := webauth.New(authConfig)`.
+3. Read `stripeConfig, err := billing.StripeConfigFromEnv(authConfig.Origin)`. If enabled, initialize `billing.NewPostgresStore(init, pool, controlplane.WriteBillingPlan)` with the adapter below. Pass that store to `billing.NewStripe(stripeConfig, stripeStore)`. Pass the resulting provider to `billing.NewService(payments)`. With billing disabled, use `billing.NewService(nil)` so the plans page can still query availability.
+4. Mount the auth and billing handlers on the top-level API mux and wrap the entire mux, including the existing networking endpoints, so that they can see the same verified browser session.
+
+   ```go
+   existing := service.Handler(servicePublicKey, synced.Load)
+   mux := http.NewServeMux()
+   mux.Handle(webAuth.Handler())
+   mux.Handle(webBilling.Handler())
+   mux.Handle("/webhooks/stripe", webBilling.Webhook())
+   mux.Handle("/", existing)
+   httpAPI.Handler = webAuth.Middleware(mux)
+   ```
+
+5. With web enabled, add the following branch to the existing control-plane unary interceptor before bearer parsing. Keep the existing logging outer wrapper and service bearer auth after the branch. The helper allows public listings, queues and leaderboards. Player RPCs receive the cookie-derived actor or viewer UUID. Server ownership, start permissions, validation and plan quotas continue to run inside the control-plane methods. Server settings look up the ID in the player's own listing. General `GetServer`, `ResolveHost`, queue mutation and staff RPCs stay service-only.
+
+   ```go
+   if webEnabled {
+       claims, handled, err := webauth.BrowserClaims(ctx, req)
+       if handled {
+           if err != nil {
+               return nil, err
+           }
+           request, cancel := context.WithTimeout(ctx, 15*time.Second)
+           defer cancel()
+           response, err := next(context.WithValue(request, identityKey{}, claims), req)
+           if err == nil {
+               webauth.FilterBrowserResponse(req, response)
+           }
+           return response, err
+       }
+   }
+   ```
+
+   Browser cookie tokens are verified in `webauth.Middleware`. The existing `platform.VerifyToken` continues to handle service bearer tokens. Public browser listings omit member IDs, server settings and internal pod addresses.
+
+6. Implement the plan writer alongside the control plane's PostgreSQL store. It uses the supplied transaction and the same metadata lock and serialization as quota checks and `TouchProfile`. Imports include `context`, `github.com/jackc/pgx/v5`, Nexus `v1` messages and `timestamppb`.
+
+   ```go
+   // WriteBillingPlan applies a verified provider entitlement.
+   func WriteBillingPlan(ctx context.Context, tx pgx.Tx, id, plan string) error {
+       if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", metadataWriteLock); err != nil {
+           return err
+       }
+       metadata := postgresTx{ctx: ctx, tx: tx}
+       profile, found, err := get[*v1.PlayerProfile](metadata, players, id)
+       if err != nil {
+           return err
+       }
+       if !found {
+           profile = &v1.PlayerProfile{Uuid: id, Locale: "en_US", FirstSeen: timestamppb.Now()}
+       }
+       profile.Plan = plan
+       return put(metadata, players, id, plan, profile)
+   }
+   ```
+
+## Static deployment
+
+Build with the public join address:
+
+```sh
+cd web
+pnpm install --frozen-lockfile
+pnpm generate
+VITE_NEXUS_PLAY_DOMAIN=play.example.test pnpm build
+```
+
+Serve `web/dist` from an nginx or Caddy container with an ingress on the dashboard hostname. Proxy Connect and webhook paths to the control-plane Service on port 8080 and use SPA fallback for the remaining routes. For nginx, replace the upstream host with the Helm Service DNS name:
+
+```nginx
+server {
+  listen 8080;
+  root /usr/share/nginx/html;
+
+  location ^~ /nexus.v1. {
+    proxy_pass http://nexus-controlplane:8080;
+    proxy_http_version 1.1;
+  }
+
+  location = /webhooks/stripe {
+    proxy_pass http://nexus-controlplane:8080;
+  }
+
+  location = /auth/microsoft/callback {
+    access_log off;
+    add_header Cache-Control "no-store";
+    try_files /index.html =404;
+  }
+
+  location /assets/ {
+    add_header Cache-Control "public, max-age=31536000, immutable";
+    try_files $uri =404;
+  }
+
+  location / {
+    add_header Cache-Control "no-cache";
+    try_files $uri /index.html;
+  }
+}
+```
+
+Keep the Origin and Cookie headers, body and Connect response headers intact. Avoid recording callback query strings in ingress access logs. Rate-limit sign-in and checkout requests at the ingress by client IP to supplement the auth challenge limits. The same static routes can be mounted on the control plane with a file server and an `index.html` fallback if the Helm deployment serves both from a single container.
+
+## Verification
+
+```sh
+make proto
+(cd services && go build ./internal/webauth/... ./internal/billing/...)
+(cd services && go test -race ./internal/webauth/... ./internal/billing/...)
+(cd services && go vet ./internal/webauth/... ./internal/billing/...)
+(cd web && pnpm generate && pnpm build && pnpm audit)
+```
+
+Go tests use local HTTP fakes for Microsoft, Xbox, Minecraft Services and Stripe. With a mounted control plane, verify both sign-in paths, private listing isolation, and Stripe test-mode Checkout and webhook entitlement updates before switching to live credentials.
+
+## Landing artwork
+
+The local asset `web/src/assets/nexus-valley.webp` was generated with built-in ImageGen and compressed to WebP for the landing page.
+
+> Use case: stylized-concept. Landing-page hero background for Nexus, a Minecraft Java community hosting platform. Create an original cinematic wide voxel landscape, oblique view of terraced grassy cube cliffs, squared pine treetops, one tiny warmly lit log cabin, a staircase waterfall dropping into an evergreen river valley. Landscape detail concentrated toward the right; left side fades to near-black evergreen fog with generous empty space for white typography overlay. Moody sunset with a restrained mint and green palette, distant layered mountain silhouettes, carefully lit dimensional cube forms. 3:2 landscape crop with main subject in right center. No typography, logos, UI, characters, watermarks or reference to specific existing game artwork.
