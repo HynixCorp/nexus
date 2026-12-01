@@ -19,10 +19,10 @@ final class LobbySelector {
                     var hb = live.get(s.getId());
                     int online = hb == null ? s.getOnlinePlayers() : hb.getPlayersCount();
                     boolean open = hb == null ? s.getMaxPlayers() <= 0 || online < s.getMaxPlayers() : hb.getOpenSlots() > 0;
-                    int tier = s.getKind() == ServerKind.SERVER_KIND_LIMBO ? 3
-                            : ((!fleet.isBlank() && !fleet.equals(s.getFleet())) || !game.equals(s.getGameType())) ? 2
-                            : online >= softCapacity ? 1 : 0;
-                    return new Candidate(s.getId(), open ? tier : 10, online);
+                    boolean limbo = s.getKind() == ServerKind.SERVER_KIND_LIMBO;
+                    int tier = limbo ? 2
+                            : ((!fleet.isBlank() && !fleet.equals(s.getFleet())) || !game.equals(s.getGameType())) ? 1 : 0;
+                    return new Candidate(s.getId(), open && (limbo || online < softCapacity) ? tier : 10, online);
                 })
                 .filter(c -> c.tier() < 10)
                 .min(Comparator.comparingInt(Candidate::tier).thenComparingInt(Candidate::players)

@@ -50,9 +50,11 @@ class RoutingTest {
         var other = server("b", SERVER_PHASE_READY, 1, 10).toBuilder().setFleet("remote").build();
         var limbo = server("c", SERVER_PHASE_READY, 0, 100).toBuilder().setKind(ServerKind.SERVER_KIND_LIMBO).build();
         var servers = List.of(other, limbo, preferred);
-        assertThat(choose(servers, Map.of(), Set.of())).contains("a");
+        assertThat(choose(servers, Map.of(), Set.of())).contains("b");
         assertThat(choose(servers, Map.of(), Set.of("a"))).contains("b");
-        assertThat(choose(servers, Map.of("b", heartbeat(3, 0)), Set.of("a"))).contains("c");
+        assertThat(choose(servers, Map.of("b", heartbeat(3, 0)), Set.of())).contains("c");
+        assertThat(choose(servers, Map.of("b", heartbeat(5, 5), "c", heartbeat(10, 1)), Set.of())).contains("c");
+        assertThat(choose(servers, Map.of("b", heartbeat(5, 5)), Set.of("c"))).isEmpty();
     }
 
     private static java.util.Optional<String> choose(List<Server> servers, Map<String, InstanceHeartbeat> live, Set<String> excluded) {
