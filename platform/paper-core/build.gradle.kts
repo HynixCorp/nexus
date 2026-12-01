@@ -8,6 +8,7 @@ dependencies {
     api(project(":platform:client"))
     api(project(":platform:protocol"))
     implementation(libs.configurate.yaml)
+    implementation(libs.protobuf.java.util)
     implementation(libs.caffeine)
 }
 

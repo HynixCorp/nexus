@@ -1,0 +1,18 @@
+nexus:
+  command:
+    info: "<prefix><primary><name></primary> <gray>(<id>, <game>, <region>) · <mode></gray>"
+    standalone: "Standalone"
+    connected: "Managed"
+    status: "<prefix><primary><state></primary> <gray>· Players <online>/<max> · Open slots <slots> · Draining <draining></gray>"
+    reload: "<prefix><success>Language bundles reloaded.</success>"
+    reload-failed: "<prefix><error>Could not reload language bundles.</error>"
+    description: "Show Nexus server information"
+  menu:
+    previous: "<primary>Previous page</primary>"
+    next: "<primary>Next page</primary>"
+    page: "<gray>Page <number></gray>"
+    loading: "<accent>Loading…</accent>"
+    empty: "<gray>Nothing to display.</gray>"
+    failed: "<error>Could not load this page. Click to retry.</error>"
+    confirm: "<success>Confirm</success>"
+    cancel: "<error>Cancel</error>"

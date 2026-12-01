@@ -5,3 +5,8 @@ api-version: '26.3'
 description: Nexus network core (GUIs, sidebar, commands, i18n, platform bridge)
 authors: [ jcedeno ]
 load: STARTUP
+permissions:
+  nexus.status:
+    default: op
+  nexus.reload:
+    default: op

@@ -1,6 +1,7 @@
 package us.jcedeno.nexus.core;
 
 import org.bukkit.Bukkit;
+import us.jcedeno.nexus.core.gui.Dialogs;
 import us.jcedeno.nexus.core.gui.MenuService;
 import us.jcedeno.nexus.core.sidebar.SidebarService;
 import us.jcedeno.nexus.core.status.ServerContext;
@@ -23,6 +24,11 @@ public interface NexusApi {
 
     /** Inventory menu framework (chest GUIs with pagination, async loading, click handling). */
     MenuService menus();
+
+    /** Paper-native text, numeric, choice and confirmation prompts. */
+    default Dialogs dialogs() {
+        throw new UnsupportedOperationException("Dialogs are unavailable in this NexusApi implementation");
+    }
 
     /** Flicker-free per-player sidebars. */
     SidebarService sidebars();

@@ -1,0 +1,7 @@
+menus:
+  click-cooldown-millis: 160
+  click-sound: "minecraft:ui.button.click"
+  click-volume: 0.4
+  click-pitch: 1.0
+dialogs:
+  timeout-seconds: 120
