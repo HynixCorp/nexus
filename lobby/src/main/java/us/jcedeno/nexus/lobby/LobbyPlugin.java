@@ -19,6 +19,7 @@ public final class LobbyPlugin extends JavaPlugin {
     LobbyPlayers players;
     LobbyIdentity identity;
     LobbyTransfers transfers;
+    LobbyLink link;
     ServerDirectoryMenus directory;
     ServerForms forms;
     ServerManagement management;
@@ -38,6 +39,7 @@ public final class LobbyPlugin extends JavaPlugin {
         ui = new LobbyUi(this, api);
         network = new LobbyNetwork(this, backend);
         players = new LobbyPlayers(this);
+        link = LobbyLink.connect(this);
         identity = new LobbyIdentity(this);
         transfers = new LobbyTransfers(this);
         directory = new ServerDirectoryMenus(this);
@@ -61,7 +63,8 @@ public final class LobbyPlugin extends JavaPlugin {
     public void onDisable() {
         LobbyBackend transport = backend;
         LobbyNetwork subscription = network;
-        try (transport; subscription) {
+        LobbyLink auth = link;
+        try (transport; subscription; auth) {
             if (api != null) api.menus().closeAll();
             if (displays != null) displays.reset();
             if (world != null) world.stop();
@@ -138,6 +141,7 @@ public final class LobbyPlugin extends JavaPlugin {
                 case "resource_exhausted" -> ui.say(player, "error.quota", "detail", detail);
                 case "permission_denied" -> ui.say(player, detail != null && detail.contains("plan")
                     ? "error.plan" : "error.permission");
+                case "unimplemented" -> ui.say(player, "error.unimplemented");
                 case "invalid_argument", "already_exists", "failed_precondition", "not_found" ->
                     ui.say(player, "error.details", "detail", detail == null ? code : detail);
                 default -> ui.say(player, "error.unavailable");
@@ -165,6 +169,7 @@ public final class LobbyPlugin extends JavaPlugin {
             transfers.poll();
         }
         players.poll();
+        link.prune();
         world.tick();
         displays.tick();
     }

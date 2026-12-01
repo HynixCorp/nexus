@@ -136,10 +136,15 @@ final class LobbyWorld implements Listener {
 
     void tick() {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (plugin.players.session(player) == null) continue;
+            var session = plugin.players.session(player);
+            if (session == null) continue;
             updateFlight(player);
             var status = plugin.players.queueLine(player);
-            if (!status.key().equals("queue.idle")) {
+            Component link = plugin.link.countdown(player, session);
+            if (link != null) {
+                player.sendActionBar(link);
+                actionBar.add(player.getUniqueId());
+            } else if (!status.key().equals("queue.idle")) {
                 player.sendActionBar(ui.text(player, status.key(), status.arguments()));
                 actionBar.add(player.getUniqueId());
             } else if (actionBar.remove(player.getUniqueId())) {

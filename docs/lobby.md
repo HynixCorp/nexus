@@ -25,14 +25,21 @@ and rankings require the network services.
 | Screen | What players can do |
 | --- | --- |
 | Game Selector | Choose a game and mode, watch an official match, or host a custom game. Party leaders queue the roster together. |
-| Server Browser | Browse public worlds and custom games by player count, creation date or name. Filter by game and search names, slugs or descriptions. |
+| Server Browser | Browse public worlds and custom games by player count, creation date or name. Filter by game, search names or join a public or unlisted server by invite ID. |
 | Create Server | Choose a template and enter a name, visibility, region and the options supplied by the template. Watch startup and join when ready. |
-| My Servers | Join owned or shared servers and copy their addresses. Owners can start or stop servers, edit settings and MOTDs, manage members and visibility, request DNS records, or confirm deletion. |
+| My Servers | See your role (owner, admin or member), join, and copy an address or share an invite ID. Owners can manage membership, promote or demote existing members on persistent worlds, edit template settings and manage domains or deletion. Owners and admins see lifecycle, visibility and MOTD actions. |
 | Profile & Stats | View per-game stats, rankings, current plan and server quota. The hosting plan menu can link to an upgrade page. |
 | Lobby Selector and Party | Switch lobby instances, invite someone by username, accept an invite and view or leave the party. |
 
 Closing the progress menu leaves its automatic transfer active. Use **Cancel transfer** or
 `/lobby cancel` to stay in the lobby. Use the leave-queue item or `/lobby leavequeue` to cancel a ticket.
+
+## Sign in to the web dashboard
+
+Run `/link` in the lobby to get a private six-character code. Click the code in chat to copy it, then
+click **Open dashboard sign-in** and enter it on the website. The action bar shows the expiry countdown.
+Another code can be requested after the current one expires. The command requires a managed lobby
+with the dashboard's AuthService enabled on the control plane.
 
 ## Configure the lobby
 
@@ -41,7 +48,9 @@ Edit the files under `plugins/NexusLobby/` and run `/lobby reload`. The shipped 
 
 - `config.yml` controls the spawn, protection movement settings, launch pads, display positions, transfer
   timeout, refresh intervals, region choices, and plan details. Set `play-domain` to your network's
-  wildcard domain and `plans.upgrade-url` to your HTTPS plans page.
+  wildcard domain and `plans.upgrade-url` to your HTTPS plans page. Set `link.dashboard-url` to the
+  dashboard's HTTPS sign-in page (usually `/login`) and use `link.cooldown-seconds` to adjust the
+  local cooldown after a failed request.
 - `menus.yml` controls hotbar items and slots, game names and modes, icon overrides, and sounds.
   Use `icons.<item-id>` and `slots.<screen-id>.<item-id>` to override an individual tile. Production
   queue availability comes from `GetQueues`.
@@ -76,11 +85,20 @@ platform. The browser uses the control plane for access policy and opaque page c
 and lifecycle events refresh player counts, phases and startup progress. For live transfers, enable
 `bungee-plugin-message-channel` in Velocity and use the same server IDs in the proxy registry.
 
-In the current control plane, `StartServer` authorizes owners and members. Public guests can wake
-servers through a dedicated-address login handled by Velocity. When a guest wake is denied in the
-browser, the lobby gives the guest a copyable address. Automatic guest wake from the browser needs
-a lobby-authorized wake request that checks public visibility, or an authorized proxy-mediated
-route. Queue assignments and end-to-end transfers should be verified on the deployed stack.
+Selecting a sleeping server in **Server Browser** requests `StartServer` as the connected player.
+Guests can wake public and unlisted servers when wake-on-join is enabled. For an unlisted server,
+share its ID from **My Servers** and enter it under **Server Browser → Join by invite ID**. The
+control plane enforces access and guest wake limits. The lobby waits for `READY` before transferring.
+
+When a deployment permits delegated visibility, MOTD and sleep changes only with a world-scoped
+credential, admins can open `/server` inside the world to perform those actions.
+
+The lobby's `/link` client uses the existing `NEXUS_CONTROLPLANE_URL` and `NEXUS_TOKEN` environment
+variables and the `AuthService.CreateLinkCode` RPC. The dashboard redeems codes separately.
 
 For settings updates, the control-plane contract treats an empty value as resetting a key. Clearing
 a multi-select with a nonempty template default restores that default on templates configured that way.
+
+## Promotion candidates
+
+- Move the lobby's small `LinkCodeClient` into `platform/client` when another trusted issuer needs it.

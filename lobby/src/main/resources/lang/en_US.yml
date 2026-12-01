@@ -56,6 +56,7 @@ lobby:
     quota: "<#f4bd6a><detail>. Manage your servers or view plans in Profile & Stats."
     details: "<red><detail>"
     unavailable: "<red>The network couldn't complete that request. Try again in a moment."
+    unimplemented: "<red>This action is unavailable on the current control plane."
   game:
     name: "<#68e5dd><bold><game></bold>"
     mode: "<#68e5dd><bold><game></bold> <dark_gray>·</dark_gray> <white><mode>"
@@ -78,6 +79,13 @@ lobby:
     leaving: "<#f4bd6a>Leaving queue…"
     left: "<gray>You left the queue."
   browser:
+    invite:
+      action: "<white>Join by invite ID"
+      invalid: "<red>No joinable server was found for that invite ID."
+      input:
+        title: "<#68e5dd><bold>Join an invited server</bold>"
+        label: "<white>Server invite ID"
+        help: "<gray>Enter the ID shared by someone with access to this server."
     sort: "<white>Sort"
     order:
       players: "Most players"
@@ -96,6 +104,11 @@ lobby:
     type: "<white><game> <dark_gray>·</dark_gray> <gray>Hosted by <white><owner>"
     population: "<white><online><gray>/<max> online"
     phase: "<#f4bd6a><phase>"
+    role: "<gray>Role <dark_gray>›</dark_gray> <white><role>"
+    roles:
+      owner: "Owner"
+      admin: "Admin"
+      member: "Member"
     motd: "<gray><motd>"
     tags: "<dark_gray><tags>"
     join: "<#68e5dd>Join server"
@@ -109,6 +122,8 @@ lobby:
     domain: "<white>Add custom domain"
     delete: "<red>Delete server"
     address: "<white>Dedicated address"
+    invite: "<white>Share invite ID"
+    invite-copy: "<#68e5dd><value> <gray>[copy invite ID]"
     copy: "<#68e5dd><value> <gray>[copy]"
     copy-help: "<gray>Click to copy"
     saved: "<#68e5dd>Server change saved."
@@ -123,7 +138,11 @@ lobby:
     ended: "Ended"
     pending: "Waiting for capacity…"
   transfer:
+    wake-request: "<#f4bd6a>Requesting a wake for <white><server></white>…"
     waking: "<#f4bd6a>Waking <white><server></white>… You'll connect when it's ready."
+    wake-limited: "<#f4bd6a>This server was woken recently. Try again shortly."
+    wake-denied: "<red>You don't have permission to wake this server. Ask the owner to check its access settings."
+    wake-unavailable: "<red>Waking from the lobby is unavailable on the current control plane."
     status: "<gray>Status <dark_gray>›</dark_gray> <#f4bd6a><phase>"
     unavailable: "<#f4bd6a>This server isn't ready to join. <phase>"
     timeout: "<#f4bd6a><server> is taking longer to start. Try again from the server list."
@@ -134,6 +153,18 @@ lobby:
     connect: "<#68e5dd>Connecting to <white><target></white>…"
     queue-first: "<#f4bd6a>Leave your current queue before joining a different server."
     address-fallback: "<#f4bd6a>Join through the server's dedicated address to wake it. <white><host></white> <gray>[copy]"
+  link:
+    description: "Get a code to sign in to the Nexus dashboard."
+    unavailable: "<red>Dashboard link codes are unavailable on this server."
+    unconfigured: "<red>The dashboard sign-in page has not been configured."
+    pending: "<#f4bd6a>A dashboard code request is already in progress."
+    cooldown: "<#f4bd6a>You can request a new dashboard code in <seconds>s."
+    limited: "<#f4bd6a>A code was issued recently. Use that code or wait for it to expire."
+    failed: "<red>Couldn't get a dashboard code. Try again shortly."
+    code: "<gray>Dashboard code <#68e5dd><bold><code></bold></#68e5dd> <gray>[click to copy]. Keep this code private."
+    open: "<#68e5dd>Open dashboard sign-in <gray>[click]"
+    expires: "<#68e5dd>Dashboard code expires in <white><seconds>s"
+    expired: "<gray>Dashboard code expired. Use /link to get another."
   visibility:
     public: "Public"
     unlisted: "Unlisted"
@@ -160,6 +191,7 @@ lobby:
     apply: "<#68e5dd>Apply"
     back: "<gray>Back"
   manage:
+    in-world: "<#f4bd6a>Use /server inside this world for delegated management. If your access has changed, ask the owner."
     visibility:
       help: "<gray>Public servers appear in the browser. Unlisted servers are reachable by address. Private servers require membership."
     motd:
@@ -177,7 +209,9 @@ lobby:
     members:
       empty: "<gray>No members have been added."
       name: "<white><player>"
-      remove: "<#f4bd6a>Click to remove this member"
+      remove: "<#f4bd6a>Remove this member"
+      promote: "<#68e5dd>Promote to admin"
+      demote: "<#f4bd6a>Demote to member"
       add: "<#68e5dd>Add member"
       confirm: "<#f4bd6a>Remove <white><name></white> from this server?"
     member:
@@ -270,6 +304,8 @@ lobby:
       spectate: "<gray>Watch an official match in progress"
       host: "<gray>Choose a minigame template and its rules"
     browser:
+      invite:
+        action: "<gray>Join a server using an ID someone shared"
       sort: "<gray>Current order <white><sort>"
       filter: "<gray>Current filter <white><game>"
       search: "<gray>Current search <white><search>"
@@ -285,11 +321,15 @@ lobby:
       domain: "<gray>Get TXT and CNAME setup records"
       delete: "<gray>Permanently remove the server"
       address: "<#68e5dd><host> <gray>· Click for a copyable address"
+      invite: "<gray>Copy the ID to share for joining from Server Browser"
     transfer:
       cancel: "<gray>Stay in the lobby when the server is ready"
     manage:
       members:
         add: "<gray>Add a Minecraft account by username"
+        remove: "<gray>Revoke access to a private server"
+        promote: "<gray>Grant world management to this member"
+        demote: "<gray>Keep access and revoke world management"
     confirm:
       keep: "<gray>Return without making the change"
       apply: "<gray>Apply this change now"

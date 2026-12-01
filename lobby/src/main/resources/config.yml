@@ -25,6 +25,9 @@ refresh:
   leaderboard-seconds: 30
 transfer:
   timeout-seconds: 120
+link:
+  dashboard-url: ""             # HTTPS sign-in page where players redeem codes (usually /login).
+  cooldown-seconds: 10          # Minimum interval between attempts. Issued codes block new requests until expiry.
 leaderboard-menu-entries: 50
 plans:
   upgrade-url: ""              # Optional HTTPS link to the network's plan page.

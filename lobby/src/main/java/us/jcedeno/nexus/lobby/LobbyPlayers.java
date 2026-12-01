@@ -1,5 +1,6 @@
 package us.jcedeno.nexus.lobby;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,7 @@ final class LobbyPlayers {
         boolean mutation;
         boolean pollingTicket;
         long nextTicketPoll;
+        Instant linkExpiresAt;
     }
 
     private record JoinResult(List<PlayerRef> players, EnqueueResponse response) {}

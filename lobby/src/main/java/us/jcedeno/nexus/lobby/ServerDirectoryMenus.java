@@ -4,6 +4,7 @@ import static us.jcedeno.nexus.proto.v1.GameState.GAME_STATE_IN_GAME;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.text.Component;
@@ -63,7 +64,8 @@ final class ServerDirectoryMenus {
                     Server server = plugin.network.present(entries.get(i));
                     if (scope == DirectoryQuery.Scope.SPECTATE && server.getGameState() != GAME_STATE_IN_GAME) continue;
                     put(LobbyUi.GRID.get(i), "server", ui.gameIcon(server.getGameType(), Material.GRASS_BLOCK),
-                        ui.text(player, "server.name", "server", server.getDisplayName()), lore(player, server), () -> select(server));
+                        ui.text(player, "server.name", "server", server.getDisplayName()),
+                        lore(player, server, scope == DirectoryQuery.Scope.PERSONAL), () -> select(server));
                 }
             }
             Runnable next = page != null && !page.getNextPageToken().isEmpty() && !error ? () -> {
@@ -75,6 +77,8 @@ final class ServerDirectoryMenus {
         }
 
         private void filters() {
+            if (scope == DirectoryQuery.Scope.PUBLIC) action("invite", 53, Material.TRIPWIRE_HOOK, "browser.invite.action",
+                () -> ui.textDialog(player, "browser.invite.input", "", 63, this::invite, () -> ui.open(player, this)));
             String sort = switch (query.sort()) {
                 case PLAYERS -> "players";
                 case NAME -> "name";
@@ -93,6 +97,37 @@ final class ServerDirectoryMenus {
                     ui.open(player, this);
                 }, () -> ui.open(player, this)), "search",
                 query.search().isBlank() ? ui.plain(player, "browser.all") : query.search());
+        }
+
+        private void invite(String value) {
+            String id = value.strip().toLowerCase(Locale.ROOT);
+            if (!id.matches("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")) {
+                ui.say(player, "browser.invite.invalid");
+                ui.open(player, this);
+                return;
+            }
+            LobbyUi.Screen lookup = ui.screen(player, "browser", () -> ui.open(player, this),
+                screen -> screen.notice(Material.CLOCK, "nav.loading"));
+            ui.open(player, lookup);
+            plugin.receive(player, plugin.backend.rpc().getServer(id), server -> {
+                if (!lookup.active()) return;
+                if (ServerAccess.acceptsGuests(server) && (server.getKind() == ServerKind.SERVER_KIND_PERSISTENT
+                    || server.getKind() == ServerKind.SERVER_KIND_CUSTOM_GAME)) {
+                    ui.open(player, this);
+                    plugin.transfers.join(player, server, () -> ui.open(player, this));
+                } else {
+                    ui.say(player, "browser.invite.invalid");
+                    ui.open(player, this);
+                }
+            }, failure -> {
+                if (!lookup.active()) return;
+                if (LobbyPlugin.cause(failure) instanceof NexusRpcException rpc && rpc.code().equals("not_found")) {
+                    ui.say(player, "browser.invite.invalid");
+                } else {
+                    plugin.error(player, failure);
+                }
+                ui.open(player, this);
+            });
         }
 
         private void filter() {
@@ -177,22 +212,29 @@ final class ServerDirectoryMenus {
         private List<Server> visible(ListServersResponse response, Set<String> matches) {
             return response.getServersList().stream().filter(server -> switch (scope) {
                 case PUBLIC -> server.getVisibility() == Visibility.VISIBILITY_PUBLIC;
-                case PERSONAL -> server.getOwnerUuid().equals(viewer) || server.getMemberUuidsList().contains(viewer);
+                case PERSONAL -> ServerAccess.of(server, viewer) != ServerAccess.GUEST;
                 case SPECTATE -> matches.contains(server.getId()) || server.getGameState() == GAME_STATE_IN_GAME;
             }).limit(LobbyUi.GRID.size()).toList();
         }
     }
 
-    List<Component> lore(Player player, Server server) {
+    List<Component> lore(Player player, Server server, boolean personal) {
         List<Component> lore = new ArrayList<>();
         lore.add(ui.text(player, "server.type", "game", ui.gameName(server.getGameType()),
             "owner", plugin.identity.display(server.getOwnerUuid(), "Nexus")));
         lore.add(ui.text(player, "server.population", "online", Integer.toString(server.getOnlinePlayers()),
             "max", Integer.toString(server.getMaxPlayers())));
         lore.add(ui.text(player, "server.phase", "phase", ui.phase(player, server.getPhase())));
+        if (personal) {
+            lore.add(role(player, ServerAccess.of(server, LobbyPlayers.id(player))));
+        }
         if (!server.getMotd().isBlank()) lore.add(ui.text(player, "server.motd", "motd", preview(server.getMotd())));
         if (!server.getTagsList().isEmpty()) lore.add(ui.text(player, "server.tags", "tags", preview(String.join(" · ", server.getTagsList()))));
         return lore;
+    }
+
+    Component role(Player player, ServerAccess role) {
+        return ui.text(player, "server.role", "role", ui.plain(player, "server.roles." + role.label));
     }
 
     private static String preview(String value) {

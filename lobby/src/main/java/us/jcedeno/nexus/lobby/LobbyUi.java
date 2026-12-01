@@ -47,7 +47,7 @@ import us.jcedeno.nexus.proto.v1.Visibility;
 final class LobbyUi {
     static final List<Integer> GRID = IntStream.range(9, 45).filter(slot -> slot % 9 != 0 && slot % 9 != 8)
         .boxed().toList();
-    private static final ItemStack FRAME = blankPane();
+    private final ItemStack frame = blankPane();
     private final LobbyPlugin plugin;
     private final NexusApi api;
     private final Map<UUID, Object> dialogs = new HashMap<>();
@@ -262,7 +262,7 @@ final class LobbyUi {
             rendered = view;
             active = true;
             for (int slot = 0; slot < 54; slot++) {
-                if (slot < 9 || slot >= 45 || slot % 9 == 0 || slot % 9 == 8) view.set(slot, FRAME.clone());
+                if (slot < 9 || slot >= 45 || slot % 9 == 0 || slot % 9 == 8) view.set(slot, frame.clone());
             }
             if (back != null) action("back", 45, Material.ARROW, "nav.back", back);
             content(view);

@@ -53,6 +53,9 @@ final class LobbyCommands {
                     return 1;
                 }));
             event.registrar().register(command.build(), plugin.ui.plain(plugin.getServer().getConsoleSender(), "admin.description"));
+            event.registrar().register(Commands.literal("link")
+                .executes(context -> player(context.getSource().getSender(), plugin.link::issue)).build(),
+                plugin.ui.plain(plugin.getServer().getConsoleSender(), "link.description"));
         });
     }
 
