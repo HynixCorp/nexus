@@ -1,0 +1,115 @@
+{{- if .Values.minio.enabled }}
+{{- $name := printf "%s-minio" (include "nexus.fullname" .) }}
+{{- $selector := include "nexus.selector" (dict "root" . "component" "minio") }}
+{{- $secret := include "nexus.runtimeSecret" . }}
+{{- $clientImage := default .Values.minio.image .Values.minio.clientImage }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:{{ $selector | nindent 4 }}
+  ports:
+    - {name: s3, port: 9000, targetPort: s3}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels:{{ $selector | nindent 6 }}
+  template:
+    metadata:
+      labels:{{ $selector | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsUser: 10001, runAsNonRoot: true, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: minio
+          image: {{ .Values.minio.image | quote }}
+          imagePullPolicy: {{ .Values.minio.imagePullPolicy }}
+          command: ["minio"]
+          args: ["server", "/data"]
+          env:
+            - {name: HOME, value: /data}
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef: {name: {{ $secret | quote }}, key: AWS_ACCESS_KEY_ID}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ $secret | quote }}, key: AWS_SECRET_ACCESS_KEY}
+          ports:
+            - {name: s3, containerPort: 9000}
+          readinessProbe:
+            httpGet: {path: /minio/health/ready, port: s3}
+          livenessProbe:
+            httpGet: {path: /minio/health/live, port: s3}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.minio.storage.className }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.minio.storage.size | quote }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}-bucket-{{ list $clientImage .Values.s3.bucket $secret | toJson | sha256sum | trunc 8 }}
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext: {runAsUser: 10001, runAsNonRoot: true, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: create-bucket
+          image: {{ $clientImage | quote }}
+          imagePullPolicy: {{ .Values.minio.imagePullPolicy }}
+          command: ["/bin/sh", "-eu", "-c"]
+          args:
+            - |
+              until mc alias set local "$ENDPOINT" "$ACCESS_KEY" "$SECRET_KEY" >/dev/null 2>&1; do sleep 2; done
+              mc mb --ignore-existing "local/$BUCKET"
+          env:
+            - {name: MC_CONFIG_DIR, value: /tmp/mc}
+            - {name: ENDPOINT, value: {{ include "nexus.s3Endpoint" . | quote }}}
+            - {name: BUCKET, value: {{ .Values.s3.bucket | quote }}}
+            - name: ACCESS_KEY
+              valueFrom:
+                secretKeyRef: {name: {{ $secret | quote }}, key: AWS_ACCESS_KEY_ID}
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef: {name: {{ $secret | quote }}, key: AWS_SECRET_ACCESS_KEY}
+          securityContext:{{ include "nexus.restricted" . | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

@@ -1,0 +1,26 @@
+global:
+  # Set a published image tag, e.g. --set global.imageTag=v0.1.0.
+  playDomain: play.example.com
+
+controlplane:
+  nodeSelector: {nexus.jcedeno.us/pool: dedicated}
+operator:
+  replicas: 2
+  nodeSelector: {nexus.jcedeno.us/pool: dedicated}
+autoscaler:
+  nodeSelector: {nexus.jcedeno.us/pool: dedicated}
+proxy:
+  replicas: 2
+  nodeSelector:
+    nexus.jcedeno.us/pool: dedicated
+    svccontroller.k3s.cattle.io/enablelb: "true"
+  service:
+    externalTrafficPolicy: Local
+
+nats:
+  enabled: false
+  existingSecret: {name: nexus-nats, key: NEXUS_NATS_URL}
+
+s3:
+  # Set the endpoint/bucket/region for your account (e.g. auto for R2).
+  endpoint: https://s3.example.com

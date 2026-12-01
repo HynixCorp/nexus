@@ -1,0 +1,164 @@
+{{- if .Values.proxy.enabled }}
+{{- $proxy := .Values.proxy }}
+{{- if not (has $proxy.kind (list "Deployment" "DaemonSet")) }}
+{{- fail "proxy.kind must be Deployment or DaemonSet" }}
+{{- end }}
+{{- if and (ne $proxy.kind "DaemonSet") $proxy.hostPort }}
+{{- fail "proxy.hostPort requires proxy.kind=DaemonSet" }}
+{{- end }}
+{{- if and (ne $proxy.kind "Deployment") $proxy.hpa.enabled }}
+{{- fail "proxy.hpa.enabled requires proxy.kind=Deployment" }}
+{{- end }}
+{{- $name := printf "%s-proxy" (include "nexus.fullname" .) }}
+{{- $selector := include "nexus.selector" (dict "root" . "component" "proxy") }}
+---
+apiVersion: apps/v1
+kind: {{ $proxy.kind }}
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+    app.kubernetes.io/component: proxy
+spec:
+  {{- if and (eq $proxy.kind "Deployment") (not $proxy.hpa.enabled) }}
+  replicas: {{ $proxy.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:{{ $selector | nindent 6 }}
+  template:
+    metadata:
+      labels:{{ $selector | nindent 8 }}
+      {{- with $proxy.podAnnotations }}
+      annotations:{{ toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with include "nexus.podPlacement" (dict "root" . "component" $proxy) | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:{{ $selector | nindent 20 }}
+      containers:
+        - name: velocity
+          image: {{ include "nexus.image" (dict "root" . "image" $proxy.image) | quote }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          {{- with $proxy.args }}
+          args:{{ toYaml . | nindent 12 }}
+          {{- end }}
+          env:
+            {{- include "nexus.natsEnv" . | nindent 12 }}
+            - name: NEXUS_PROXY_ID
+              valueFrom:
+                fieldRef: {fieldPath: metadata.name}
+            - name: NEXUS_CONTROLPLANE_URL
+              value: {{ include "nexus.controlplaneURL" . | quote }}
+            - name: NEXUS_PLAY_DOMAIN
+              value: {{ .Values.global.playDomain | quote }}
+            - name: NEXUS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "auth.proxy.existingSecret is required" .Values.auth.proxy.existingSecret | quote }}
+                  key: {{ .Values.auth.proxy.key | quote }}
+            - name: NEXUS_VELOCITY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nexus.runtimeSecret" . | quote }}
+                  key: NEXUS_VELOCITY_SECRET
+            {{- with $proxy.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: minecraft
+              containerPort: 25565
+              {{- if $proxy.hostPort }}
+              hostPort: 25565
+              {{- end }}
+            - {name: metrics, containerPort: 9090}
+          startupProbe:
+            tcpSocket: {port: minecraft}
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            tcpSocket: {port: minecraft}
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: minecraft}
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:{{ toYaml $proxy.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:{{ $selector | nindent 4 }}
+  {{- if and (not $proxy.hostPort) $proxy.service.annotations }}
+  annotations:{{ toYaml $proxy.service.annotations | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ ternary "ClusterIP" $proxy.service.type $proxy.hostPort }}
+  {{- if and (not $proxy.hostPort) (has $proxy.service.type (list "LoadBalancer" "NodePort")) }}
+  externalTrafficPolicy: {{ $proxy.service.externalTrafficPolicy }}
+  {{- end }}
+  selector:{{ $selector | nindent 4 }}
+  ports:
+    - {name: minecraft, port: 25565, targetPort: minecraft}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+    app.kubernetes.io/component: proxy-metrics
+spec:
+  selector:{{ $selector | nindent 4 }}
+  ports:
+    - {name: metrics, port: 9090, targetPort: metrics}
+{{- if and (eq $proxy.kind "Deployment") $proxy.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: {{ $proxy.pdb.maxUnavailable | toJson }}
+  selector:
+    matchLabels:{{ $selector | nindent 6 }}
+{{- end }}
+{{- if $proxy.hpa.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ $name }}}
+  minReplicas: {{ $proxy.hpa.minReplicas }}
+  maxReplicas: {{ $proxy.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: {{ $proxy.hpa.targetCPUUtilization }}}
+{{- end }}
+{{- end }}

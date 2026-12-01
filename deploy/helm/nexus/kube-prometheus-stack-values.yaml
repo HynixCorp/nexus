@@ -1,0 +1,62 @@
+# Install kube-prometheus-stack as release "monitoring" in namespace "monitoring".
+# The Nexus chart needs monitoring.enabled=true and monitoring.labels.release=monitoring.
+grafana:
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL
+
+kube-state-metrics:
+  customResourceState:
+    enabled: true
+    config:
+      kind: CustomResourceStateMetrics
+      spec:
+        resources:
+          - groupVersionKind:
+              group: nexus.jcedeno.us
+              version: v1alpha1
+              kind: MinecraftServer
+            labelsFromPath:
+              namespace: [metadata, namespace]
+              server: [metadata, name]
+              game: [spec, gameType]
+            metrics:
+              - name: nexus_server_players
+                help: Online players from MinecraftServer status.
+                each:
+                  type: Gauge
+                  gauge:
+                    path: [status, players]
+                    nilIsZero: true
+              - name: nexus_server_phase
+                help: Infrastructure lifecycle phase from MinecraftServer status.
+                each:
+                  type: StateSet
+                  stateSet:
+                    path: [status, phase]
+                    labelName: phase
+                    list: [Pending, Restoring, Starting, Ready, Draining, Stopping, Hibernating, Hibernated, Failed, Terminated]
+              - name: nexus_server_ready_timestamp
+                help: First observation of pod readiness.
+                each:
+                  type: Gauge
+                  gauge:
+                    path: [status, readyTime]
+              - name: nexus_server_started_timestamp
+                help: Current pod creation time.
+                each:
+                  type: Gauge
+                  gauge:
+                    path: [status, startedTime]
+              - name: nexus_server_snapshot_timestamp
+                help: Timestamp of the most recent saved snapshot.
+                each:
+                  type: Gauge
+                  gauge:
+                    path: [status, lastSnapshot, time]
+  rbac:
+    extraRules:
+      - apiGroups: [nexus.jcedeno.us]
+        resources: [minecraftservers]
+        verbs: [list, watch]

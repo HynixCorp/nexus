@@ -1,0 +1,17 @@
+Inspect workloads and game resources:
+  kubectl -n {{ .Release.Namespace }} get pods,svc,mct,mcf,mcs
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "nexus.fullname" . }}-controlplane 8080:8080
+
+Use a signed token in NEXUS_TOKEN to query the API:
+  nexusctl templates list
+
+{{- if .Values.proxy.enabled }}
+Minecraft: {{ .Values.global.playDomain }}:25565
+{{- if .Values.proxy.hostPort }}
+Point DNS at the selected proxy nodes or at a TCP load balancer in front of them.
+{{- else }}
+Find the proxy endpoint with kubectl -n {{ .Release.Namespace }} get svc {{ include "nexus.fullname" . }}-proxy.
+{{- end }}
+{{- end }}
+
+See the chart README for required Secrets, CRD upgrades, and release values.

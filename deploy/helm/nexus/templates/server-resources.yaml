@@ -1,0 +1,52 @@
+{{- range $name, $config := .Values.serverTemplates }}
+{{- if or (not (hasKey $config "enabled")) $config.enabled }}
+---
+apiVersion: nexus.jcedeno.us/v1alpha1
+kind: ServerTemplate
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:{{ include "nexus.labels" $ | nindent 4 }}
+spec:
+  {{- $image := include "nexus.image" (dict "root" $ "image" $.Values.paper.image) }}
+  {{- toYaml (merge (deepCopy $config.spec) (dict "image" $image "persistence" (dict "mode" "Ephemeral") "resources" (dict "requests" (dict "cpu" "250m")))) | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- range $name, $config := .Values.serverFleets }}
+{{- if or (not (hasKey $config "enabled")) $config.enabled }}
+---
+apiVersion: nexus.jcedeno.us/v1alpha1
+kind: ServerFleet
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:{{ include "nexus.labels" $ | nindent 4 }}
+spec:{{ toYaml $config.spec | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- range $name, $config := .Values.nodePools }}
+{{- if $config.enabled }}
+---
+apiVersion: nexus.jcedeno.us/v1alpha1
+kind: NodePool
+metadata:
+  name: {{ $name }}
+  labels:{{ include "nexus.labels" $ | nindent 4 }}
+  {{- with $config.annotations }}
+  annotations:{{ toYaml . | nindent 4 }}
+  {{- end }}
+spec:{{ toYaml $config.spec | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- if .Values.priorityClasses.enabled }}
+{{- range $name, $value := .Values.priorityClasses.values }}
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ $name }}
+  labels:{{ include "nexus.labels" $ | nindent 4 }}
+value: {{ $value | int }}
+globalDefault: false
+{{- end }}
+{{- end }}

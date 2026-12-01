@@ -1,0 +1,25 @@
+{{- with .Values.postgres.cnpg }}
+{{- if .enabled }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "nexus.fullname" $ }}-postgres
+  namespace: {{ $.Release.Namespace }}
+  labels:{{ include "nexus.labels" $ | nindent 4 }}
+spec:
+  instances: {{ .instances }}
+  enableSuperuserAccess: false
+  bootstrap:
+    initdb:
+      database: {{ .database | quote }}
+      owner: {{ .owner | quote }}
+      secret:
+        name: {{ .authSecret | quote }}
+  storage:
+    size: {{ .storageSize | quote }}
+    {{- with .storageClass }}
+    storageClass: {{ . | quote }}
+    {{- end }}
+  resources:{{ toYaml .resources | nindent 4 }}
+{{- end }}
+{{- end }}

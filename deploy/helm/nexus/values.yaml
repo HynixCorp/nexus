@@ -1,0 +1,320 @@
+# Image names match the GHCR publishing workflow. The chart appVersion supplies the default imageTag.
+global:
+  imageRegistry: ghcr.io/infinityz25
+  imageTag: ""
+  imagePullPolicy: IfNotPresent
+  imagePullSecrets: []
+  playDomain: play.localhost
+
+auth:
+  jwt:
+    existingSecret: nexus-jwt
+    key: private-key.pem
+    # Optional Helm-managed PKCS#8 Ed25519 PEM. An existing Secret keeps the key out of Helm values.
+    privateKeyPEM: ""
+  runtime:
+    # Required keys: NEXUS_TOKEN, NEXUS_VELOCITY_SECRET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY.
+    existingSecret: nexus-runtime
+    inline:
+      enabled: false
+      token: ""
+      forwardingSecret: ""
+      s3AccessKeyID: ""
+      s3SecretAccessKey: ""
+  proxy:
+    existingSecret: nexus-proxy-token
+    key: NEXUS_TOKEN
+
+controlplane:
+  replicas: 1
+  image: nexus-controlplane
+  args: []
+  env: []
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
+operator:
+  replicas: 1
+  image: nexus-operator
+  args: ["--leader-elect"]
+  dataSize: 10Gi
+  env: []
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  pdb:
+    enabled: true
+    maxUnavailable: 1
+
+autoscaler:
+  enabled: false
+  replicas: 1
+  image: nexus-autoscaler
+  args: []
+  env: []
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
+proxy:
+  enabled: true
+  kind: Deployment # Deployment or DaemonSet
+  replicas: 1
+  image: nexus-velocity
+  args: []
+  env: []
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  # Use DaemonSet with hostPort. Each selected node exposes Minecraft directly.
+  hostPort: false
+  service:
+    type: LoadBalancer
+    annotations: {}
+    externalTrafficPolicy: Cluster
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {memory: 1Gi}
+  pdb:
+    enabled: true
+    maxUnavailable: 1
+  hpa:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilization: 70
+
+postgres:
+  # Required even with CNPG. The control plane uses the supplied DSN as-is.
+  dsnSecret: {name: nexus-postgres, key: dsn}
+  cnpg:
+    enabled: false
+    instances: 3
+    database: nexus
+    owner: nexus
+    # Existing kubernetes.io/basic-auth Secret with username and password.
+    authSecret: nexus-postgres-auth
+    storageSize: 20Gi
+    storageClass: ""
+    resources:
+      requests: {cpu: 250m, memory: 512Mi}
+      limits: {memory: 2Gi}
+
+nats:
+  # Bundled single-node NATS with JetStream. Use external HA NATS for production.
+  enabled: true
+  image: nats:2.12-alpine
+  storage: {size: 5Gi, className: ""}
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  # When bundled NATS is disabled, set externalURL or existingSecret (for credentials).
+  externalURL: ""
+  existingSecret: {name: "", key: NEXUS_NATS_URL}
+
+s3:
+  endpoint: ""
+  bucket: nexus
+  region: us-east-1
+
+minio:
+  # Development only. Reuses auth.runtime.existingSecret AWS credential keys.
+  enabled: false
+  image: nexus.local/nexus-minio:dev
+  imagePullPolicy: IfNotPresent
+  # Optional separate image with the mc CLI. The default server image includes it.
+  clientImage: ""
+  storage: {size: 5Gi, className: ""}
+
+priorityClasses:
+  # Install these cluster-scoped fixed names only once per cluster.
+  enabled: true
+  values:
+    nexus-lobby: 100000
+    nexus-minigame: 50000
+    nexus-persistent: 20000
+    nexus-free: 10000
+
+paper:
+  image: nexus-paper
+
+# Templates and fleets are keyed by Kubernetes resource name. Set enabled: false to opt out.
+# Use plugins for deployed filenames, with a single shared Paper image by default.
+serverTemplates:
+  lobby:
+    spec:
+      displayName: Lobby
+      kind: Lobby
+      gameType: lobby
+      icon: COMPASS
+      plugins: [nexus-core.jar, nexus-lobby.jar]
+      memoryMB: 1024
+      maxPlayers: 100
+      placement: {priorityClassName: nexus-lobby}
+  uhc:
+    spec:
+      displayName: UHC
+      kind: Minigame
+      gameType: uhc
+      icon: GOLDEN_APPLE
+      plugins: [nexus-core.jar, nexus-uhc.jar]
+      memoryMB: 3072
+      maxPlayers: 48
+      placement: {priorityClassName: nexus-minigame}
+  uhc-custom:
+    spec:
+      displayName: Custom UHC
+      kind: CustomGame
+      gameType: uhc
+      icon: ENCHANTED_GOLDEN_APPLE
+      plugins: [nexus-core.jar, nexus-uhc.jar]
+      memoryMB: 3072
+      maxPlayers: 32
+      playerCreatable: true
+      requiredPlan: plus
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
+      placement: {priorityClassName: nexus-minigame}
+  meetup:
+    spec:
+      displayName: UHC Meetup
+      kind: Minigame
+      gameType: meetup
+      icon: IRON_SWORD
+      plugins: [nexus-core.jar, nexus-meetup.jar]
+      memoryMB: 1536
+      maxPlayers: 24
+      placement: {priorityClassName: nexus-minigame}
+  hungergames:
+    spec:
+      displayName: Hunger Games
+      kind: Minigame
+      gameType: hungergames
+      icon: BOW
+      plugins: [nexus-core.jar, nexus-hungergames.jar]
+      memoryMB: 2048
+      maxPlayers: 24
+      placement: {priorityClassName: nexus-minigame}
+  skywars:
+    spec:
+      displayName: SkyWars
+      kind: Minigame
+      gameType: skywars
+      icon: FEATHER
+      plugins: [nexus-core.jar, nexus-skywars.jar]
+      memoryMB: 1536
+      maxPlayers: 24
+      placement: {priorityClassName: nexus-minigame}
+  fightclub:
+    spec:
+      displayName: FightClub
+      kind: Minigame
+      gameType: fightclub
+      icon: DIAMOND_SWORD
+      plugins: [nexus-core.jar, nexus-fightclub.jar]
+      memoryMB: 1024
+      maxPlayers: 16
+      placement: {priorityClassName: nexus-minigame}
+  survival-vanilla:
+    spec:
+      displayName: Vanilla Survival
+      kind: Persistent
+      gameType: survival
+      icon: GRASS_BLOCK
+      plugins: [nexus-core.jar]
+      memoryMB: 2048
+      maxPlayers: 12
+      playerCreatable: true
+      requiredPlan: free
+      lifecycle: {idleTimeoutSeconds: 600, wakeOnPing: true}
+      persistence: {mode: Snapshot, retainSnapshots: 5}
+      placement: {priorityClassName: nexus-free}
+
+serverFleets:
+  lobby:
+    spec: {templateRef: lobby, minReplicas: 1, maxReplicas: 4, buffer: 1, softCapacity: 80}
+  uhc-solo:
+    spec: {templateRef: uhc, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+  meetup-solo:
+    spec: {templateRef: meetup, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+  hungergames-solo:
+    spec: {templateRef: hungergames, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+  skywars-solo:
+    spec: {templateRef: skywars, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+  skywars-doubles:
+    spec: {templateRef: skywars, maxReplicas: 3, buffer: 1, settings: {game.mode: doubles, teams.size: "2"}}
+  fightclub-solo:
+    spec: {templateRef: fightclub, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+
+nodePools:
+  dedicated:
+    enabled: false
+    spec:
+      provider: static
+      maxNodes: 3
+      labels:
+        nexus.jcedeno.us/pool: dedicated
+        nexus.jcedeno.us/node-pool: dedicated
+  vultr-ewr:
+    enabled: false
+    annotations: {nexus.jcedeno.us/allocatable-millicpu: "3500"}
+    spec:
+      provider: vultr
+      region: ewr
+      plan: vhp-4c-8gb-amd
+      image: "2284" # Example Vultr OS ID. Verify before enabling.
+      minNodes: 0
+      maxNodes: 2
+      nodeMemoryMB: 7000
+      hourlyCostMilliUSD: 60 # Example only. Enter your actual cost.
+      scaleDownAfterSeconds: 600
+      labels:
+        nexus.jcedeno.us/pool: burst
+        nexus.jcedeno.us/node-pool: vultr-ewr
+      taints: [{key: nexus.jcedeno.us/burst, value: "true", effect: NoSchedule}]
+      credentialsSecretRef: {name: nexus-vultr}
+      bootstrap: {joinURL: "https://k3s.example.com:6443", tokenSecretRef: {name: nexus-k3s-join}, network: tailscale}
+  linode-us-east:
+    enabled: false
+    annotations: {nexus.jcedeno.us/allocatable-millicpu: "3500"}
+    spec:
+      provider: linode
+      region: us-east
+      plan: g6-dedicated-4
+      image: linode/debian12
+      minNodes: 0
+      maxNodes: 2
+      nodeMemoryMB: 7000
+      hourlyCostMilliUSD: 65 # Example only. Enter your actual cost.
+      scaleDownAfterSeconds: 600
+      labels:
+        nexus.jcedeno.us/pool: burst
+        nexus.jcedeno.us/node-pool: linode-us-east
+      taints: [{key: nexus.jcedeno.us/burst, value: "true", effect: NoSchedule}]
+      credentialsSecretRef: {name: nexus-linode}
+      bootstrap: {joinURL: "https://k3s.example.com:6443", tokenSecretRef: {name: nexus-k3s-join}, network: tailscale}
+
+networkPolicy:
+  enabled: true
+  # Custom CNIs may require additional peers (e.g. for host-networked monitoring).
+  monitoringNamespace: monitoring
+  monitoringPodSelector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+
+monitoring:
+  # Requires Prometheus Operator ServiceMonitor and PodMonitor CRDs.
+  enabled: false
+  interval: 30s
+  labels: {}
+  # Provision the dashboard through a Grafana sidecar in this release namespace.
+  dashboard: true

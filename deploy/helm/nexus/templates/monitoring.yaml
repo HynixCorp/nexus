@@ -1,0 +1,66 @@
+{{- if .Values.monitoring.enabled }}
+{{- $name := include "nexus.fullname" . }}
+{{- $components := list "controlplane" "operator" }}
+{{- if .Values.autoscaler.enabled }}
+{{- $components = append $components "autoscaler" }}
+{{- end }}
+{{- if .Values.proxy.enabled }}
+{{- $components = append $components "proxy-metrics" }}
+{{- end }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+    {{- with .Values.monitoring.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name | quote }}
+      app.kubernetes.io/name: nexus
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: {{ $components | toJson }}
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ .Values.monitoring.interval }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ $name }}-agents
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+    {{- with .Values.monitoring.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchExpressions:
+      - {key: nexus.jcedeno.us/server-id, operator: Exists}
+  podTargetLabels:
+    - nexus.jcedeno.us/server-id
+    - nexus.jcedeno.us/game-type
+  podMetricsEndpoints:
+    - port: agent
+      path: /metrics
+      interval: {{ .Values.monitoring.interval }}
+{{- if .Values.monitoring.dashboard }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-dashboard
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  nexus.json: |-
+    {{- .Files.Get "dashboards/nexus.json" | trimSuffix "\n" | nindent 4 }}
+{{- end }}
+{{- end }}

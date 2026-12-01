@@ -1,0 +1,154 @@
+{{- range $name := list "controlplane" "operator" "autoscaler" }}
+{{- $config := index $.Values $name }}
+{{- if or (ne $name "autoscaler") $config.enabled }}
+{{- $selector := include "nexus.selector" (dict "root" $ "component" $name) }}
+{{- $resource := printf "%s-%s" (include "nexus.fullname" $) $name }}
+{{- $health := ternary 8080 8081 (eq $name "controlplane") }}
+{{- $metrics := ternary 8080 9090 (eq $name "operator") }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $resource }}
+  namespace: {{ $.Release.Namespace }}
+  labels:{{ include "nexus.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  replicas: {{ $config.replicas }}
+  selector:
+    matchLabels:{{ $selector | nindent 6 }}
+  template:
+    metadata:
+      labels:{{ $selector | nindent 8 }}
+      {{- with $config.podAnnotations }}
+      annotations:{{ toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ $resource }}
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with include "nexus.podPlacement" (dict "root" $ "component" $config) | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- if eq $name "operator" }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:{{ $selector | nindent 20 }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "nexus.image" (dict "root" $ "image" $config.image) | quote }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          {{- $args := $config.args }}
+          {{- if eq $name "operator" }}
+          {{- $args = concat (list (printf "--data-size-limit=%s" $config.dataSize)) $args }}
+          {{- end }}
+          {{- with $args }}
+          args:{{ toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - {name: {{ ternary "api" "health" (eq $name "controlplane") }}, containerPort: {{ $health }}}
+            - {name: metrics, containerPort: {{ $metrics }}}
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef: {fieldPath: metadata.namespace}
+            {{- if eq $name "controlplane" }}
+            {{- include "nexus.natsEnv" $ | nindent 12 }}
+            - name: NEXUS_NAMESPACE
+              value: "$(POD_NAMESPACE)"
+            - name: NEXUS_PLAY_DOMAIN
+              value: {{ $.Values.global.playDomain | quote }}
+            - name: NEXUS_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.postgres.dsnSecret.name | quote }}
+                  key: {{ $.Values.postgres.dsnSecret.key | quote }}
+            - name: NEXUS_JWT_PRIVATE_KEY_FILE
+              value: /var/run/nexus/signing/key.pem
+            {{- else if eq $name "operator" }}
+            {{- if and (not $.Values.nats.enabled) $.Values.nats.existingSecret.name }}
+            - name: NEXUS_NATS_SECRET
+              value: {{ $.Values.nats.existingSecret.name | quote }}
+            - name: NEXUS_NATS_SECRET_KEY
+              value: {{ $.Values.nats.existingSecret.key | quote }}
+            {{- else }}
+            {{- include "nexus.natsEnv" $ | nindent 12 }}
+            {{- end }}
+            - name: NEXUS_NAMESPACE
+              value: "$(POD_NAMESPACE)"
+            - name: NEXUS_CONTROLPLANE_URL
+              value: {{ include "nexus.controlplaneURL" $ | quote }}
+            - name: NEXUS_RUNTIME_SECRET
+              value: {{ include "nexus.runtimeSecret" $ | quote }}
+            - name: NEXUS_S3_ENDPOINT
+              value: {{ include "nexus.s3Endpoint" $ | quote }}
+            - name: NEXUS_S3_BUCKET
+              value: {{ $.Values.s3.bucket | quote }}
+            - name: NEXUS_S3_REGION
+              value: {{ $.Values.s3.region | quote }}
+            {{- end }}
+            {{- with $config.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if eq $name "controlplane" }}
+          volumeMounts:
+            - {name: signing, mountPath: /var/run/nexus/signing, readOnly: true}
+          {{- end }}
+          securityContext:{{ include "nexus.restricted" $ | nindent 12 }}
+          resources:{{ toYaml $config.resources | nindent 12 }}
+          startupProbe:
+            httpGet: {path: /healthz, port: {{ $health }}}
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet: {path: /readyz, port: {{ $health }}}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: {{ $health }}}
+            periodSeconds: 10
+      {{- if eq $name "controlplane" }}
+      volumes:
+        - name: signing
+          secret:
+            secretName: {{ include "nexus.jwtSecret" $ | quote }}
+            items:
+              - {key: {{ $.Values.auth.jwt.key | quote }}, path: key.pem}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $resource }}
+  namespace: {{ $.Release.Namespace }}
+  labels:{{ $selector | nindent 4 }}
+spec:
+  selector:{{ $selector | nindent 4 }}
+  ports:
+    {{- if eq $name "controlplane" }}
+    - {name: api, port: 8080, targetPort: api}
+    {{- end }}
+    - {name: metrics, port: {{ $metrics }}, targetPort: metrics}
+{{- end }}
+{{- end }}
+{{- if .Values.operator.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "nexus.fullname" . }}-operator
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: {{ .Values.operator.pdb.maxUnavailable | toJson }}
+  selector:
+    matchLabels:{{ include "nexus.selector" (dict "root" . "component" "operator") | nindent 6 }}
+{{- end }}

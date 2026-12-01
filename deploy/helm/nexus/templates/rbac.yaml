@@ -1,0 +1,130 @@
+{{- range $name := list "controlplane" "operator" "autoscaler" }}
+{{- if or (ne $name "autoscaler") $.Values.autoscaler.enabled }}
+{{- $resource := printf "%s-%s" (include "nexus.fullname" $) $name }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $resource }}
+  namespace: {{ $.Release.Namespace }}
+  labels:{{ include "nexus.labels" $ | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $resource }}
+  namespace: {{ $.Release.Namespace }}
+  labels:{{ include "nexus.labels" $ | nindent 4 }}
+rules:
+  {{- if eq $name "controlplane" }}
+  - apiGroups: [nexus.jcedeno.us]
+    resources: [minecraftservers, serverfleets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [nexus.jcedeno.us]
+    resources: [servertemplates]
+    verbs: [get, list, watch]
+  {{- else if eq $name "operator" }}
+  - apiGroups: [nexus.jcedeno.us]
+    resources: [minecraftservers, serverfleets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [nexus.jcedeno.us]
+    resources: [minecraftservers/status, serverfleets/status, minecraftservers/finalizers, serverfleets/finalizers]
+    verbs: [update, patch]
+  - apiGroups: [nexus.jcedeno.us]
+    resources: [servertemplates]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods, serviceaccounts]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, rolebindings]
+    verbs: [get, list, watch, create, update, patch, delete]
+  {{- else }}
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get]
+  {{- end }}
+  {{- if ne $name "controlplane" }}
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, watch, create, update, patch]
+  {{- end }}
+  - apiGroups: ["", events.k8s.io]
+    resources: [events]
+    verbs: [create, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $resource }}
+  namespace: {{ $.Release.Namespace }}
+  labels:{{ include "nexus.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $resource }}
+subjects:
+  - {kind: ServiceAccount, name: {{ $resource }}, namespace: {{ $.Release.Namespace }}}
+{{- if eq $name "autoscaler" }}
+{{- $clusterResource := printf "%s-%s" $.Release.Namespace $resource }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $clusterResource }}
+  labels:{{ include "nexus.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, watch, update, patch, delete]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/eviction]
+    verbs: [create]
+  - apiGroups: [nexus.jcedeno.us]
+    resources: [nodepools]
+    verbs: [get, list, watch, patch, update]
+  - apiGroups: [nexus.jcedeno.us]
+    resources: [nodepools/status, nodepools/finalizers]
+    verbs: [patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $clusterResource }}
+  labels:{{ include "nexus.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $clusterResource }}
+subjects:
+  - {kind: ServiceAccount, name: {{ $resource }}, namespace: {{ $.Release.Namespace }}}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $clusterResource }}-events
+  namespace: default
+  labels:{{ include "nexus.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: ["", events.k8s.io]
+    resources: [events]
+    verbs: [create, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $clusterResource }}-events
+  namespace: default
+  labels:{{ include "nexus.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $clusterResource }}-events
+subjects:
+  - {kind: ServiceAccount, name: {{ $resource }}, namespace: {{ $.Release.Namespace }}}
+{{- end }}
+{{- end }}
+{{- end }}

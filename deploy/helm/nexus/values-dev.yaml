@@ -1,0 +1,21 @@
+global:
+  imageRegistry: nexus.local
+  imageTag: dev
+  # k3d imports each image into containerd before the chart is installed.
+  imagePullPolicy: Never
+  playDomain: play.localhost
+
+minio:
+  enabled: true
+  imagePullPolicy: Never
+
+# Keep the default laptop cluster small. All templates remain available.
+serverFleets:
+  lobby:
+    spec: {maxReplicas: 1}
+  uhc-solo: {enabled: false}
+  meetup-solo: {enabled: false}
+  hungergames-solo: {enabled: false}
+  skywars-solo: {enabled: false}
+  skywars-doubles: {enabled: false}
+  fightclub-solo: {enabled: false}
