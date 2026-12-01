@@ -81,6 +81,7 @@ func (s *localService) relayControlPlane(cfg Config, logger *slog.Logger) error 
 	if s.identity.ControlplaneUrl != "" {
 		s.identity.ControlplaneUrl = localControlPlane
 	}
+	s.identity.ControlplaneToken = ""
 	s.controlPlane = handler
 	return nil
 }

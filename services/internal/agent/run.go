@@ -154,7 +154,7 @@ func Run(ctx context.Context, cfg Config, cmd []string, forward <-chan os.Signal
 		}
 	}
 	service.active.Store(true)
-	paper, err := startPaper(cfg, cmd)
+	paper, err := startPaper(cfg, cmd, service.controlPlane != nil)
 	if err != nil {
 		return fmt.Errorf("start Paper: %w", err)
 	}

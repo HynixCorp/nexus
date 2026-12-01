@@ -201,7 +201,7 @@ while IFS= read -r command; do
         stop) exit 0 ;;
     esac
 done
-`})
+`}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -161,13 +161,46 @@ func TestRelayRedirectsPaperToTheAgent(t *testing.T) {
 		if test.wantRelay {
 			wantEnv = localControlPlane
 		}
+		wantToken := ""
+		if !test.wantRelay && acceptsControlToken(test.kind) {
+			wantToken = "boot-token"
+		}
 		if got := os.Getenv("NEXUS_CONTROLPLANE_URL"); (service.controlPlane != nil) != test.wantRelay || got != wantEnv ||
-			service.identity.ControlplaneUrl != test.wantIdentity {
+			service.identity.ControlplaneUrl != test.wantIdentity || service.identity.ControlplaneToken != wantToken {
 			t.Fatalf("%s file=%q: relay=%v env=%q identity=%q", test.kind, test.file, service.controlPlane != nil, got, service.identity.ControlplaneUrl)
 		}
 		if cfg.Identity.ControlplaneUrl != upstream {
 			t.Fatal("the agent lost the real control-plane URL")
 		}
+	}
+}
+
+func TestRelayCredentialsAreAbsentFromPaperProcess(t *testing.T) {
+	t.Setenv("NEXUS_TOKEN", "agent-token")
+	t.Setenv("NEXUS_TOKEN_FILE", "/agent/token")
+	for _, kind := range []pb.ServerKind{
+		pb.ServerKind_SERVER_KIND_LOBBY, pb.ServerKind_SERVER_KIND_PERSISTENT,
+		pb.ServerKind_SERVER_KIND_MINIGAME, pb.ServerKind_SERVER_KIND_CUSTOM_GAME, pb.ServerKind_SERVER_KIND_LIMBO,
+	} {
+		t.Run(kind.String(), func(t *testing.T) {
+			dir := t.TempDir()
+			cfg := Config{DataDir: dir, Identity: &pb.ServerIdentity{Kind: kind}}
+			paper, err := startPaper(cfg, []string{"/bin/sh", "-c",
+				`printf '%s|%s' "${NEXUS_TOKEN-unset}" "${NEXUS_TOKEN_FILE-unset}" > credentials`}, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { killPaper(paper) })
+			select {
+			case <-paper.done():
+			case <-t.Context().Done():
+				t.Fatal(t.Context().Err())
+			}
+			got, err := os.ReadFile(filepath.Join(dir, "credentials"))
+			if err != nil || string(got) != "unset|unset" {
+				t.Fatalf("child credentials were present or could not be checked: %v", err)
+			}
+		})
 	}
 }
 

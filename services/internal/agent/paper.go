@@ -33,14 +33,15 @@ type javaProcess struct {
 	waitErr error
 }
 
-func startPaper(cfg Config, args []string) (paperProcess, error) {
+func startPaper(cfg Config, args []string, relayActive bool) (paperProcess, error) {
 	args = javaArguments(cfg, args)
 	child := exec.Command(args[0], args[1:]...)
 	child.Dir = cfg.DataDir
 	child.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		key, _, _ := strings.Cut(entry, "=")
 		return key == "NEXUS_VELOCITY_SECRET" || strings.HasPrefix(key, "AWS_") || strings.HasPrefix(key, "NEXUS_TEMPLATE_AWS_") ||
-			(key == "NEXUS_TOKEN" && !acceptsControlToken(cfg.Identity.Kind))
+			(key == "NEXUS_TOKEN" && (relayActive || !acceptsControlToken(cfg.Identity.Kind))) ||
+			(key == "NEXUS_TOKEN_FILE" && relayActive)
 	})
 	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	child.WaitDelay = 2 * time.Second
