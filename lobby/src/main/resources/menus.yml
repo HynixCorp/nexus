@@ -1,0 +1,65 @@
+# Slot numbers start at zero. Missing entries inherit the screen's layout.
+refresh-ticks: 20
+hotbar:
+  games: {slot: 0}
+  browser: {slot: 1}
+  personal: {slot: 2}
+  create: {slot: 3}
+  profile: {slot: 4}
+  lobbies: {slot: 5}
+  party: {slot: 6}
+  leave: {slot: 7}
+  visible: {slot: 8}
+  hidden: {slot: 8}
+icons:
+  hotbar-games: COMPASS
+  hotbar-browser: SPYGLASS
+  hotbar-personal: CHEST
+  hotbar-create: CRAFTING_TABLE
+  hotbar-profile: PLAYER_HEAD
+  hotbar-lobbies: END_CRYSTAL
+  hotbar-party: BOOK
+  hotbar-leave: BARRIER
+  hotbar-visible: LIME_DYE
+  hotbar-hidden: GRAY_DYE
+slots:
+  games:
+    game-uhc: 20
+    game-meetup: 21
+    game-hungergames: 22
+    game-skywars: 23
+    game-fightclub: 24
+    spectate: 48
+    host: 50
+sounds:
+  open: minecraft:item.book.page_turn
+  welcome: minecraft:block.amethyst_block.chime
+  success: minecraft:block.note_block.pling
+  error: minecraft:block.note_block.bass
+  launch: minecraft:entity.ender_dragon.flap
+games:
+  uhc:
+    name: UHC
+    icon: GOLDEN_APPLE
+    modes: [solo, duos, teams-4]
+    leaderboard-stat: wins
+  meetup:
+    name: UHC Meetup
+    icon: GOLDEN_CARROT
+    modes: [solo, duos]
+    leaderboard-stat: wins
+  hungergames:
+    name: Hunger Games
+    icon: CHEST
+    modes: [solo, duos]
+    leaderboard-stat: wins
+  skywars:
+    name: SkyWars
+    icon: ENDER_PEARL
+    modes: [solo, duos]
+    leaderboard-stat: wins
+  fightclub:
+    name: FightClub
+    icon: IRON_SWORD
+    modes: [solo]
+    leaderboard-stat: wins

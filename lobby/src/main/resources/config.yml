@@ -1,0 +1,49 @@
+# Used as the fallback dedicated address suffix and shown on the sidebar.
+play-domain: play.example.com
+regions: []                    # List region IDs accepted by the control plane. Automatic is always offered.
+matchmaking-region: ""         # Optional preferred region for official queues.
+spawn: {}                      # /lobby setspawn saves world, x, y, z, yaw and pitch.
+void-y: -70
+welcome:
+  in-millis: 250
+  stay-millis: 1800
+  out-millis: 350
+double-jump:
+  enabled: true
+  horizontal: 0.95
+  vertical: 0.65
+  rearm-millis: 450
+launch-pad-cooldown-millis: 1200
+launch-pads: {}
+# Each pad needs world, x/y/z, yaw, block, radius, horizontal and vertical.
+# Place that block at the coordinates and set yaw toward a safe landing area.
+refresh:
+  network-seconds: 5
+  directory-seconds: 10
+  ticket-seconds: 5
+  transfer-seconds: 3
+  leaderboard-seconds: 30
+transfer:
+  timeout-seconds: 120
+leaderboard-menu-entries: 50
+plans:
+  upgrade-url: ""              # Optional HTTPS link to the network's plan page.
+  tiers:
+    free:
+      name: Free
+      details: ["<gray>Host a world or a custom game."]
+    plus:
+      name: Plus
+      details: ["<gray>More servers and custom domains."]
+    pro:
+      name: Pro
+      details: ["<gray>More server capacity for active communities."]
+# Relative positions are measured from the configured spawn. Clear this map to disable.
+npcs:
+  uhc: {game: uhc, relative: true, x: -6, y: 0, z: 6, yaw: 180, snap-to-ground: true}
+  meetup: {game: meetup, relative: true, x: -3, y: 0, z: 7, yaw: 180, snap-to-ground: true}
+  hungergames: {game: hungergames, relative: true, x: 0, y: 0, z: 8, yaw: 180, snap-to-ground: true}
+  skywars: {game: skywars, relative: true, x: 3, y: 0, z: 7, yaw: 180, snap-to-ground: true}
+  fightclub: {game: fightclub, relative: true, x: 6, y: 0, z: 6, yaw: 180, snap-to-ground: true}
+leaderboards:
+  uhc-wins: {game: uhc, stat: wins, entries: 5, relative: true, x: 0, y: 0, z: -6, snap-to-ground: true, height: 2.1}

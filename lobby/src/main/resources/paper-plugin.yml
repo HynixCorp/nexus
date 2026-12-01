@@ -9,3 +9,10 @@ dependencies:
       load: BEFORE
       required: true
       join-classpath: true
+permissions:
+  nexus.lobby.admin:
+    description: Configure spawn, NPCs and lobby settings.
+    default: op
+  nexus.lobby.build:
+    description: Build and edit the lobby while in Creative mode.
+    default: op
