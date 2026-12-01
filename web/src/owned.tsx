@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Moon, Play, Plus, Settings2 } from "lucide-react";
 import { listAll, servers } from "./api";
-import { ConfirmDialog, Empty, Notice, ServerCard } from "./components";
+import { ConfirmDialog, Empty, Notice, PlanPauseNote, ServerCard } from "./components";
+import { isOverQuota, refusedByPlan } from "./hosting";
 import { useAction, useQuery } from "./hooks";
 import { ServerKind, ServerPhase } from "./gen/nexus/v1/common_pb";
 import { type Server } from "./gen/nexus/v1/server_pb";
@@ -28,21 +30,31 @@ export function MyServers({ uuid }: { uuid: string }) {
 
 function OwnedCard({ server, uuid, reload }: { server: Server; uuid: string; reload: () => void }) {
   const action = useAction();
+  const [refused, setRefused] = useState(false);
+  const paused = isOverQuota(server.tags);
   const online = server.phase === ServerPhase.READY;
   const sleeping = server.phase === ServerPhase.HIBERNATED;
   const canStart = sleeping || server.phase === ServerPhase.FAILED;
   const persistent = server.kind === ServerKind.PERSISTENT;
   const request = { id: server.id, actorUuid: uuid };
   return <ServerCard server={server}>
+    {(paused || refused) && <PlanPauseNote owner />}
     <div className="actions">
       {online && <button className="button" disabled={action.busy} onClick={() => void action.run(async () => {
         await servers.stopServer(request);
         reload();
       })}><Moon size={16} />{persistent ? "Hibernate" : "Stop"}</button>}
       {canStart && <button className="button" disabled={action.busy} onClick={() => void action.run(async () => {
-        await servers.startServer(request);
+        // A paused server is still asked: an upgrade or a freed slot clears the pause on the next start.
+        try {
+          await servers.startServer(request);
+          setRefused(false);
+        } catch (error) {
+          if (!refusedByPlan(error, server.tags)) throw error;
+          setRefused(true);
+        }
         reload();
-      })}><Play size={16} />{sleeping ? "Wake" : "Start"}</button>}
+      })}><Play size={16} />{paused ? "Try to resume" : sleeping ? "Wake" : "Start"}</button>}
       <Link className="button" to={`/servers/${encodeURIComponent(server.id)}`}><Settings2 size={16} /> Settings</Link>
       <ConfirmDialog label="Delete" title={`Delete ${server.displayName}?`} disabled={action.busy} onConfirm={() => void action.run(async () => {
         await servers.deleteServer(request);

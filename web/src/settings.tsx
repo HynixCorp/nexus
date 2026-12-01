@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Globe2, UserPlus } from "lucide-react";
-import { auth, servers } from "./api";
-import { CopyAddress, Empty, Notice, PhaseBadge, visibilityOptions } from "./components";
+import { ArrowLeft, BadgeCheck, Clock, Globe2, RefreshCw, ShieldCheck, UserPlus } from "lucide-react";
+import { auth, playDomain, servers } from "./api";
+import { CopyAddress, Empty, Notice, PlanPauseNote, ServerStatus, visibilityOptions } from "./components";
+import {
+  claimState, domainLeaseHours, isOverQuota, leaseRemaining, newClaim, normalizeHostname, parseClaims, withClaim,
+  type DomainClaim,
+} from "./hosting";
 import { useAction, useQuery } from "./hooks";
 import { ownedServers } from "./owned";
-import { Visibility } from "./gen/nexus/v1/common_pb";
+import { ServerKind, Visibility } from "./gen/nexus/v1/common_pb";
 import { type Server } from "./gen/nexus/v1/server_pb";
 
 export function ServerSettings({ uuid }: { uuid: string }) {
@@ -29,8 +33,9 @@ function Settings({ server, uuid, reload }: { server: Server; uuid: string; relo
   return <>
     <div className="page-heading">
       <div><h1>{server.displayName}</h1><p>Server settings</p></div>
-      <PhaseBadge phase={server.phase} />
+      <ServerStatus server={server} />
     </div>
+    {isOverQuota(server.tags) && <PlanPauseNote owner />}
     <div className="settings-grid">
       <form className="card form-stack form-card" onSubmit={(event) => {
         event.preventDefault();
@@ -51,19 +56,22 @@ function Settings({ server, uuid, reload }: { server: Server; uuid: string; relo
         <Notice>{action.error}</Notice>
         <div className="actions"><button className="button primary" disabled={action.busy}>Save settings</button>{saved && <span role="status" className="success">Settings saved.</span>}</div>
       </form>
-      <Members request={request} members={server.memberUuids} reload={reload} />
-      <Domains request={request} hostnames={server.hostnames} reload={reload} />
+      <Members request={request} server={server} reload={reload} />
+      <Domains request={request} server={server} reload={reload} />
     </div>
   </>;
 }
 
 type OwnerRequest = { id: string; actorUuid: string };
 
-function Members({ request, members, reload }: { request: OwnerRequest; members: string[]; reload: () => void }) {
+function Members({ request, server, reload }: { request: OwnerRequest; server: Server; reload: () => void }) {
   const [name, setName] = useState("");
   const [known, setKnown] = useState<Record<string, string>>({});
   const [status, setStatus] = useState("");
   const action = useAction();
+  const members = server.memberUuids;
+  // Only persistent worlds have admins: members the owner lets manage visibility, MOTD and sleep.
+  const delegates = server.kind === ServerKind.PERSISTENT;
   async function update(remove: boolean) {
     const { player } = await auth.resolveMinecraftPlayer({ name: name.trim() });
     if (!player) throw new Error("Minecraft player not found.");
@@ -74,14 +82,25 @@ function Members({ request, members, reload }: { request: OwnerRequest; members:
     reload();
   }
   return <section className="card form-stack form-card">
-    <div><h2>Members</h2><p className="muted">Members can join this server when it’s private.</p></div>
-    {members.length ? <ul className="member-list">{members.map((member) =>
-      <li key={member}><span>{known[member] ?? member}</span><button className="button subtle danger" disabled={action.busy} onClick={() => void action.run(async () => {
-        await servers.updateServer({ ...request, removeMemberUuids: [member] });
-        setStatus("Member removed.");
-        reload();
-      })}>Remove</button></li>
-    )}</ul> : <p className="muted">No members yet.</p>}
+    <div><h2>Members</h2><p className="muted">Members can join this server when it’s private.{delegates && " Admins can also change its visibility and MOTD and put it to sleep."}</p></div>
+    {members.length ? <ul className="member-list">{members.map((member) => {
+      const admin = delegates && server.adminMemberUuids.includes(member);
+      return <li key={member}>
+        <span>{known[member] ?? member}{admin && <span className="role-chip"><ShieldCheck size={13} aria-hidden="true" />Admin</span>}</span>
+        <span className="actions">
+          {delegates && <button className="button subtle" disabled={action.busy} onClick={() => void action.run(async () => {
+            await servers.updateServer({ ...request, ...(admin ? { removeAdminMemberUuids: [member] } : { addAdminMemberUuids: [member] }) });
+            setStatus(admin ? "Admin role removed." : "Member promoted to admin.");
+            reload();
+          })}>{admin ? "Remove admin" : "Make admin"}</button>}
+          <button className="button subtle danger" disabled={action.busy} onClick={() => void action.run(async () => {
+            await servers.updateServer({ ...request, removeMemberUuids: [member] });
+            setStatus("Member removed.");
+            reload();
+          })}>Remove</button>
+        </span>
+      </li>;
+    })}</ul> : <p className="muted">No members yet.</p>}
     <form className="form-stack" onSubmit={(event) => {
       event.preventDefault();
       const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
@@ -98,31 +117,90 @@ function Members({ request, members, reload }: { request: OwnerRequest; members:
   </section>;
 }
 
-function Domains({ request, hostnames, reload }: { request: OwnerRequest; hostnames: string[]; reload: () => void }) {
+// The API lists a hostname only once it is verified and routed, so the records and lease of a pending
+// claim are remembered in this browser.
+function useClaims(serverId: string) {
+  const key = `nexus:domain-claims:${serverId}`;
+  const [claims, setClaims] = useState<DomainClaim[]>(() => {
+    try { return parseClaims(localStorage.getItem(key)); } catch { return []; }
+  });
+  function store(next: DomainClaim[]) {
+    setClaims(next);
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* The claims stay for this visit. */ }
+  }
+  return [claims, store] as const;
+}
+
+function Domains({ request, server, reload }: { request: OwnerRequest; server: Server; reload: () => void }) {
   const [hostname, setHostname] = useState("");
-  const [record, setRecord] = useState<{ hostname: string; target: string; token: string }>();
+  const [claims, setClaims] = useClaims(server.id);
+  const [now, setNow] = useState(Date.now);
+  const [status, setStatus] = useState("");
   const action = useAction();
+  const dedicated = server.hostnames.find((host) => host === `${server.slug}.${playDomain}`) ?? server.hostnames[0];
+  const open = claims.filter((claim) => claimState(claim, server.hostnames, now) !== "verified");
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  function claim(name: string) {
+    return action.run(async () => {
+      if (!name) throw new Error("Enter a hostname.");
+      const { cnameTarget, verificationToken } = await servers.addCustomDomain({ ...request, hostname: name });
+      const requested = Date.now();
+      setNow(requested);
+      if (server.hostnames.includes(name)) {
+        setStatus(`${name} is verified and routes to this server.`);
+      } else {
+        setClaims(withClaim(claims, newClaim(name, verificationToken, cnameTarget, requested)));
+        setStatus(`${name} is held for ${domainLeaseHours} hours. Add the DNS records below.`);
+      }
+      setHostname("");
+      reload();
+    });
+  }
+
   return <section className="card form-stack form-card domains">
-    <div><h2>Custom domain</h2><p className="muted">Point a domain you own at this server. Plus and Pro include custom domains.</p></div>
-    {hostnames.length > 0 && <ul className="hostname-list" aria-label="Active addresses">{hostnames.map((host) => <li key={host}><CopyAddress address={host} /></li>)}</ul>}
-    <form className="form-stack" onSubmit={(event) => {
-      event.preventDefault();
-      void action.run(async () => {
-        const name = hostname.trim().toLowerCase().replace(/\.$/, "");
-        if (!name) throw new Error("Enter a hostname.");
-        const { cnameTarget, verificationToken } = await servers.addCustomDomain({ ...request, hostname: name });
-        setRecord({ hostname: name, token: verificationToken, target: cnameTarget });
-        reload();
-      });
-    }}>
+    <div><h2>Custom domains</h2><p className="muted">Point a domain you own at this server. Plus and Pro include custom domains.</p></div>
+    {server.hostnames.length > 0 && <ul className="hostname-list" aria-label="Active addresses">{server.hostnames.map((host) =>
+      <li key={host}><span className={`domain-state ${host === dedicated ? "" : "verified"}`}>{host === dedicated
+        ? "Nexus address" : <><BadgeCheck size={15} aria-hidden="true" />Verified domain</>}</span><CopyAddress address={host} /></li>)}</ul>}
+    <form className="form-stack" onSubmit={(event) => { event.preventDefault(); void claim(normalizeHostname(hostname)); }}>
       <label>Hostname<input required value={hostname} onChange={(event) => setHostname(event.target.value)} placeholder="minecraft.example.com" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={239} /></label>
       <div className="actions"><button className="button" disabled={action.busy}><Globe2 size={17} /> Get DNS records</button></div>
     </form>
     <Notice>{action.error}</Notice>
-    {record && <div className="dns-records">
-      <h3>DNS records for {record.hostname}</h3><p className="muted">Add both records with your DNS provider. The address appears above after verification.</p>
-      <dl><div><dt>TXT · <code>_nexus-verify.{record.hostname}</code></dt><dd><CopyAddress address={record.token} /></dd></div>
-        <div><dt>CNAME · <code>{record.hostname}</code></dt><dd><CopyAddress address={record.target} /></dd></div></dl>
-    </div>}
+    <span className="success" role="status">{status}</span>
+    {open.map((entry) => {
+      const expired = claimState(entry, server.hostnames, now) === "expired";
+      return <div className="dns-records" key={entry.hostname}>
+        <div className="split-header">
+          <h3>{entry.hostname}</h3>
+          <span className={`domain-state ${expired ? "expired" : "pending"}`}><Clock size={15} aria-hidden="true" />
+            {expired ? "Lease expired" : `Waiting for DNS · held for ${leaseRemaining(entry, now)}`}</span>
+        </div>
+        <p className="muted">{expired
+          ? "This claim is no longer held. Renew it to get the hostname back, then add both records."
+          : "Add both records with your DNS provider. The domain moves to the verified list once DNS shows them."}</p>
+        <dl><div><dt>TXT · <code>_nexus-verify.{entry.hostname}</code></dt><dd><CopyAddress address={entry.token} /></dd></div>
+          <div><dt>CNAME · <code>{entry.hostname}</code></dt><dd><CopyAddress address={entry.target} /></dd></div></dl>
+        <div className="actions">
+          <button className="button" disabled={action.busy} onClick={() => void claim(entry.hostname)}><RefreshCw size={15} /> Renew lease</button>
+          <button className="button subtle" disabled={action.busy} onClick={() => setClaims(claims.filter((other) => other.hostname !== entry.hostname))}>Hide</button>
+        </div>
+      </div>;
+    })}
+    <details className="domain-rules">
+      <summary>How custom domains are claimed</summary>
+      <ul>
+        <li>An unverified claim holds a hostname for {domainLeaseHours} hours. Renewing returns the same records and restarts the lease. An expired claim is released.</li>
+        <li>If another server already holds the hostname, your records are a challenge. The hostname goes to the server its DNS points to, so a proven challenge replaces the earlier holder.</li>
+        <li>Verified domains are rechecked every 6 hours. A domain whose CNAME no longer names this server goes back to an unverified claim.</li>
+        <li>Domains beyond your plan’s limit stay reserved but stop routing until the plan covers them again.</li>
+        <li>Pending claims are remembered in this browser only. Request the records again from another device to see them there.</li>
+      </ul>
+    </details>
   </section>;
 }

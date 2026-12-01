@@ -6,6 +6,7 @@ import { AuthService, BillingService, type WebSession } from "./gen/nexus/v1/aut
 import { ServerKind, ServerPhase, Visibility } from "./gen/nexus/v1/common_pb";
 import { MatchmakingService } from "./gen/nexus/v1/matchmaking_pb";
 import { PlayerService } from "./gen/nexus/v1/player_pb";
+import { isAdmin, networkRoles, orderRoles, overQuotaTag } from "./hosting";
 import { ServerSchema, ServerService, type Server } from "./gen/nexus/v1/server_pb";
 import { TemplateService } from "./gen/nexus/v1/template_pb";
 
@@ -26,6 +27,9 @@ function write(key: string, data: string) {
 const worlds = [
   { id: "srv-cedar", displayName: "Cedar Valley", slug: "cedar-valley", description: "A quiet survival world for friends.", ownerUuid: player.uuid, phase: ServerPhase.READY, onlinePlayers: 5 },
   { id: "srv-frost", displayName: "Frosthaven", slug: "frosthaven", description: "Snowy peaks and a town at the foot of the mountain.", ownerUuid: player.uuid, phase: ServerPhase.HIBERNATED, onlinePlayers: 0, visibility: Visibility.PRIVATE },
+  { id: "srv-reef", displayName: "Coral Reef", slug: "coral-reef", description: "An ocean base under construction.", ownerUuid: player.uuid, phase: ServerPhase.HIBERNATED, onlinePlayers: 0, visibility: Visibility.UNLISTED },
+  // The demo plan (Plus) covers three servers, so the newest world starts out paused.
+  { id: "srv-ember", displayName: "Ember Reach", slug: "ember-reach", description: "A nether hub from an earlier Pro subscription.", ownerUuid: player.uuid, phase: ServerPhase.HIBERNATED, onlinePlayers: 0, visibility: Visibility.PRIVATE },
   { id: "srv-moss", displayName: "Mossy Hollow", slug: "mossy-hollow", description: "A community survival world with a market in the woods.", ownerUuid: other, phase: ServerPhase.READY, onlinePlayers: 23 },
   { id: "srv-sky", displayName: "Islands at Dusk", slug: "islands-at-dusk", description: "A fast SkyWars rotation over floating islands.", ownerUuid: other, phase: ServerPhase.READY, onlinePlayers: 16, gameType: "skywars", kind: ServerKind.CUSTOM_GAME },
   { id: "srv-uhc", displayName: "Afterlight UHC", slug: "afterlight-uhc", description: "Custom scenarios and weekend UHC matches.", ownerUuid: other, phase: ServerPhase.STARTING, onlinePlayers: 0, gameType: "uhc", kind: ServerKind.CUSTOM_GAME },
@@ -48,6 +52,50 @@ const dns = new Map<string, string>();
 
 function save() {
   write("nexus:demo-servers", JSON.stringify(catalog.map((server) => toJson(ServerSchema, server))));
+}
+
+// Mirrors the control plane's plan reconciliation: the oldest servers keep the plan's slots, the rest
+// are hibernated and tagged over-quota. Nothing is deleted, and an upgrade or a freed slot clears the tag.
+function reconcile() {
+  let slots = quotas[plan] ?? 1;
+  for (const server of catalog) {
+    if (server.ownerUuid !== player.uuid || server.phase === ServerPhase.TERMINATED) continue;
+    const covered = slots-- > 0;
+    server.tags = server.tags.filter((tag) => tag !== overQuotaTag);
+    if (covered) continue;
+    server.tags.push(overQuotaTag);
+    server.phase = ServerPhase.HIBERNATED;
+    server.onlinePlayers = 0;
+  }
+  save();
+}
+reconcile();
+
+type DemoStaff = { uuid: string; name: string; roles: string[]; lastSeen: number; updatedAt?: number; updatedBy?: string };
+const day = 86_400_000;
+const seedStaff: DemoStaff[] = [
+  { ...player, roles: ["admin"], lastSeen: Date.now(), updatedAt: Date.now() - 40 * day, updatedBy: "admin:ops" },
+  { uuid: "5f0c1f0e-5a0b-4d39-9a53-1d0c7f3a2b10", name: "QuartzOwl", roles: ["admin", "moderator"], lastSeen: Date.now() - day, updatedAt: Date.now() - 31 * day, updatedBy: "admin:ops" },
+  { uuid: "0a9d7c64-2f7e-4a7c-8a55-64c3b1f0e8d2", name: "MossyPixel", roles: ["moderator", "host"], lastSeen: Date.now() - 3 * 3_600_000, updatedAt: Date.now() - 6 * day, updatedBy: `player:${player.uuid}` },
+  { uuid: "c2f4b6d8-7e1a-4c3b-9d5f-8a6b4c2e0f13", name: "BirchRiver", roles: ["host"], lastSeen: Date.now() - 9 * day },
+];
+
+function readStaff(): DemoStaff[] {
+  try {
+    const saved = read("nexus:demo-staff");
+    if (saved) return JSON.parse(saved) as DemoStaff[];
+  } catch { /* Start with the seed if data is missing or outdated. */ }
+  return seedStaff;
+}
+
+const roster = readStaff();
+const resolvedNames = new Map<string, string>();
+const stamp = (time?: number) => time === undefined ? undefined : timestampFromDate(new Date(time));
+const viewerRoles = () => roster.find((member) => member.uuid === player.uuid)?.roles ?? [];
+
+function administrator() {
+  signedIn();
+  if (!isAdmin(viewerRoles())) throw new ConnectError("Role administration requires an administrator.", Code.PermissionDenied);
 }
 
 function viewer() {
@@ -126,7 +174,9 @@ export const mockTransport = createRouterTransport((router) => {
       if (name.toLowerCase() === player.name.toLowerCase()) return { player };
       if (!/^[A-Za-z0-9_]{1,16}$/.test(name)) throw new ConnectError("Enter a valid Minecraft name.", Code.InvalidArgument);
       const suffix = Array.from(name.toLowerCase()).reduce((hash, char) => (Math.imul(31, hash) + char.charCodeAt(0)) >>> 0, 0);
-      return { player: { name, uuid: `e93f2cbf-e17d-40d7-98d8-${suffix.toString(16).padStart(12, "0")}` } };
+      const resolved = { name, uuid: `e93f2cbf-e17d-40d7-98d8-${suffix.toString(16).padStart(12, "0")}` };
+      resolvedNames.set(resolved.uuid, name);
+      return { player: resolved };
     },
   });
   router.service(ServerService, {
@@ -161,7 +211,7 @@ export const mockTransport = createRouterTransport((router) => {
         hostnames: [`${hostname}.${playDomain}`],
       });
       catalog.push(server);
-      save();
+      reconcile();
       transition({ ...server }, ServerPhase.READY);
       return { server };
     },
@@ -170,12 +220,22 @@ export const mockTransport = createRouterTransport((router) => {
       server.visibility = request.visibility ?? server.visibility;
       server.motd = request.motd ?? server.motd;
       server.memberUuids = [...new Set([...server.memberUuids, ...request.addMemberUuids])].filter((uuid) => !request.removeMemberUuids.includes(uuid));
+      if (request.addAdminMemberUuids.some((uuid) => !server.memberUuids.includes(uuid))) {
+        throw new ConnectError("An admin must be a current member.", Code.FailedPrecondition);
+      }
+      // Losing membership also loses the admin grant.
+      server.adminMemberUuids = [...new Set([...server.adminMemberUuids, ...request.addAdminMemberUuids])]
+        .filter((uuid) => server.memberUuids.includes(uuid) && !request.removeAdminMemberUuids.includes(uuid));
       save();
       return { server };
     },
     startServer: ({ id }) => {
       const server = owned(id);
       if (server.phase === ServerPhase.TERMINATED) throw new ConnectError("A terminated server cannot be restarted.", Code.FailedPrecondition);
+      reconcile();
+      if (server.tags.includes(overQuotaTag)) {
+        throw new ConnectError("this server exceeds the owner's current plan; upgrade the plan or delete another server to use it", Code.FailedPrecondition);
+      }
       server.phase = ServerPhase.STARTING;
       save();
       transition({ ...server }, ServerPhase.READY);
@@ -193,7 +253,7 @@ export const mockTransport = createRouterTransport((router) => {
     deleteServer: ({ id }) => {
       owned(id);
       catalog = catalog.filter((item) => item.id !== id);
-      save();
+      reconcile();
       return {};
     },
     addCustomDomain: ({ id, hostname }) => {
@@ -201,6 +261,17 @@ export const mockTransport = createRouterTransport((router) => {
       if (plan === "free") throw new ConnectError("This feature requires Plus or Pro.", Code.PermissionDenied);
       const token = dns.get(hostname) || `demo-${crypto.randomUUID().slice(0, 8)}`;
       dns.set(hostname, token);
+      // The demo "finds" the DNS records after a short while. Names under pending.* stay unverified,
+      // which shows the lease and the renewal.
+      if (!hostname.startsWith("pending.") && !server.hostnames.includes(hostname)) {
+        setTimeout(() => {
+          const current = catalog.find((item) => item.id === id);
+          if (current && !current.hostnames.includes(hostname)) {
+            current.hostnames.push(hostname);
+            save();
+          }
+        }, 20_000);
+      }
       return { cnameTarget: server.hostnames[0], verificationToken: token };
     },
   });
@@ -214,7 +285,31 @@ export const mockTransport = createRouterTransport((router) => {
   router.service(PlayerService, {
     getProfile: () => {
       signedIn();
-      return { profile: { ...player, plan, maxOwnedServers: quotas[plan], ownedServers: catalog.filter((server) => server.ownerUuid === player.uuid && server.phase !== ServerPhase.TERMINATED).length } };
+      return { profile: { ...player, plan, roles: orderRoles(viewerRoles()), maxOwnedServers: quotas[plan], ownedServers: catalog.filter((server) => server.ownerUuid === player.uuid && server.phase !== ServerPhase.TERMINATED).length } };
+    },
+    listStaff: ({ role }) => {
+      administrator();
+      if (role && !networkRoles.some((known) => known === role)) throw new ConnectError("Unknown role.", Code.InvalidArgument);
+      const rank = (member: DemoStaff) => networkRoles.findIndex((known) => member.roles.includes(known));
+      return { staff: roster.filter((member) => member.roles.length && (!role || member.roles.includes(role)))
+        .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+        .map((member) => ({ uuid: member.uuid, name: member.name, roles: orderRoles(member.roles),
+          lastSeen: stamp(member.lastSeen), updatedAt: stamp(member.updatedAt), updatedBy: member.updatedBy ?? "" })) };
+    },
+    setPlayerRoles: ({ uuid, roles }) => {
+      administrator();
+      if (roles.some((role) => !networkRoles.some((known) => known === role))) throw new ConnectError("Unknown role; valid roles are admin, moderator, host.", Code.InvalidArgument);
+      const current = roster.find((member) => member.uuid === uuid);
+      // A dashboard session is never an operator credential.
+      if (isAdmin(roles) || isAdmin(current?.roles)) {
+        throw new ConnectError("Only an operator credential can grant or remove the admin role, or change an administrator.", Code.PermissionDenied);
+      }
+      const next = orderRoles(roles);
+      const member = current ?? { uuid, name: resolvedNames.get(uuid) ?? "", roles: [], lastSeen: Date.now() };
+      if (!current) roster.push(member);
+      Object.assign(member, { roles: next, updatedAt: Date.now(), updatedBy: `player:${player.uuid}` });
+      write("nexus:demo-staff", JSON.stringify(roster));
+      return { profile: { uuid, name: member.name, plan: "free", roles: next } };
     },
     getStats: ({ gameType }) => {
       signedIn();
@@ -235,6 +330,7 @@ export const mockTransport = createRouterTransport((router) => {
       if (request.plan !== "plus" && request.plan !== "pro") throw new ConnectError("Choose a paid plan.", Code.InvalidArgument);
       plan = request.plan;
       write("nexus:demo-plan", plan);
+      reconcile();
       return { checkoutUrl: "/plans?checkout=complete" };
     },
   });

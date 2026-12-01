@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nexus/v1/player.proto.
  */
 export const file_nexus_v1_player: GenFile = /*@__PURE__*/
-  fileDesc("ChVuZXh1cy92MS9wbGF5ZXIucHJvdG8SCG5leHVzLnYxIukBCg1QbGF5ZXJQcm9maWxlEgwKBHV1aWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRwbGFuGAMgASgJEg0KBXJvbGVzGAQgAygJEg4KBmxvY2FsZRgFIAEoCRIuCgpmaXJzdF9zZWVuGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBItCglsYXN0X3NlZW4YByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDW93bmVkX3NlcnZlcnMYCCABKAUSGQoRbWF4X293bmVkX3NlcnZlcnMYCSABKAUiIQoRR2V0UHJvZmlsZVJlcXVlc3QSDAoEdXVpZBgBIAEoCSI+ChJHZXRQcm9maWxlUmVzcG9uc2USKAoHcHJvZmlsZRgBIAEoCzIXLm5leHVzLnYxLlBsYXllclByb2ZpbGUiXAoTVG91Y2hQcm9maWxlUmVxdWVzdBIjCgZwbGF5ZXIYASABKAsyEy5uZXh1cy52MS5QbGF5ZXJSZWYSEAoIcHJveHlfaWQYAiABKAkSDgoGbG9jYWxlGAMgASgJIkAKFFRvdWNoUHJvZmlsZVJlc3BvbnNlEigKB3Byb2ZpbGUYASABKAsyFy5uZXh1cy52MS5QbGF5ZXJQcm9maWxlIicKCVN0YXRFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAMiUgoLUGxheWVyU3RhdHMSDAoEdXVpZBgBIAEoCRIRCglnYW1lX3R5cGUYAiABKAkSIgoFc3RhdHMYAyADKAsyEy5uZXh1cy52MS5TdGF0RW50cnkiMgoPR2V0U3RhdHNSZXF1ZXN0EgwKBHV1aWQYASABKAkSEQoJZ2FtZV90eXBlGAIgASgJIjgKEEdldFN0YXRzUmVzcG9uc2USJAoFc3RhdHMYASABKAsyFS5uZXh1cy52MS5QbGF5ZXJTdGF0cyJIChJMZWFkZXJib2FyZFJlcXVlc3QSEQoJZ2FtZV90eXBlGAEgASgJEhAKCHN0YXRfa2V5GAIgASgJEg0KBWxpbWl0GAMgASgFIlQKEExlYWRlcmJvYXJkRW50cnkSIwoGcGxheWVyGAEgASgLMhMubmV4dXMudjEuUGxheWVyUmVmEg0KBXZhbHVlGAIgASgDEgwKBHJhbmsYAyABKAUiQgoTTGVhZGVyYm9hcmRSZXNwb25zZRIrCgdlbnRyaWVzGAEgAygLMhoubmV4dXMudjEuTGVhZGVyYm9hcmRFbnRyeSJeCgVQYXJ0eRIKCgJpZBgBIAEoCRIjCgZsZWFkZXIYAiABKAsyEy5uZXh1cy52MS5QbGF5ZXJSZWYSJAoHbWVtYmVycxgDIAMoCzITLm5leHVzLnYxLlBsYXllclJlZiImCg9HZXRQYXJ0eVJlcXVlc3QSEwoLcGxheWVyX3V1aWQYASABKAkiMgoQR2V0UGFydHlSZXNwb25zZRIeCgVwYXJ0eRgBIAEoCzIPLm5leHVzLnYxLlBhcnR5IlEKFEludml0ZVRvUGFydHlSZXF1ZXN0EhMKC2xlYWRlcl91dWlkGAEgASgJEiQKB2ludml0ZWUYAiABKAsyEy5uZXh1cy52MS5QbGF5ZXJSZWYiNwoVSW52aXRlVG9QYXJ0eVJlc3BvbnNlEh4KBXBhcnR5GAEgASgLMg8ubmV4dXMudjEuUGFydHkiQQoYQWNjZXB0UGFydHlJbnZpdGVSZXF1ZXN0EhMKC3BsYXllcl91dWlkGAEgASgJEhAKCHBhcnR5X2lkGAIgASgJIjsKGUFjY2VwdFBhcnR5SW52aXRlUmVzcG9uc2USHgoFcGFydHkYASABKAsyDy5uZXh1cy52MS5QYXJ0eSIoChFMZWF2ZVBhcnR5UmVxdWVzdBITCgtwbGF5ZXJfdXVpZBgBIAEoCSIUChJMZWF2ZVBhcnR5UmVzcG9uc2Uy8gQKDVBsYXllclNlcnZpY2USRwoKR2V0UHJvZmlsZRIbLm5leHVzLnYxLkdldFByb2ZpbGVSZXF1ZXN0GhwubmV4dXMudjEuR2V0UHJvZmlsZVJlc3BvbnNlEk0KDFRvdWNoUHJvZmlsZRIdLm5leHVzLnYxLlRvdWNoUHJvZmlsZVJlcXVlc3QaHi5uZXh1cy52MS5Ub3VjaFByb2ZpbGVSZXNwb25zZRJBCghHZXRTdGF0cxIZLm5leHVzLnYxLkdldFN0YXRzUmVxdWVzdBoaLm5leHVzLnYxLkdldFN0YXRzUmVzcG9uc2USSgoLTGVhZGVyYm9hcmQSHC5uZXh1cy52MS5MZWFkZXJib2FyZFJlcXVlc3QaHS5uZXh1cy52MS5MZWFkZXJib2FyZFJlc3BvbnNlEkEKCEdldFBhcnR5EhkubmV4dXMudjEuR2V0UGFydHlSZXF1ZXN0GhoubmV4dXMudjEuR2V0UGFydHlSZXNwb25zZRJQCg1JbnZpdGVUb1BhcnR5Eh4ubmV4dXMudjEuSW52aXRlVG9QYXJ0eVJlcXVlc3QaHy5uZXh1cy52MS5JbnZpdGVUb1BhcnR5UmVzcG9uc2USXAoRQWNjZXB0UGFydHlJbnZpdGUSIi5uZXh1cy52MS5BY2NlcHRQYXJ0eUludml0ZVJlcXVlc3QaIy5uZXh1cy52MS5BY2NlcHRQYXJ0eUludml0ZVJlc3BvbnNlEkcKCkxlYXZlUGFydHkSGy5uZXh1cy52MS5MZWF2ZVBhcnR5UmVxdWVzdBocLm5leHVzLnYxLkxlYXZlUGFydHlSZXNwb25zZUIdChl1cy5qY2VkZW5vLm5leHVzLnByb3RvLnYxUAFiBnByb3RvMw", [file_google_protobuf_timestamp, file_nexus_v1_common]);
+  fileDesc("ChVuZXh1cy92MS9wbGF5ZXIucHJvdG8SCG5leHVzLnYxIukBCg1QbGF5ZXJQcm9maWxlEgwKBHV1aWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRwbGFuGAMgASgJEg0KBXJvbGVzGAQgAygJEg4KBmxvY2FsZRgFIAEoCRIuCgpmaXJzdF9zZWVuGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBItCglsYXN0X3NlZW4YByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDW93bmVkX3NlcnZlcnMYCCABKAUSGQoRbWF4X293bmVkX3NlcnZlcnMYCSABKAUiIQoRR2V0UHJvZmlsZVJlcXVlc3QSDAoEdXVpZBgBIAEoCSI+ChJHZXRQcm9maWxlUmVzcG9uc2USKAoHcHJvZmlsZRgBIAEoCzIXLm5leHVzLnYxLlBsYXllclByb2ZpbGUiXAoTVG91Y2hQcm9maWxlUmVxdWVzdBIjCgZwbGF5ZXIYASABKAsyEy5uZXh1cy52MS5QbGF5ZXJSZWYSEAoIcHJveHlfaWQYAiABKAkSDgoGbG9jYWxlGAMgASgJIkAKFFRvdWNoUHJvZmlsZVJlc3BvbnNlEigKB3Byb2ZpbGUYASABKAsyFy5uZXh1cy52MS5QbGF5ZXJQcm9maWxlIicKCVN0YXRFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAMiUgoLUGxheWVyU3RhdHMSDAoEdXVpZBgBIAEoCRIRCglnYW1lX3R5cGUYAiABKAkSIgoFc3RhdHMYAyADKAsyEy5uZXh1cy52MS5TdGF0RW50cnkiMgoPR2V0U3RhdHNSZXF1ZXN0EgwKBHV1aWQYASABKAkSEQoJZ2FtZV90eXBlGAIgASgJIjgKEEdldFN0YXRzUmVzcG9uc2USJAoFc3RhdHMYASABKAsyFS5uZXh1cy52MS5QbGF5ZXJTdGF0cyJIChJMZWFkZXJib2FyZFJlcXVlc3QSEQoJZ2FtZV90eXBlGAEgASgJEhAKCHN0YXRfa2V5GAIgASgJEg0KBWxpbWl0GAMgASgFIlQKEExlYWRlcmJvYXJkRW50cnkSIwoGcGxheWVyGAEgASgLMhMubmV4dXMudjEuUGxheWVyUmVmEg0KBXZhbHVlGAIgASgDEgwKBHJhbmsYAyABKAUiQgoTTGVhZGVyYm9hcmRSZXNwb25zZRIrCgdlbnRyaWVzGAEgAygLMhoubmV4dXMudjEuTGVhZGVyYm9hcmRFbnRyeSJeCgVQYXJ0eRIKCgJpZBgBIAEoCRIjCgZsZWFkZXIYAiABKAsyEy5uZXh1cy52MS5QbGF5ZXJSZWYSJAoHbWVtYmVycxgDIAMoCzITLm5leHVzLnYxLlBsYXllclJlZiImCg9HZXRQYXJ0eVJlcXVlc3QSEwoLcGxheWVyX3V1aWQYASABKAkiMgoQR2V0UGFydHlSZXNwb25zZRIeCgVwYXJ0eRgBIAEoCzIPLm5leHVzLnYxLlBhcnR5IlEKFEludml0ZVRvUGFydHlSZXF1ZXN0EhMKC2xlYWRlcl91dWlkGAEgASgJEiQKB2ludml0ZWUYAiABKAsyEy5uZXh1cy52MS5QbGF5ZXJSZWYiNwoVSW52aXRlVG9QYXJ0eVJlc3BvbnNlEh4KBXBhcnR5GAEgASgLMg8ubmV4dXMudjEuUGFydHkiQQoYQWNjZXB0UGFydHlJbnZpdGVSZXF1ZXN0EhMKC3BsYXllcl91dWlkGAEgASgJEhAKCHBhcnR5X2lkGAIgASgJIjsKGUFjY2VwdFBhcnR5SW52aXRlUmVzcG9uc2USHgoFcGFydHkYASABKAsyDy5uZXh1cy52MS5QYXJ0eSIoChFMZWF2ZVBhcnR5UmVxdWVzdBITCgtwbGF5ZXJfdXVpZBgBIAEoCSIUChJMZWF2ZVBhcnR5UmVzcG9uc2UiRAoVU2V0UGxheWVyUm9sZXNSZXF1ZXN0EgwKBHV1aWQYASABKAkSDQoFcm9sZXMYAiADKAkSDgoGcmVhc29uGAMgASgJIkIKFlNldFBsYXllclJvbGVzUmVzcG9uc2USKAoHcHJvZmlsZRgBIAEoCzIXLm5leHVzLnYxLlBsYXllclByb2ZpbGUiqwEKC1N0YWZmTWVtYmVyEgwKBHV1aWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVyb2xlcxgDIAMoCRItCglsYXN0X3NlZW4YBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnVwZGF0ZWRfYnkYBiABKAkiIAoQTGlzdFN0YWZmUmVxdWVzdBIMCgRyb2xlGAEgASgJIjkKEUxpc3RTdGFmZlJlc3BvbnNlEiQKBXN0YWZmGAEgAygLMhUubmV4dXMudjEuU3RhZmZNZW1iZXIyjQYKDVBsYXllclNlcnZpY2USRwoKR2V0UHJvZmlsZRIbLm5leHVzLnYxLkdldFByb2ZpbGVSZXF1ZXN0GhwubmV4dXMudjEuR2V0UHJvZmlsZVJlc3BvbnNlEk0KDFRvdWNoUHJvZmlsZRIdLm5leHVzLnYxLlRvdWNoUHJvZmlsZVJlcXVlc3QaHi5uZXh1cy52MS5Ub3VjaFByb2ZpbGVSZXNwb25zZRJBCghHZXRTdGF0cxIZLm5leHVzLnYxLkdldFN0YXRzUmVxdWVzdBoaLm5leHVzLnYxLkdldFN0YXRzUmVzcG9uc2USSgoLTGVhZGVyYm9hcmQSHC5uZXh1cy52MS5MZWFkZXJib2FyZFJlcXVlc3QaHS5uZXh1cy52MS5MZWFkZXJib2FyZFJlc3BvbnNlEkEKCEdldFBhcnR5EhkubmV4dXMudjEuR2V0UGFydHlSZXF1ZXN0GhoubmV4dXMudjEuR2V0UGFydHlSZXNwb25zZRJQCg1JbnZpdGVUb1BhcnR5Eh4ubmV4dXMudjEuSW52aXRlVG9QYXJ0eVJlcXVlc3QaHy5uZXh1cy52MS5JbnZpdGVUb1BhcnR5UmVzcG9uc2USXAoRQWNjZXB0UGFydHlJbnZpdGUSIi5uZXh1cy52MS5BY2NlcHRQYXJ0eUludml0ZVJlcXVlc3QaIy5uZXh1cy52MS5BY2NlcHRQYXJ0eUludml0ZVJlc3BvbnNlEkcKCkxlYXZlUGFydHkSGy5uZXh1cy52MS5MZWF2ZVBhcnR5UmVxdWVzdBocLm5leHVzLnYxLkxlYXZlUGFydHlSZXNwb25zZRJTCg5TZXRQbGF5ZXJSb2xlcxIfLm5leHVzLnYxLlNldFBsYXllclJvbGVzUmVxdWVzdBogLm5leHVzLnYxLlNldFBsYXllclJvbGVzUmVzcG9uc2USRAoJTGlzdFN0YWZmEhoubmV4dXMudjEuTGlzdFN0YWZmUmVxdWVzdBobLm5leHVzLnYxLkxpc3RTdGFmZlJlc3BvbnNlQh0KGXVzLmpjZWRlbm8ubmV4dXMucHJvdG8udjFQAWIGcHJvdG8z", [file_google_protobuf_timestamp, file_nexus_v1_common]);
 
 /**
  * @generated from message nexus.v1.PlayerProfile
@@ -486,6 +486,146 @@ export const LeavePartyResponseSchema: GenMessage<LeavePartyResponse> = /*@__PUR
   messageDesc(file_nexus_v1_player, 20);
 
 /**
+ * Replaces the network roles on a player's profile. The caller is an operator
+ * credential (`admin:<name>`) or a signed-in player whose profile has the
+ * "admin" role. Only an operator credential may grant or remove "admin", or
+ * change a player who currently holds it.
+ *
+ * @generated from message nexus.v1.SetPlayerRolesRequest
+ */
+export type SetPlayerRolesRequest = Message<"nexus.v1.SetPlayerRolesRequest"> & {
+  /**
+   * @generated from field: string uuid = 1;
+   */
+  uuid: string;
+
+  /**
+   * The complete new role set: "admin", "moderator", "host". Empty removes every role.
+   *
+   * @generated from field: repeated string roles = 2;
+   */
+  roles: string[];
+
+  /**
+   * Optional note kept in the audit log. Never published.
+   *
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message nexus.v1.SetPlayerRolesRequest.
+ * Use `create(SetPlayerRolesRequestSchema)` to create a new message.
+ */
+export const SetPlayerRolesRequestSchema: GenMessage<SetPlayerRolesRequest> = /*@__PURE__*/
+  messageDesc(file_nexus_v1_player, 21);
+
+/**
+ * @generated from message nexus.v1.SetPlayerRolesResponse
+ */
+export type SetPlayerRolesResponse = Message<"nexus.v1.SetPlayerRolesResponse"> & {
+  /**
+   * @generated from field: nexus.v1.PlayerProfile profile = 1;
+   */
+  profile?: PlayerProfile;
+};
+
+/**
+ * Describes the message nexus.v1.SetPlayerRolesResponse.
+ * Use `create(SetPlayerRolesResponseSchema)` to create a new message.
+ */
+export const SetPlayerRolesResponseSchema: GenMessage<SetPlayerRolesResponse> = /*@__PURE__*/
+  messageDesc(file_nexus_v1_player, 22);
+
+/**
+ * @generated from message nexus.v1.StaffMember
+ */
+export type StaffMember = Message<"nexus.v1.StaffMember"> & {
+  /**
+   * @generated from field: string uuid = 1;
+   */
+  uuid: string;
+
+  /**
+   * Last known Minecraft name. Empty until the player first joins.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * Highest role first: "admin", "moderator", then the remaining roles.
+   *
+   * @generated from field: repeated string roles = 3;
+   */
+  roles: string[];
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last_seen = 4;
+   */
+  lastSeen?: Timestamp;
+
+  /**
+   * When and by whom the roles were last changed. `updated_by` is the signed
+   * principal ("admin:<name>" or "player:<uuid>"). Unset for roles that predate the audit log.
+   *
+   * @generated from field: google.protobuf.Timestamp updated_at = 5;
+   */
+  updatedAt?: Timestamp;
+
+  /**
+   * @generated from field: string updated_by = 6;
+   */
+  updatedBy: string;
+};
+
+/**
+ * Describes the message nexus.v1.StaffMember.
+ * Use `create(StaffMemberSchema)` to create a new message.
+ */
+export const StaffMemberSchema: GenMessage<StaffMember> = /*@__PURE__*/
+  messageDesc(file_nexus_v1_player, 23);
+
+/**
+ * Lists every player holding at least one role. Same callers as SetPlayerRoles.
+ *
+ * @generated from message nexus.v1.ListStaffRequest
+ */
+export type ListStaffRequest = Message<"nexus.v1.ListStaffRequest"> & {
+  /**
+   * Optional: only players holding this role.
+   *
+   * @generated from field: string role = 1;
+   */
+  role: string;
+};
+
+/**
+ * Describes the message nexus.v1.ListStaffRequest.
+ * Use `create(ListStaffRequestSchema)` to create a new message.
+ */
+export const ListStaffRequestSchema: GenMessage<ListStaffRequest> = /*@__PURE__*/
+  messageDesc(file_nexus_v1_player, 24);
+
+/**
+ * @generated from message nexus.v1.ListStaffResponse
+ */
+export type ListStaffResponse = Message<"nexus.v1.ListStaffResponse"> & {
+  /**
+   * @generated from field: repeated nexus.v1.StaffMember staff = 1;
+   */
+  staff: StaffMember[];
+};
+
+/**
+ * Describes the message nexus.v1.ListStaffResponse.
+ * Use `create(ListStaffResponseSchema)` to create a new message.
+ */
+export const ListStaffResponseSchema: GenMessage<ListStaffResponse> = /*@__PURE__*/
+  messageDesc(file_nexus_v1_player, 25);
+
+/**
  * @generated from service nexus.v1.PlayerService
  */
 export const PlayerService: GenService<{
@@ -552,6 +692,22 @@ export const PlayerService: GenService<{
     methodKind: "unary";
     input: typeof LeavePartyRequestSchema;
     output: typeof LeavePartyResponseSchema;
+  },
+  /**
+   * @generated from rpc nexus.v1.PlayerService.SetPlayerRoles
+   */
+  setPlayerRoles: {
+    methodKind: "unary";
+    input: typeof SetPlayerRolesRequestSchema;
+    output: typeof SetPlayerRolesResponseSchema;
+  },
+  /**
+   * @generated from rpc nexus.v1.PlayerService.ListStaff
+   */
+  listStaff: {
+    methodKind: "unary";
+    input: typeof ListStaffRequestSchema;
+    output: typeof ListStaffResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nexus_v1_player, 0);

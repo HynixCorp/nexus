@@ -21,7 +21,8 @@ export const file_nexus_v1_server: GenFile = /*@__PURE__*/
  */
 export type Server = Message<"nexus.v1.Server"> & {
   /**
-   * Stable id, DNS-label safe, e.g. "srv-7f3k2m9q". Also the MinecraftServer CR name.
+   * Stable id, DNS-label safe. New hosted servers use "srv-" + 26 base32 chars (128-bit, never reissued);
+   * legacy ids like "srv-7f3k2m9q" remain valid. Also the MinecraftServer CR name.
    *
    * @generated from field: string id = 1;
    */

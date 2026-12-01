@@ -149,6 +149,12 @@ svg { flex-shrink: 0; }
 .phase.sleeping { color: var(--blue); background: var(--blue-bg); }
 .phase.pending { color: var(--warn); background: var(--warn-bg); }
 .phase.failed { color: var(--danger); background: var(--danger-bg); }
+.phase.paused { color: var(--warn); background: var(--warn-bg); border: 1px solid var(--warn); }
+.callout { display: flex; align-items: start; gap: 10px; padding: 12px 15px; margin-bottom: 12px; border: 1px solid var(--warn); border-radius: 10px; background: var(--warn-bg); color: var(--warn); overflow-wrap: anywhere; }
+.callout svg { margin-top: 2px; }
+.callout .text-link { color: inherit; white-space: nowrap; }
+.page-heading + .callout { margin-bottom: 18px; }
+.paused-note { display: flex; align-items: center; gap: 6px; color: var(--warn); font-size: .86rem; font-weight: 620; }
 .address { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 4px; min-width: 0; max-width: 100%; padding-inline: 10px 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); color: var(--accent); }
 .address code { font-size: .84rem; overflow-wrap: anywhere; user-select: all; }
 .copy-help { position: absolute; z-index: 1; top: 100%; left: 0; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; font-size: .78rem; }
@@ -195,6 +201,32 @@ textarea { resize: vertical; }
 .dns-records dl { display: grid; gap: 10px; }
 .dns-records dt { margin-bottom: 5px; }
 .dns-records dd { margin: 0; }
+.hostname-list li { display: grid; gap: 4px; }
+.domain-state { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: .8rem; font-weight: 650; }
+.domain-state.verified { color: var(--accent); }
+.domain-state.pending { color: var(--warn); }
+.domain-state.expired { color: var(--danger); }
+.domain-rules { border-top: 1px solid var(--line); padding-top: 12px; color: var(--muted); font-size: .9rem; }
+.domain-rules summary { cursor: pointer; color: var(--text); font-weight: 650; min-height: 32px; }
+.domain-rules ul { display: grid; gap: 7px; margin-top: 8px; padding-left: 20px; list-style: disc; max-width: 80ch; }
+.role-list { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.role-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--text); font-size: .76rem; font-weight: 720; white-space: nowrap; }
+.role-chip.admin { color: var(--violet); background: var(--violet-bg); }
+.role-chip.moderator { color: var(--blue); background: var(--blue-bg); }
+.member-list .role-chip { margin-left: 8px; color: var(--accent); background: var(--accent-bg); }
+.staff-list { display: grid; gap: 12px; padding: 0; list-style: none; }
+.staff-row { padding: 17px 19px; display: grid; gap: 14px; }
+.staff-summary { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,.8fr) minmax(0,1.5fr) auto; align-items: center; gap: 14px; }
+.staff-summary h2 { font-size: 1.12rem; }
+.staff-summary code { font-size: .76rem; overflow-wrap: anywhere; }
+.staff-facts { display: grid; gap: 4px; font-size: .86rem; }
+.staff-facts div { display: flex; flex-wrap: wrap; gap: 6px; }
+.staff-facts dt { color: var(--muted); }
+.staff-facts dd { margin: 0; }
+.staff-edit { border-top: 1px solid var(--line); padding-top: 14px; max-width: 620px; }
+.staff-edit .choice-group, .staff-add .choice-group { margin: 0; padding: 0; border: 0; }
+.staff-add { margin-top: 22px; }
+.staff-note { margin-top: 16px; max-width: 76ch; }
 .login-card { width: min(100%, 462px); margin: 18px auto 0; padding: clamp(20px,4vw,36px); display: grid; gap: 16px; }
 .login-card h1 { font-size: clamp(1.8rem,5vw,2.8rem); }
 .login-card .notice { margin: 0; }
@@ -258,6 +290,10 @@ tbody th, tbody td { border-top: 1px solid var(--line); overflow-wrap: anywhere;
   .network-strip > div:nth-child(2) { border-left: 0; }
   .network-strip > div { padding: 11px 10px; }
   .profile-plan { width: 100%; margin-left: 0; }
+  .staff-summary { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 950px) and (min-width: 691px) {
+  .staff-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (forced-colors: active) {
   .phase, .server-icon, .status-dot { border: 1px solid currentColor; }

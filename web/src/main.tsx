@@ -2,22 +2,25 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Box, LogOut, Moon, Sun } from "lucide-react";
-import { auth, mockMode } from "./api";
+import { auth, mockMode, players } from "./api";
 import { Notice } from "./components";
 import { CreateServer } from "./create";
-import { useAction } from "./hooks";
+import { isAdmin } from "./hosting";
+import { useAction, useQuery } from "./hooks";
 import { Login, MicrosoftCallback } from "./login";
 import { MyServers } from "./owned";
 import { Leaderboards, Plans, Profile } from "./profile";
 import { Browse, Landing } from "./public";
 import { RequirePlayer, SessionProvider, useSession } from "./session";
 import { ServerSettings } from "./settings";
+import { Staff } from "./staff";
 import "./styles.css";
 
 const routeTitles: Record<string, string> = {
   "/": "Nexus Minecraft Network", "/browse": "Browse servers", "/servers": "My servers",
   "/servers/new": "Create a server", "/plans": "Hosting plans", "/profile": "Player profile",
   "/leaderboards": "Leaderboards", "/login": "Sign in", "/auth/microsoft/callback": "Microsoft sign-in",
+  "/staff": "Staff",
 };
 
 function initialTheme() {
@@ -35,6 +38,9 @@ function App() {
   const navigate = useNavigate();
   const session = useSession();
   const action = useAction();
+  // The Staff link exists only for administrators. The page and the API check the role again.
+  const viewer = session.session?.player?.uuid;
+  const roles = useQuery(async (signal) => viewer ? (await players.getProfile({ uuid: viewer }, { signal })).profile?.roles ?? [] : [], [viewer]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -59,6 +65,7 @@ function App() {
         <nav className="nav-links" aria-label="Main navigation">
           <NavLink to="/browse">Explore</NavLink><NavLink to="/servers">My servers</NavLink>
           <NavLink to="/leaderboards">Leaderboards</NavLink><NavLink to="/plans">Plans</NavLink>
+          {isAdmin(roles.data) && <NavLink to="/staff">Staff</NavLink>}
         </nav>
         <div className="nav-actions">
           <button className="icon-button theme-button" aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
@@ -86,6 +93,7 @@ function App() {
         <Route path="/servers/new" element={<RequirePlayer>{(uuid) => <CreateServer uuid={uuid} />}</RequirePlayer>} />
         <Route path="/servers/:id" element={<RequirePlayer>{(uuid) => <ServerSettings uuid={uuid} />}</RequirePlayer>} />
         <Route path="/profile" element={<RequirePlayer>{(uuid) => <Profile uuid={uuid} />}</RequirePlayer>} />
+        <Route path="/staff" element={<RequirePlayer>{(uuid) => <Staff uuid={uuid} />}</RequirePlayer>} />
         <Route path="/leaderboards" element={<Leaderboards />} />
         <Route path="/plans" element={<Plans />} />
         <Route path="*" element={<section className="card empty"><h1>Page unavailable</h1><Link className="button" to="/">Return home</Link></section>} />

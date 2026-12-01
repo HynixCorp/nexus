@@ -1,7 +1,8 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Box, Check, Copy, Globe2, Sword, Users, PanelTop, TriangleAlert } from "lucide-react";
+import { Box, Check, CirclePause, Copy, Globe2, Sword, Users, PanelTop, TriangleAlert } from "lucide-react";
 import { playDomain } from "./api";
+import { isOverQuota } from "./hosting";
 import { ServerKind, ServerPhase, Visibility } from "./gen/nexus/v1/common_pb";
 import { type Server } from "./gen/nexus/v1/server_pb";
 
@@ -15,6 +16,11 @@ export function gameName(game: string) {
 
 export function Notice({ children }: { children: ReactNode }) {
   return children ? <div className="notice" role="alert"><TriangleAlert size={18} aria-hidden="true" /> <div>{children}</div></div> : null;
+}
+
+/** A standing explanation, as opposed to the error a Notice reports. */
+export function Callout({ children }: { children: ReactNode }) {
+  return <div className="callout" role="note"><CirclePause size={18} aria-hidden="true" /> <div>{children}</div></div>;
 }
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
@@ -63,6 +69,21 @@ export function PhaseBadge({ phase }: { phase: ServerPhase }) {
   return <span className={`phase ${style}`}><span className="status-dot" />{label}</span>;
 }
 
+export function PausedBadge() {
+  return <span className="phase paused"><CirclePause size={13} aria-hidden="true" />Paused</span>;
+}
+
+/** The server's status: the plan pause wins over the phase, because a paused world cannot be woken. */
+export function ServerStatus({ server }: { server: Server }) {
+  return isOverQuota(server.tags) ? <PausedBadge /> : <PhaseBadge phase={server.phase} />;
+}
+
+export function PlanPauseNote({ owner }: { owner: boolean }) {
+  return owner
+    ? <Callout><strong>Paused: over your plan’s limit — upgrade or free a slot.</strong> Your world and its save are kept. <Link className="text-link" to="/plans">View plans</Link></Callout>
+    : <p className="paused-note"><CirclePause size={15} aria-hidden="true" /> Paused: over its owner’s plan limit.</p>;
+}
+
 export function ServerCard({ server, children }: { server: Server; children?: ReactNode }) {
   const persistent = server.kind === ServerKind.PERSISTENT;
   const Icon = persistent ? Box : Sword;
@@ -72,7 +93,7 @@ export function ServerCard({ server, children }: { server: Server; children?: Re
     <article className={`card server-card ${persistent ? "survival" : "game"}`}>
       <div className="server-top">
         <span className="server-icon"><Icon size={22} aria-hidden="true" /></span>
-        <PhaseBadge phase={server.phase} />
+        <ServerStatus server={server} />
       </div>
       <div className="server-title">
         <h2>{children ? <Link to={`/servers/${encodeURIComponent(server.id)}`}>{server.displayName}</Link> : server.displayName}</h2>
@@ -84,6 +105,7 @@ export function ServerCard({ server, children }: { server: Server; children?: Re
         {children && <span><Globe2 size={15} />{visibilityName(server.visibility)}</span>}
       </div>
       <CopyAddress address={hostname} />
+      {!children && isOverQuota(server.tags) && <PlanPauseNote owner={false} />}
       {children && <div className="server-actions">{children}</div>}
     </article>
   );
