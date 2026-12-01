@@ -6,7 +6,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"net/http"
@@ -18,6 +17,7 @@ import (
 	"connectrpc.com/connect"
 	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
 	"github.com/InfinityZ25/nexus/services/gen/nexus/v1/nexusv1connect"
+	"github.com/InfinityZ25/nexus/services/internal/platform"
 )
 
 type testServers struct {
@@ -83,34 +83,29 @@ func TestMint(t *testing.T) {
 		t.Fatal(err)
 	}
 	encodedKey := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key})
-	now := time.Unix(1_900_000_000, 0)
-	for _, role := range []string{"admin", "proxy", "server"} {
+	now := time.Now().Truncate(time.Second)
+	for _, role := range []string{"admin", "proxy", "server", "lobby"} {
 		t.Run(role, func(t *testing.T) {
 			token, err := mint(encodedKey, role, "example", 5*time.Minute, now)
 			if err != nil {
 				t.Fatal(err)
 			}
-			parts := strings.Split(token, ".")
-			if len(parts) != 3 {
-				t.Fatalf("token has %d segments", len(parts))
-			}
-			decode := func(segment string) []byte {
-				data, err := base64.RawURLEncoding.DecodeString(segment)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return data
-			}
-			if !ed25519.Verify(public, []byte(strings.Join(parts[:2], ".")), decode(parts[2])) {
-				t.Fatal("token signature does not verify")
-			}
-			var got claims
-			if err := json.Unmarshal(decode(parts[1]), &got); err != nil {
+			got, err := platform.VerifyToken(public, token, now)
+			if err != nil {
 				t.Fatal(err)
 			}
-			want := claims{role + ":example", role, now.Unix(), now.Add(5 * time.Minute).Unix()}
+			subjectRole := role
+			if role == "lobby" {
+				subjectRole = "server"
+			}
+			want := platform.Claims{
+				Subject: subjectRole + ":example", Role: role, IssuedAt: now.Unix(), ExpiresAt: now.Add(5 * time.Minute).Unix(),
+			}
 			if got != want {
 				t.Errorf("claims = %+v, want %+v", got, want)
+			}
+			if _, err := platform.VerifyToken(public, token, now.Add(5*time.Minute)); err == nil {
+				t.Error("verifier accepted an expired token")
 			}
 		})
 	}

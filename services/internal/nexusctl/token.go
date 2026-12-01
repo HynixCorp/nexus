@@ -3,7 +3,6 @@ package nexusctl
 import (
 	"crypto/ed25519"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -13,18 +12,13 @@ import (
 	"strings"
 	"time"
 	"unicode"
-)
 
-type claims struct {
-	Subject   string `json:"sub"`
-	Role      string `json:"role"`
-	IssuedAt  int64  `json:"iat"`
-	ExpiresAt int64  `json:"exp"`
-}
+	"github.com/InfinityZ25/nexus/services/internal/platform"
+)
 
 func runMint(c command, args []string, opts *options, out io.Writer) error {
 	keyPath := c.flags.String("key", "", "Ed25519 PKCS#8 PEM private key file (required)")
-	role := c.flags.String("role", "", "admin, proxy, or server (required)")
+	role := c.flags.String("role", "", "admin, proxy, server, or lobby (required)")
 	id := c.flags.String("id", "", "subject name or ID (required)")
 	ttl := c.flags.Duration("ttl", time.Hour, "token lifetime")
 	if err := parse(c, args, 0); err != nil {
@@ -55,9 +49,9 @@ func runMint(c command, args []string, opts *options, out io.Writer) error {
 
 func mint(keyPEM []byte, role, id string, ttl time.Duration, now time.Time) (string, error) {
 	switch role {
-	case "admin", "proxy", "server":
+	case "admin", "proxy", "server", "lobby":
 	default:
-		return "", errors.New("-role must be admin, proxy, or server")
+		return "", errors.New("-role must be admin, proxy, server, or lobby")
 	}
 	if id == "" || strings.ContainsRune(id, ':') || strings.ContainsFunc(id, func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r)
@@ -81,11 +75,11 @@ func mint(keyPEM []byte, role, id string, ttl time.Duration, now time.Time) (str
 		return "", errors.New("private key is not Ed25519")
 	}
 
-	body, err := json.Marshal(claims{role + ":" + id, role, now.Unix(), now.Add(ttl).Unix()})
-	if err != nil {
-		return "", err
+	subjectRole := role
+	if role == "lobby" {
+		subjectRole = "server"
 	}
-	encode := base64.RawURLEncoding.EncodeToString
-	message := encode([]byte(`{"alg":"EdDSA","typ":"JWT"}`)) + "." + encode(body)
-	return message + "." + encode(ed25519.Sign(key, []byte(message))), nil
+	return platform.SignToken(key, platform.Claims{
+		Subject: subjectRole + ":" + id, Role: role, IssuedAt: now.Unix(), ExpiresAt: now.Add(ttl).Unix(),
+	})
 }
