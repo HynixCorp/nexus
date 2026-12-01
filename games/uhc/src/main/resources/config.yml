@@ -46,6 +46,7 @@ scatter-per-tick: 4
 late-join-seconds: 600
 disconnect-dq-seconds: 300
 combat-log-body: true
+checkpoint-seconds: 30
 backpacks: false
 whitelist: false
 ore-alert-count: 12

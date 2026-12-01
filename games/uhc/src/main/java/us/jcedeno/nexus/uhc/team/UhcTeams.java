@@ -56,6 +56,29 @@ public final class UhcTeams implements TeamService {
         friendlyFire = rules.enabled(Rule.FRIENDLY_FIRE);
     }
 
+    /** Saves roster order, which also determines chosen team leadership. */
+    public Saved snapshot() {
+        return new Saved(serial, friendlyFire, groups.values().stream()
+                .map(team -> new Group(team.id, team.name, team.color.toString(), List.copyOf(team.members))).toList());
+    }
+
+    /** Restores exact team IDs and membership before exposing the recovered roster. */
+    public void restore(Saved snapshot) {
+        serial = snapshot.serial();
+        friendlyFire = snapshot.friendlyFire();
+        groups.clear();
+        members.clear();
+        for (Group group : snapshot.groups()) {
+            var team = new Roster(group.id(), group.name(), NamedTextColor.NAMES.value(group.color()));
+            groups.put(group.id(), team);
+            team.members.addAll(group.members());
+            group.members().forEach(id -> members.put(id, team));
+        }
+    }
+
+    public record Saved(int serial, boolean friendlyFire, List<Group> groups) {}
+    public record Group(String id, String name, String color, List<UUID> members) {}
+
     @Override public int teamSize() { return rules.teamSize(); }
     @Override public Collection<Team> teams() { return List.copyOf(groups.values()); }
     @Override public Optional<Team> teamOf(UUID player) { return Optional.ofNullable(members.get(player)); }

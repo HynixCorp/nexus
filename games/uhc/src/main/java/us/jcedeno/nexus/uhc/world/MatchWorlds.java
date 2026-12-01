@@ -11,6 +11,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -31,7 +32,7 @@ public final class MatchWorlds {
     private final World lobby;
     private final UhcSettings rules;
     private final long seed;
-    private final String name = "match_" + UUID.randomUUID().toString().replace("-", "");
+    private final String name;
     private final EnumMap<Environment, World> worlds = new EnumMap<>(Environment.class);
     private final List<Environment> pending = new ArrayList<>();
     private final Map<UUID, CompletableFuture<Boolean>> evacuations = new HashMap<>();
@@ -41,10 +42,15 @@ public final class MatchWorlds {
 
     /** Records the lobby used for player evacuation and the match seed. */
     public MatchWorlds(Plugin plugin, World lobby, UhcSettings rules) {
+        this(plugin, lobby, rules, "match_" + UUID.randomUUID().toString().replace("-", ""), rules.worldSeed());
+    }
+
+    private MatchWorlds(Plugin plugin, World lobby, UhcSettings rules, String name, long seed) {
         this.plugin = plugin;
         this.lobby = lobby;
         this.rules = rules;
-        seed = rules.worldSeed();
+        this.name = name;
+        this.seed = seed;
         pending.add(Environment.NORMAL);
         if (rules.enabled(NETHER)) {
             pending.add(Environment.NETHER);
@@ -60,6 +66,11 @@ public final class MatchWorlds {
             return true;
         }
         Environment environment = pending.removeFirst();
+        create(environment);
+        return pending.isEmpty();
+    }
+
+    private World create(Environment environment) {
         String suffix = switch (environment) {
             case NORMAL -> "";
             case NETHER -> "_nether";
@@ -86,8 +97,63 @@ public final class MatchWorlds {
         border.setDamageBuffer(0);
         border.setDamageAmount(rules.number(BORDER_DAMAGE));
         border.setSize(diameter(world, rules.number(BORDER_START)));
-        return pending.isEmpty();
+        return world;
     }
+
+    /** Stable world identity and the live Paper border at checkpoint time. */
+    public Saved snapshot() {
+        var dimensions = new EnumMap<Environment, Dimension>(Environment.class);
+        worlds.forEach((environment, world) -> dimensions.put(environment, new Dimension(
+                world.getUID(), levelPath().relativize(world.getWorldPath().toAbsolutePath().normalize()).toString())));
+        return new Saved(name, seed, dimensions, Position.of(center), netherClosed, overworld().getWorldBorder().getSize());
+    }
+
+    /** Reopens only the dimensions whose directories exist, and verifies their saved identities. */
+    public static MatchWorlds restore(Plugin plugin, World lobby, UhcSettings rules, Saved saved) {
+        if (!saved.name().matches("match_[0-9a-f]{32}")) throw new IllegalArgumentException("Invalid match world name");
+        var match = new MatchWorlds(plugin, lobby, rules, saved.name(), saved.seed());
+        if (!saved.dimensions().keySet().equals(Set.copyOf(match.pending))) {
+            throw new IllegalArgumentException("Checkpoint dimensions differ from the saved rules");
+        }
+        saved.dimensions().values().forEach(dimension -> {
+            Path path = levelPath().resolve(dimension.path()).normalize();
+            if (path.equals(levelPath()) || !path.startsWith(levelPath()) || !Files.isDirectory(path)) {
+                throw new IllegalArgumentException("Missing match world directory " + path);
+            }
+        });
+        for (Environment environment : match.pending) {
+            World world = match.create(environment);
+            if (!world.getUID().equals(saved.dimensions().get(environment).uuid())) {
+                throw new IllegalArgumentException("Match world identity changed for " + environment);
+            }
+        }
+        match.pending.clear();
+        match.center(saved.center().in(match));
+        match.netherClosed = saved.netherClosed();
+        match.worlds.values().forEach(world -> world.getWorldBorder().setSize(diameter(world, saved.diameter())));
+        return match;
+    }
+
+    private static Path levelPath() {
+        return Bukkit.getServer().getLevelDirectory().toAbsolutePath().normalize();
+    }
+
+    /** Location encoded independently of the loaded Bukkit world. */
+    public record Position(Environment environment, double x, double y, double z, float yaw, float pitch) {
+        public static Position of(Location at) {
+            return new Position(at.getWorld().getEnvironment(), at.getX(), at.getY(), at.getZ(), at.getYaw(), at.getPitch());
+        }
+
+        public Location in(MatchWorlds match) {
+            World world = match.get(environment);
+            if (world == null) throw new IllegalArgumentException("Unavailable match dimension " + environment);
+            return new Location(world, x, y, z, yaw, pitch);
+        }
+    }
+
+    public record Dimension(UUID uuid, String path) {}
+    public record Saved(String name, long seed, Map<Environment, Dimension> dimensions, Position center,
+                        boolean netherClosed, double diameter) {}
 
     /** Returns the overworld after it has been created. */
     public World overworld() { return worlds.get(Environment.NORMAL); }
@@ -108,13 +174,16 @@ public final class MatchWorlds {
     }
 
     /** Sets an equal effective border across dimensions, accounting for Nether coordinates. */
-    public void shrink(int target, int seconds) {
+    public void shrink(int target, int seconds) { shrinkTicks(target, seconds * 20L); }
+
+    /** Continues a border animation from its current diameter for the remaining server ticks. */
+    public void shrinkTicks(int target, long ticks) {
         for (World world : worlds.values()) {
             double size = diameter(world, target);
-            if (seconds == 0) {
+            if (ticks == 0) {
                 world.getWorldBorder().setSize(size);
             } else {
-                world.getWorldBorder().changeSize(size, seconds * 20L);
+                world.getWorldBorder().changeSize(size, ticks);
             }
         }
     }

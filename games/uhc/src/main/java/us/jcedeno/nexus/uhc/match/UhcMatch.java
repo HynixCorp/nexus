@@ -83,6 +83,10 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     private final Map<UUID, Arrival> arrivals = new HashMap<>();
     private final BossBar bar = BossBar.bossBar(Component.empty(), 0, BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
     private final HostPresets presets;
+    private final CheckpointStore checkpoints;
+    private final MatchTimings tickTimings = new MatchTimings();
+    private long checkpointCaptureNanos;
+    private long hudNanos;
     private final String owner;
     private UhcSettings rules;
     private UhcStage stage = LOBBY;
@@ -98,6 +102,8 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     private boolean announceResult = true;
     private boolean preparationCancelled;
     private boolean autoStartPaused;
+    private boolean checkpointDirty;
+    private boolean recovered;
 
     /** Reads platform ownership and activates the configured UHC scenarios. */
     public UhcMatch(Plugin plugin, NexusApi api, UhcSettings settings) {
@@ -109,6 +115,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         lobby.setGameRule(org.bukkit.GameRules.SPAWN_MOBS, false);
         lobby.setGameRule(org.bukkit.GameRules.LOCATOR_BAR, false);
         presets = new HostPresets(plugin.getDataFolder().toPath().resolve("presets"));
+        checkpoints = new CheckpointStore(plugin.getDataFolder().toPath().resolve("match-checkpoint.json"), plugin.getLogger());
         owner = api.context().kind() == ServerKind.SERVER_KIND_CUSTOM_GAME
                 ? api.context().ownerUuid().orElse("") : "";
         whitelistOn = rules.enabled(WHITELIST);
@@ -123,12 +130,85 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         }
     }
 
-    /** Publishes the lobby phase and starts the match clock. */
+    /** Opens the lobby or resumes the local in-progress match. */
     public void start() {
-        switchTo(LOBBY);
+        try {
+            MatchCheckpoint checkpoint = checkpoints.load();
+            if (checkpoint == null) switchTo(LOBBY);
+            else restore(checkpoint);
+        } catch (java.io.IOException | RuntimeException failure) {
+            throw new IllegalStateException("Could not recover UHC; preserved match-checkpoint.json for inspection", failure);
+        }
         session.configure(rules);
         session.advertise(!whitelistOn);
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
+    }
+
+    private void restore(MatchCheckpoint saved) {
+        rules = rules.edit(saved.rules());
+        session.configure(rules);
+        whitelistOn = rules.enabled(WHITELIST);
+        whitelist.addAll(saved.allowlist());
+        scenarios.select(rules.value(SCENARIOS));
+        worlds = MatchWorlds.restore(plugin, lobby, rules, saved.world());
+        matchTicks = saved.matchTicks();
+        pvp = saved.pvp();
+        clock = new MatchClock(rules);
+        clock.advance(matchTicks);
+        for (var step : rules.borderSteps().reversed()) {
+            long remaining = 20L * (step.atSeconds() + step.durationSeconds()) - matchTicks;
+            if (matchTicks >= 20L * step.atSeconds()) {
+                if (remaining > 0) worlds.shrinkTicks(step.diameter(), remaining);
+                break;
+            }
+        }
+        session.restore(saved.session());
+        session.teams().restore(saved.teams());
+        saved.deaths().forEach((id, snapshot) -> deathSnapshots.put(id, PlayerSnapshot.from(snapshot, worlds)));
+        backpacks.restore(saved.backpacks(), text.get(Bukkit.getConsoleSender(), "menu.backpack"));
+        scenarios.restore(saved.scenarios());
+        saved.inventories().forEach((id, inventory) -> {
+            PlayerSnapshot snapshot = PlayerSnapshot.from(inventory.player(), worlds);
+            var label = text.get(Bukkit.getConsoleSender(), "combat.body", "player", inventory.player().name());
+            bodies.restore(id, snapshot, inventory.health(), inventory.body() && rules.enabled(BODY), label);
+        });
+        recovered = true;
+        switchTo(saved.stage());
+        plugin.getLogger().info("Resumed UHC match " + saved.session().resultId() + " at " + elapsedSeconds() + "s");
+    }
+
+    private void checkpoint() {
+        if (!started() || session.state() != GameState.GAME_STATE_IN_GAME) return;
+        long start = System.nanoTime();
+        var inventories = new HashMap<UUID, MatchCheckpoint.Inventory>();
+        for (Participant participant : session.alive()) {
+            UUID id = participant.uuid();
+            CombatBodies.Recovery offline = bodies.snapshot(id);
+            if (offline != null) {
+                inventories.put(id, new MatchCheckpoint.Inventory(offline.snapshot().save(offline.location()),
+                        offline.health(), bodies.hasBody(id)));
+                continue;
+            }
+            Arrival arrival = arrivals.get(id);
+            if (arrival != null && arrival.snapshot != null && !arrival.admit) {
+                inventories.put(id, new MatchCheckpoint.Inventory(arrival.snapshot.save(arrival.destination),
+                        arrival.health, false));
+                continue;
+            }
+            participant.player().filter(player -> !player.isDead()).ifPresent(player -> {
+                Location location = matchWorld(player.getWorld()) ? player.getLocation() : worlds.center();
+                var snapshot = new PlayerSnapshot(player);
+                inventories.put(id, new MatchCheckpoint.Inventory(snapshot.save(location), snapshot.health(), false));
+            });
+        }
+        var deaths = new HashMap<UUID, PlayerSnapshot.Saved>();
+        deathSnapshots.forEach((id, snapshot) -> deaths.put(id, snapshot.save(snapshot.location())));
+        var preset = presetSnapshot();
+        checkpoints.save(new MatchCheckpoint(MatchCheckpoint.VERSION, stage, matchTicks, pvp, preset.rules(),
+                preset.allowlist(), worlds.snapshot(), session.snapshot(), session.teams().snapshot(),
+                inventories, deaths, backpacks.snapshot(), scenarios.snapshot()));
+        checkpointCaptureNanos = System.nanoTime() - start;
+        checkpointDirty = false;
     }
 
     @Override public Plugin plugin() { return plugin; }
@@ -216,6 +296,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         }
         player.showBossBar(bar);
         Participant participant = session.join(player);
+        if (recovered) text.send(player, "match.resumed", "time", formatTime(elapsedSeconds()));
         if (stage == ENDING || participant.state() != Participant.State.ALIVE) {
             player.getInventory().clear();
             if (started()) player.teleportAsync(worlds.center());
@@ -239,7 +320,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                     beginArrival(player, new Arrival(false, false, null, 0, destination));
                 }
             } else if (!worlds.owns(player.getWorld())) {
-                Location destination = scatter.location(player.getUniqueId());
+                Location destination = scatter == null ? null : scatter.location(player.getUniqueId());
                 beginArrival(player, new Arrival(false, false, null, 0,
                         destination != null && worlds.overworld().getWorldBorder().isInside(destination) ? destination : worlds.center()));
             }
@@ -264,6 +345,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         moderators.remove(id);
         player.hideBossBar(bar);
         session.quit(player, stage.locked());
+        if (started()) checkpointDirty = true;
     }
 
     /** Translation key for a condition blocking match start. */
@@ -397,7 +479,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                 .map(this::teamPlacement).filter(at -> at != null && at.getWorld().getWorldBorder().isInside(at))
                 .findFirst().orElse(null);
         var arrival = new Arrival(true, revive, snapshot, 0, stage == UhcStage.DEATHMATCH ? worlds.center() : null);
-        if (nearby != null) arrival.preferred = new Point(nearby.getBlockX(), nearby.getBlockZ());
+        if (nearby != null && nearby.getWorld() == worlds.overworld()) arrival.preferred = new Point(nearby.getBlockX(), nearby.getBlockZ());
         beginArrival(player, arrival);
         return true;
     }
@@ -405,7 +487,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     private Location teamPlacement(UUID member) {
         Player online = Bukkit.getPlayer(member);
         if (online != null && online.getWorld() == worlds.overworld()) return online.getLocation();
-        return scatter.location(member);
+        return scatter == null ? bodies.location(member) : scatter.location(member);
     }
 
     /** Processes a player's death while Paper still owns the vanilla drop list. */
@@ -436,6 +518,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         drops.addAll(finalBackpack(victim));
         new UhcDeathLootEvent(this, position, victim, killer, drops).callEvent();
         session.eliminate(victim, killer == null ? EliminationCause.ENVIRONMENT : EliminationCause.KILLED);
+        checkpointDirty = true;
     }
 
     private List<ItemStack> finalBackpack(Participant victim) {
@@ -450,7 +533,27 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         }
     }
 
+    /** Reports measurements gathered by the normal game and scoreboard updates. */
+    public void debug(org.bukkit.command.CommandSender sender) {
+        text.send(sender, "host.debug-tick", "stage", text.get(sender, "stage." + stage.id()),
+                "tps", decimal(Bukkit.getTPS()[0]), "mspt", decimal(Bukkit.getAverageTickTime()),
+                "mean", decimal(tickTimings.meanMillis()), "max", decimal(tickTimings.maxMillis()));
+        text.send(sender, "host.debug-work", "hud", decimal(hudNanos / 1_000_000.0),
+                "capture", decimal(checkpointCaptureNanos / 1_000_000.0),
+                "write", decimal(checkpoints.lastWriteNanos() / 1_000_000.0), "bodies", bodies.bodyCount(),
+                "pregen", preparation == null ? 0 : preparation.inFlight(),
+                "scatter", scatter == null ? 0 : scatter.inFlight(), "arrivals", arrivals.size(),
+                "scenarios", scenarios.enabledCount(), "online", Bukkit.getOnlinePlayers().size(),
+                "players", session.alive().size());
+    }
+
+    /** Records the latest time spent updating tab health and team names. */
+    public void hudTiming(long nanos) { hudNanos = nanos; }
+
+    private static String decimal(double value) { return String.format(java.util.Locale.ROOT, "%.2f", value); }
+
     private void tick() {
+        long start = System.nanoTime();
         try {
             session.tick();
         } catch (RuntimeException failure) {
@@ -459,6 +562,8 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                 text.broadcast("match.failed");
                 finish(List.of(), false);
             }
+        } finally {
+            tickTimings.add(System.nanoTime() - start);
         }
     }
 
@@ -475,7 +580,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         if (current.locked() && current != ENDING) tickArrivals();
         switch (current) {
             case LOBBY -> {
-                if (rules.enabled(AUTO_START) && !autoStartPaused) requestStart();
+                if (rules.enabled(AUTO_START) && !autoStartPaused && (ticks == 1 || ticks % 20 == 0)) requestStart();
                 if (ticks % 20 == 0) display("boss.lobby", 0, "players", session.alive().size(), "minimum", rules.number(MIN_PLAYERS));
             }
             case COUNTDOWN -> {
@@ -524,15 +629,16 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                     session.alive().forEach(p -> p.player().filter(this::playing).ifPresent(this::playerReady));
                     text.broadcast("match.grace", "time", rules.number(PVP));
                     advanceClock();
+                    checkpoint();
                 } else if (ticks % 10 == 0 || ticks == 1) {
                     display("boss.scatter", scatter.progress(), "percent", Math.round(scatter.progress() * 100));
                 }
             }
             case GRACE, PVP, MEETUP, DEATHMATCH -> {
                 matchTicks++;
-                advanceClock();
-                if (stage == ENDING) return;
                 if (matchTicks % 20 == 0) {
+                    advanceClock();
+                    if (stage == ENDING) return;
                     for (UUID uuid : session.expiredDisconnects()) {
                         session.participant(uuid).ifPresent(participant -> {
                             Location at = bodies.location(uuid);
@@ -546,6 +652,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                             }
                             dropItems(at, finalBackpack(participant));
                             session.eliminate(participant, EliminationCause.DISQUALIFIED);
+                            checkpointDirty = true;
                         });
                     }
                     nextMilestone().ifPresent(next -> {
@@ -555,16 +662,16 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                                 "milestone", text.get(Bukkit.getConsoleSender(), milestoneKey(next)),
                                 "time", formatTime(remaining));
                     });
-                }
-                if (matchTicks >= 20) {
-                    WinnerDecider.decide(session.participants(), false).ifPresent(winners -> finish(winners, true));
+                    decideWinner(false).ifPresent(winners -> finish(winners, true));
+                    if (checkpointDirty || matchTicks % (20L * rules.number(CHECKPOINT)) == 0) checkpoint();
                 }
             }
             case ENDING -> {
                 if (ticks >= 20L * rules.number(END_DELAY) && !cleaned
                         && (preparation == null || preparation.idle()) && (scatter == null || scatter.idle())
                         && arrivals.values().stream().allMatch(Arrival::idle)) {
-                    if (worlds == null || worlds.unload()) {
+                    checkpoints.retire();
+                    if (checkpoints.retired() && (worlds == null || worlds.unload())) {
                         cleaned = true;
                         session.recycle(Duration.ZERO);
                         Bukkit.getOnlinePlayers().forEach(player -> player.hideBossBar(bar));
@@ -601,6 +708,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         if (!started()) throw new IllegalArgumentException("The match must be in progress");
         if (pvp == enabled) return;
         pvp = enabled;
+        checkpointDirty = true;
         if (enabled && stage == GRACE) switchTo(UhcStage.PVP);
         if (started()) text.broadcast(enabled ? "match.pvp" : "match.pvp-disabled");
     }
@@ -646,9 +754,13 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                     }
                     text.broadcast("match.deathmatch");
                 }
-                case TIME_LIMIT -> finish(WinnerDecider.decide(session.participants(), true).orElse(List.of()), true);
+                case TIME_LIMIT -> finish(decideWinner(true).orElse(List.of()), true);
             }
         }
+    }
+
+    private Optional<List<Participant>> decideWinner(boolean timeExpired) {
+        return WinnerDecider.decide(session.participants(), timeExpired);
     }
 
     private void finish(Collection<Participant> winners, boolean announce) {
@@ -664,6 +776,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     }
 
     private void enterEnding() {
+        checkpoints.retire();
         scenarios.close();
         bodies.close();
         backpacks.close();
@@ -728,7 +841,9 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     }
 
     private void tickArrivals() {
+        if (arrivals.isEmpty()) return;
         int budget = rules.number(SCATTER_RATE);
+        int inFlight = (int) arrivals.values().stream().filter(arrival -> !arrival.idle()).count();
         for (var iterator = arrivals.entrySet().iterator(); iterator.hasNext();) {
             var entry = iterator.next();
             Player player = Bukkit.getPlayer(entry.getKey());
@@ -774,7 +889,8 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                 }
                 continue;
             }
-            if (budget <= 0) continue;
+            if (budget <= 0 || inFlight >= 4 * rules.number(SCATTER_RATE)) continue;
+            if (!arrival.idle()) continue;
             budget--;
             if (arrival.destination == null) {
                 if (arrival.search == null) {
@@ -787,7 +903,10 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                     arrival.search = new ScatterSearch(worlds.overworld(), 1, distance, rules.number(SCATTER_ATTEMPTS), others, arrival.preferred);
                 }
                 List<Location> result = arrival.search.tick();
-                if (result == null) continue;
+                if (result == null) {
+                    if (!arrival.search.idle()) inFlight++;
+                    continue;
+                }
                 if (result.isEmpty()) {
                     iterator.remove();
                     if (arrival.admit && !arrival.revive) session.teams().leave(player.getUniqueId());
@@ -800,6 +919,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
             Location target = arrival.destination;
             if (!target.getWorld().getWorldBorder().isInside(target)) target = worlds.center();
             arrival.teleport = player.teleportAsync(target, TeleportCause.PLUGIN);
+            inFlight++;
         }
     }
 
@@ -827,6 +947,13 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     @Override
     public void close() {
         session.logPendingResult();
+        try {
+            checkpoint();
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.WARNING, "Could not capture final UHC checkpoint", failure);
+        } finally {
+            checkpoints.close();
+        }
         scenarios.close();
         heads.close();
         bodies.close();
@@ -837,7 +964,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
             // Paper releases plugin-scoped visibility on disable. Resyncing would hide players again.
             if (plugin.isEnabled()) session.spectators().remove(player);
         }
-        if (worlds != null && !cleaned) worlds.shutdown();
+        if (worlds != null && !cleaned && !started() && (!recovered || checkpoints.retired())) worlds.shutdown();
     }
 
     private static final class Arrival {

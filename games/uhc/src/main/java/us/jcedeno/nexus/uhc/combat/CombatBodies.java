@@ -57,16 +57,44 @@ public final class CombatBodies implements AutoCloseable {
         offline.put(owner, new Offline(snapshot, position.clone(), mannequin, chunk, health));
     }
 
+    /** Restores saved gear immediately and spawns an offline body after its chunk is ready. */
+    public void restore(UUID owner, PlayerSnapshot snapshot, double health, boolean spawnBody, Component label) {
+        Location at = snapshot.location();
+        disconnect(owner, snapshot, health, at, false, label);
+        if (!spawnBody) return;
+        Offline pending = offline.get(owner);
+        at.getWorld().getChunkAtAsync(at, false).whenComplete((chunk, error) -> {
+            if (error == null && chunk != null && offline.get(owner) == pending) {
+                disconnect(owner, snapshot, pending.health(), at, true, label);
+            }
+        });
+    }
+
+    /** Reads authoritative offline state without removing it. */
+    public Recovery snapshot(UUID player) {
+        Offline entry = offline.get(player);
+        if (entry == null) return null;
+        double health = entry.body() == null ? entry.health() : entry.body().getHealth();
+        return new Recovery(entry.snapshot(), entry.location().clone(), health);
+    }
+
+    /** Whether this player left an attackable body behind. */
+    public boolean hasBody(UUID player) {
+        Offline entry = offline.get(player);
+        return entry != null && entry.body() != null;
+    }
+
+    /** Number of attackable bodies currently loaded. */
+    public int bodyCount() { return entityOwners.size(); }
+
     /** Finds the owner of a combat body. */
     public UUID owner(UUID entity) { return entityOwners.get(entity); }
 
     /** Takes a disconnect snapshot and despawns the body without dropping gear. */
     public Recovery recover(UUID player) {
-        Offline entry = offline.get(player);
-        if (entry == null) return null;
-        double health = entry.body() == null ? entry.health() : entry.body().getHealth();
+        Recovery recovered = snapshot(player);
         remove(player);
-        return new Recovery(entry.snapshot(), entry.location().clone(), health);
+        return recovered;
     }
 
     /** Removes a body and takes ownership of its inventory for death-loot processing. */

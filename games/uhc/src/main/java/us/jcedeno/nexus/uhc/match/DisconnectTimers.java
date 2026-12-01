@@ -11,7 +11,15 @@ public final class DisconnectTimers {
 
     /** Records when an offline participant becomes ineligible to reconnect. */
     public void disconnect(UUID player, long nowNanos, int graceSeconds) {
-        deadlines.put(player, nowNanos + graceSeconds * 1_000_000_000L);
+        restore(player, nowNanos, graceSeconds * 1_000_000_000L);
+    }
+
+    void restore(UUID player, long nowNanos, long remainingNanos) {
+        deadlines.put(player, nowNanos + remainingNanos);
+    }
+
+    long remaining(UUID player, long nowNanos) {
+        return Math.max(0, deadlines.getOrDefault(player, nowNanos) - nowNanos);
     }
 
     /** Removes a deadline after reconnect or elimination. */

@@ -132,6 +132,23 @@ public final class ScenarioManager implements AutoCloseable {
         }
     }
 
+    /** Captures state for enabled scenarios that need it after a restart. */
+    public Map<String, Map<String, String>> snapshot() {
+        var states = new LinkedHashMap<String, Map<String, String>>();
+        enabled.keySet().forEach(id -> {
+            Map<String, String> state = require(id).snapshot();
+            if (!state.isEmpty()) states.put(id, Map.copyOf(state));
+        });
+        return states;
+    }
+
+    /** Restores state only for scenarios enabled by the saved selection. */
+    public void restore(Map<String, Map<String, String>> states) {
+        states.forEach((id, state) -> {
+            if (enabled(id)) require(id).restore(state);
+        });
+    }
+
     @Override
     public void close() {
         List.copyOf(enabled.keySet()).reversed().forEach(this::disable);

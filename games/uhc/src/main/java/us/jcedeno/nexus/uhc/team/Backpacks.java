@@ -11,6 +11,7 @@ import org.bukkit.entity.HumanEntity;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import us.jcedeno.nexus.game.team.Team;
+import us.jcedeno.nexus.uhc.combat.PlayerSnapshot;
 
 /** Team-only shared inventories with optional scenario-controlled availability. */
 public final class Backpacks implements AutoCloseable {
@@ -23,6 +24,22 @@ public final class Backpacks implements AutoCloseable {
 
     /** Finds a previously created backpack. */
     public Optional<Inventory> existing(Team team) { return Optional.ofNullable(storage.get(team.id())); }
+
+    /** Encodes shared storage on the server thread. */
+    public Map<String, String> snapshot() {
+        var items = new HashMap<String, String>();
+        storage.forEach((team, inventory) -> items.put(team, PlayerSnapshot.encodeItems(inventory.getContents())));
+        return items;
+    }
+
+    /** Restores storage for the saved team IDs. */
+    public void restore(Map<String, String> saved, Component title) {
+        saved.forEach((team, encoded) -> {
+            var inventory = Bukkit.createInventory(null, 27, title);
+            inventory.setContents(PlayerSnapshot.decodeItems(encoded));
+            storage.put(team, inventory);
+        });
+    }
 
     /** Closes all open views while retaining each team's items. */
     public void closeViews() { storage.values().forEach(Backpacks::closeViewers); }

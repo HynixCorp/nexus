@@ -48,6 +48,7 @@ public enum Rule {
     LATE_JOIN("late-join-seconds", "Late join window (seconds)", 0, 86400),
     DQ("disconnect-dq-seconds", "Offline disqualification (seconds)", 1, 7200),
     BODY("combat-log-body", "Combat log bodies"),
+    CHECKPOINT("checkpoint-seconds", "Recovery checkpoint interval (seconds)", 5, 300),
     BACKPACKS("backpacks", "Team backpacks"),
     WHITELIST("whitelist", "Whitelist at boot"),
     ORE_ALERT("ore-alert-count", "Diamond alert threshold", 1, 64),

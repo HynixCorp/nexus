@@ -96,6 +96,9 @@ public final class ScatterBatch {
         search = null;
     }
 
+    /** Number of outstanding teleports and terrain searches. */
+    public int inFlight() { return teleports.size() + (search == null || search.idle() ? 0 : 1); }
+
     /** Overall scatter progress, including terrain search and teleports. */
     public double progress() { return total == 0 ? 1 : (placements.size() + completed) / (2.0 * total); }
 

@@ -91,6 +91,44 @@ public final class UhcSession implements GameSession {
         publishSlots();
     }
 
+    Saved snapshot() {
+        long now = System.nanoTime();
+        var entrants = roster.values().stream().filter(entrant -> entrant.state != SPECTATING).map(entrant -> {
+            var hits = new LinkedHashMap<UUID, Long>();
+            entrant.hits.forEach((id, at) -> {
+                if (ticks - at <= KILL_CREDIT_TICKS) hits.put(id, at - startedAt);
+            });
+            return new SavedEntrant(entrant.uuid, entrant.name, entrant.state, Map.copyOf(entrant.stats), hits,
+                    entrant.damageDealt, entrant.damageTaken, deadlines.remaining(entrant.uuid, now));
+        }).toList();
+        return new Saved(resultId, ticks - startedAt, entrants);
+    }
+
+    void restore(Saved saved) {
+        resultId = java.util.Objects.requireNonNull(saved.resultId());
+        ticks = saved.elapsedTicks();
+        startedAt = 0;
+        started = true;
+        long now = System.nanoTime();
+        for (SavedEntrant entry : saved.entrants()) {
+            var entrant = new Entrant(entry.uuid(), entry.name());
+            entrant.state = entry.state() == ALIVE ? DISCONNECTED : entry.state();
+            entrant.stats.putAll(entry.stats());
+            entrant.hits.putAll(entry.hits());
+            entrant.damageDealt = entry.damageDealt();
+            entrant.damageTaken = entry.damageTaken();
+            roster.put(entrant.uuid, entrant);
+            if (entrant.state == DISCONNECTED) {
+                long remaining = entry.state() == ALIVE ? rules.number(Rule.DQ) * 1_000_000_000L : entry.remainingNanos();
+                deadlines.restore(entrant.uuid, now, remaining);
+            }
+        }
+    }
+
+    record Saved(UUID resultId, long elapsedTicks, List<SavedEntrant> entrants) {}
+    record SavedEntrant(UUID uuid, String name, Participant.State state, Map<String, Long> stats, Map<UUID, Long> hits,
+                        double damageDealt, double damageTaken, long remainingNanos) {}
+
     /** Drives the active phase. The owning match registers the tick callback. */
     public void tick() {
         ticks++;
@@ -361,8 +399,12 @@ public final class UhcSession implements GameSession {
         private double damageTaken;
 
         private Entrant(Player player) {
-            uuid = player.getUniqueId();
-            name = player.getName();
+            this(player.getUniqueId(), player.getName());
+        }
+
+        private Entrant(UUID uuid, String name) {
+            this.uuid = uuid;
+            this.name = name;
         }
 
         @Override public UUID uuid() { return uuid; }
@@ -373,6 +415,14 @@ public final class UhcSession implements GameSession {
         @Override public State state() { return state; }
         @Override public Optional<us.jcedeno.nexus.game.team.Team> team() { return teams.teamOf(uuid); }
         @Override public int kills() { return Math.toIntExact(stats.getOrDefault("kills", 0L)); }
+
+        @Override public long stat(String key) {
+            return switch (key) {
+                case "damage_dealt" -> (long) damageDealt;
+                case "damage_taken" -> (long) damageTaken;
+                default -> stats.getOrDefault(key, 0L);
+            };
+        }
 
         private PlayerRef ref() { return PlayerRef.newBuilder().setUuid(uuid.toString()).setName(name).build(); }
     }

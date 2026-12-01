@@ -115,6 +115,10 @@ public final class MatchCommands {
                         "players", match.session().alive().size(), "max", match.rules().maxPlayers(),
                         "pvp", status(sender, match.pvpEnabled()));
             }
+            case "debug" -> {
+                requireHost(sender);
+                match.debug(sender);
+            }
             case "pvp" -> {
                 requireHost(sender);
                 switch (sub(Arrays.copyOfRange(args, 1, args.length), "")) {

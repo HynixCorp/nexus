@@ -29,6 +29,7 @@ uhc:
     deathmatch: "Deathmatch"
     time-limit: "Time limit"
   match:
+    resumed: "<yellow>Match recovered at <time>."
     countdown: "<prefix><yellow>Match starts in <time> seconds."
     countdown-cancelled: "<prefix><yellow>Countdown cancelled. Waiting for players."
     grace: "<prefix><green>Scatter is complete. PvP begins in <time> seconds."
@@ -74,6 +75,8 @@ uhc:
     stage-blocked: "<red>Start is available in the lobby."
     roster-blocked: "<red>Waiting for more players."
     draining: "<red>This server is preparing to shut down."
+    debug-tick: "<gold><stage> <gray>• TPS <white><tps> <gray>• MSPT <white><mspt> <gray>• UHC tick mean/max <white><mean>/<max> ms"
+    debug-work: "<gray>HUD <white><hud> ms <gray>• Checkpoint capture/write <white><capture>/<write> ms<newline><gray>Bodies <white><bodies> <gray>• Chunk requests <white><pregen> <gray>• Scatter requests <white><scatter> <gray>• Arrivals <white><arrivals> <gray>• Scenarios <white><scenarios> <gray>• Online/playing <white><online>/<players>"
     status: "<gold><stage> <gray>• <white><players>/<max> <gray>in contention • PvP <pvp>"
     presets: "<gold>Saved presets <white><names>"
     preset-saved: "<prefix><green>Saved preset <name>."
@@ -155,7 +158,7 @@ uhc:
     helpop-reply: "<gold>[Staff] <white><staff><gray> » <message>"
     helpop-sent: "<prefix><green>Message sent."
   usage:
-    uhc: "<yellow>/uhc rules | start | cancel | status | set | heal | pvp | preset"
+    uhc: "<yellow>/uhc rules | start | cancel | status | debug | set | heal | pvp | preset"
     pvp: "<yellow>/uhc pvp on | off"
     preset: "<yellow>/uhc preset list | save [name] | load [name]"
     scenarios: "<yellow>/scenarios list | explain [id] | toggle [id]"
@@ -206,6 +209,7 @@ uhc:
     late-join-seconds: "<gold>Late join window (seconds)"
     disconnect-dq-seconds: "<gold>Offline disqualification (seconds)"
     combat-log-body: "<gold>Combat log bodies"
+    checkpoint-seconds: "<gold>Recovery checkpoint interval (seconds)"
     backpacks: "<gold>Team backpacks"
     whitelist: "<gold>Whitelist at boot"
     ore-alert-count: "<gold>Diamond alert threshold"

@@ -1,6 +1,7 @@
 package us.jcedeno.nexus.uhc.scenario;
 
 import java.util.List;
+import java.util.Map;
 import org.bukkit.Material;
 import org.bukkit.event.Listener;
 
@@ -24,5 +25,11 @@ public interface Scenario {
 
     default void enable(ScenarioContext context) {}
     default void disable() {}
+    /** Small detached state that the scenario needs to resume a match. */
+    default Map<String, String> snapshot() { return Map.of(); }
+
+    /** Applies persisted state before gameplay resumes. */
+    default void restore(Map<String, String> state) {}
+
     default List<Listener> listeners() { return List.of(); }
 }

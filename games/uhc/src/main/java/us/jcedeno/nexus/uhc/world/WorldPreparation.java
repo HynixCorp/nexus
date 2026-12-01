@@ -30,11 +30,14 @@ public final class WorldPreparation {
     private int floor;
     private boolean created;
     private boolean centerReady;
+    private int admissionPerTick;
+    private int ticks;
 
     /** Creates a preparation task without requesting any chunks yet. */
     public WorldPreparation(MatchWorlds worlds, UhcSettings rules) {
         this.worlds = worlds;
         this.rules = rules;
+        admissionPerTick = rules.number(PREGEN_IN_FLIGHT);
         double radius = rules.number(BORDER_START) / 2.0;
         firstChunk = Math.floorDiv((int) Math.floor(-radius), 16);
         chunkWidth = Math.floorDiv((int) Math.ceil(radius) - 1, 16) - firstChunk + 1;
@@ -62,8 +65,17 @@ public final class WorldPreparation {
             }
         }
         int total = chunkWidth * chunkWidth;
-        if (Bukkit.getAverageTickTime() < rules.number(PREGEN_MSPT) && Bukkit.getTPS()[0] >= 17.0) {
-            while (submitted < total && generation.size() < rules.number(PREGEN_IN_FLIGHT)) {
+        if (ticks++ % 20 == 0) {
+            double mspt = Bukkit.getAverageTickTime();
+            double tps = Bukkit.getTPS()[0];
+            int maximum = rules.number(PREGEN_IN_FLIGHT);
+            if (mspt >= rules.number(PREGEN_MSPT) || tps < 17.0) admissionPerTick = 0;
+            else if (mspt >= rules.number(PREGEN_MSPT) * 0.8) admissionPerTick = Math.max(1, maximum / 4);
+            else admissionPerTick = maximum;
+        }
+        if (admissionPerTick > 0) {
+            int allowed = Math.min(admissionPerTick, rules.number(PREGEN_IN_FLIGHT) - generation.size());
+            while (submitted < total && allowed-- > 0) {
                 int x = firstChunk + submitted % chunkWidth;
                 int z = firstChunk + submitted / chunkWidth;
                 generation.add(worlds.overworld().getChunkAtAsync(x, z, true));
@@ -72,6 +84,9 @@ public final class WorldPreparation {
         }
         return completed == total;
     }
+
+    /** Number of in-flight border chunk requests. */
+    public int inFlight() { return generation.size(); }
 
     /** Overall completion fraction, including the initial center work. */
     public double progress() {
