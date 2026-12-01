@@ -201,7 +201,7 @@ Only the leader of a chosen team can invite. `/team leader` hands leadership to 
 
 `/uhc inventory export` writes a living contender's 41 inventory slots to `plugins/NexusUHC/inventories/<name>.inv`. `import` replaces a contender's inventory from that file. Use it to hand out a prepared kit or to return items after a ruling.
 
-The `/spec` picker lists living contenders by team. Left-click a head to teleport beside that player and right-click to follow their view. Paper cancels inventory clicks from players in spectator mode before plugins see them, and the shared Nexus menus ignore cancelled clicks. The picker handles its own clicks, so it works for spectators. The other menus (`/host`, the `/scenarios` toggles and rule pages) do not respond while a host or moderator is spectating, so use the equivalent commands from `/mod` mode.
+The `/spec` picker lists living contenders by team. Left-click a head to teleport beside that player and right-click to follow their view. Paper cancels inventory clicks from players in spectator mode before plugins see them. The picker and the shared Nexus menus (`/host`, the `/scenarios` toggles and rule pages) handle those clicks anyway, so they work while a host or moderator is spectating.
 
 `/staffnear` lists up to 20 contenders within `staff-near-radius` blocks of the moderator or of the named player, nearest first.
 
