@@ -6,11 +6,13 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 	"unicode"
 
 	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func printResponse(out io.Writer, format string, message proto.Message) error {
@@ -47,7 +49,22 @@ func printResponse(out io.Writer, format string, message proto.Message) error {
 			}
 		}
 	}
+	profileRows := func(p *v1.PlayerProfile) {
+		row("UUID", "NAME", "PLAN", "ROLES", "LAST SEEN")
+		if p != nil {
+			row(p.Uuid, p.Name, p.Plan, roleList(p.Roles), timestamp(p.LastSeen))
+		}
+	}
 	switch value := message.(type) {
+	case *v1.GetProfileResponse:
+		profileRows(value.Profile)
+	case *v1.SetPlayerRolesResponse:
+		profileRows(value.Profile)
+	case *v1.ListStaffResponse:
+		row("UUID", "NAME", "ROLES", "LAST SEEN", "CHANGED", "CHANGED BY")
+		for _, m := range value.Staff {
+			row(m.Uuid, m.Name, roleList(m.Roles), timestamp(m.LastSeen), timestamp(m.UpdatedAt), m.UpdatedBy)
+		}
 	case *v1.ListServersResponse:
 		serverRows(value.Servers...)
 		if value.NextPageToken != "" {
@@ -89,3 +106,17 @@ func printResponse(out io.Writer, format string, message proto.Message) error {
 }
 
 func number(n int32) string { return strconv.FormatInt(int64(n), 10) }
+
+func roleList(roles []string) string {
+	if len(roles) == 0 {
+		return "-"
+	}
+	return strings.Join(roles, ",")
+}
+
+func timestamp(at *timestamppb.Timestamp) string {
+	if at == nil {
+		return "-"
+	}
+	return at.AsTime().UTC().Format(time.RFC3339)
+}

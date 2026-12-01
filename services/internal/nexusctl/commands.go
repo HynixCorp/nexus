@@ -28,6 +28,12 @@ func apiCommand(name string, opts *options, stderr io.Writer) (command, prepareO
 		return newCommand(name, "", opts, stderr), listTemplates
 	case "queues", "queues list":
 		return newCommand(name, "", opts, stderr), listQueues
+	case "players roles get":
+		return newCommand(name, " UUID", opts, stderr), getRoles
+	case "players roles set":
+		return newCommand(name, " UUID [ROLE ...]", opts, stderr), setRoles
+	case "staff list":
+		return newCommand(name, "", opts, stderr), listStaff
 	default:
 		return command{}, nil
 	}
@@ -187,5 +193,61 @@ func listQueues(c command, args []string) (operation, error) {
 	}
 	return func(ctx context.Context, a api) (proto.Message, error) {
 		return response(a.queue.GetQueues(ctx, connect.NewRequest(&v1.GetQueuesRequest{})))
+	}, nil
+}
+
+func getRoles(c command, args []string) (operation, error) {
+	if err := parse(c, args, 1); err != nil {
+		return nil, err
+	}
+	id := c.arg()
+	if strings.TrimSpace(id) == "" {
+		return nil, errors.New("player UUID is required")
+	}
+	return func(ctx context.Context, a api) (proto.Message, error) {
+		return response(a.player.GetProfile(ctx, connect.NewRequest(&v1.GetProfileRequest{Uuid: id})))
+	}, nil
+}
+
+// setRoles replaces a player's complete role set. Removing every role takes
+// -clear, so a forgotten argument cannot demote someone.
+func setRoles(c command, args []string) (operation, error) {
+	req := &v1.SetPlayerRolesRequest{}
+	c.flags.StringVar(&req.Reason, "reason", "", "note kept in the audit log")
+	clear := c.flags.Bool("clear", false, "remove every role")
+	if err := c.flags.Parse(args); err != nil {
+		return nil, err
+	}
+	if c.flags.NArg() == 0 || strings.TrimSpace(c.arg()) == "" {
+		return nil, errors.New("player UUID is required; run with -h for usage")
+	}
+	req.Uuid = c.arg()
+	for _, value := range c.flags.Args()[1:] {
+		for _, role := range strings.Split(value, ",") {
+			if role = strings.TrimSpace(role); role == "" {
+				return nil, errors.New("role names must not be empty")
+			}
+			req.Roles = append(req.Roles, role)
+		}
+	}
+	switch {
+	case *clear && len(req.Roles) > 0:
+		return nil, errors.New("-clear cannot be combined with roles")
+	case !*clear && len(req.Roles) == 0:
+		return nil, errors.New("name the complete role set (admin, moderator, host), or pass -clear to remove every role")
+	}
+	return func(ctx context.Context, a api) (proto.Message, error) {
+		return response(a.player.SetPlayerRoles(ctx, connect.NewRequest(req)))
+	}, nil
+}
+
+func listStaff(c command, args []string) (operation, error) {
+	req := &v1.ListStaffRequest{}
+	c.flags.StringVar(&req.Role, "role", "", "only players holding this role")
+	if err := parse(c, args, 0); err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, a api) (proto.Message, error) {
+		return response(a.player.ListStaff(ctx, connect.NewRequest(req)))
 	}, nil
 }

@@ -23,6 +23,8 @@ Commands:
   servers list|get|create|start|stop|delete|resolve
   templates list
   queues [list]
+  players roles get|set
+  staff list
   tokens mint|keygen
 
 Use <command> -h for command options. Put options before positional arguments.
@@ -49,6 +51,7 @@ type api struct {
 	server   nexusv1connect.ServerServiceClient
 	template nexusv1connect.TemplateServiceClient
 	queue    nexusv1connect.MatchmakingServiceClient
+	player   nexusv1connect.PlayerServiceClient
 }
 
 type operation func(context.Context, api) (proto.Message, error)
@@ -133,7 +136,15 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 func commandName(args []string) (string, []string) {
 	group, args := args[0], args[1:]
 	switch group {
-	case "servers", "templates", "tokens", "queues":
+	case "servers", "templates", "tokens", "queues", "staff":
+		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+			return group + " " + args[0], args[1:]
+		}
+	case "players":
+		// "players roles get|set" is a three-word command.
+		if len(args) > 1 && args[0] == "roles" && !strings.HasPrefix(args[1], "-") {
+			return "players roles " + args[1], args[2:]
+		}
 		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 			return group + " " + args[0], args[1:]
 		}
@@ -183,5 +194,6 @@ func newAPI(o options, token string) (api, error) {
 		server:   nexusv1connect.NewServerServiceClient(client, o.baseURL, auth),
 		template: nexusv1connect.NewTemplateServiceClient(client, o.baseURL, auth),
 		queue:    nexusv1connect.NewMatchmakingServiceClient(client, o.baseURL, auth),
+		player:   nexusv1connect.NewPlayerServiceClient(client, o.baseURL, auth),
 	}, nil
 }
