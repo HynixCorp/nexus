@@ -1,0 +1,5 @@
+description: "<gray>Death loot goes into marked chests until the floating countdown expires and they explode."
+seconds: 30
+power: 4
+damage-blocks: true
+countdown-prefix: "<red>Timebomb "

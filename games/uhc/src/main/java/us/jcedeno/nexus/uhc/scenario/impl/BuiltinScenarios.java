@@ -16,6 +16,7 @@ public final class BuiltinScenarios {
                 new BleedingSweets(),
                 new BloodDiamonds(),
                 new BloodGold(),
+                new Bomberman(),
                 new Bowless(),
                 new CatEyes(),
                 new CutClean(),
@@ -36,6 +37,7 @@ public final class BuiltinScenarios {
                 new Kings(),
                 new Limitations(),
                 new LuckyLeaves(),
+                new NineSlots(),
                 new NoClean(),
                 new NoFall(),
                 new RewardingLongshots(),
@@ -46,10 +48,12 @@ public final class BuiltinScenarios {
                 new Switcheroo(),
                 new ThunderKill(),
                 new Timber(),
+                new Timebomb(),
                 new TripleOres(),
                 new Unbreakable(),
                 new VanillaPlus(),
                 new VeinMiner(),
+                new Webcage(),
                 new XPHunter());
     }
 }
