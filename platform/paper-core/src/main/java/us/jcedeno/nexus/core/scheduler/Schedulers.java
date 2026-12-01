@@ -33,7 +33,8 @@ public final class Schedulers {
         var lifecycle = new Lifecycle(core);
         var server = core.getServer();
         server.getPluginManager().registerEvents(lifecycle, core);
-        server.getScheduler().runTaskTimer(core, lifecycle::checkCancelled, 1, 1);
+        // Keep the observer running when Bukkit cancels all of NexusCore's legacy tasks.
+        server.getGlobalRegionScheduler().runAtFixedRate(core, ignored -> lifecycle.checkCancelled(), 1, 1);
     }
 
     /** Runs on the main thread and returns completion, including any exception from the action. */

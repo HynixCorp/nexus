@@ -9,9 +9,12 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.event.Listener;
@@ -31,12 +34,19 @@ class SchedulersTest {
     private final Plugin core = plugin();
     private final Plugin game = plugin();
     private Schedulers.Lifecycle lifecycle;
+    private Consumer<ScheduledTask> checkCancelled;
 
     @BeforeEach
     void installTracker() {
         var manager = mock(PluginManager.class);
+        var globalScheduler = mock(GlobalRegionScheduler.class);
         when(server.getPluginManager()).thenReturn(manager);
         when(server.getScheduler()).thenReturn(scheduler);
+        when(server.getGlobalRegionScheduler()).thenReturn(globalScheduler);
+        when(globalScheduler.runAtFixedRate(eq(core), any(), eq(1L), eq(1L))).thenAnswer(call -> {
+            checkCancelled = call.getArgument(1);
+            return null;
+        });
         Schedulers.initialize(core);
         var listener = ArgumentCaptor.forClass(Listener.class);
         verify(manager).registerEvents(listener.capture(), eq(core));
@@ -64,7 +74,7 @@ class SchedulersTest {
 
             when(syncTask.isCancelled()).thenReturn(true);
             when(asyncTask.isCancelled()).thenReturn(true);
-            lifecycle.checkCancelled();
+            checkCancelled.accept(null);
 
             assertThatThrownBy(sync::join).isInstanceOf(CancellationException.class);
             assertThatThrownBy(async::join).isInstanceOf(CancellationException.class);
