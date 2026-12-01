@@ -23,9 +23,11 @@ const (
 	// SubjectPunishment carries enforcement updates to proxies and game servers.
 	SubjectPunishment = "nexus.moderation.punishment"
 	// SubjectReport carries new report notifications without private context.
-	SubjectReport  = "nexus.moderation.report"
-	observationAge = 30 * 24 * time.Hour
-	maxAlts        = 100
+	SubjectReport = "nexus.moderation.report"
+	// SubjectStaffChat carries audited staff messages to proxies.
+	SubjectStaffChat = "nexus.moderation.staff-chat"
+	observationAge   = 30 * 24 * time.Hour
+	maxAlts          = 100
 )
 
 var (
@@ -132,6 +134,9 @@ func auditTarget(msg any) string {
 	if r, ok := msg.(interface{ GetTargetUuid() string }); ok && raw == "" {
 		raw = r.GetTargetUuid()
 	}
+	if raw == "" {
+		return ""
+	}
 	id, _ := parseID(raw)
 	return id
 }
@@ -177,7 +182,12 @@ func (s *service) rpcFailure(ctx context.Context, err error) error {
 		return rpcError(connect.CodeDeadlineExceeded, "request deadline exceeded")
 	default:
 		// Database error details can contain report text or an IP digest.
-		s.log.ErrorContext(ctx, "moderation operation failed", "error_type", fmt.Sprintf("%T", err))
+		var sqlState interface{ SQLState() string }
+		if errors.As(err, &sqlState) {
+			s.log.ErrorContext(ctx, "moderation database operation failed", "sqlstate", sqlState.SQLState())
+		} else {
+			s.log.ErrorContext(ctx, "moderation operation failed", "error_type", fmt.Sprintf("%T", err))
+		}
 		return rpcError(connect.CodeInternal, "moderation operation failed")
 	}
 }

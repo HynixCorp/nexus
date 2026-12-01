@@ -1747,18 +1747,116 @@ func (x *ReportEvent) GetServerId() string {
 	return ""
 }
 
-// Binary protobuf on nexus.moderation.staff-chat (trusted Velocity proxies -> proxies).
+type SendStaffChatRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SenderName    string                 `protobuf:"bytes,1,opt,name=sender_name,json=senderName,proto3" json:"sender_name,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	ActorUuid     string                 `protobuf:"bytes,3,opt,name=actor_uuid,json=actorUuid,proto3" json:"actor_uuid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendStaffChatRequest) Reset() {
+	*x = SendStaffChatRequest{}
+	mi := &file_nexus_v1_moderation_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendStaffChatRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendStaffChatRequest) ProtoMessage() {}
+
+func (x *SendStaffChatRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_moderation_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendStaffChatRequest.ProtoReflect.Descriptor instead.
+func (*SendStaffChatRequest) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *SendStaffChatRequest) GetSenderName() string {
+	if x != nil {
+		return x.SenderName
+	}
+	return ""
+}
+
+func (x *SendStaffChatRequest) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *SendStaffChatRequest) GetActorUuid() string {
+	if x != nil {
+		return x.ActorUuid
+	}
+	return ""
+}
+
+type SendStaffChatResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendStaffChatResponse) Reset() {
+	*x = SendStaffChatResponse{}
+	mi := &file_nexus_v1_moderation_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendStaffChatResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendStaffChatResponse) ProtoMessage() {}
+
+func (x *SendStaffChatResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_moderation_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendStaffChatResponse.ProtoReflect.Descriptor instead.
+func (*SendStaffChatResponse) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{24}
+}
+
+// Binary protobuf on nexus.moderation.staff-chat (control plane -> proxies).
 type StaffChatEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SenderName    string                 `protobuf:"bytes,1,opt,name=sender_name,json=senderName,proto3" json:"sender_name,omitempty"`
 	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	EventId       string                 `protobuf:"bytes,3,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	SentAt        *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=sent_at,json=sentAt,proto3" json:"sent_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StaffChatEvent) Reset() {
 	*x = StaffChatEvent{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[23]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1770,7 +1868,7 @@ func (x *StaffChatEvent) String() string {
 func (*StaffChatEvent) ProtoMessage() {}
 
 func (x *StaffChatEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[23]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1783,7 +1881,7 @@ func (x *StaffChatEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StaffChatEvent.ProtoReflect.Descriptor instead.
 func (*StaffChatEvent) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{23}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *StaffChatEvent) GetSenderName() string {
@@ -1798,6 +1896,20 @@ func (x *StaffChatEvent) GetMessage() string {
 		return x.Message
 	}
 	return ""
+}
+
+func (x *StaffChatEvent) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *StaffChatEvent) GetSentAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SentAt
+	}
+	return nil
 }
 
 var File_nexus_v1_moderation_proto protoreflect.FileDescriptor
@@ -1957,11 +2069,20 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"\vtarget_uuid\x18\x02 \x01(\tR\n" +
 	"targetUuid\x124\n" +
 	"\bcategory\x18\x03 \x01(\x0e2\x18.nexus.v1.ReportCategoryR\bcategory\x12\x1b\n" +
-	"\tserver_id\x18\x04 \x01(\tR\bserverId\"K\n" +
+	"\tserver_id\x18\x04 \x01(\tR\bserverId\"p\n" +
+	"\x14SendStaffChatRequest\x12\x1f\n" +
+	"\vsender_name\x18\x01 \x01(\tR\n" +
+	"senderName\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12\x1d\n" +
+	"\n" +
+	"actor_uuid\x18\x03 \x01(\tR\tactorUuid\"\x17\n" +
+	"\x15SendStaffChatResponse\"\x9b\x01\n" +
 	"\x0eStaffChatEvent\x12\x1f\n" +
 	"\vsender_name\x18\x01 \x01(\tR\n" +
 	"senderName\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage*\xd3\x01\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12\x19\n" +
+	"\bevent_id\x18\x03 \x01(\tR\aeventId\x123\n" +
+	"\asent_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x06sentAt*\xd3\x01\n" +
 	"\x0ePunishmentKind\x12\x1f\n" +
 	"\x1bPUNISHMENT_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13PUNISHMENT_KIND_BAN\x10\x01\x12\x1b\n" +
@@ -1980,7 +2101,7 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"\x18REPORT_STATE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11REPORT_STATE_OPEN\x10\x01\x12\x18\n" +
 	"\x14REPORT_STATE_CLAIMED\x10\x02\x12\x19\n" +
-	"\x15REPORT_STATE_RESOLVED\x10\x032\xe9\x05\n" +
+	"\x15REPORT_STATE_RESOLVED\x10\x032\xbb\x06\n" +
 	"\x11ModerationService\x12V\n" +
 	"\x0fIssuePunishment\x12 .nexus.v1.IssuePunishmentRequest\x1a!.nexus.v1.IssuePunishmentResponse\x12Y\n" +
 	"\x10RevokePunishment\x12!.nexus.v1.RevokePunishmentRequest\x1a\".nexus.v1.RevokePunishmentResponse\x12e\n" +
@@ -1990,7 +2111,8 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"\fCreateReport\x12\x1d.nexus.v1.CreateReportRequest\x1a\x1e.nexus.v1.CreateReportResponse\x12J\n" +
 	"\vListReports\x12\x1c.nexus.v1.ListReportsRequest\x1a\x1d.nexus.v1.ListReportsResponse\x12J\n" +
 	"\vClaimReport\x12\x1c.nexus.v1.ClaimReportRequest\x1a\x1d.nexus.v1.ClaimReportResponse\x12P\n" +
-	"\rResolveReport\x12\x1e.nexus.v1.ResolveReportRequest\x1a\x1f.nexus.v1.ResolveReportResponseB\x9c\x01\n" +
+	"\rResolveReport\x12\x1e.nexus.v1.ResolveReportRequest\x1a\x1f.nexus.v1.ResolveReportResponse\x12P\n" +
+	"\rSendStaffChat\x12\x1e.nexus.v1.SendStaffChatRequest\x1a\x1f.nexus.v1.SendStaffChatResponseB\x9c\x01\n" +
 	"\fcom.nexus.v1B\x0fModerationProtoP\x01Z:github.com/InfinityZ25/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
 
 var (
@@ -2006,7 +2128,7 @@ func file_nexus_v1_moderation_proto_rawDescGZIP() []byte {
 }
 
 var file_nexus_v1_moderation_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_nexus_v1_moderation_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_nexus_v1_moderation_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_nexus_v1_moderation_proto_goTypes = []any{
 	(PunishmentKind)(0),                  // 0: nexus.v1.PunishmentKind
 	(ReportCategory)(0),                  // 1: nexus.v1.ReportCategory
@@ -2034,29 +2156,31 @@ var file_nexus_v1_moderation_proto_goTypes = []any{
 	(*ResolveReportResponse)(nil),        // 23: nexus.v1.ResolveReportResponse
 	(*PunishmentEvent)(nil),              // 24: nexus.v1.PunishmentEvent
 	(*ReportEvent)(nil),                  // 25: nexus.v1.ReportEvent
-	(*StaffChatEvent)(nil),               // 26: nexus.v1.StaffChatEvent
-	(*timestamppb.Timestamp)(nil),        // 27: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),          // 28: google.protobuf.Duration
+	(*SendStaffChatRequest)(nil),         // 26: nexus.v1.SendStaffChatRequest
+	(*SendStaffChatResponse)(nil),        // 27: nexus.v1.SendStaffChatResponse
+	(*StaffChatEvent)(nil),               // 28: nexus.v1.StaffChatEvent
+	(*timestamppb.Timestamp)(nil),        // 29: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),          // 30: google.protobuf.Duration
 }
 var file_nexus_v1_moderation_proto_depIdxs = []int32{
 	0,  // 0: nexus.v1.Punishment.kind:type_name -> nexus.v1.PunishmentKind
-	27, // 1: nexus.v1.Punishment.issued_at:type_name -> google.protobuf.Timestamp
-	27, // 2: nexus.v1.Punishment.expires_at:type_name -> google.protobuf.Timestamp
-	27, // 3: nexus.v1.Punishment.revoked_at:type_name -> google.protobuf.Timestamp
+	29, // 1: nexus.v1.Punishment.issued_at:type_name -> google.protobuf.Timestamp
+	29, // 2: nexus.v1.Punishment.expires_at:type_name -> google.protobuf.Timestamp
+	29, // 3: nexus.v1.Punishment.revoked_at:type_name -> google.protobuf.Timestamp
 	0,  // 4: nexus.v1.IssuePunishmentRequest.kind:type_name -> nexus.v1.PunishmentKind
-	28, // 5: nexus.v1.IssuePunishmentRequest.duration:type_name -> google.protobuf.Duration
+	30, // 5: nexus.v1.IssuePunishmentRequest.duration:type_name -> google.protobuf.Duration
 	3,  // 6: nexus.v1.IssuePunishmentResponse.punishment:type_name -> nexus.v1.Punishment
 	0,  // 7: nexus.v1.RevokePunishmentRequest.kind:type_name -> nexus.v1.PunishmentKind
 	3,  // 8: nexus.v1.RevokePunishmentResponse.punishments:type_name -> nexus.v1.Punishment
 	3,  // 9: nexus.v1.GetActivePunishmentsResponse.punishments:type_name -> nexus.v1.Punishment
 	3,  // 10: nexus.v1.HistoryResponse.punishments:type_name -> nexus.v1.Punishment
-	27, // 11: nexus.v1.ModerationChatLine.at:type_name -> google.protobuf.Timestamp
+	29, // 11: nexus.v1.ModerationChatLine.at:type_name -> google.protobuf.Timestamp
 	1,  // 12: nexus.v1.Report.category:type_name -> nexus.v1.ReportCategory
 	14, // 13: nexus.v1.Report.chat_context:type_name -> nexus.v1.ModerationChatLine
 	2,  // 14: nexus.v1.Report.state:type_name -> nexus.v1.ReportState
-	27, // 15: nexus.v1.Report.created_at:type_name -> google.protobuf.Timestamp
-	27, // 16: nexus.v1.Report.claimed_at:type_name -> google.protobuf.Timestamp
-	27, // 17: nexus.v1.Report.resolved_at:type_name -> google.protobuf.Timestamp
+	29, // 15: nexus.v1.Report.created_at:type_name -> google.protobuf.Timestamp
+	29, // 16: nexus.v1.Report.claimed_at:type_name -> google.protobuf.Timestamp
+	29, // 17: nexus.v1.Report.resolved_at:type_name -> google.protobuf.Timestamp
 	1,  // 18: nexus.v1.CreateReportRequest.category:type_name -> nexus.v1.ReportCategory
 	14, // 19: nexus.v1.CreateReportRequest.chat_context:type_name -> nexus.v1.ModerationChatLine
 	15, // 20: nexus.v1.CreateReportResponse.report:type_name -> nexus.v1.Report
@@ -2066,29 +2190,32 @@ var file_nexus_v1_moderation_proto_depIdxs = []int32{
 	15, // 24: nexus.v1.ResolveReportResponse.report:type_name -> nexus.v1.Report
 	3,  // 25: nexus.v1.PunishmentEvent.punishment:type_name -> nexus.v1.Punishment
 	1,  // 26: nexus.v1.ReportEvent.category:type_name -> nexus.v1.ReportCategory
-	4,  // 27: nexus.v1.ModerationService.IssuePunishment:input_type -> nexus.v1.IssuePunishmentRequest
-	6,  // 28: nexus.v1.ModerationService.RevokePunishment:input_type -> nexus.v1.RevokePunishmentRequest
-	8,  // 29: nexus.v1.ModerationService.GetActivePunishments:input_type -> nexus.v1.GetActivePunishmentsRequest
-	10, // 30: nexus.v1.ModerationService.History:input_type -> nexus.v1.HistoryRequest
-	12, // 31: nexus.v1.ModerationService.FindAlts:input_type -> nexus.v1.FindAltsRequest
-	16, // 32: nexus.v1.ModerationService.CreateReport:input_type -> nexus.v1.CreateReportRequest
-	18, // 33: nexus.v1.ModerationService.ListReports:input_type -> nexus.v1.ListReportsRequest
-	20, // 34: nexus.v1.ModerationService.ClaimReport:input_type -> nexus.v1.ClaimReportRequest
-	22, // 35: nexus.v1.ModerationService.ResolveReport:input_type -> nexus.v1.ResolveReportRequest
-	5,  // 36: nexus.v1.ModerationService.IssuePunishment:output_type -> nexus.v1.IssuePunishmentResponse
-	7,  // 37: nexus.v1.ModerationService.RevokePunishment:output_type -> nexus.v1.RevokePunishmentResponse
-	9,  // 38: nexus.v1.ModerationService.GetActivePunishments:output_type -> nexus.v1.GetActivePunishmentsResponse
-	11, // 39: nexus.v1.ModerationService.History:output_type -> nexus.v1.HistoryResponse
-	13, // 40: nexus.v1.ModerationService.FindAlts:output_type -> nexus.v1.FindAltsResponse
-	17, // 41: nexus.v1.ModerationService.CreateReport:output_type -> nexus.v1.CreateReportResponse
-	19, // 42: nexus.v1.ModerationService.ListReports:output_type -> nexus.v1.ListReportsResponse
-	21, // 43: nexus.v1.ModerationService.ClaimReport:output_type -> nexus.v1.ClaimReportResponse
-	23, // 44: nexus.v1.ModerationService.ResolveReport:output_type -> nexus.v1.ResolveReportResponse
-	36, // [36:45] is the sub-list for method output_type
-	27, // [27:36] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+	29, // 27: nexus.v1.StaffChatEvent.sent_at:type_name -> google.protobuf.Timestamp
+	4,  // 28: nexus.v1.ModerationService.IssuePunishment:input_type -> nexus.v1.IssuePunishmentRequest
+	6,  // 29: nexus.v1.ModerationService.RevokePunishment:input_type -> nexus.v1.RevokePunishmentRequest
+	8,  // 30: nexus.v1.ModerationService.GetActivePunishments:input_type -> nexus.v1.GetActivePunishmentsRequest
+	10, // 31: nexus.v1.ModerationService.History:input_type -> nexus.v1.HistoryRequest
+	12, // 32: nexus.v1.ModerationService.FindAlts:input_type -> nexus.v1.FindAltsRequest
+	16, // 33: nexus.v1.ModerationService.CreateReport:input_type -> nexus.v1.CreateReportRequest
+	18, // 34: nexus.v1.ModerationService.ListReports:input_type -> nexus.v1.ListReportsRequest
+	20, // 35: nexus.v1.ModerationService.ClaimReport:input_type -> nexus.v1.ClaimReportRequest
+	22, // 36: nexus.v1.ModerationService.ResolveReport:input_type -> nexus.v1.ResolveReportRequest
+	26, // 37: nexus.v1.ModerationService.SendStaffChat:input_type -> nexus.v1.SendStaffChatRequest
+	5,  // 38: nexus.v1.ModerationService.IssuePunishment:output_type -> nexus.v1.IssuePunishmentResponse
+	7,  // 39: nexus.v1.ModerationService.RevokePunishment:output_type -> nexus.v1.RevokePunishmentResponse
+	9,  // 40: nexus.v1.ModerationService.GetActivePunishments:output_type -> nexus.v1.GetActivePunishmentsResponse
+	11, // 41: nexus.v1.ModerationService.History:output_type -> nexus.v1.HistoryResponse
+	13, // 42: nexus.v1.ModerationService.FindAlts:output_type -> nexus.v1.FindAltsResponse
+	17, // 43: nexus.v1.ModerationService.CreateReport:output_type -> nexus.v1.CreateReportResponse
+	19, // 44: nexus.v1.ModerationService.ListReports:output_type -> nexus.v1.ListReportsResponse
+	21, // 45: nexus.v1.ModerationService.ClaimReport:output_type -> nexus.v1.ClaimReportResponse
+	23, // 46: nexus.v1.ModerationService.ResolveReport:output_type -> nexus.v1.ResolveReportResponse
+	27, // 47: nexus.v1.ModerationService.SendStaffChat:output_type -> nexus.v1.SendStaffChatResponse
+	38, // [38:48] is the sub-list for method output_type
+	28, // [28:38] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_moderation_proto_init() }
@@ -2102,7 +2229,7 @@ func file_nexus_v1_moderation_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexus_v1_moderation_proto_rawDesc), len(file_nexus_v1_moderation_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   24,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -18,6 +18,7 @@ service ModerationService {
   rpc ListReports(ListReportsRequest) returns (ListReportsResponse);
   rpc ClaimReport(ClaimReportRequest) returns (ClaimReportResponse);
   rpc ResolveReport(ResolveReportRequest) returns (ResolveReportResponse);
+  rpc SendStaffChat(SendStaffChatRequest) returns (SendStaffChatResponse);
 }
 
 enum PunishmentKind {
@@ -219,8 +220,18 @@ message ReportEvent {
   string server_id = 4;
 }
 
-// Binary protobuf on nexus.moderation.staff-chat (trusted Velocity proxies -> proxies).
+message SendStaffChatRequest {
+  string sender_name = 1;
+  string message = 2;
+  string actor_uuid = 3;
+}
+
+message SendStaffChatResponse {}
+
+// Binary protobuf on nexus.moderation.staff-chat (control plane -> proxies).
 message StaffChatEvent {
   string sender_name = 1;
   string message = 2;
+  string event_id = 3;
+  google.protobuf.Timestamp sent_at = 4;
 }

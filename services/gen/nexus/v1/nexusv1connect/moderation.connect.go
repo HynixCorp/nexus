@@ -60,6 +60,9 @@ const (
 	// ModerationServiceResolveReportProcedure is the fully-qualified name of the ModerationService's
 	// ResolveReport RPC.
 	ModerationServiceResolveReportProcedure = "/nexus.v1.ModerationService/ResolveReport"
+	// ModerationServiceSendStaffChatProcedure is the fully-qualified name of the ModerationService's
+	// SendStaffChat RPC.
+	ModerationServiceSendStaffChatProcedure = "/nexus.v1.ModerationService/SendStaffChat"
 )
 
 // ModerationServiceClient is a client for the nexus.v1.ModerationService service.
@@ -73,6 +76,7 @@ type ModerationServiceClient interface {
 	ListReports(context.Context, *connect.Request[v1.ListReportsRequest]) (*connect.Response[v1.ListReportsResponse], error)
 	ClaimReport(context.Context, *connect.Request[v1.ClaimReportRequest]) (*connect.Response[v1.ClaimReportResponse], error)
 	ResolveReport(context.Context, *connect.Request[v1.ResolveReportRequest]) (*connect.Response[v1.ResolveReportResponse], error)
+	SendStaffChat(context.Context, *connect.Request[v1.SendStaffChatRequest]) (*connect.Response[v1.SendStaffChatResponse], error)
 }
 
 // NewModerationServiceClient constructs a client for the nexus.v1.ModerationService service. By
@@ -140,6 +144,12 @@ func NewModerationServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(moderationServiceMethods.ByName("ResolveReport")),
 			connect.WithClientOptions(opts...),
 		),
+		sendStaffChat: connect.NewClient[v1.SendStaffChatRequest, v1.SendStaffChatResponse](
+			httpClient,
+			baseURL+ModerationServiceSendStaffChatProcedure,
+			connect.WithSchema(moderationServiceMethods.ByName("SendStaffChat")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -154,6 +164,7 @@ type moderationServiceClient struct {
 	listReports          *connect.Client[v1.ListReportsRequest, v1.ListReportsResponse]
 	claimReport          *connect.Client[v1.ClaimReportRequest, v1.ClaimReportResponse]
 	resolveReport        *connect.Client[v1.ResolveReportRequest, v1.ResolveReportResponse]
+	sendStaffChat        *connect.Client[v1.SendStaffChatRequest, v1.SendStaffChatResponse]
 }
 
 // IssuePunishment calls nexus.v1.ModerationService.IssuePunishment.
@@ -201,6 +212,11 @@ func (c *moderationServiceClient) ResolveReport(ctx context.Context, req *connec
 	return c.resolveReport.CallUnary(ctx, req)
 }
 
+// SendStaffChat calls nexus.v1.ModerationService.SendStaffChat.
+func (c *moderationServiceClient) SendStaffChat(ctx context.Context, req *connect.Request[v1.SendStaffChatRequest]) (*connect.Response[v1.SendStaffChatResponse], error) {
+	return c.sendStaffChat.CallUnary(ctx, req)
+}
+
 // ModerationServiceHandler is an implementation of the nexus.v1.ModerationService service.
 type ModerationServiceHandler interface {
 	IssuePunishment(context.Context, *connect.Request[v1.IssuePunishmentRequest]) (*connect.Response[v1.IssuePunishmentResponse], error)
@@ -212,6 +228,7 @@ type ModerationServiceHandler interface {
 	ListReports(context.Context, *connect.Request[v1.ListReportsRequest]) (*connect.Response[v1.ListReportsResponse], error)
 	ClaimReport(context.Context, *connect.Request[v1.ClaimReportRequest]) (*connect.Response[v1.ClaimReportResponse], error)
 	ResolveReport(context.Context, *connect.Request[v1.ResolveReportRequest]) (*connect.Response[v1.ResolveReportResponse], error)
+	SendStaffChat(context.Context, *connect.Request[v1.SendStaffChatRequest]) (*connect.Response[v1.SendStaffChatResponse], error)
 }
 
 // NewModerationServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -275,6 +292,12 @@ func NewModerationServiceHandler(svc ModerationServiceHandler, opts ...connect.H
 		connect.WithSchema(moderationServiceMethods.ByName("ResolveReport")),
 		connect.WithHandlerOptions(opts...),
 	)
+	moderationServiceSendStaffChatHandler := connect.NewUnaryHandler(
+		ModerationServiceSendStaffChatProcedure,
+		svc.SendStaffChat,
+		connect.WithSchema(moderationServiceMethods.ByName("SendStaffChat")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/nexus.v1.ModerationService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ModerationServiceIssuePunishmentProcedure:
@@ -295,6 +318,8 @@ func NewModerationServiceHandler(svc ModerationServiceHandler, opts ...connect.H
 			moderationServiceClaimReportHandler.ServeHTTP(w, r)
 		case ModerationServiceResolveReportProcedure:
 			moderationServiceResolveReportHandler.ServeHTTP(w, r)
+		case ModerationServiceSendStaffChatProcedure:
+			moderationServiceSendStaffChatHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -338,4 +363,8 @@ func (UnimplementedModerationServiceHandler) ClaimReport(context.Context, *conne
 
 func (UnimplementedModerationServiceHandler) ResolveReport(context.Context, *connect.Request[v1.ResolveReportRequest]) (*connect.Response[v1.ResolveReportResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.ModerationService.ResolveReport is not implemented"))
+}
+
+func (UnimplementedModerationServiceHandler) SendStaffChat(context.Context, *connect.Request[v1.SendStaffChatRequest]) (*connect.Response[v1.SendStaffChatResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.ModerationService.SendStaffChat is not implemented"))
 }

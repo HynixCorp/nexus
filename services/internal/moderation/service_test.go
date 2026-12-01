@@ -364,3 +364,36 @@ func storeContracts(t *testing.T, store Store) {
 		require.True(t, slices.Contains(subjects, SubjectReport))
 	})
 }
+
+func TestStaffChatPublishesAndAuditsThroughPublicHandler(t *testing.T) {
+	store := NewMemoryStore()
+	pub, key, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	mux := http.NewServeMux()
+	mux.Handle(NewHandler(store, pub, nil))
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	client := nexusv1connect.NewModerationServiceClient(server.Client(), server.URL)
+	request := &v1.SendStaffChatRequest{ActorUuid: staff1, SenderName: "Alex", Message: "private staff comment"}
+	now := time.Now()
+	token, err := SignModeratorToken(key, "proxy/edge", now, now.Add(time.Hour))
+	require.NoError(t, err)
+	_, err = client.SendStaffChat(t.Context(), bearer(request, token))
+	require.NoError(t, err)
+	require.Len(t, store.audit, 1)
+	require.Equal(t, "SendStaffChat", store.audit[0].Action)
+	require.Equal(t, staff1, store.audit[0].Actor)
+	require.Empty(t, store.audit[0].Target)
+	ok, err := store.Deliver(t.Context(), func(event Event) error {
+		require.Equal(t, SubjectStaffChat, event.Subject)
+		var chat v1.StaffChatEvent
+		require.NoError(t, proto.Unmarshal(event.Data, &chat))
+		require.Equal(t, request.Message, chat.Message)
+		require.Equal(t, request.SenderName, chat.SenderName)
+		require.NotEmpty(t, chat.EventId)
+		require.NotNil(t, chat.SentAt)
+		return nil
+	})
+	require.NoError(t, err)
+	require.True(t, ok)
+}
