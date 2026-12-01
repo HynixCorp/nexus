@@ -8,7 +8,8 @@ import org.bukkit.plugin.Plugin;
 
 /** Spectator gamemode plus plugin-scoped visibility, restored on departure. */
 public final class DefaultSpectatorService implements SpectatorService {
-    private final Map<UUID, GameMode> previous = new HashMap<>();
+    // Async chat reads membership; visibility and game mode changes stay on the server thread.
+    private final Map<UUID, GameMode> previous = new java.util.concurrent.ConcurrentHashMap<>();
     private final Plugin plugin;
     public DefaultSpectatorService(Plugin plugin) { this.plugin = plugin; }
 

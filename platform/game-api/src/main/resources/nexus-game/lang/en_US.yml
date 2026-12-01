@@ -20,3 +20,4 @@ game:
     empty: '<gray>No teams yet.'
     unavailable: '<red>Team chat is unavailable.'
     chat: '<aqua>[Team] <name></aqua> <body>'
+  kits: '<aqua>Select a kit'

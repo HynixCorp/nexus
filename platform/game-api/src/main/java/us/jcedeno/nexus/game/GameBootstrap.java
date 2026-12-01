@@ -22,6 +22,7 @@ public final class GameBootstrap {
     private GameBootstrap() {}
 
     public static GameSession start(JavaPlugin plugin, GameDefinition definition, Function<GameSession, Phase> initialPhase) {
+        if (!org.bukkit.Bukkit.isPrimaryThread()) throw new IllegalStateException("Start the game on the server thread");
         var session = new DefaultGameSession(plugin, definition);
         session.start(initialPhase.apply(session));
         return session;

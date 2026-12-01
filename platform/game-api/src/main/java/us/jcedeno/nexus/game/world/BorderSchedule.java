@@ -7,7 +7,7 @@ import org.bukkit.WorldBorder;
 public final class BorderSchedule {
     public record Step(long atTick, double diameter, long durationTicks) {
         public Step {
-            if (atTick < 0 || !Double.isFinite(diameter) || diameter < 1 || durationTicks < 0)
+            if (atTick < 0 || !Double.isFinite(diameter) || diameter < 1 || durationTicks < 0 || durationTicks > Integer.MAX_VALUE)
                 throw new IllegalArgumentException("invalid border step");
         }
     }

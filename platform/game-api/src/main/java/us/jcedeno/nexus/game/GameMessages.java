@@ -15,11 +15,14 @@ import org.bukkit.plugin.Plugin;
 /** Localized framework text. Game plugins may override framework keys in lang/en_US.yml. */
 public final class GameMessages {
     private final Plugin plugin;
+    private final us.jcedeno.nexus.core.text.Messages core;
     private final YamlConfiguration fallback;
     private final Map<String, YamlConfiguration> locales = new HashMap<>();
 
     public GameMessages(Plugin plugin) {
         this.plugin = plugin;
+        var api = plugin.getServer().getServicesManager().load(us.jcedeno.nexus.core.NexusApi.class);
+        core = api == null ? null : api.messages();
         fallback = read(plugin.getResource("nexus-game/lang/en_US.yml"));
     }
 
@@ -39,7 +42,8 @@ public final class GameMessages {
     public Component text(Audience audience, String key, TagResolver... values) {
         String locale = audience instanceof Player player ? player.locale().toString() : "en_US";
         String defaultText = language("en_US").getString(key, fallback.getString(key, key));
-        return MiniMessage.miniMessage().deserialize(language(locale).getString(key, defaultText), values);
+        String template = language(locale).getString(key, defaultText);
+        return core == null ? MiniMessage.miniMessage().deserialize(template, values) : core.parse(template, values);
     }
 
     public void broadcast(String key, TagResolver... values) {

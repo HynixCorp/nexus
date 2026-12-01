@@ -31,6 +31,14 @@ class TeamsAndCombatTest {
         assertThat(service.teams()).flatExtracting(Team::members).containsExactlyInAnyOrderElementsOf(ids);
     }
 
+    @Test void groupsOfOneDoNotTurnADoublesMatchIntoSingles() {
+        var ids = IntStream.range(0, 6).mapToObj(i -> new UUID(0, i)).toList();
+        var service = new DefaultTeamService("doubles", () -> ids, id -> true);
+        ids.forEach(service::create);
+        service.autoAssign();
+        assertThat(service.teams()).extracting(t -> t.members().size()).containsExactly(2, 2, 2);
+    }
+
     @Test void cannotJoinFullOrDisbandedTeams() {
         var service = new DefaultTeamService("teams-1", List::of, id -> true);
         UUID a = UUID.randomUUID(), b = UUID.randomUUID();

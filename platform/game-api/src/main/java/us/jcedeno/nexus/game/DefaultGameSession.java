@@ -28,6 +28,9 @@ final class DefaultGameSession implements GameSession, Listener {
     private final String mode;
     private final int capacity;
     private final long grace;
+    private final long shutdownRetryTicks;
+    private record Expiry(SessionPlayer player, long tick) {}
+    private final PriorityQueue<Expiry> expiries = new PriorityQueue<>(Comparator.comparingLong(Expiry::tick));
     private final Map<UUID, SessionPlayer> roster = new LinkedHashMap<>();
     private final DefaultSpectatorService spectators;
     private final DefaultTeamService teams;
@@ -37,6 +40,7 @@ final class DefaultGameSession implements GameSession, Listener {
     private long tick;
     private long startedAt;
     private boolean started, ended, recycling;
+    private CompletableFuture<Void> reporting = CompletableFuture.completedFuture(null);
     private int publishedSlots = -1;
 
     DefaultGameSession(JavaPlugin plugin, GameDefinition definition) {
@@ -49,6 +53,7 @@ final class DefaultGameSession implements GameSession, Listener {
         capacity = settings.integer("game.max-players", definition.maxPlayers(), 1,
             limit > 0 ? Math.min(limit, definition.maxPlayers()) : definition.maxPlayers());
         grace = 20L * settings.integer("game.disconnect-grace-seconds", 60, 0, 86400);
+        shutdownRetryTicks = 20L * settings.integer("game.shutdown-retry-seconds", 5, 1, 300);
         hits = new HitHistory(20L * settings.integer("game.kill-credit-seconds", 10, 0, 3600));
         teams = new DefaultTeamService(mode, () -> alive().stream().map(Participant::uuid).toList(),
             id -> participant(id).map(DefaultGameSession::inContention).orElse(false));
@@ -101,26 +106,37 @@ final class DefaultGameSession implements GameSession, Listener {
 
     void tick() {
         tick++;
-        for (var p : List.copyOf(roster.values())) {
-            if (p.state != State.DISCONNECTED || p.deadline > tick || ended) continue;
-            if (started) eliminate(p, EliminationCause.DISCONNECTED);
-            else {
-                teams.leave(p.uuid());
-                roster.remove(p.uuid());
-            }
-            updateSlots();
+        while (!expiries.isEmpty() && expiries.element().tick() <= tick) {
+            var expiry = expiries.remove();
+            var player = expiry.player();
+            if (!ended && player.state == State.DISCONNECTED && player.deadline == expiry.tick()) expire(player);
         }
         if (tick % 20 == 0) updateSlots();
         phases.tick();
     }
 
+    private void expire(SessionPlayer player) {
+        if (started) eliminate(player, EliminationCause.DISCONNECTED);
+        else {
+            teams.leave(player.uuid());
+            player.state = State.ELIMINATED;
+            roster.remove(player.uuid());
+            updateSlots();
+        }
+    }
+
     public JavaPlugin plugin() { return plugin; }
     public GameDefinition definition() { return definition; }
+    public int capacity() { return capacity; }
     public String mode() { return mode; }
     public GameState state() { return currentPhase() == null ? GameState.GAME_STATE_UNSPECIFIED : currentPhase().gameState(); }
     public Phase currentPhase() { return phases.current(); }
+    private static void requireMainThread() {
+        if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Session mutation off server thread");
+    }
+
     public void transition(Phase next) {
-        if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("transition off server thread");
+        requireMainThread();
         if (ended && next.gameState() != GameState.GAME_STATE_ENDING) throw new IllegalStateException("match has ended");
         phases.transition(next);
     }
@@ -132,6 +148,7 @@ final class DefaultGameSession implements GameSession, Listener {
     public SpectatorService spectators() { return spectators; }
 
     public Participant join(Player player) {
+        requireMainThread();
         UUID id = player.getUniqueId();
         var p = roster.get(id);
         if (p != null && p.state == State.ALIVE && !ended) {
@@ -153,7 +170,7 @@ final class DefaultGameSession implements GameSession, Listener {
         return p;
     }
 
-    @EventHandler public void onJoin(PlayerJoinEvent event) { join(event.getPlayer()); }
+    @EventHandler(priority = EventPriority.LOWEST) public void onJoin(PlayerJoinEvent event) { join(event.getPlayer()); }
     @EventHandler public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         var p = roster.get(player.getUniqueId());
@@ -163,13 +180,20 @@ final class DefaultGameSession implements GameSession, Listener {
         else if (p.state == State.ALIVE && !ended) {
             p.state = State.DISCONNECTED;
             p.deadline = tick + grace;
+            if (grace == 0) expire(p);
+            else expiries.add(new Expiry(p, p.deadline));
         }
         updateSlots();
     }
 
     @EventHandler public void onDisable(PluginDisableEvent event) {
-        if (plugin.equals(event.getPlugin()))
+        if (!plugin.equals(event.getPlugin())) return;
+        if (api != null) api.status().openSlots(0);
+        try {
+            phases.close();
+        } finally {
             Bukkit.getOnlinePlayers().forEach(spectators::remove);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -187,11 +211,14 @@ final class DefaultGameSession implements GameSession, Listener {
         var target = roster.get(victim.getUniqueId());
         if (attacker == null || target == null || attacker == target || attacker.state != State.ALIVE || target.state != State.ALIVE) return;
         hits.record(target.uuid(), attacker.uuid(), tick);
-        attacker.damage += e.getFinalDamage();
-        attacker.stats.put("damage_dealt", (long) attacker.damage);
+        double damage = attacker.damage + e.getFinalDamage();
+        long whole = (long) damage;
+        attacker.damage = damage - whole;
+        if (whole > 0) stat(attacker.uuid(), "damage_dealt", whole);
     }
 
     public void eliminate(Participant participant, EliminationCause cause) {
+        requireMainThread();
         var victim = roster.get(participant.uuid());
         if (victim != participant || !inContention(victim) || ended) return;
         victim.state = State.ELIMINATED;
@@ -210,6 +237,7 @@ final class DefaultGameSession implements GameSession, Listener {
     }
 
     public void stat(UUID player, String key, long delta) {
+        requireMainThread();
         var p = roster.get(player);
         if (!ended && p != null && p.state != State.SPECTATING) p.stats.merge(key, delta, Long::sum);
     }
@@ -219,6 +247,7 @@ final class DefaultGameSession implements GameSession, Listener {
     }
 
     public void end(Collection<Participant> winners) {
+        requireMainThread();
         if (ended) return;
         var awarded = winners.stream().distinct().filter(p -> roster.get(p.uuid()) == p && p.state() != State.SPECTATING).toList();
         for (var p : awarded) stat(p.uuid(), "wins", 1);
@@ -231,18 +260,34 @@ final class DefaultGameSession implements GameSession, Listener {
         }
         awarded.forEach(p -> result.addWinners(ref(p)));
         MatchResult report = result.build();
-        if (api != null) observe("report match result", api.status().reportMatchResult(report));
+        if (api != null) {
+            reporting = api.status().reportMatchResult(report);
+            observe("report match result", reporting);
+        }
         new GameEndEvent(this, awarded, report).callEvent();
         transition(new EndingPhase(this, awarded));
     }
 
     public void recycle(Duration delay) {
-        if (delay.isNegative()) throw new IllegalArgumentException("negative recycle delay");
+        requireMainThread();
+        if (delay.isNegative() || delay.compareTo(Duration.ofSeconds(Integer.MAX_VALUE)) > 0)
+            throw new IllegalArgumentException("invalid recycle delay");
         if (recycling) return;
         recycling = true;
         if (api == null || api.standalone()) {
             Bukkit.getScheduler().runTaskLater(plugin, (Runnable) Bukkit::shutdown, Math.ceilDiv(delay.toMillis(), 50L));
-        } else observe("request shutdown", api.status().requestShutdown("match ended", delay));
+        } else {
+            // Do not race a zero-delay shutdown against the in-flight result RPC.
+            reporting.handle((ignored, error) -> null).thenRun(() -> requestShutdown(delay));
+        }
+    }
+
+    private void requestShutdown(Duration delay) {
+        api.status().requestShutdown("match ended", delay).whenComplete((ignored, failure) -> {
+            if (failure == null) return;
+            plugin.getLogger().log(Level.WARNING, "Shutdown request failed; retrying while the game is enabled", failure);
+            if (plugin.isEnabled()) Bukkit.getScheduler().runTaskLater(plugin, () -> requestShutdown(delay), shutdownRetryTicks);
+        });
     }
 
     private void observe(String operation, CompletableFuture<Void> future) {

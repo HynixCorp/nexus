@@ -1,5 +1,7 @@
 package us.jcedeno.nexus.game.loot;
 
+import io.papermc.paper.registry.RegistryAccess;
+import io.papermc.paper.registry.RegistryKey;
 import java.util.*;
 import java.util.random.RandomGenerator;
 import org.bukkit.*;
@@ -29,7 +31,7 @@ public record ItemRoll(Material material, IntRange amount, Map<Enchantment, IntR
         var enchants = node.getConfigurationSection("enchants");
         if (enchants != null) for (String id : enchants.getKeys(false)) {
             NamespacedKey name = NamespacedKey.fromString(id);
-            Enchantment enchant = name == null ? null : Registry.ENCHANTMENT.get(name);
+            Enchantment enchant = name == null ? null : RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT).get(name);
             if (enchant == null) throw new IllegalArgumentException("Unknown enchantment " + id);
             levels.put(enchant, IntRange.read(enchants, id, 1, 1, 255));
         }

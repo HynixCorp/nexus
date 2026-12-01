@@ -17,6 +17,8 @@ final class PhaseDriver {
     private Phase current;
     private long ticks;
     private boolean switching;
+    private boolean closed;
+    private boolean exiting;
     private List<Listener> active = List.of();
 
     PhaseDriver(Consumer<Listener> register, Consumer<Listener> unregister, BiConsumer<Phase, Phase> changed) {
@@ -26,6 +28,7 @@ final class PhaseDriver {
     }
 
     void transition(Phase next) {
+        if (closed) throw new IllegalStateException("phase driver closed");
         pending.add(Objects.requireNonNull(next));
         if (switching) return;
         switching = true;
@@ -33,22 +36,51 @@ final class PhaseDriver {
             while (!pending.isEmpty()) {
                 next = pending.remove();
                 Phase previous = current;
-                if (previous != null) previous.onExit();
-                active.forEach(unregister);
+                exitCurrent();
+                if (closed) return;
                 current = next;
                 ticks = 0;
                 active = List.copyOf(next.listeners());
                 active.forEach(register);
                 changed.accept(previous, next);
-                next.onEnter();
+                if (!closed) next.onEnter();
             }
+        } catch (RuntimeException failure) {
+            try {
+                close();
+            } catch (RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         } finally {
             pending.clear();
             switching = false;
         }
     }
 
-    void tick() { current.onTick(++ticks); }
+    private void exitCurrent() {
+        Phase previous = current;
+        if (previous == null || exiting) return;
+        exiting = true;
+        // Keep the exiting phase visible to callbacks; nested transitions are queued.
+        try {
+            previous.onExit();
+        } finally {
+            active.forEach(unregister);
+            active = List.of();
+            current = null;
+            exiting = false;
+        }
+    }
+
+    void close() {
+        if (closed) return;
+        closed = true;
+        pending.clear();
+        exitCurrent();
+    }
+
+    void tick() { if (!closed && current != null) current.onTick(++ticks); }
     Phase current() { return current; }
     long ticks() { return ticks; }
 }

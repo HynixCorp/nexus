@@ -7,6 +7,17 @@ import us.jcedeno.nexus.core.NexusApi;
 
 /** Per-server string settings over the game's YAML configuration and framework defaults. */
 public record GameSettings(Map<String, String> overrides, ConfigurationSection defaults) {
+    private static final ConfigurationSection FRAMEWORK = loadDefaults();
+
+    private static ConfigurationSection loadDefaults() {
+        var stream = GameSettings.class.getResourceAsStream("/nexus-game/defaults.yml");
+        try (var reader = new java.io.InputStreamReader(Objects.requireNonNull(stream), java.nio.charset.StandardCharsets.UTF_8)) {
+            return org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(reader);
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
+    }
+
     public GameSettings {
         overrides = Map.copyOf(overrides);
         Objects.requireNonNull(defaults);
@@ -18,7 +29,7 @@ public record GameSettings(Map<String, String> overrides, ConfigurationSection d
     }
 
     public String string(String key, String fallback) {
-        return overrides.getOrDefault(key, defaults.getString(key, fallback));
+        return overrides.getOrDefault(key, defaults.getString(key, FRAMEWORK.getString(key, fallback)));
     }
 
     public int integer(String key, int fallback, int min, int max) {

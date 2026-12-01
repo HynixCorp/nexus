@@ -15,7 +15,7 @@ public class WaitingPhase implements Phase {
     public WaitingPhase(GameSession session, Supplier<Phase> playing) {
         this.session = session;
         this.playing = playing;
-        minimum = GameSettings.of(session).integer("game.min-players", session.definition().minPlayers(), 1, session.definition().maxPlayers());
+        minimum = GameSettings.of(session).integer("game.min-players", session.definition().minPlayers(), 1, session.capacity());
     }
     public String id() { return "waiting"; }
     public GameState gameState() { return GameState.GAME_STATE_WAITING; }

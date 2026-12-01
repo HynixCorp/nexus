@@ -13,6 +13,9 @@ public final class FlatGenerator extends ChunkGenerator {
         this.surfaceY = surfaceY;
         this.top = top;
     }
+    @Override public org.bukkit.Location getFixedSpawnLocation(org.bukkit.World world, Random random) {
+        return new org.bukkit.Location(world, 0.5, Math.clamp(surfaceY, world.getMinHeight(), world.getMaxHeight() - 1) + 1, 0.5);
+    }
     @Override public void generateNoise(WorldInfo world, Random random, int chunkX, int chunkZ, ChunkData data) {
         int y = Math.clamp(surfaceY, data.getMinHeight(), data.getMaxHeight() - 1);
         data.setRegion(0, data.getMinHeight(), 0, 16, y, 16, Material.STONE);

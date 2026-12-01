@@ -17,7 +17,7 @@ public final class ChunkPreloader {
     public static CompletableFuture<Void> visit(Plugin plugin, Cuboid bounds, int batchSize, Consumer<Chunk> visitor) {
         if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Start chunk visit on main thread");
         if (batchSize < 1 || batchSize > 256) throw new IllegalArgumentException("batchSize must be 1..256");
-        var done = new CompletableFuture<Void>();
+        var done = WorldTasks.<Void>future(plugin);
         class Batch implements Runnable {
             int x = bounds.minX() >> 4, z = bounds.minZ() >> 4;
             public void run() {

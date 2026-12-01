@@ -3,7 +3,7 @@ package us.jcedeno.nexus.game.team;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import io.papermc.paper.command.brigadier.*;
-import io.papermc.paper.event.player.ChatEvent;
+import io.papermc.paper.event.player.AsyncChatEvent;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -27,6 +27,7 @@ public final class TeamControls implements Listener {
     private record Invite(Team team, UUID from, long expires) {}
     private final Map<UUID, Invite> invites = new HashMap<>();
     private final int inviteSeconds;
+    private final Set<Scoreboard> rendered = Collections.newSetFromMap(new WeakHashMap<>());
 
     public TeamControls(GameSession game) {
         this.game = game;
@@ -130,9 +131,9 @@ public final class TeamControls implements Listener {
         return 1;
     }
 
-    /** The synchronous Paper event permits roster and visibility checks on the main thread. */
+    /** Filter spectator viewers on the chat event. Team membership and delivery run on the game thread. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void route(ChatEvent event) {
+    public void route(AsyncChatEvent event) {
         Player sender = event.getPlayer();
         if (game.spectators().isSpectator(sender)) {
             event.viewers().removeIf(a -> a instanceof Player p && !game.spectators().isSpectator(p));
@@ -141,7 +142,11 @@ public final class TeamControls implements Listener {
         String text = PlainTextComponentSerializer.plainText().serialize(event.message());
         if (text.startsWith("@")) {
             event.setCancelled(true);
-            chat(sender, Component.text(text.substring(1).stripLeading()));
+            Runnable deliver = () -> {
+                if (sender.isOnline()) chat(sender, Component.text(text.substring(1).stripLeading()));
+            };
+            if (event.isAsynchronous()) Bukkit.getScheduler().runTask(game.plugin(), deliver);
+            else deliver.run();
         }
     }
 
@@ -152,7 +157,15 @@ public final class TeamControls implements Listener {
         for (Scoreboard board : boards) syncBoard(board);
     }
 
+    @EventHandler public void disable(org.bukkit.event.server.PluginDisableEvent event) {
+        if (event.getPlugin() != game.plugin()) return;
+        for (var board : rendered) for (var row : board.getTeams())
+            if (row.getName().startsWith("nxgame_")) row.unregister();
+        rendered.clear();
+    }
+
     private void syncBoard(Scoreboard board) {
+        rendered.add(board);
         var active = new HashSet<String>();
         for (Team team : game.teams().teams()) {
             String id = "nxgame_" + team.id();

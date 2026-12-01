@@ -41,7 +41,7 @@ public final class ArenaBuilder {
                 shapes.add(disc(surface.clone().subtract(0, depth, 0), islandRadius - depth, Material.STONE));
             addChest(shapes, chests, spawn.clone().add(1, 0, 0));
         }
-        return build(floor, spawns, chests, shapes.build().flatMap(s -> s));
+        return build(floor, spawns, chests, sequence(shapes.build()));
     }
 
     /** Solid playfield, raised starting pedestals and a central ring of loot chests. */
@@ -59,7 +59,7 @@ public final class ArenaBuilder {
         var dais = floor.clone().add(0, 1, 0);
         shapes.add(disc(dais, 3, Material.POLISHED_ANDESITE));
         for (var point : ring(dais, 2, 4)) addChest(shapes, chests, point);
-        return build(dais, spawns, chests, shapes.build().flatMap(s -> s));
+        return build(dais, spawns, chests, sequence(shapes.build()));
     }
 
     /** Duel floor with a closed perimeter and ceiling. Players spawn facing the center. */
@@ -73,6 +73,23 @@ public final class ArenaBuilder {
                 return column.mapToObj(dy -> new BlockEdit(cx + x, y + dy, cz + z, dy == height ? Material.GLASS : Material.STONE_BRICKS));
             }));
         return build(floor, ring(floor, radius - 2, players), List.of(), edits);
+    }
+
+    /** Advance one shape at a time without flattening a whole field into the stream iterator's buffer. */
+    private static Stream<BlockEdit> sequence(Stream<Stream<BlockEdit>> shapes) {
+        var plans = shapes.iterator();
+        var iterator = new Iterator<BlockEdit>() {
+            private Iterator<BlockEdit> current = Collections.emptyIterator();
+            public boolean hasNext() {
+                while (!current.hasNext() && plans.hasNext()) current = plans.next().iterator();
+                return current.hasNext();
+            }
+            public BlockEdit next() {
+                if (!hasNext()) throw new NoSuchElementException();
+                return current.next();
+            }
+        };
+        return StreamSupport.stream(Spliterators.spliteratorUnknownSize(iterator, Spliterator.ORDERED), false);
     }
 
     private static void check(int radius, int players, int minimum) {
@@ -115,7 +132,7 @@ public final class ArenaBuilder {
         if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("start arena on main thread");
         World world = Objects.requireNonNull(floor.getWorld());
         var center = floor.toBlockLocation().add(0.5, 1, 0.5);
-        var result = new CompletableFuture<Arena>();
+        var result = WorldTasks.<Arena>future(plugin);
         var edits = changes.iterator();
         new BukkitRunnable() {
             BlockEdit next;

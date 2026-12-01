@@ -1,0 +1,8 @@
+game:
+  countdown-seconds: 10
+  disconnect-grace-seconds: 60
+  friendly-fire: false
+  invite-seconds: 60
+  kill-credit-seconds: 10
+  recycle-seconds: 15
+  shutdown-retry-seconds: 5

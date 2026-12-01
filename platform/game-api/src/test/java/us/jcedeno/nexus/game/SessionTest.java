@@ -24,10 +24,11 @@ class SessionTest {
     private MockedStatic<Bukkit> bukkit;
     private DefaultGameSession game;
     private ServerStatus status;
+    private JavaPlugin plugin;
 
     @BeforeEach void setUp() {
         bukkit = mockStatic(Bukkit.class);
-        var plugin = mock(JavaPlugin.class);
+        plugin = mock(JavaPlugin.class);
         var server = mock(org.bukkit.Server.class);
         var services = mock(ServicesManager.class);
         var events = mock(PluginManager.class);
@@ -39,6 +40,7 @@ class SessionTest {
         bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
         when(plugin.getConfig()).thenReturn(new YamlConfiguration());
         when(plugin.getServer()).thenReturn(server);
+        when(plugin.getLogger()).thenReturn(java.util.logging.Logger.getAnonymousLogger());
         when(server.getServicesManager()).thenReturn(services);
         when(services.load(NexusApi.class)).thenReturn(core);
         when(core.context()).thenReturn(context);
@@ -86,9 +88,53 @@ class SessionTest {
         assertThat(game.join(player)).isSameAs(p);
         assertThat(p.state()).isEqualTo(State.ALIVE);
         quit(player);
-        for (int i = 0; i < 20; i++) game.tick();
+        for (int i = 0; i < 10; i++) game.tick();
+        assertThat(p.state()).isEqualTo(State.DISCONNECTED);
+        for (int i = 0; i < 10; i++) game.tick();
         assertThat(p.state()).isEqualTo(State.ELIMINATED);
         assertThat(game.alive()).isEmpty();
+    }
+
+    @Test void projectileSourceAndPriorAssisterReceiveCreditForAnEnvironmentalElimination() {
+        game = new DefaultGameSession(plugin, new GameDefinition("test", "Test", 2, 3, List.of("solo")));
+        game.transition(phase(GameState.GAME_STATE_WAITING));
+        var bow = player("Bow");
+        var sword = player("Sword");
+        var victim = player("Target");
+        var archer = game.join(bow);
+        var helper = game.join(sword);
+        var target = game.join(victim);
+        game.transition(phase(GameState.GAME_STATE_IN_GAME));
+        hit(sword, victim, 1.5);
+        hit(bow, victim, 2.75);
+        hit(bow, victim, 0.5);
+        game.eliminate(target, GameSession.EliminationCause.ENVIRONMENT);
+        game.eliminate(target, GameSession.EliminationCause.KILLED);
+        assertThat(archer.kills()).isOne();
+        assertThat(archer.stat("damage_dealt")).isEqualTo(3);
+        assertThat(helper.stat("assists")).isOne();
+        assertThat(target.stat("deaths")).isOne();
+    }
+
+    private void hit(Player attacker, Player target, double damage) {
+        var event = mock(org.bukkit.event.entity.EntityDamageByEntityEvent.class);
+        var source = mock(org.bukkit.damage.DamageSource.class);
+        when(event.getDamageSource()).thenReturn(source);
+        when(source.getCausingEntity()).thenReturn(attacker);
+        when(event.getEntity()).thenReturn(target);
+        when(event.getFinalDamage()).thenReturn(damage);
+        game.recordHit(event);
+    }
+
+    @Test void shutdownWaitsForResultRpcAndRunsAfterTransportFailure() {
+        var report = new CompletableFuture<Void>();
+        when(status.reportMatchResult(any())).thenReturn(report);
+        var p = game.join(player("Avery"));
+        game.transition(phase(GameState.GAME_STATE_IN_GAME));
+        game.end(List.of(p));
+        verify(status, never()).requestShutdown(anyString(), any());
+        report.completeExceptionally(new IllegalStateException("transport unavailable"));
+        verify(status).requestShutdown("match ended", Duration.ofSeconds(15));
     }
 
     @Test void endingReportsOneResultExcludingSpectatorsAndRequestsOneRecycle() {

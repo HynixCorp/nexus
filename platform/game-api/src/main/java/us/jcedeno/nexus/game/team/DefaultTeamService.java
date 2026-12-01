@@ -25,8 +25,9 @@ public final class DefaultTeamService implements TeamService {
     }
 
     public static int sizeFor(String mode) {
-        return switch (mode.toLowerCase(Locale.ROOT)) {
-            case "duos" -> 2;
+        mode = mode.toLowerCase(Locale.ROOT);
+        return switch (mode) {
+            case "duos", "doubles" -> 2;
             case "trios" -> 3;
             case "squads" -> 4;
             default -> {
@@ -80,6 +81,15 @@ public final class DefaultTeamService implements TeamService {
         List<UUID> players = new ArrayList<>(entrants.get());
         Collections.shuffle(players);
         int needed = Math.ceilDiv(players.size(), size);
+        // Consolidate small premade groups as units. Friends stay together even when
+        // their sizes make a perfectly full set of teams impossible.
+        while (groups.size() > needed) {
+            Group smallest = groups.values().stream().min(Comparator.comparingInt(g -> g.roster.size())).orElseThrow();
+            Group partner = groups.values().stream().filter(g -> g != smallest && g.roster.size() + smallest.roster.size() <= size)
+                .max(Comparator.comparingInt(g -> g.roster.size())).orElse(null);
+            if (partner == null) break;
+            for (UUID id : List.copyOf(smallest.roster)) join(partner, id);
+        }
         while (groups.size() < needed) newGroup();
         for (UUID uuid : players) {
             if (members.containsKey(uuid)) continue;

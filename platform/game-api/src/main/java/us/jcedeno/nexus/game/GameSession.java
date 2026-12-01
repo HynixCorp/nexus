@@ -23,6 +23,9 @@ public interface GameSession {
     /** Active queue mode ("solo", "duos", ...) resolved from server settings key "game.mode". */
     String mode();
 
+    /** Effective participant capacity after applying server and game limits. */
+    default int capacity() { return definition().maxPlayers(); }
+
     GameState state();
     Phase currentPhase();
     /** Exit the current phase and enter {@code next} (main thread only). */
@@ -31,6 +34,7 @@ public interface GameSession {
     long phaseTicks();
 
     Collection<Participant> participants();
+    /** Entrants still in contention, including those within reconnect grace. */
     Collection<Participant> alive();
     Optional<Participant> participant(UUID uuid);
     /** Adds a joining player as participant (WAITING/STARTING) or spectator (IN_GAME). */

@@ -28,5 +28,6 @@ final class SessionPlayer implements Participant {
     public State state() { return state; }
     public Optional<Player> player() { return Optional.ofNullable(Bukkit.getPlayer(uuid)); }
     public Optional<Team> team() { return teams.teamOf(uuid); }
+    public long stat(String key) { return stats.getOrDefault(key, 0L); }
     public int kills() { return Math.toIntExact(stats.getOrDefault("kills", 0L)); }
 }

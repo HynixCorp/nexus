@@ -12,9 +12,15 @@ public record IntRange(int min, int max) {
 
     public static IntRange read(ConfigurationSection node, String key, int fallback, int lower, int upper) {
         var section = node.getConfigurationSection(key);
-        int a = section == null ? node.getInt(key, fallback) : section.getInt("min", fallback);
-        int b = section == null ? a : section.getInt("max", a);
+        int a = section == null ? integer(node, key, fallback) : integer(section, "min", fallback);
+        int b = section == null ? a : integer(section, "max", a);
         if (a < lower || b > upper) throw new IllegalArgumentException(node.getCurrentPath() + "." + key + " out of bounds");
         return new IntRange(a, b);
+    }
+
+    private static int integer(ConfigurationSection node, String key, int fallback) {
+        if (!node.contains(key)) return fallback;
+        if (!node.isInt(key)) throw new IllegalArgumentException("Expected integer at " + node.getCurrentPath() + "." + key);
+        return node.getInt(key);
     }
 }
