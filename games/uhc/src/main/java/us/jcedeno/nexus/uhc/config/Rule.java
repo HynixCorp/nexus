@@ -16,7 +16,7 @@ public enum Rule {
     FLINT("flint-rate", "Flint drop chance (%)", 0, 100),
     FINAL_HEAL("final-heal-seconds", "Final heal (seconds)", -1, 86400),
     PVP("pvp-seconds", "PvP (seconds)", 0, 86400),
-    BORDER_START("border-start-size", "Starting border (diameter)", 64, 6000),
+    BORDER_START("border-start-size", "Starting border (diameter)", 32, 6000),
     BORDER_SCHEDULE("border-schedule", "Border steps (time:size:duration)", ""),
     BORDER_FINAL("border-final-size", "Final border (diameter)", 10, 6000),
     BORDER_SPEED("border-final-shrink-seconds", "Final shrink duration (seconds)", 0, 14400),

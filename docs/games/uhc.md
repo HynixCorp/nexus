@@ -47,7 +47,7 @@ Queue modes accept `solo`, `duos`, `teams-2` through `teams-10`, and `red-vs-blu
 
 | Key | Default | Values | Effect |
 |---|---|---|---|
-| `border-start-size` | `2000` | 64–6000 | Opening border. Pregeneration covers this square. |
+| `border-start-size` | `2000` | 32–6000 | Opening border. Pregeneration covers this square. It must be wider than twice `center-clear-radius` plus 4. |
 | `border-schedule` | `1800:1000:300,2400:500:300` | `seconds:diameter:duration`, comma-separated | Intermediate shrinks. Each must start after the previous one ends, shrink, and finish before meetup. Blank disables them. |
 | `border-final-size` | `100` | 10–6000 | Diameter after the final shrink. |
 | `border-final-shrink-seconds` | `90` | 0–14400 | Duration of the final shrink, which begins at meetup. |
@@ -189,7 +189,7 @@ A boss bar tracks the lobby roster, the countdown, preparation and scatter progr
 | Red vs Blue | `/team join red`, `/team join blue`, `/team leave` |
 | Team members | `/tc [message]`, `/tl`, `/bp` when enabled |
 | Moles | `/mole`, `/mole kit`, `/mc <message>` |
-| Late entrants and spectators | `/latescatter` during the late-join window, `/spec` for the player menu, `/spec <player>` to follow one, `/spec stop` to fly free |
+| Late entrants and spectators | `/latescatter` during the late-join window, `/spec` for the player picker, `/spec <player>` to follow one, `/spec stop` to fly free |
 | Hosts | `/host`, `/uhc start`, `/uhc cancel`, `/uhc status`, `/uhc set <key> <value>`, `/uhc preset list\|save\|load`, `/uhc heal`, `/uhc pvp on\|off`, `/uhc guest add\|remove <player>`, `/uhc forceteam <player> <team id\|new\|leave>`, `/uhc inventory export\|import <player> <name>`, `/uhc debug`, `/uhc debug reset`, `/scenarios toggle <id>`, `/wl on\|off\|add\|remove\|all\|list\|clear` |
 | Staff | `/mod`, `/stafftp <player>`, `/staffnear [player]`, `/inspect <player>`, `/freeze <player>`, `/alerts`, `/helpop reply <player> <message>`, `/latescatter <player>`, `/revive <player>`, `/respawn <player>` |
 
@@ -200,6 +200,8 @@ Only the leader of a chosen team can invite. `/team leader` hands leadership to 
 `/uhc guest add` gives one player staff commands for this match without a permission. The guest enters moderation spectating, passes the whitelist, and stays a spectator while a guest. A contender cannot become a guest after scatter. Staff freezes and guests survive a restart.
 
 `/uhc inventory export` writes a living contender's 41 inventory slots to `plugins/NexusUHC/inventories/<name>.inv`. `import` replaces a contender's inventory from that file. Use it to hand out a prepared kit or to return items after a ruling.
+
+The `/spec` picker lists living contenders by team. Left-click a head to teleport beside that player and right-click to follow their view. Paper cancels inventory clicks from players in spectator mode before plugins see them, and the shared Nexus menus ignore cancelled clicks. The picker handles its own clicks, so it works for spectators. The other menus (`/host`, the `/scenarios` toggles and rule pages) do not respond while a host or moderator is spectating, so use the equivalent commands from `/mod` mode.
 
 `/staffnear` lists up to 20 contenders within `staff-near-radius` blocks of the moderator or of the named player, nearest first.
 

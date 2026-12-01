@@ -32,8 +32,10 @@ public final class UhcPlugin extends JavaPlugin {
         hud = new MatchHud(match);
         var alerts = new OreAlerts(match);
         var chat = new MatchChat(match);
-        var commands = new MatchCommands(match, new MatchMenus(match), chat, alerts);
+        var menus = new MatchMenus(match);
+        var commands = new MatchCommands(match, menus, chat, alerts);
         var manager = getServer().getPluginManager();
+        manager.registerEvents(menus.spectatorPicker(), this);
         manager.registerEvents(new MatchPlayers(match, hud, chat), this);
         manager.registerEvents(new MatchRules(match), this);
         manager.registerEvents(match.heads(), this);

@@ -84,6 +84,15 @@ class UhcSettingsTest {
     }
 
     @Test
+    void acceptsATinyArenaBorderThatStillFitsTheCenterClearing() {
+        var rules = SettingsFixtures.rules(Map.of("uhc.border-start-size", "48", "uhc.border-schedule", "",
+                "uhc.border-final-size", "20"));
+        assertThat(rules.number(BORDER_START)).isEqualTo(48);
+        assertThatIllegalArgumentException().isThrownBy(() -> rules.edit(BORDER_START, "31"));
+        assertThatIllegalArgumentException().isThrownBy(() -> rules.edit(CENTER_RADIUS, "22"));
+    }
+
+    @Test
     void cachedValuesFollowEditsAndTextRulesAreNotNumbers() {
         var rules = SettingsFixtures.rules(Map.of());
         var edited = rules.edit(Map.of(TEAM_MODE, "red-vs-blue", HORSES, "true", APPLES, "7"));

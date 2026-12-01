@@ -166,6 +166,8 @@ uhc:
     whitelist: "<yellow>Whitelist"
     mod: "<aqua>Moderation mode"
     spectate: "<aqua>Spectate a Player"
+    spectate-teleport: "<gray>Left-click to teleport"
+    spectate-follow: "<gray>Right-click to follow their view"
     backpack: "<gold>Team Backpack"
     previous: "<yellow>Previous page"
     next: "<yellow>Next page"

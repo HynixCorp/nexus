@@ -26,9 +26,13 @@ public final class MatchMenus {
     private static final List<Rule> TIMER_RULES = List.of(Rule.AUTO_START, Rule.COUNTDOWN, Rule.FINAL_HEAL,
             Rule.PVP, Rule.MEETUP, Rule.NETHER_CLOSE, Rule.DEATHMATCH, Rule.DEADLINE, Rule.LATE_JOIN, Rule.DQ, Rule.END_DELAY);
     private final UhcMatch match;
+    private final SpectatorPicker spectatorPicker;
 
     /** Creates the menu entry points for this match. */
-    public MatchMenus(UhcMatch match) { this.match = match; }
+    public MatchMenus(UhcMatch match) {
+        this.match = match;
+        spectatorPicker = new SpectatorPicker(match);
+    }
 
     /** Opens the host dashboard. */
     public void host(Player player) {
@@ -250,24 +254,10 @@ public final class MatchMenus {
     }
 
     /** Opens the live-player spectator teleport menu. */
-    public void spectators(Player player) { spectators(player, 0); }
+    public void spectators(Player player) { spectatorPicker.open(player, 0); }
 
-    private void spectators(Player player, int page) {
-        var players = match.session().alive().stream().flatMap(p -> p.player().stream()).filter(match::playing).toList();
-        open(player, "menu.spectate", 6, view -> {
-            int start = page * PAGE_SIZE;
-            for (int index = start; index < Math.min(players.size(), start + PAGE_SIZE); index++) {
-                Player target = players.get(index);
-                view.set(index - start, icon(Material.PLAYER_HEAD, Component.text(target.getName()), List.of()), click -> {
-                    if (match.session().spectators().isSpectator(player) && target.isOnline() && match.playing(target)) {
-                        view.close();
-                        player.teleportAsync(target.getLocation());
-                    }
-                });
-            }
-            pager(player, view, page, players.size(), next -> spectators(player, next));
-        });
-    }
+    /** The spectator picker, which the plugin registers as a listener. */
+    public SpectatorPicker spectatorPicker() { return spectatorPicker; }
 
     private void pager(Player player, MenuView view, int page, int count, java.util.function.IntConsumer select) {
         if (page > 0) view.set(45, icon(Material.ARROW, text(player, "menu.previous"), List.of()), click -> select.accept(page - 1));
