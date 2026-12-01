@@ -80,6 +80,10 @@ spec:
                   key: {{ $.Values.postgres.dsnSecret.key | quote }}
             - name: NEXUS_JWT_PRIVATE_KEY_FILE
               value: /var/run/nexus/signing/key.pem
+            {{- with $.Values.auth.web.origin }}
+            - {name: NEXUS_WEB_ORIGIN, value: {{ . | quote }}}
+            - {name: NEXUS_WEB_JWT_PRIVATE_KEY_FILE, value: /var/run/nexus/web-signing/key.pem}
+            {{- end }}
             {{- $issuer := ternary "minio" $.Values.s3.snapshotIssuer $.Values.minio.enabled }}
             - {name: NEXUS_SNAPSHOT_ISSUER, value: {{ $issuer | quote }}}
             - {name: NEXUS_S3_ENDPOINT, value: {{ include "nexus.s3Endpoint" $ | quote }}}
@@ -124,6 +128,9 @@ spec:
           {{- if eq $name "controlplane" }}
           volumeMounts:
             - {name: signing, mountPath: /var/run/nexus/signing, readOnly: true}
+            {{- if $.Values.auth.web.origin }}
+            - {name: web-signing, mountPath: /var/run/nexus/web-signing, readOnly: true}
+            {{- end }}
           {{- end }}
           securityContext:{{ include "nexus.restricted" $ | nindent 12 }}
           resources:{{ toYaml $config.resources | nindent 12 }}
@@ -144,6 +151,13 @@ spec:
             secretName: {{ include "nexus.jwtSecret" $ | quote }}
             items:
               - {key: {{ $.Values.auth.jwt.key | quote }}, path: key.pem}
+        {{- if $.Values.auth.web.origin }}
+        - name: web-signing
+          secret:
+            secretName: {{ required "auth.web.existingSecret is required when web auth is enabled" $.Values.auth.web.existingSecret | quote }}
+            items:
+              - {key: {{ $.Values.auth.web.key | quote }}, path: key.pem}
+        {{- end }}
       {{- end }}
 ---
 apiVersion: v1

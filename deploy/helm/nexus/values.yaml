@@ -21,6 +21,11 @@ auth:
   proxy:
     existingSecret: nexus-proxy-token
     key: NEXUS_TOKEN
+  web:
+    # Set the HTTPS dashboard origin to enable the web API.
+    origin: ""
+    existingSecret: nexus-web-jwt
+    key: private-key.pem
 
 controlplane:
   replicas: 1

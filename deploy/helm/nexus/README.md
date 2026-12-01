@@ -20,6 +20,7 @@ Create the Secrets in the release namespace. Keep secret values in an external s
 | Secret and value | Consumer |
 | --- | --- |
 | `nexus-jwt/private-key.pem` | Control plane. Ed25519 PKCS#8 signing key. Set `auth.jwt.privateKeyPEM` to have Helm create the Secret. |
+| `nexus-web-jwt/private-key.pem` | Optional separate Ed25519 PKCS#8 browser key when `auth.web.origin` enables the dashboard API. |
 | `nexus-proxy-token/NEXUS_TOKEN` | Velocity. Use a signed `proxy:*` token for multiple replicas. |
 | `nexus-runtime/NEXUS_VELOCITY_SECRET` | Velocity and Paper modern forwarding. Supply one long random string. |
 | `nexus-postgres/dsn` | Control plane. A PostgreSQL DSN for the app database, with TLS settings appropriate to your server. |
@@ -40,6 +41,7 @@ Set `auth.runtime.inline.enabled` to have Helm create the forwarding Secret from
 | `global.imageRegistry`, `global.imageTag` | Change the common image prefix and tag for the Nexus service images, Velocity and Paper. Pin a published release in production. |
 | `global.imagePullPolicy`, `global.imagePullSecrets` | Pull policy and Secret references on Helm-managed pods. Operator-managed game pods need a public runtime image, a node registry credential, or an image mirror. |
 | `global.playDomain` | Base address for Minecraft and dedicated server names. Point this and its wildcard at the Velocity edge. |
+| `auth.web.origin` | Enable web authentication and billing endpoints for this exact dashboard origin. Pass Microsoft and Stripe settings through `controlplane.env` with Secret references. |
 | `controlplane`, `operator`, `autoscaler`, `proxy` | Image basename, process arguments, extra environment entries, pods' annotations, placement and resources. The control-plane Deployment uses Recreate and accepts at most one replica while matchmaking tickets are in memory. |
 | `operator.dataSize` | Maximum size of a game server's ephemeral `/data` volume. Size this for restore staging and accumulated world data. |
 | `operator.credentialWait` | Deadline for warning about missing workload credentials. Snapshot servers wait for a writer before booting. |

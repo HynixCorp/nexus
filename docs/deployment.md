@@ -90,6 +90,8 @@ kubectl -n nexus port-forward svc/nexus-controlplane 8080:8080
 
 Check `/readyz` and run `nexusctl templates list` and `nexusctl servers list` with a short-lived admin token. Join the base hostname and a warm minigame through Velocity. For a test persistent world, verify first boot, hibernation with a snapshot, and wake through its dedicated hostname. Keep the API internal and access it through port-forwarding or an authenticated management endpoint.
 
+For the dashboard, set `auth.web.origin` to its exact HTTPS origin and create `nexus-web-jwt/private-key.pem` with a separate signing key. Pass Microsoft or Stripe credentials via `controlplane.env` Secret references. Route the dashboard's Connect and Stripe webhook paths to the control-plane Service. [Dashboard setup](web.md)
+
 ## Enable burst
 
 Set `autoscaler.enabled: true` and enable one of the example NodePools after adapting provider region, plan, image, real hourly price and maximum nodes. Create the provider credential Secret with keys `apiToken` and `firewallID` and the overlay bootstrap Secret with key `token` for k3s and `tailscaleAuthKey` when using Tailscale. Use a scoped k3s join token and a dedicated overlay identity. Verify Vultr’s numeric OS ID or Linode’s cloud-init image slug and the cloud firewall before enabling a pool. Set `bootstrap.k3sVersion` to the exact compatible k3s agent release and size `nexus.jcedeno.us/allocatable-millicpu` for allocatable CPU after host reservations. Inspect failures with `kubectl events -n default --for NodePool/NAME`. Keep `nexus.jcedeno.us/burst=true:NoSchedule` on burst nodes and the `nexus.jcedeno.us/pool=burst` label.
