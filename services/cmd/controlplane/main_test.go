@@ -191,6 +191,7 @@ func TestPerServerNATSConfigurationIsAllOrNothing(t *testing.T) {
 	for _, args := range [][]string{
 		{"--nats-workload-url=nats://nexus-nats:4222"},
 		{"--nats-signing-seed-file=/keys/account.seed", "--nats-curve-seed-file=/keys/curve.seed"},
+		{"--nats-workload-url=nats://nexus-nats:4222", "--nats-signing-seed-file=/keys/account.seed", "--nats-curve-seed-file=/keys/curve.seed"},
 		{"--workload-token-ttl=5m"},
 	} {
 		if _, err := parseConfig(append(base, args...)); err == nil {
@@ -198,7 +199,8 @@ func TestPerServerNATSConfigurationIsAllOrNothing(t *testing.T) {
 		}
 	}
 	cfg, err := parseConfig(append(base, "--nats-workload-url=nats://nexus-nats:4222",
-		"--nats-signing-seed-file=/keys/account.seed", "--nats-curve-seed-file=/keys/curve.seed", "--workload-token-ttl=2h"))
+		"--nats-signing-seed-file=/keys/account.seed", "--nats-curve-seed-file=/keys/curve.seed",
+		"--nats-system-url-file=/keys/system.url", "--workload-token-ttl=2h"))
 	if err != nil || cfg.workloadTokenTTL != 2*time.Hour || cfg.natsAuthAccount != "$G" {
 		t.Fatalf("complete configuration = %+v, %v", cfg, err)
 	}

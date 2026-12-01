@@ -6,12 +6,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"time"
 
 	cp "github.com/InfinityZ25/nexus/services/internal/controlplane"
 	"github.com/InfinityZ25/nexus/services/internal/platform"
+	"github.com/nats-io/nats.go"
 )
 
 type config struct {
@@ -23,6 +25,7 @@ type config struct {
 	publicKeyFile                                                    string
 	snapshotMode                                                     string
 	natsWorkloadURL, natsAuthAccount, natsSigningSeed, natsCurveSeed string
+	natsSystemURL, natsSystemURLFile                                 string
 	workloadTokenTTL                                                 time.Duration
 	s3Endpoint, s3Bucket                                             string
 }
@@ -53,6 +56,8 @@ func parseConfig(args []string) (config, error) {
 	fs.StringVar(&cfg.natsAuthAccount, "nats-auth-account", platform.Env("NEXUS_NATS_AUTH_ACCOUNT", "$G"), "NATS account that per-server workload logins join")
 	fs.StringVar(&cfg.natsSigningSeed, "nats-signing-seed-file", os.Getenv("NEXUS_NATS_AUTH_SIGNING_SEED_FILE"), "NATS account seed file for the auth callout")
 	fs.StringVar(&cfg.natsCurveSeed, "nats-curve-seed-file", os.Getenv("NEXUS_NATS_AUTH_CURVE_SEED_FILE"), "NATS curve seed file for the auth callout")
+	fs.StringVar(&cfg.natsSystemURL, "nats-system-url", os.Getenv("NEXUS_NATS_SYSTEM_URL"), "system-account broker URL for active grant revocation")
+	fs.StringVar(&cfg.natsSystemURLFile, "nats-system-url-file", os.Getenv("NEXUS_NATS_SYSTEM_URL_FILE"), "file containing the authenticated system-account broker URL")
 	fs.BoolVar(&cfg.PaperModeration, "paper-moderation", cfg.PaperModeration, "issue tokens and moderation event grants to Paper workloads that enforce moderation")
 	fs.StringVar(&cfg.s3Endpoint, "s3-endpoint", os.Getenv("NEXUS_S3_ENDPOINT"), "MinIO endpoint for snapshot credential issuance")
 	fs.StringVar(&cfg.s3Bucket, "s3-bucket", os.Getenv("NEXUS_S3_BUCKET"), "bucket for the MinIO snapshot policy")
@@ -105,10 +110,38 @@ func parseConfig(args []string) (config, error) {
 	if (cfg.natsWorkloadURL == "") != (cfg.natsSigningSeed == "") || (cfg.natsWorkloadURL == "") != (cfg.natsCurveSeed == "") {
 		return cfg, errors.New("per-server NATS credentials need the workload URL, the account seed file and the curve seed file together")
 	}
+	if cfg.natsWorkloadURL != "" && (cfg.natsSystemURL == "") == (cfg.natsSystemURLFile == "") {
+		return cfg, errors.New("per-server NATS credentials need exactly one system-account URL or URL file")
+	}
 	if cfg.apiAddr == "" || cfg.metricsAddr == "" || cfg.nats == "" {
 		return cfg, errors.New("API address, metrics address and NATS URL are required")
 	}
 	return cfg, nil
+}
+
+func (cfg config) connectNATSSystem() (*nats.Conn, error) {
+	endpoint := cfg.natsSystemURL
+	if cfg.natsSystemURLFile != "" {
+		raw, err := os.ReadFile(cfg.natsSystemURLFile)
+		if err != nil {
+			return nil, fmt.Errorf("read NATS system-account URL: %w", err)
+		}
+		defer clear(raw)
+		endpoint = string(bytes.TrimSpace(raw))
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "nats" && u.Scheme != "tls") {
+		return nil, errors.New("invalid NATS system-account URL")
+	}
+	if password := os.Getenv("NEXUS_NATS_SYSTEM_PASSWORD"); u.User == nil && password != "" {
+		u.User = url.UserPassword("nexus-revoker", password)
+	}
+	conn, err := nats.Connect(u.String(), nats.Name("nexus-workload-revoker"), nats.Timeout(2*time.Second),
+		nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1), nats.IgnoreAuthErrorAbort())
+	if err != nil {
+		return nil, errors.New("could not initialize NATS system-account connection")
+	}
+	return conn, nil
 }
 
 // natsAuth loads the auth callout keys when per-server NATS credentials are configured.

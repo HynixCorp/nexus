@@ -179,6 +179,11 @@ func TestPerServerNATSSecretGatesLaunch(t *testing.T) {
 	if err := c.Update(t.Context(), secret); err != nil {
 		t.Fatal(err)
 	}
+	waiting("IssuerDelayed")
+	secret.Annotations = map[string]string{workload.TokenGenerationAnnotation: "0"}
+	if err := c.Update(t.Context(), secret); err != nil {
+		t.Fatal(err)
+	}
 	step(t, r, key)
 	var p core.Pod
 	fetch(t, c, key, &p)

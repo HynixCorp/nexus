@@ -66,9 +66,11 @@ func (s *Service) ReconcileCatalog(ctx context.Context) error {
 func (s *Service) Run(ctx context.Context) error {
 	group, ctx := errgroup.WithContext(ctx)
 	if s.credentials != nil {
-		context.AfterFunc(ctx, s.credentials.queue.ShutDown)
+		queue := s.credentials.credentialQueue()
+		context.AfterFunc(ctx, queue.ShutDown)
+		defer queue.ShutDown()
 		for range 2 {
-			group.Go(func() error { return s.runCredentialWorker(ctx) })
+			group.Go(func() error { return s.runCredentialWorker(ctx, queue) })
 		}
 		group.Go(func() error {
 			return s.poll(ctx, "credential scan", time.Minute, 10*time.Second, s.rescanCredentials)

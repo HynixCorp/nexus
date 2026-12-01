@@ -7,6 +7,20 @@ jetstream {
   store_dir: "/data"
 }
 
+{{- if $perServer.enabled }}
+system_account: NEXUS_SYS
+accounts {
+  NEXUS_SYS {
+    users: [
+      { user: nexus-revoker, password: $NATS_CONTROLPLANE_PASSWORD, permissions: {
+        publish: { allow: ["$SYS.REQ.SERVER.PING.CONNZ", "$SYS.REQ.SERVER.*.CONNZ", "$SYS.REQ.SERVER.*.KICK"] },
+        subscribe: { allow: ["_INBOX.>"] }
+      } }
+    ]
+  }
+}
+{{- end }}
+
 # The server substitutes its Secret-backed environment variables at startup.
 authorization {
   {{- if $perServer.enabled }}
@@ -16,7 +30,7 @@ authorization {
   auth_callout {
     issuer: {{ required "nats.perServer.issuer is required with bundled per-server NATS credentials" $perServer.issuer | quote }}
     xkey: {{ required "nats.perServer.xkey is required with bundled per-server NATS credentials" $perServer.xkey | quote }}
-    auth_users: [controlplane, proxy]
+    auth_users: [controlplane, proxy, nexus-revoker]
   }
   {{- end }}
   users: [

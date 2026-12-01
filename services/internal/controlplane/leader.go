@@ -9,19 +9,32 @@ import (
 )
 
 // RunLeader campaigns for the supplied Lease and runs workers only while holding it.
-// It cancels and joins the workers before returning on shutdown or lease loss.
+// It joins the workers when the lease is lost, then campaigns again while ctx is live.
 func RunLeader(ctx context.Context, config leaderelection.LeaderElectionConfig, run func(context.Context) error) error {
+	for ctx.Err() == nil {
+		if err := runLeaderTerm(ctx, config, run); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func runLeaderTerm(ctx context.Context, config leaderelection.LeaderElectionConfig, run func(context.Context) error) error {
 	campaign, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var workers sync.Mutex
 	var workerErr error
+	stopped := false
 	config.ReleaseOnCancel = false
 	config.Callbacks = leaderelection.LeaderCallbacks{
 		OnStartedLeading: func(leader context.Context) {
 			workers.Lock()
 			defer workers.Unlock()
-			if leader.Err() == nil {
-				workerErr = run(leader)
+			if !stopped && leader.Err() == nil {
+				err := run(leader)
+				if leader.Err() == nil {
+					workerErr = err
+				}
 				cancel()
 			}
 		},
@@ -35,11 +48,9 @@ func RunLeader(ctx context.Context, config leaderelection.LeaderElectionConfig, 
 	cancel()
 	workers.Lock()
 	defer workers.Unlock()
+	stopped = true
 	if workerErr != nil && !errors.Is(workerErr, context.Canceled) {
 		return workerErr
-	}
-	if ctx.Err() == nil {
-		return errors.New("control-plane workers stopped or lost their leadership lease")
 	}
 	return nil
 }

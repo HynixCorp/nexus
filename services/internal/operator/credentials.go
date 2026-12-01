@@ -3,6 +3,7 @@ package operator
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
@@ -45,12 +46,23 @@ func (x *serverRun) awaitCredentials(p *core.Pod) (bool, ctrl.Result, error) {
 			return ref.APIVersion == api.GroupVersion.String() && ref.Kind == "MinecraftServer" &&
 				ref.Name == x.server.Name && ref.UID == x.server.UID
 		})
-		if secret.DeletionTimestamp == nil && !foreignOwner && (!broker || owned) && len(secret.Data[key]) > 0 && (!writer || len(secret.Data["AWS_SECRET_ACCESS_KEY"]) > 0) {
+		generationReady := true
+		if broker {
+			generation, err := strconv.ParseInt(x.server.Annotations[workload.TokenGenerationAnnotation], 10, 64)
+			if err != nil {
+				generation = 0
+			}
+			generationReady = secret.Annotations[workload.TokenGenerationAnnotation] == strconv.FormatInt(max(0, generation), 10)
+		}
+		if secret.DeletionTimestamp == nil && !foreignOwner && (!broker || owned && generationReady) &&
+			len(secret.Data[key]) > 0 && (!writer || len(secret.Data["AWS_SECRET_ACCESS_KEY"]) > 0) {
 			continue
 		}
 		msg := fmt.Sprintf("waiting for workload Secret %s", name)
 		if foreignOwner {
 			msg += " (belongs to another server incarnation)"
+		} else if err == nil && !generationReady {
+			msg += " (waiting for current token generation)"
 		}
 		setCondition(&x.status.Conditions, "CredentialsReady", false, "AwaitingIssuer", msg, x.server.Generation, x.now)
 		since := meta.FindStatusCondition(x.status.Conditions, "CredentialsReady").LastTransitionTime

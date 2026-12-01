@@ -342,8 +342,8 @@ func (s *Service) finalizeDelete(ctx context.Context, id, uid string) error {
 }
 
 func usesSnapshotPrefix(cr *api.MinecraftServer, id string) bool {
-	prefix := cr.Spec.Persistence.SnapshotPrefix
-	return strings.TrimSuffix(prefix, "/")+"/" == snapshotPrefix(id) ||
+	prefix := strings.TrimSuffix(cr.Spec.Persistence.SnapshotPrefix, "/")
+	return prefix+"/" == snapshotPrefix(id) ||
 		prefix == "" && cr.Spec.Persistence.Mode == api.PersistenceSnapshot
 }
 
@@ -427,6 +427,8 @@ func (s *Service) ServerEvents(ctx context.Context) cache.ResourceEventHandler {
 			before, beforeOK := old.(*api.MinecraftServer)
 			if ok && beforeOK && cr.Namespace == s.config.Namespace &&
 				(cr.Generation != before.Generation || cr.UID != before.UID ||
+					cr.Status.Phase != before.Status.Phase ||
+					cr.Annotations[tokenGeneration] != before.Annotations[tokenGeneration] ||
 					cr.DeletionTimestamp.IsZero() != before.DeletionTimestamp.IsZero()) {
 				s.enqueueCredentials(cr)
 			}

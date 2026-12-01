@@ -283,7 +283,7 @@ func buildPod(server *api.MinecraftServer, t *api.ServerTemplate, c PodConfig) (
 	if mountsToken(s, c) {
 		// The file follows Secret updates, so a renewed or late token needs no restart.
 		volumes = append(volumes, core.Volume{Name: "token", VolumeSource: core.VolumeSource{Secret: &core.SecretVolumeSource{
-			SecretName: workload.TokenSecretPrefix + s.ServerID, Optional: ptr.To(true),
+			SecretName: workload.TokenSecretPrefix + s.ServerID, Optional: ptr.To(true), DefaultMode: ptr.To[int32](0440),
 			Items: []core.KeyToPath{{Key: workload.TokenKey, Path: workload.TokenKey}},
 		}}})
 		container.VolumeMounts = append(container.VolumeMounts, core.VolumeMount{Name: "token", MountPath: workload.TokenMountPath, ReadOnly: true})

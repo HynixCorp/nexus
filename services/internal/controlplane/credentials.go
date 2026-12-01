@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
@@ -107,6 +108,7 @@ type serverCredentials struct {
 	snapshots SnapshotCredentialIssuer
 	nats      *NATSAuth
 	tokenTTL  time.Duration
+	queueMu   sync.RWMutex
 	queue     workqueue.TypedRateLimitingInterface[client.ObjectKey]
 }
 
@@ -115,8 +117,28 @@ type serverCredentials struct {
 func (s *Service) UseCredentialIssuance(key ed25519.PrivateKey, snapshots SnapshotCredentialIssuer) {
 	s.credentials = &serverCredentials{
 		key: key, snapshots: snapshots, tokenTTL: DefaultWorkloadTokenTTL,
-		queue: workqueue.NewTypedRateLimitingQueue(workqueue.DefaultTypedControllerRateLimiter[client.ObjectKey]()),
+		queue: newCredentialQueue(),
 	}
+}
+
+func newCredentialQueue() workqueue.TypedRateLimitingInterface[client.ObjectKey] {
+	return workqueue.NewTypedRateLimitingQueue(workqueue.DefaultTypedControllerRateLimiter[client.ObjectKey]())
+}
+
+// ResetCredentialQueue prepares a fresh queue before a new leader attaches its handlers.
+func (s *Service) ResetCredentialQueue() {
+	if c := s.credentials; c != nil {
+		c.queueMu.Lock()
+		defer c.queueMu.Unlock()
+		c.queue.ShutDown()
+		c.queue = newCredentialQueue()
+	}
+}
+
+func (c *serverCredentials) credentialQueue() workqueue.TypedRateLimitingInterface[client.ObjectKey] {
+	c.queueMu.RLock()
+	defer c.queueMu.RUnlock()
+	return c.queue
 }
 
 // UseWorkloadTokenTTL sets the lifetime of issued workload tokens. Call it
@@ -132,12 +154,11 @@ func (s *Service) UseWorkloadTokenTTL(ttl time.Duration) error {
 func (s *Service) enqueueCredentials(cr *api.MinecraftServer) {
 	if s.credentials != nil && (s.credentials.nats != nil || s.credentialRole(cr) != "" || cr.Spec.Persistence.Mode == api.PersistenceSnapshot ||
 		slices.Contains(cr.Finalizers, iamCleanup)) {
-		s.credentials.queue.Add(client.ObjectKeyFromObject(cr))
+		s.credentials.credentialQueue().Add(client.ObjectKeyFromObject(cr))
 	}
 }
 
-func (s *Service) runCredentialWorker(ctx context.Context) error {
-	queue := s.credentials.queue
+func (s *Service) runCredentialWorker(ctx context.Context, queue workqueue.TypedRateLimitingInterface[client.ObjectKey]) error {
 	for {
 		key, shutdown := queue.Get()
 		if shutdown {
@@ -162,7 +183,13 @@ func (s *Service) rescanCredentials(ctx context.Context) error {
 		return err
 	}
 	for i := range servers.Items {
-		s.enqueueCredentials(&servers.Items[i])
+		cr := &servers.Items[i]
+		auth := s.credentials.nats
+		if auth != nil && s.credentialRole(cr) == "" && cr.Spec.Persistence.Mode != api.PersistenceSnapshot &&
+			!slices.Contains(cr.Finalizers, iamCleanup) && s.cachedNATSCredentialCurrent(ctx, auth, cr) {
+			continue
+		}
+		s.enqueueCredentials(cr)
 	}
 	return nil
 }
@@ -204,22 +231,43 @@ func (s *Service) reconcileCredentials(ctx context.Context, key client.ObjectKey
 		})
 	}
 
+	previousGeneration := strconv.FormatInt(tokenGenerationOf(&cr), 10)
+	var tokenErr error
+	if role := s.credentialRole(&cr); role != "" && len(s.credentials.key) != 0 {
+		tokenErr = s.reconcileToken(ctx, &cr, role)
+	}
 	var failures []error
-	if auth := s.credentials.nats; auth != nil {
+	failures = append(failures, tokenErr)
+	if auth := s.credentials.nats; auth != nil && tokenErr == nil && !s.cachedNATSCredentialCurrent(ctx, auth, &cr) {
+		generation := strconv.FormatInt(tokenGenerationOf(&cr), 10)
 		failures = append(failures, s.ensureCredentialSecret(ctx, &cr, workload.NATSSecretPrefix+cr.Name, []string{workload.NATSURLKey},
 			func(current credentialState) (credentialState, error) {
-				return credentialState{data: map[string][]byte{
-					workload.NATSURLKey: auth.issueURL(cr.Name, current.data[workload.NATSURLKey]),
-				}}, nil
+				raw := current.data[workload.NATSURLKey]
+				previous := current.annotations[tokenGeneration]
+				if previous == "" {
+					previous = previousGeneration
+				}
+				if previous != generation {
+					raw = nil
+				}
+				return credentialState{
+					data:        map[string][]byte{workload.NATSURLKey: auth.issueURL(cr.Name, raw)},
+					labels:      map[string]string{NATSWorkloadSecretLabel: "true"},
+					annotations: map[string]string{tokenGeneration: generation},
+				}, nil
 			}))
-	}
-	if role := s.credentialRole(&cr); role != "" && len(s.credentials.key) != 0 {
-		failures = append(failures, s.reconcileToken(ctx, &cr, role))
 	}
 	if cr.Spec.Persistence.Mode == api.PersistenceSnapshot && issuer != nil {
 		failures = append(failures, s.reconcileSnapshotWriter(ctx, &cr, issuer, revoker, cleanup))
 	}
 	return errors.Join(failures...)
+}
+
+func (s *Service) cachedNATSCredentialCurrent(ctx context.Context, auth *NATSAuth, cr *api.MinecraftServer) bool {
+	key := client.ObjectKey{Namespace: cr.Namespace, Name: workload.NATSSecretPrefix + cr.Name}
+	var secret core.Secret
+	err := s.catalog.Get(ctx, key, &secret)
+	return err == nil && validNATSSecret(cr, &secret) && auth.password(cr.Name, secret.Data[workload.NATSURLKey]) != ""
 }
 
 // reconcileToken keeps one unexpired token for the workload's current
@@ -420,6 +468,7 @@ func (s *Service) patchServer(ctx context.Context, cr *api.MinecraftServer, muta
 type credentialState struct {
 	data        map[string][]byte
 	annotations map[string]string
+	labels      map[string]string
 }
 
 // ensureCredentialSecret stores what issue returns in a Secret owned by the
@@ -469,10 +518,17 @@ func (s *Service) ensureCredentialSecret(ctx context.Context, owner *api.Minecra
 			secret.Annotations[name] = value
 		}
 	}
+	if len(desired.labels) != 0 {
+		if secret.Labels == nil {
+			secret.Labels = make(map[string]string)
+		}
+		maps.Copy(secret.Labels, desired.labels)
+	}
 	if create {
 		return s.kube.Create(ctx, &secret)
 	}
-	if maps.EqualFunc(before.Data, secret.Data, bytes.Equal) && maps.Equal(before.Annotations, secret.Annotations) {
+	if maps.EqualFunc(before.Data, secret.Data, bytes.Equal) && maps.Equal(before.Annotations, secret.Annotations) &&
+		maps.Equal(before.Labels, secret.Labels) {
 		return nil
 	}
 	return s.kube.Patch(ctx, &secret, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))

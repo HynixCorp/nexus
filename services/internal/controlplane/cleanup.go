@@ -34,8 +34,8 @@ type snapshotCleanup struct {
 }
 
 // UseSnapshotCleanup configures the object store new worlds are created in and
-// the function that purges a deleted world's prefix. Without it, deletions
-// stay queued in the progress table and are purged once it is configured.
+// the function that purges a deleted world's prefix. Cleanup requires both
+// the configured purger and the original storage target recorded on the row.
 func (s *Service) UseSnapshotCleanup(target SnapshotTarget, purge SnapshotPurgeFunc) {
 	s.snapshotTarget, s.purgeSnapshots = target, purge
 }

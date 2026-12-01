@@ -24,6 +24,7 @@ import (
 	"golang.org/x/sync/errgroup"
 	core "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/typed/coordination/v1"
 	toolscache "k8s.io/client-go/tools/cache"
@@ -144,22 +145,22 @@ func start(ctx context.Context, cfg config, signingKey ed25519.PrivateKey, key e
 	if err != nil {
 		return err
 	}
+	var system *nats.Conn
 	if auth != nil {
 		defer auth.Close()
 		service.UseNATSAuth(auth)
-		stopAuth, err := service.StartNATSAuth(ctx, conn)
+		system, err = cfg.connectNATSSystem()
 		if err != nil {
 			return err
 		}
-		defer stopAuth()
-		log.Info("answering per-server NATS authorization requests")
+		defer system.Close()
 	}
 	extensions, err := configureExtensions(init, pool, service, key, log)
 	if err != nil {
 		return err
 	}
 	defer clear(extensions.webKey)
-	return serve(ctx, cfg, service, catalog, lease, bus, key, extensions, gate, log)
+	return serve(ctx, cfg, service, catalog, lease, bus, conn, system, key, extensions, gate, log)
 }
 
 // natsRetry bounds the delay between attempts to reach the broker at startup.
@@ -280,6 +281,9 @@ func kubernetes(cfg config) (client.Client, cache.Cache, *resourcelock.LeaseLock
 	catalog, err := cache.New(rest, cache.Options{
 		Scheme: scheme, DefaultNamespaces: map[string]cache.Config{cfg.Namespace: {}},
 		DefaultTransform: cache.TransformStripManagedFields(), ReaderFailOnMissingInformer: true,
+		ByObject: map[client.Object]cache.ByObject{
+			&core.Secret{}: {Label: labels.SelectorFromSet(labels.Set{cp.NATSWorkloadSecretLabel: "true"})},
+		},
 	})
 	if err != nil {
 		return nil, nil, nil, err
@@ -296,7 +300,7 @@ func kubernetes(cfg config) (client.Client, cache.Cache, *resourcelock.LeaseLock
 	return kube, catalog, lease, nil
 }
 
-func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.Cache, lease *resourcelock.LeaseLock, bus *cp.NATSBus, key ed25519.PublicKey, extensions extensions, gate *startupGate, log *slog.Logger) error {
+func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.Cache, lease *resourcelock.LeaseLock, bus *cp.NATSBus, conn, system *nats.Conn, key ed25519.PublicKey, extensions extensions, gate *startupGate, log *slog.Logger) error {
 	group, ctx := errgroup.WithContext(ctx)
 	templateInformer, err := catalog.GetInformer(ctx, &api.ServerTemplate{}, cache.BlockUntilSynced(false))
 	if err != nil {
@@ -310,10 +314,38 @@ func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.C
 	if err != nil {
 		return err
 	}
+	checks := []toolscache.InformerSynced{templateInformer.HasSynced, serverInformer.HasSynced, fleetInformer.HasSynced}
+	if system != nil {
+		secretInformer, err := catalog.GetInformer(ctx, &core.Secret{}, cache.BlockUntilSynced(false))
+		if err != nil {
+			return err
+		}
+		checks = append(checks, secretInformer.HasSynced)
+		group.Go(func() error {
+			if !toolscache.WaitForCacheSync(ctx.Done(), serverInformer.HasSynced, secretInformer.HasSynced) {
+				return nil
+			}
+			for ctx.Err() == nil {
+				stop, err := service.StartNATSAuth(ctx, conn)
+				if err == nil {
+					log.Info("answering per-server NATS authorization requests")
+					<-ctx.Done()
+					stop()
+					break
+				}
+				log.Warn("NATS auth subscription will retry", "error", err)
+				select {
+				case <-ctx.Done():
+				case <-time.After(time.Second):
+				}
+			}
+			return nil
+		})
+	}
 	var synced atomic.Bool
 	group.Go(func() error { return catalog.Start(ctx) })
 	group.Go(func() error {
-		if !toolscache.WaitForCacheSync(ctx.Done(), templateInformer.HasSynced, serverInformer.HasSynced, fleetInformer.HasSynced) {
+		if !toolscache.WaitForCacheSync(ctx.Done(), checks...) {
 			return nil
 		}
 		synced.Store(true)
@@ -323,6 +355,7 @@ func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.C
 			Name: cfg.leaseName,
 		}, func(leader context.Context) error {
 			log.Info("acquired control-plane worker lease", "lease", cfg.leaseName)
+			service.ResetCredentialQueue()
 			templates, err := templateInformer.AddEventHandler(service.TemplateEvents(leader))
 			if err != nil {
 				return err
@@ -347,6 +380,9 @@ func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.C
 			}
 			workers, leader := errgroup.WithContext(leader)
 			workers.Go(func() error { return service.Run(leader) })
+			if system != nil {
+				workers.Go(func() error { return service.RunNATSRevocation(leader, system) })
+			}
 			extensions.start(leader, workers, bus, log)
 			return workers.Wait()
 		})

@@ -19,7 +19,7 @@ spec:
     type: RollingUpdate
     rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
   {{- end }}
-  replicas: {{ $config.replicas }}
+  replicas: {{ if and (eq $name "controlplane") $.Values.nats.perServer.enabled }}{{ max 2 $config.replicas }}{{ else }}{{ $config.replicas }}{{ end }}
   selector:
     matchLabels:{{ $selector | nindent 6 }}
   template:
@@ -82,6 +82,14 @@ spec:
             {{- if ne .account "$G" }}
             {{- fail "bundled NATS places per-server logins in the $G account" }}
             {{- end }}
+            - {name: NEXUS_NATS_SYSTEM_URL, value: {{ printf "nats://%s-nats:4222" (include "nexus.fullname" $) | quote }}}
+            - name: NEXUS_NATS_SYSTEM_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nexus.natsSecret" (dict "root" $ "role" "controlplane") | quote }}
+                  key: password
+            {{- else }}
+            - {name: NEXUS_NATS_SYSTEM_URL_FILE, value: /var/run/nexus/nats-auth/system.url}
             {{- end }}
             - {name: NEXUS_NATS_WORKLOAD_URL, value: {{ required "nats.perServer.workloadURL is required with external NATS" $endpoint | quote }}}
             - {name: NEXUS_NATS_AUTH_ACCOUNT, value: {{ .account | quote }}}

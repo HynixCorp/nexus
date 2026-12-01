@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"log/slog"
 	mathrand "math/rand/v2"
+	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -18,8 +20,8 @@ import (
 	"github.com/nats-io/jwt/v2"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nkeys"
+	"golang.org/x/time/rate"
 	core "k8s.io/api/core/v1"
-	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -30,10 +32,10 @@ const (
 	authRequestKeyHeader = "Nats-Server-Xkey"
 	// authWorkers bounds concurrent authorizations during a reconnect wave.
 	authWorkers = 16
-	// DefaultNATSConnectionTTL bounds a workload's broker connection. The broker
-	// closes it at expiry and the client must authorize again, which bounds how
-	// long a deleted server or a replaced Secret keeps a live connection.
-	DefaultNATSConnectionTTL = time.Hour
+	// NATSWorkloadSecretLabel selects only workload credentials for the auth cache.
+	NATSWorkloadSecretLabel = "nexus.jcedeno.us/nats-workload"
+	// DefaultNATSConnectionTTL is a backstop if active revocation is unavailable.
+	DefaultNATSConnectionTTL = 24 * time.Hour
 )
 
 // NATSAuth is the broker's auth callout service for MinecraftServer workloads.
@@ -48,6 +50,7 @@ type NATSAuth struct {
 	curve           nkeys.KeyPair
 	issuer, account string
 	connectionTTL   time.Duration
+	limits          authIPLimits
 }
 
 // NewNATSAuth configures the callout. endpoint is the broker URL written into
@@ -121,35 +124,86 @@ func (a *NATSAuth) password(id string, raw []byte) string {
 	return password
 }
 
+type authIPLimits struct {
+	mu      sync.Mutex
+	clients map[netip.Addr]authIPLimit
+	pruneAt time.Time
+}
+
+type authIPLimit struct {
+	limiter *rate.Limiter
+	seen    time.Time
+}
+
+func (l *authIPLimits) allow(host string, now time.Time) bool {
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	if ip.Is6() {
+		ip = netip.PrefixFrom(ip, 64).Masked().Addr()
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !now.Before(l.pruneAt) {
+		for addr, client := range l.clients {
+			if now.Sub(client.seen) >= time.Minute {
+				delete(l.clients, addr)
+			}
+		}
+		l.pruneAt = now.Add(time.Minute)
+	}
+	client, found := l.clients[ip]
+	if !found {
+		if len(l.clients) >= 16384 {
+			return false
+		}
+		if l.clients == nil {
+			l.clients = make(map[netip.Addr]authIPLimit)
+		}
+		client.limiter = rate.NewLimiter(10, 20)
+	}
+	client.seen = now
+	l.clients[ip] = client
+	return client.limiter.AllowN(now, 1)
+}
+
 // StartNATSAuth answers the broker's authorization requests on this replica
 // until the returned function is called. Replicas share one queue group.
 func (s *Service) StartNATSAuth(ctx context.Context, conn *nats.Conn) (func(), error) {
 	auth := s.credentials.nats
 	ctx, stop := context.WithCancel(ctx)
-	var pending sync.WaitGroup
-	slots := make(chan struct{}, authWorkers)
+	jobs := make(chan *nats.Msg, 128)
 	sub, err := conn.QueueSubscribe(authSubject, authQueue, func(msg *nats.Msg) {
 		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-			return
+		case jobs <- msg:
+		default:
 		}
-		pending.Go(func() {
-			defer func() { <-slots }()
-			attempt, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
-			auth.respond(attempt, msg, s)
-		})
 	})
 	if err != nil {
 		stop()
 		return nil, err
 	}
-	closeAuth := func() {
-		_ = sub.Unsubscribe()
-		stop()
-		pending.Wait()
+	_ = sub.SetPendingLimits(256, 2*1024*1024)
+	var pending sync.WaitGroup
+	for range authWorkers {
+		pending.Go(func() {
+			for ctx.Err() == nil {
+				select {
+				case msg := <-jobs:
+					auth.respond(ctx, msg, s)
+				case <-ctx.Done():
+					return
+				}
+			}
+		})
 	}
+	closeAuth := sync.OnceFunc(func() {
+		stop()
+		_ = sub.Unsubscribe()
+		pending.Wait()
+	})
 	if err := conn.FlushTimeout(2 * time.Second); err != nil {
 		closeAuth()
 		return nil, err
@@ -185,7 +239,7 @@ func (a *NATSAuth) respond(ctx context.Context, msg *nats.Msg, s *Service) {
 	response.Audience = request.Server.ID
 	response.Expires = request.Expires
 	id, ok := strings.CutPrefix(request.ConnectOptions.Username, workload.NATSUserPrefix)
-	if ok && validLabel(id) {
+	if ok && validLabel(id) && a.limits.allow(request.ClientInformation.Host, time.Now()) {
 		response.Jwt, err = a.grant(ctx, s, request, id)
 		if err != nil {
 			s.log.WarnContext(ctx, "workload NATS authorization failed", slog.String("server_id", id), slog.Any("error", err))
@@ -207,30 +261,9 @@ func (a *NATSAuth) respond(ctx context.Context, msg *nats.Msg, s *Service) {
 // grant returns a signed user grant when the login matches the live server's
 // owned Secret, and "" when it does not.
 func (a *NATSAuth) grant(ctx context.Context, s *Service, req *jwt.AuthorizationRequestClaims, id string) (string, error) {
-	var cr api.MinecraftServer
-	key := client.ObjectKey{Namespace: s.config.Namespace, Name: id}
-	// The informer may still be starting on this replica: bound the cached read
-	// so the direct read keeps most of the authorization budget.
-	cached, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
-	err := s.catalog.Get(cached, key, &cr)
-	cancel()
-	if err != nil && !kerrors.IsNotFound(err) {
-		err = s.kube.Get(ctx, key, &cr)
-	}
-	if err != nil {
-		return "", client.IgnoreNotFound(err)
-	}
-	if cr.UID == "" || cr.Spec.ServerID != id || !cr.DeletionTimestamp.IsZero() {
-		return "", nil
-	}
-
-	var secret core.Secret
-	key.Name = workload.NATSSecretPrefix + id
-	if err := s.kube.Get(ctx, key, &secret); err != nil {
-		return "", client.IgnoreNotFound(err)
-	}
-	if !ownedCredential(&secret, &cr) || !secret.DeletionTimestamp.IsZero() {
-		return "", nil
+	cr, secret, err := s.natsCredential(ctx, s.catalog, id)
+	if err != nil || secret == nil {
+		return "", err
 	}
 	expected := a.password(id, secret.Data[workload.NATSURLKey])
 	if expected == "" || subtle.ConstantTimeCompare([]byte(expected), []byte(req.ConnectOptions.Password)) != 1 {
@@ -238,10 +271,9 @@ func (a *NATSAuth) grant(ctx context.Context, s *Service, req *jwt.Authorization
 	}
 
 	claims := jwt.NewUserClaims(req.UserNkey)
-	claims.Name = workload.NATSUser(id)
+	claims.Name = workload.NATSUser(id) + "@" + natsGrantVersion(cr, secret)
 	claims.Audience = a.account
-	// Spread expiries so one broker restart does not make every workload
-	// authorize again at the same moment each period.
+	// Spread out expiries if a broker restart reconnects many workloads.
 	claims.Expires = time.Now().Add(a.connectionTTL + mathrand.N(a.connectionTTL/4+1)).Unix()
 	workloadPermissions(&claims.Permissions, id, cr.Spec.Kind, workload.ModerationEnabled(s.config.PaperModeration, cr.Spec.Kind))
 	token, err := claims.Encode(a.signer)
@@ -249,6 +281,33 @@ func (a *NATSAuth) grant(ctx context.Context, s *Service, req *jwt.Authorization
 		return "", fmt.Errorf("sign workload NATS grant: %w", err)
 	}
 	return token, nil
+}
+
+func (s *Service) natsCredential(ctx context.Context, reader client.Reader, id string) (*api.MinecraftServer, *core.Secret, error) {
+	var cr api.MinecraftServer
+	key := client.ObjectKey{Namespace: s.config.Namespace, Name: id}
+	if err := reader.Get(ctx, key, &cr); err != nil {
+		return nil, nil, client.IgnoreNotFound(err)
+	}
+	if cr.UID == "" || cr.Spec.ServerID != id || !cr.DeletionTimestamp.IsZero() ||
+		cr.Status.Phase == api.PhaseHibernated || cr.Status.Phase == api.PhaseTerminated {
+		return nil, nil, nil
+	}
+
+	var secret core.Secret
+	key.Name = workload.NATSSecretPrefix + id
+	if err := reader.Get(ctx, key, &secret); err != nil {
+		return nil, nil, client.IgnoreNotFound(err)
+	}
+	if !validNATSSecret(&cr, &secret) {
+		return nil, nil, nil
+	}
+	return &cr, &secret, nil
+}
+
+func validNATSSecret(cr *api.MinecraftServer, secret *core.Secret) bool {
+	return ownedCredential(secret, cr) && secret.DeletionTimestamp.IsZero() && secret.Labels[NATSWorkloadSecretLabel] == "true" &&
+		secret.Annotations[tokenGeneration] == strconv.FormatInt(tokenGenerationOf(cr), 10)
 }
 
 // workloadPermissions limits a pod's agent and Paper connections to its own

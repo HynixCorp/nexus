@@ -2,10 +2,16 @@ package controlplane
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,8 +25,11 @@ import (
 	"github.com/nats-io/nkeys"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	apps "k8s.io/api/apps/v1"
 	core "k8s.io/api/core/v1"
+	networking "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -56,9 +65,13 @@ func TestPerServerNATSCredentials(t *testing.T) {
 	keys := newCalloutKeys(t)
 	config := fmt.Sprintf(`
 jetstream {}
+system_account: NEXUS_SYS
+accounts {
+  NEXUS_SYS { users: [{ user: nexus-revoker, password: "test-controlplane" }] }
+}
 authorization {
   timeout: 4s
-  auth_callout { issuer: %q, xkey: %q, auth_users: [controlplane, proxy] }
+  auth_callout { issuer: %q, xkey: %q, auth_users: [controlplane, proxy, nexus-revoker] }
   users: [
     { user: controlplane, password: "test-controlplane", permissions: {
         publish: { allow: ["nexus.>", "$JS.API.>", "$JS.FC.>", "$JS.ACK.>", "$KV.nexus_servers.>", "$KV.nexus_players.>", "$SYS._INBOX.>"] },
@@ -80,7 +93,59 @@ func TestChartPerServerNATS(t *testing.T) {
 		"--set", "nats.perServer.xkey="+keys.xkey)
 	t.Setenv("NATS_CONTROLPLANE_PASSWORD", "test-controlplane")
 	t.Setenv("NATS_PROXY_PASSWORD", "test-proxy")
+	checkChartNATSIngress(t, manifest)
 	exercisePerServerNATS(t, renderedNATSConfig(t, manifest), keys)
+}
+
+func checkChartNATSIngress(t *testing.T, manifest string) {
+	t.Helper()
+	file, err := os.Open(manifest)
+	must(t, err)
+	defer file.Close()
+	decoder := yaml.NewYAMLOrJSONDecoder(file, 4096)
+	var replicated, protected bool
+	for {
+		var object struct {
+			Kind     string            `json:"kind"`
+			Metadata metav1.ObjectMeta `json:"metadata"`
+			Spec     json.RawMessage   `json:"spec"`
+		}
+		if err := decoder.Decode(&object); errors.Is(err, io.EOF) {
+			break
+		} else {
+			must(t, err)
+		}
+		if object.Kind == "Deployment" && strings.HasSuffix(object.Metadata.Name, "-controlplane") {
+			var spec apps.DeploymentSpec
+			must(t, json.Unmarshal(object.Spec, &spec))
+			if spec.Replicas == nil || *spec.Replicas < 2 {
+				t.Fatal("per-server NATS needs at least two control-plane replicas")
+			}
+			replicated = true
+		}
+		if object.Kind == "NetworkPolicy" && strings.HasSuffix(object.Metadata.Name, "-nats") {
+			var spec networking.NetworkPolicySpec
+			must(t, json.Unmarshal(object.Spec, &spec))
+			for _, rule := range spec.Ingress {
+				for _, port := range rule.Ports {
+					if port.Port != nil && port.Port.IntValue() == 4222 {
+						if len(rule.From) != 3 {
+							t.Fatalf("expected control plane, proxy and game peers for TCP 4222: %+v", rule.From)
+						}
+						for _, peer := range rule.From {
+							if peer.PodSelector == nil || peer.NamespaceSelector != nil || peer.IPBlock != nil {
+								t.Fatalf("expected release-namespace pod selectors for TCP 4222: %+v", peer)
+							}
+						}
+						protected = true
+					}
+				}
+			}
+		}
+	}
+	if !replicated || !protected {
+		t.Fatal("rendered chart lacks the control-plane deployment or bundled NATS ingress policy")
+	}
 }
 
 // workloadConn is a broker connection made the way a pod's agent or Paper makes it.
@@ -98,6 +163,7 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 	opts, err := server.ProcessConfigFile(path)
 	must(t, err)
 	opts.Host, opts.Port, opts.HTTPPort = "127.0.0.1", -1, -1
+	opts.Websocket.Host, opts.Websocket.Port, opts.Websocket.NoTLS = "::1", -1, true
 	opts.StoreDir, opts.NoLog, opts.NoSigs = dir, true, true
 	broker, err := server.NewServer(opts)
 	must(t, err)
@@ -106,24 +172,40 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 	if !broker.ReadyForConnections(3 * time.Second) {
 		t.Fatal("embedded broker did not start")
 	}
+	ipv4 := broker.ClientURL()
+	monitor, err := broker.Varz(nil)
+	must(t, err)
+	ipv6 := fmt.Sprintf("ws://[::1]:%d", monitor.Websocket.Port)
 
 	lobby := credentialServer("lobby-1", api.KindLobby, api.PersistenceEphemeral)
 	gameA := credentialServer("game-a", api.KindMinigame, api.PersistenceEphemeral)
 	gameB := credentialServer("game-b", api.KindMinigame, api.PersistenceEphemeral)
 	limbo := credentialServer("limbo-1", api.KindLimbo, api.PersistenceEphemeral)
 	s, _ := testService(t, lobby, gameA, gameB, limbo)
-	auth, err := NewNATSAuth(broker.ClientURL(), "$G", keys.signingSeed, keys.curveSeed)
+	auth, err := NewNATSAuth(ipv4, "$G", keys.signingSeed, keys.curveSeed)
 	must(t, err)
 	t.Cleanup(auth.Close)
 	s.UseCredentialIssuance(nil, nil)
 	t.Cleanup(s.credentials.queue.ShutDown)
 	s.UseNATSAuth(auth)
 	urls := map[string]string{}
+	// An upgrade labels an existing credential without changing its password.
+	legacyURL := auth.issueURL(gameA.Name, nil)
+	legacy := &core.Secret{ObjectMeta: metav1.ObjectMeta{
+		Namespace: gameA.Namespace, Name: workload.NATSSecretPrefix + gameA.Name,
+		OwnerReferences: []metav1.OwnerReference{{
+			APIVersion: api.GroupVersion.String(), Kind: "MinecraftServer", Name: gameA.Name, UID: gameA.UID,
+		}},
+	}, Data: map[string][]byte{workload.NATSURLKey: legacyURL}}
+	must(t, s.kube.Create(ctx, legacy))
 	for _, cr := range []*api.MinecraftServer{lobby, gameA, gameB, limbo} {
 		must(t, s.reconcileCredentials(ctx, client.ObjectKeyFromObject(cr)))
 		var secret core.Secret
 		must(t, s.kube.Get(ctx, client.ObjectKey{Namespace: cr.Namespace, Name: "nexus-nats-server-" + cr.Name}, &secret))
 		assertSecretOwner(t, &secret, cr)
+		if secret.Labels[NATSWorkloadSecretLabel] != "true" || !validNATSSecret(cr, &secret) {
+			t.Fatalf("broker Secret for %s is missing its selector label or generation", cr.Name)
+		}
 		urls[cr.Name] = string(secret.Data["NEXUS_NATS_URL"])
 		must(t, s.reconcileCredentials(ctx, client.ObjectKeyFromObject(cr)))
 		must(t, s.kube.Get(ctx, client.ObjectKey{Namespace: cr.Namespace, Name: secret.Name}, &secret))
@@ -131,10 +213,16 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 			t.Fatalf("broker URL for %s is not a stable per-server login", cr.Name)
 		}
 	}
+	if urls[gameA.Name] != string(legacyURL) {
+		t.Fatal("backfilling the legacy Secret changed its password")
+	}
 
-	control, err := nats.Connect(broker.ClientURL(), nats.UserInfo("controlplane", "test-controlplane"))
+	control, err := nats.Connect(ipv4, nats.UserInfo("controlplane", "test-controlplane"))
 	must(t, err)
 	t.Cleanup(control.Close)
+	system, err := nats.Connect(ipv4, nats.UserInfo("nexus-revoker", "test-controlplane"))
+	must(t, err)
+	t.Cleanup(system.Close)
 	// Without the callout service the broker admits no workload.
 	if conn, err := nats.Connect(urls["game-a"], nats.Timeout(6*time.Second)); err == nil {
 		conn.Close()
@@ -272,11 +360,26 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 		t.Fatalf("a result naming another server was ingested: %v", stats.Msg)
 	}
 
-	// A replica whose informer cache is not ready yet authorizes from the API instead.
-	ready := s.catalog
-	s.catalog = unsyncedCatalog{}
+	// Compress the old hour-long grant to one second and let the embedded
+	// broker expire it during the outage. A default grant stays connected.
+	stopAuth()
+	auth.connectionTTL = time.Second
+	stopAuth, err = s.StartNATSAuth(ctx, control)
+	must(t, err)
+	old, err := nats.Connect(urls["game-a"], nats.NoReconnect(),
+		nats.ErrorHandler(func(*nats.Conn, *nats.Subscription, error) {}))
+	must(t, err)
+	t.Cleanup(old.Close)
+	stopAuth()
+	eventually(t, ctx, "old short grant expired during the outage", old.IsClosed)
+	must(t, game.Publish("nexus.server.heartbeat.game-a", raw))
+	_, err = heartbeats.NextMsgWithContext(ctx)
+	must(t, err)
+	auth.connectionTTL = DefaultNATSConnectionTTL
+	stopAuth, err = s.StartNATSAuth(ctx, control)
+	must(t, err)
+	t.Cleanup(stopAuth)
 	connect("game-a").Close()
-	s.catalog = ready
 
 	// A lobby reads the directory and assignments but still writes only its own key.
 	hub := connect("lobby-1")
@@ -315,15 +418,19 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 
 	// Logins are bound to the server's own Secret.
 	password := func(id string) string { return auth.password(id, []byte(urls[id])) }
-	endpoint := strings.TrimPrefix(broker.ClientURL(), "nats://")
+	endpoint := strings.TrimPrefix(ipv4, "nats://")
 	rejected("a wrong password", "nats://nexus-server-game-a:wrong@"+endpoint)
 	rejected("another server's password", "nats://nexus-server-game-b:"+password("game-a")+"@"+endpoint)
 	rejected("an unknown server", "nats://nexus-server-ghost:"+password("game-a")+"@"+endpoint)
 	rejected("a retired static role", "nats://agent:test-agent@"+endpoint)
-	rejected("an anonymous client", broker.ClientURL())
+	rejected("an anonymous client", ipv4)
 
 	// Moderation-enabled Paper workloads additionally receive punishment and report events.
+	stopAuth()
 	s.config.PaperModeration = true
+	stopAuth, err = s.StartNATSAuth(ctx, control)
+	must(t, err)
+	t.Cleanup(stopAuth)
 	moderated := connect("game-b")
 	punishments, err := moderated.SubscribeSync(punishmentSubject)
 	must(t, err)
@@ -343,23 +450,78 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 	default:
 	}
 
-	// Deleting the server or its Secret ends its access, including a live
-	// connection once its grant expires.
-	auth.connectionTTL = time.Second
-	expiring := connect("game-b")
+	// The revoker can distinguish a rotated password from its replacement.
+	cr := kubeServer(t, s, "game-b")
+	priorURL := urls["game-b"]
+	cr.Annotations = map[string]string{tokenGeneration: "2"}
+	must(t, s.kube.Update(ctx, cr))
+	must(t, s.reconcileCredentials(ctx, client.ObjectKeyFromObject(cr)))
+	var rotated core.Secret
+	must(t, s.kube.Get(ctx, client.ObjectKey{Namespace: cr.Namespace, Name: "nexus-nats-server-game-b"}, &rotated))
+	urls["game-b"] = string(rotated.Data[workload.NATSURLKey])
+	if urls["game-b"] == priorURL {
+		t.Fatal("token generation change did not rotate the NATS password")
+	}
+	rejected("the previous credential", priorURL)
+	current := connect("game-b")
+	must(t, s.revokeNATSGrants(ctx, system))
+	eventually(t, ctx, "rotated grant revoked", func() bool { return !moderated.IsConnected() })
+	must(t, current.FlushWithContext(ctx))
+
+	// Removing a Secret or server and hibernating a world revoke live grants.
 	must(t, s.kube.Delete(ctx, &core.Secret{ObjectMeta: metav1.ObjectMeta{Name: "nexus-nats-server-game-b", Namespace: "nexus"}}))
 	rejected("a server whose Secret was deleted", urls["game-b"])
-	eventually(t, ctx, "live connection ended after its grant expired", func() bool { return !expiring.IsConnected() })
+	cr = kubeServer(t, s, "limbo-1")
+	dormant := connect(cr.Name)
+	cr.Status.Phase = api.PhaseHibernated
+	must(t, s.kube.Status().Update(ctx, cr))
+	rejected("a hibernated server", urls[cr.Name])
 	must(t, s.kube.Delete(ctx, kubeServer(t, s, "game-a")))
 	rejected("a deleted server", urls["game-a"])
+	must(t, s.revokeNATSGrants(ctx, system))
+	eventually(t, ctx, "stale grants disconnected", func() bool {
+		return !current.IsConnected() && !game.IsConnected() && !dormant.IsConnected()
+	})
+	cr = kubeServer(t, s, "limbo-1")
+	cr.Status.Phase = api.PhaseTerminated
+	must(t, s.kube.Status().Update(ctx, cr))
+	rejected("a terminated server", urls[cr.Name])
+	must(t, hub.FlushWithContext(ctx))
+	exerciseNATSLoginIsolation(t, ctx, urls["lobby-1"], ipv6)
 }
 
 func connectRequest[T any](message *T) *connect.Request[T] { return connect.NewRequest(message) }
 
-// unsyncedCatalog behaves like an informer cache that has not synchronized.
-type unsyncedCatalog struct{ client.Reader }
-
-func (unsyncedCatalog) Get(ctx context.Context, _ client.ObjectKey, _ client.Object, _ ...client.GetOption) error {
-	<-ctx.Done()
-	return ctx.Err()
+func exerciseNATSLoginIsolation(t *testing.T, ctx context.Context, floodURL, otherIP string) {
+	t.Helper()
+	deadline, cancel := context.WithTimeout(ctx, 600*time.Millisecond)
+	defer cancel()
+	var workers sync.WaitGroup
+	var denied atomic.Int64
+	for range 32 {
+		workers.Go(func() {
+			for deadline.Err() == nil {
+				conn, err := nats.Connect(floodURL, nats.Timeout(500*time.Millisecond))
+				if err != nil {
+					denied.Add(1)
+				} else {
+					conn.Close()
+				}
+			}
+		})
+	}
+	defer workers.Wait()
+	eventually(t, ctx, "valid logins from a single IP were throttled", func() bool { return denied.Load() > 0 })
+	u, err := url.Parse(floodURL)
+	must(t, err)
+	password, _ := u.User.Password()
+	started := time.Now()
+	legit, err := nats.Connect(otherIP, nats.UserInfo(u.User.Username(), password), nats.Timeout(3900*time.Millisecond))
+	if err != nil {
+		t.Fatalf("a separate IP could not connect within the broker timeout: %v", err)
+	}
+	legit.Close()
+	if elapsed := time.Since(started); elapsed >= 4*time.Second {
+		t.Fatalf("legitimate login took %s during the flood", elapsed)
+	}
 }
