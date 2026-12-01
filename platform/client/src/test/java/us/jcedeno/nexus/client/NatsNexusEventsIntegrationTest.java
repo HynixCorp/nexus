@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.nats.client.Connection;
+import io.nats.client.ConnectionListener.Events;
 import io.nats.client.Nats;
 import io.nats.client.Options;
 import io.nats.client.api.KeyValueConfiguration;
@@ -11,6 +12,9 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -62,6 +66,53 @@ class NatsNexusEventsIntegrationTest {
             assertThat(second.ready()).isNotDone();
             events.close();
             assertThatThrownBy(() -> second.ready().join()).hasCauseInstanceOf(CancellationException.class);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("try")
+    void preservesCallerOptionsAndSignalsAfterAuthenticatedReconnect() throws Exception {
+        int port = availablePort();
+        String url = "nats://127.0.0.1:" + port;
+        Process nats = start(port, "--user", "proxy", "--pass", "local-test-password");
+        var resumed = new CompletableFuture<Optional<ServerHeartbeatEvent>>();
+        var eventsRef = new AtomicReference<NatsNexusEvents>();
+        var callerConnected = new CompletableFuture<String>();
+        var callerResubscribed = new CompletableFuture<Void>();
+        var received = new CompletableFuture<BroadcastEvent>();
+        var publisherOptions = new Options.Builder().server(url).userInfo("proxy", "local-test-password");
+        var options = new Options.Builder().server(url).userInfo("proxy", "local-test-password")
+            .connectionName("nexus-proxy-test").maxReconnects(-1).connectionTimeout(Duration.ofSeconds(1))
+            .connectionListener((current, event) -> {
+                if (event == Events.CONNECTED) callerConnected.complete(current.getOptions().getConnectionName());
+                if (event == Events.RESUBSCRIBED) callerResubscribed.complete(null);
+            });
+        var status = ServerHeartbeatEvent.newBuilder().setServerId("lobby").setRegion("test").build();
+        try {
+            try (var connected = connect(publisherOptions)) {
+                connected.keyValueManagement().create(KeyValueConfiguration.builder().name(NexusEvents.KV_SERVERS).build());
+                connected.keyValue(NexusEvents.KV_SERVERS).put("lobby", status.toByteArray());
+            }
+            try (var events = new NatsNexusEvents(options, () -> resumed.complete(eventsRef.get().serverStatus("lobby")));
+                 var subscription = events.subscribe(NexusEvents.SUBJECT_BROADCAST, BroadcastEvent.parser(), received::complete)) {
+                eventsRef.set(events);
+                subscription.ready().get(8, TimeUnit.SECONDS);
+                assertThat(callerConnected.get(2, TimeUnit.SECONDS)).isEqualTo("nexus-proxy-test");
+                await(() -> events.serverStatus("lobby").filter(status::equals).isPresent());
+                assertThat(resumed).isNotDone();
+
+                stop(nats);
+                nats = start(port, "--user", "proxy", "--pass", "local-test-password");
+                try (var publisher = connect(publisherOptions)) {
+                    assertThat(resumed.get(8, TimeUnit.SECONDS)).contains(status);
+                    assertThat(callerResubscribed.get(2, TimeUnit.SECONDS)).isNull();
+                    var broadcast = BroadcastEvent.newBuilder().setMinimessage("recovered").build();
+                    publisher.publish(NexusEvents.SUBJECT_BROADCAST, broadcast.toByteArray());
+                    assertThat(received.get(2, TimeUnit.SECONDS)).isEqualTo(broadcast);
+                }
+            }
+        } finally {
+            stop(nats);
         }
     }
 
@@ -125,9 +176,11 @@ class NatsNexusEventsIntegrationTest {
         }
     }
 
-    private Process start(int port) throws Exception {
-        return new ProcessBuilder(System.getenv("NEXUS_TEST_NATS_SERVER"),
-            "-a", "127.0.0.1", "-p", Integer.toString(port), "-js", "-sd", folder.resolve("js").toString())
+    private Process start(int port, String... authentication) throws Exception {
+        var command = new ArrayList<>(List.of(System.getenv("NEXUS_TEST_NATS_SERVER"),
+            "-a", "127.0.0.1", "-p", Integer.toString(port), "-js", "-sd", folder.resolve("js").toString()));
+        command.addAll(List.of(authentication));
+        return new ProcessBuilder(command)
             .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(folder.resolve("nats.log").toFile())).start();
     }
 
@@ -140,9 +193,13 @@ class NatsNexusEventsIntegrationTest {
     }
 
     private static Connection connect(String url) throws Exception {
+        return connect(new Options.Builder().server(url));
+    }
+
+    private static Connection connect(Options.Builder builder) throws Exception {
         AtomicReference<Connection> connection = new AtomicReference<>();
         AtomicReference<Exception> failure = new AtomicReference<>();
-        Options options = new Options.Builder().server(url).noReconnect().connectionTimeout(Duration.ofMillis(200)).build();
+        Options options = builder.noReconnect().connectionTimeout(Duration.ofMillis(200)).build();
         try {
             await(() -> {
                 try {

@@ -96,7 +96,7 @@ Bundle UTF-8 `lang/en_US.yml` plus any locales you support, such as `lang/es_EC.
 
 Register Brigadier commands through `LifecycleEvents.COMMANDS`. `CommandSupport` provides permissions, the single online player argument, and async replies. `Schedulers.async` runs a supplier on a worker thread, `Schedulers.sync` runs on the Paper thread, and `Schedulers.onMain` handles future completion on the Paper thread. Pending scheduler futures complete with `CancellationException` if Bukkit cancels their task or their owning plugin disables. An async action that has already started may finish running. Call platform futures without blocking the tick thread. Direct NATS player-location KV operations perform I/O and belong on a worker thread.
 
-Use `NexusEvents.Subscription.ready()` to wait asynchronously for initial NATS subscription registration. The NATS client automatically resubscribes after a reconnect, and the readiness future stays completed. Core NATS messages sent while the subscription is disconnected can be lost. Connect RPC responses are limited to 8 MiB by default. The HTTP client constructors accept a custom byte limit.
+Use `NexusEvents.Subscription.ready()` to wait asynchronously for initial NATS subscription registration. The NATS client automatically resubscribes after a reconnect, and the readiness future stays completed. Use `NatsNexusEvents(Options.Builder, Runnable)` to supply connection options and run recovery after subscriptions and the active server-status watch resume. Core NATS messages sent while the subscription is disconnected can be lost. Connect RPC responses are limited to 8 MiB by default. The HTTP client constructors accept a custom byte limit.
 
 ```java
 record LobbySettings(int refreshSeconds, int defaultPageSize) {}

@@ -4,6 +4,7 @@ import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import com.google.protobuf.Parser;
 import io.nats.client.Connection;
+import io.nats.client.ConnectionListener.Events;
 import io.nats.client.Dispatcher;
 import io.nats.client.JetStreamApiException;
 import io.nats.client.KeyValue;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -42,8 +44,8 @@ public final class NatsNexusEvents implements NexusEvents {
         Thread.ofPlatform().daemon().name("nexus-nats-maintenance").factory());
     private final Set<EventSubscription<?>> subscriptions = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean();
-    private final AtomicBoolean restartWatch = new AtomicBoolean();
     private final Options options;
+    private final Runnable onResubscribed;
     private volatile Connection connection;
     private volatile ConcurrentHashMap<String, CachedStatus> statuses = new ConcurrentHashMap<>();
     // Accessed by the maintenance thread. Watch delivery runs on its own dispatcher.
@@ -51,22 +53,31 @@ public final class NatsNexusEvents implements NexusEvents {
     private volatile StatusWatcher watcher;
     private NatsKeyValueWatchSubscription watchSubscription;
     private boolean bucketUnavailable;
+    private boolean resubscribing;
+    private boolean resumeNeedsStatusWatch;
 
     /** Connects in the background. Comma-separated URLs may name multiple NATS nodes. */
     public NatsNexusEvents(String urls) {
+        this(optionsForUrls(urls), () -> {});
+    }
+
+    /**
+     * Connects in the background with the caller's options and listeners. Runs the callback on the
+     * maintenance thread after reconnect, once subscriptions are flushed and the server-status KV
+     * watch has delivered its snapshot if the watch was previously active or is now available.
+     */
+    public NatsNexusEvents(Options.Builder options, Runnable onResubscribed) {
+        this.options = options.build();
+        this.onResubscribed = Objects.requireNonNull(onResubscribed);
+        worker.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+        worker.scheduleWithFixedDelay(this::maintain, 0, 3, TimeUnit.SECONDS);
+    }
+
+    private static Options.Builder optionsForUrls(String urls) {
         String[] servers = Arrays.stream(urls.split(",")).map(String::strip).filter(url -> !url.isEmpty())
             .toArray(String[]::new);
         if (servers.length == 0) throw new IllegalArgumentException("At least one NATS URL is required");
-        options = new Options.Builder().servers(servers).maxReconnects(-1)
-            .connectionTimeout(Duration.ofSeconds(1))
-            .connectionListener((ignored, event) -> {
-                if (event == io.nats.client.ConnectionListener.Events.RESUBSCRIBED) {
-                    restartWatch.set(true);
-                    submit(this::maintain);
-                }
-            }).build();
-        worker.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
-        worker.scheduleWithFixedDelay(this::maintain, 0, 3, TimeUnit.SECONDS);
+        return new Options.Builder().servers(servers).maxReconnects(-1).connectionTimeout(Duration.ofSeconds(1));
     }
 
     @Override
@@ -83,7 +94,7 @@ public final class NatsNexusEvents implements NexusEvents {
         if (closed.get()) throw new IllegalStateException("NATS event bus is closed");
         EventSubscription<M> registration = new EventSubscription<>(subject, parser, handler);
         subscriptions.add(registration);
-        submit(this::registerSubscriptions);
+        submit(() -> registerSubscriptions(connected(), false));
         if (closed.get()) registration.close();
         return registration;
     }
@@ -112,7 +123,7 @@ public final class NatsNexusEvents implements NexusEvents {
         try {
             current.keyValue(KV_PLAYERS).put(location.getPlayer().getUuid(), location.toByteArray());
         } catch (IOException | JetStreamApiException e) {
-            logKvFailure("write", e);
+            LOGGER.fine("Could not write NATS player location");
         }
     }
 
@@ -126,7 +137,7 @@ public final class NatsNexusEvents implements NexusEvents {
             if (entry == null || entry.getOperation() != KeyValueOperation.PUT) return Optional.empty();
             return Optional.of(PlayerLocation.parseFrom(entry.getValue()));
         } catch (IOException | JetStreamApiException e) {
-            logKvFailure("read", e);
+            LOGGER.fine("Could not read NATS player location");
             return Optional.empty();
         }
     }
@@ -154,29 +165,51 @@ public final class NatsNexusEvents implements NexusEvents {
         if (closed.get()) return;
         try {
             if (connection == null || connection.getStatus() == Connection.Status.CLOSED) {
-                stopWatch();
+                if (dispatcher != null) beginResubscribe();
                 dispatcher = null;
                 subscriptions.forEach(registration -> registration.subscription = null);
                 connection = Nats.connectReconnectOnConnect(options);
+                connection.addConnectionListener(this::connectionEvent);
             }
             Connection current = connected();
             if (current == null) return;
             if (dispatcher == null) dispatcher = current.createDispatcher();
-            registerSubscriptions();
-            if (restartWatch.getAndSet(false)) stopWatch();
-            if (watchSubscription == null) startWatch(current.keyValue(KV_SERVERS));
+            boolean subscriptionsReady = registerSubscriptions(current, resubscribing);
+            if (watchSubscription == null) startWatch(current);
+            if (resubscribing && subscriptionsReady && connected() == current
+                && (watcher == null ? !resumeNeedsStatusWatch : watcher.initialized)) {
+                resubscribing = false;
+                resumeNeedsStatusWatch = false;
+                try {
+                    onResubscribed.run();
+                } catch (RuntimeException e) {
+                    LOGGER.warning("NATS resubscription callback failed");
+                }
+            }
             Instant now = Instant.now();
             statuses.values().removeIf(status -> !status.expiresAt().isAfter(now));
-        } catch (IOException | JetStreamApiException e) {
-            if (!bucketUnavailable) {
-                bucketUnavailable = true;
-                LOGGER.log(Level.FINE, "NATS server status watch unavailable; retrying", e);
-            }
+        } catch (IOException e) {
+            LOGGER.fine("NATS connection unavailable; retrying");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (RuntimeException e) {
-            LOGGER.log(Level.FINE, "NATS maintenance interrupted by a connection change", e);
+            LOGGER.fine("NATS maintenance interrupted; retrying");
         }
+    }
+
+    private void connectionEvent(Connection source, Events event) {
+        if (event != Events.CONNECTED && event != Events.RESUBSCRIBED) return;
+        submit(() -> {
+            if (closed.get() || connection != source) return;
+            if (event == Events.RESUBSCRIBED && dispatcher != null) beginResubscribe();
+            maintain();
+        });
+    }
+
+    private void beginResubscribe() {
+        resubscribing = true;
+        resumeNeedsStatusWatch |= watchSubscription != null;
+        stopWatch();
     }
 
     private Connection connected() {
@@ -184,12 +217,19 @@ public final class NatsNexusEvents implements NexusEvents {
         return !closed.get() && current != null && current.getStatus() == Connection.Status.CONNECTED ? current : null;
     }
 
-    private void startWatch(KeyValue bucket) throws IOException, JetStreamApiException, InterruptedException {
-        Duration ttl = bucket.getStatus().getTtl();
-        StatusWatcher next = new StatusWatcher(ttl == null || ttl.isZero() ? SERVER_TTL : ttl);
-        watcher = next;
-        watchSubscription = bucket.watchAll(next);
-        bucketUnavailable = false;
+    private void startWatch(Connection current) throws InterruptedException {
+        try {
+            KeyValue bucket = current.keyValue(KV_SERVERS);
+            Duration ttl = bucket.getStatus().getTtl();
+            StatusWatcher next = new StatusWatcher(ttl == null || ttl.isZero() ? SERVER_TTL : ttl);
+            watcher = next;
+            watchSubscription = bucket.watchAll(next);
+            bucketUnavailable = false;
+        } catch (IOException | JetStreamApiException e) {
+            watcher = null;
+            if (!bucketUnavailable) LOGGER.fine("NATS server status watch unavailable; retrying");
+            bucketUnavailable = true;
+        }
     }
 
     private void stopWatch() {
@@ -206,20 +246,19 @@ public final class NatsNexusEvents implements NexusEvents {
             registration.subscription = dispatcher.subscribe(registration.subject, message -> registration.deliver(message.getData()));
         } catch (IllegalArgumentException e) {
             registration.ready.completeExceptionally(e);
-            LOGGER.log(Level.WARNING, "Invalid NATS subscription subject: " + registration.subject, e);
+            LOGGER.warning("Invalid NATS subscription subject");
             registration.close();
         }
     }
 
-    private void registerSubscriptions() {
-        Connection current = connected();
-        if (current == null || dispatcher == null) return;
+    private boolean registerSubscriptions(Connection current, boolean flushAll) {
+        if (current == null || dispatcher == null) return false;
         List<EventSubscription<?>> awaiting = new ArrayList<>();
         for (var registration : subscriptions) {
             attach(registration);
             if (registration.subscription != null && !registration.ready.isDone()) awaiting.add(registration);
         }
-        if (awaiting.isEmpty()) return;
+        if (awaiting.isEmpty() && !flushAll) return true;
         try {
             // The broker processes SUB before replying to the PING used by flush.
             current.flush(options.getConnectionTimeout());
@@ -227,12 +266,14 @@ public final class NatsNexusEvents implements NexusEvents {
                 for (var registration : awaiting) {
                     if (!registration.closed.get()) registration.ready.complete(null);
                 }
+                return true;
             }
         } catch (TimeoutException | IllegalStateException e) {
-            LOGGER.log(Level.FINE, "NATS subscription flush interrupted; retrying", e);
+            LOGGER.fine("NATS subscription flush interrupted; retrying");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+        return false;
     }
 
     private void submit(Runnable task) {
@@ -244,13 +285,10 @@ public final class NatsNexusEvents implements NexusEvents {
         }
     }
 
-    private static void logKvFailure(String operation, Exception e) {
-        LOGGER.log(Level.FINE, "Could not " + operation + " NATS player location", e);
-    }
-
     private final class StatusWatcher implements KeyValueWatcher {
         private final Duration ttl;
         private final ConcurrentHashMap<String, CachedStatus> snapshot = new ConcurrentHashMap<>();
+        private volatile boolean initialized;
 
         private StatusWatcher(Duration ttl) {
             this.ttl = ttl;
@@ -280,7 +318,11 @@ public final class NatsNexusEvents implements NexusEvents {
 
         @Override
         public void endOfData() {
-            if (!closed.get() && watcher == this) statuses = snapshot;
+            if (!closed.get() && watcher == this) {
+                statuses = snapshot;
+                initialized = true;
+                submit(NatsNexusEvents.this::maintain);
+            }
         }
     }
 
