@@ -1,0 +1,91 @@
+package nexusctl
+
+import (
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+	"unicode"
+
+	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+)
+
+func printResponse(out io.Writer, format string, message proto.Message) error {
+	if format == "json" {
+		data, err := (protojson.MarshalOptions{Indent: "  "}).Marshal(message)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(out, string(data))
+		return err
+	}
+
+	table := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	var writeErr error
+	row := func(cells ...string) {
+		if writeErr == nil {
+			for i := range cells {
+				cells[i] = strings.Map(func(r rune) rune {
+					if unicode.IsControl(r) {
+						return ' '
+					}
+					return r
+				}, cells[i])
+			}
+			_, writeErr = fmt.Fprintln(table, strings.Join(cells, "\t"))
+		}
+	}
+	serverRows := func(servers ...*v1.Server) {
+		row("ID", "NAME", "GAME", "PHASE", "PLAYERS", "HOSTNAMES")
+		for _, s := range servers {
+			if s != nil {
+				row(s.Id, s.DisplayName, s.GameType, strings.TrimPrefix(s.Phase.String(), "SERVER_PHASE_"),
+					fmt.Sprintf("%d/%d", s.OnlinePlayers, s.MaxPlayers), strings.Join(s.Hostnames, ", "))
+			}
+		}
+	}
+	switch value := message.(type) {
+	case *v1.ListServersResponse:
+		serverRows(value.Servers...)
+		if value.NextPageToken != "" {
+			row("Next page token: " + value.NextPageToken)
+		}
+	case *v1.GetServerResponse:
+		serverRows(value.Server)
+	case *v1.CreateServerResponse:
+		serverRows(value.Server)
+	case *v1.StartServerResponse:
+		serverRows(value.Server)
+	case *v1.StopServerResponse:
+		serverRows(value.Server)
+	case *v1.DeleteServerResponse:
+		row("Deleted")
+	case *v1.ResolveHostResponse:
+		if value.Server != nil {
+			serverRows(value.Server)
+		}
+		row("WAKING", "ETA (SECONDS)", "DENY REASON")
+		row(strconv.FormatBool(value.Waking), number(value.EstimatedReadySeconds), value.DenyReason)
+	case *v1.ListTemplatesResponse:
+		row("ID", "NAME", "GAME", "PLAYERS", "PLAYER CREATABLE", "PLAN")
+		for _, t := range value.Templates {
+			row(t.Id, t.DisplayName, t.GameType, number(t.DefaultMaxPlayers), strconv.FormatBool(t.PlayerCreatable), t.RequiredPlan)
+		}
+	case *v1.GetQueuesResponse:
+		row("GAME", "MODE", "QUEUED", "IN GAME", "OPEN SERVERS")
+		for _, q := range value.Queues {
+			row(q.GameType, q.Mode, number(q.PlayersQueued), number(q.PlayersInGame), number(q.OpenServers))
+		}
+	default:
+		return fmt.Errorf("no table output for %T", message)
+	}
+	if writeErr != nil {
+		return writeErr
+	}
+	return table.Flush()
+}
+
+func number(n int32) string { return strconv.FormatInt(int64(n), 10) }

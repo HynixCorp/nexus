@@ -1,8 +1,21 @@
-// Command nexusctl is part of the Nexus platform. See ARCHITECTURE.md.
+// Command nexusctl administers a Nexus network through the control plane.
 package main
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/InfinityZ25/nexus/services/internal/nexusctl"
+)
 
 func main() {
-	fmt.Println("nexusctl: not implemented yet")
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	if err := nexusctl.Run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
+		fmt.Fprintln(os.Stderr, "nexusctl:", err)
+		os.Exit(1)
+	}
 }

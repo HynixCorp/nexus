@@ -1,0 +1,191 @@
+package nexusctl
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"connectrpc.com/connect"
+	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	"google.golang.org/protobuf/proto"
+)
+
+type prepareOperation func(command, []string) (operation, error)
+
+func apiCommand(name string, opts *options, stderr io.Writer) (command, prepareOperation) {
+	switch name {
+	case "servers list":
+		return newCommand(name, "", opts, stderr), listServers
+	case "servers create":
+		return newCommand(name, "", opts, stderr), createServer
+	case "servers get", "servers start", "servers stop", "servers delete":
+		return newCommand(name, " ID", opts, stderr), serverAction
+	case "servers resolve":
+		return newCommand(name, " HOSTNAME", opts, stderr), resolveHost
+	case "templates list":
+		return newCommand(name, "", opts, stderr), listTemplates
+	case "queues", "queues list":
+		return newCommand(name, "", opts, stderr), listQueues
+	default:
+		return command{}, nil
+	}
+}
+
+func parse(c command, args []string, positional int) error {
+	if err := c.flags.Parse(args); err != nil {
+		return err
+	}
+	return c.positional(positional)
+}
+
+type protoPointer[T any] interface {
+	*T
+	proto.Message
+}
+
+func response[T any, P protoPointer[T]](result *connect.Response[T], err error) (proto.Message, error) {
+	if err != nil {
+		return nil, err
+	}
+	return P(result.Msg), nil
+}
+
+func listServers(c command, args []string) (operation, error) {
+	req := &v1.ListServersRequest{Page: &v1.PageRequest{}}
+	c.flags.StringVar(&req.Search, "search", "", "search text")
+	c.flags.StringVar(&req.OwnerUuid, "owner", "", "owner UUID")
+	c.flags.StringVar(&req.ViewerUuid, "viewer", "", "viewer UUID")
+	c.flags.BoolVar(&req.PublicOnly, "public", false, "list public servers only")
+	c.flags.StringVar(&req.OrderBy, "order", "", "players_desc, created_desc, or name_asc")
+	game := c.flags.String("game", "", "comma-separated game types")
+	pageSize := c.flags.Int("page-size", 0, "page size (0 uses API default)")
+	c.flags.StringVar(&req.Page.PageToken, "page-token", "", "continuation token")
+	if err := parse(c, args, 0); err != nil {
+		return nil, err
+	}
+	if *pageSize < 0 || *pageSize > 1<<31-1 {
+		return nil, errors.New("page size must fit a nonnegative 32-bit integer")
+	}
+	req.Page.PageSize = int32(*pageSize)
+	if *game != "" {
+		for _, value := range strings.Split(*game, ",") {
+			value = strings.TrimSpace(value)
+			if value == "" {
+				return nil, errors.New("-game contains an empty game type")
+			}
+			req.GameTypes = append(req.GameTypes, value)
+		}
+	}
+	return func(ctx context.Context, a api) (proto.Message, error) {
+		return response(a.server.ListServers(ctx, connect.NewRequest(req)))
+	}, nil
+}
+
+func createServer(c command, args []string) (operation, error) {
+	req := &v1.CreateServerRequest{Settings: make(map[string]string)}
+	c.flags.StringVar(&req.TemplateId, "template", "", "server template ID (required)")
+	c.flags.StringVar(&req.DisplayName, "name", "", "display name (required)")
+	c.flags.StringVar(&req.Slug, "slug", "", "hostname slug")
+	c.flags.StringVar(&req.Region, "region", "", "preferred region")
+	c.flags.StringVar(&req.ActorUuid, "actor", "", "actor UUID")
+	c.flags.StringVar(&req.Description, "description", "", "server description")
+	visibility := c.flags.String("visibility", "", "public, unlisted, or private")
+	c.flags.Func("setting", "server setting as key=value (repeatable)", func(s string) error {
+		key, value, ok := strings.Cut(s, "=")
+		if !ok || strings.TrimSpace(key) == "" {
+			return errors.New("expected key=value")
+		}
+		req.Settings[key] = value
+		return nil
+	})
+	if err := parse(c, args, 0); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(req.TemplateId) == "" || strings.TrimSpace(req.DisplayName) == "" {
+		return nil, errors.New("-template and -name are required")
+	}
+	if *visibility != "" {
+		value, ok := v1.Visibility_value["VISIBILITY_"+strings.ToUpper(*visibility)]
+		if !ok || value == 0 {
+			return nil, fmt.Errorf("invalid -visibility %q", *visibility)
+		}
+		req.Visibility = v1.Visibility(value)
+	}
+	return func(ctx context.Context, a api) (proto.Message, error) {
+		return response(a.server.CreateServer(ctx, connect.NewRequest(req)))
+	}, nil
+}
+
+func serverAction(c command, args []string) (operation, error) {
+	var actor, reason string
+	if c.name != "servers get" {
+		c.flags.StringVar(&actor, "actor", "", "actor UUID")
+	}
+	if c.name == "servers start" || c.name == "servers stop" {
+		c.flags.StringVar(&reason, "reason", "", "reason for the action")
+	}
+	if err := parse(c, args, 1); err != nil {
+		return nil, err
+	}
+	id := c.arg()
+	if strings.TrimSpace(id) == "" {
+		return nil, errors.New("server ID is required")
+	}
+	return func(ctx context.Context, a api) (proto.Message, error) {
+		switch c.name {
+		case "servers get":
+			return response(a.server.GetServer(ctx, connect.NewRequest(&v1.GetServerRequest{Id: id})))
+		case "servers start":
+			return response(a.server.StartServer(ctx, connect.NewRequest(&v1.StartServerRequest{Id: id, ActorUuid: actor, Reason: reason})))
+		case "servers stop":
+			return response(a.server.StopServer(ctx, connect.NewRequest(&v1.StopServerRequest{Id: id, ActorUuid: actor, Reason: reason})))
+		case "servers delete":
+			return response(a.server.DeleteServer(ctx, connect.NewRequest(&v1.DeleteServerRequest{Id: id, ActorUuid: actor})))
+		default:
+			return nil, fmt.Errorf("unknown server action %q", c.name)
+		}
+	}, nil
+}
+
+func resolveHost(c command, args []string) (operation, error) {
+	req := &v1.ResolveHostRequest{}
+	c.flags.BoolVar(&req.IsPing, "ping", false, "resolve as a status ping (can wake a server)")
+	c.flags.BoolVar(&req.IsLogin, "login", false, "resolve as a login (can wake a server)")
+	c.flags.StringVar(&req.PlayerUuid, "player", "", "player UUID")
+	if err := parse(c, args, 1); err != nil {
+		return nil, err
+	}
+	if req.IsPing && req.IsLogin {
+		return nil, errors.New("-ping and -login are mutually exclusive")
+	}
+	req.Hostname = c.arg()
+	if strings.TrimSpace(req.Hostname) == "" {
+		return nil, errors.New("hostname is required")
+	}
+	return func(ctx context.Context, a api) (proto.Message, error) {
+		return response(a.server.ResolveHost(ctx, connect.NewRequest(req)))
+	}, nil
+}
+
+func listTemplates(c command, args []string) (operation, error) {
+	req := &v1.ListTemplatesRequest{}
+	c.flags.StringVar(&req.ViewerUuid, "viewer", "", "viewer UUID")
+	c.flags.BoolVar(&req.PlayerCreatableOnly, "player-creatable", false, "list player-creatable templates only")
+	if err := parse(c, args, 0); err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, a api) (proto.Message, error) {
+		return response(a.template.ListTemplates(ctx, connect.NewRequest(req)))
+	}, nil
+}
+
+func listQueues(c command, args []string) (operation, error) {
+	if err := parse(c, args, 0); err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, a api) (proto.Message, error) {
+		return response(a.queue.GetQueues(ctx, connect.NewRequest(&v1.GetQueuesRequest{})))
+	}, nil
+}
