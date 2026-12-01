@@ -38,13 +38,11 @@ Kubernetes lifecycle ([k3d E2E](testing-k8s-e2e.md)): the harness covers a hoste
 
 ## Known gaps and risks
 
-- **[Review 3](reviews/2026-12-01-review-3.md)** (all open, none critical or high):
-  - Per-server NATS makes the control plane a hard dependency for workload logins and lacks login-flood protection (#4, #5, #10).
+- **[Review 3](reviews/2026-12-01-review-3.md)** (no critical or high findings). Fixed: IP-ban rank checks (#6, `266bf43`) and survival owner-ban recovery and delegated commands (#12, #13). Code has landed but the review table is not yet updated for cleanup fencing and gifted-server quotas (#7, #9, `98dc7f9`) and for keeping the token from Paper (#11: `138a2c4` in the agent, `653fda6` in the Java clients). Open:
+  - Per-server NATS makes the control plane a hard dependency for workload logins and lacks login-flood protection (#4, #5, #10). A fix was in progress during this pass.
   - The dashboard's per-IP throttle collapses behind a proxy without trusted CIDRs, and IPv6 clients are bucketed per /128 (#1, #2).
   - The domain verifier can starve (#3).
-  - IP bans bypass rank checks (#6).
-  - Edge cases remain in cleanup and gifted-server quotas (#7–#9).
-  - Survival has vanilla-grant leftovers (#12, #13).
+  - Legacy cleanup rows can target the wrong bucket (#8).
   - Matchmaking locks globally (#14).
 - **Reviews [1](reviews/2026-12-01-platform-review.md) and [2](reviews/2026-12-01-review-2.md)** are fixed. Residual limits:
   - The game-plugin result outbox lives in process memory.
