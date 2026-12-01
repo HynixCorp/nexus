@@ -3,6 +3,7 @@ package us.jcedeno.nexus.survival;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /** Immutable access snapshot, also safe for Paper's profile verification thread. */
 record Roles(UUID owner, Set<UUID> members, Set<UUID> admins) {
@@ -14,7 +15,11 @@ record Roles(UUID owner, Set<UUID> members, Set<UUID> admins) {
         }
 
         List<String> permissions() {
-            return managesWorld() ? ADMIN_PERMISSIONS : List.of();
+            return switch (this) {
+                case OWNER -> OWNER_PERMISSIONS;
+                case ADMIN -> ADMIN_PERMISSIONS;
+                default -> List.of();
+            };
         }
     }
 
@@ -29,17 +34,14 @@ record Roles(UUID owner, Set<UUID> members, Set<UUID> admins) {
         PROTECTED
     }
 
-    /**
-     * Vanilla commands granted to world managers. Commands that remove a player from the world
-     * ({@code ban}, {@code kick}, {@code pardon}) are deliberately absent: a permission node cannot
-     * tell an admin from the owner, so {@link ModerationCommands} provides role-aware versions.
-     */
+    /** These vanilla commands have no player targets. */
     private static final List<String> ADMIN_PERMISSIONS = List.of(
-        "minecraft.command.gamemode", "minecraft.command.teleport", "minecraft.command.tp",
         "minecraft.command.time", "minecraft.command.weather", "minecraft.command.banlist",
-        "minecraft.command.whitelist", "minecraft.command.gamerule", "minecraft.command.difficulty",
-        "minecraft.command.worldborder"
+        "minecraft.command.gamerule", "minecraft.command.difficulty", "minecraft.command.worldborder"
     );
+    private static final List<String> OWNER_PERMISSIONS = Stream.concat(ADMIN_PERMISSIONS.stream(), Stream.of(
+        "minecraft.command.gamemode", "minecraft.command.teleport", "minecraft.command.tp", "minecraft.command.whitelist"
+    )).toList();
 
     Roles {
         members = Set.copyOf(members);

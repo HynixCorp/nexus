@@ -14,12 +14,17 @@ import java.util.UUID;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.ban.ProfileBanList;
 import org.bukkit.command.BlockCommandSender;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
+import org.bukkit.permissions.PermissionAttachment;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -172,6 +177,47 @@ class WorldModerationTest {
         verifyNoInteractions(bans);
         verify(member, never()).kick(any(Component.class));
         assertThat(moderation.ban(admin, profile(member), "x".repeat(WorldModeration.MAX_REASON))).isTrue();
+    }
+
+    @Test void delegatedToolsCheckTheRosterBeforeActingAndOnlyMoveTheSender() {
+        for (Player protectedPlayer : new Player[] {owner, otherAdmin}) {
+            assertThat(moderation.teleportTo(admin, protectedPlayer)).isFalse();
+            assertThat(moderation.whitelist(admin, profile(protectedPlayer), false)).isFalse();
+            assertThat(moderation.whitelist(admin, profile(protectedPlayer), true)).isFalse();
+            UUID id = protectedPlayer.getUniqueId();
+            bukkit.verify(() -> Bukkit.getOfflinePlayer(id), never());
+        }
+        var destination = mock(Location.class);
+        when(visitor.getLocation()).thenReturn(destination);
+        when(admin.teleport(destination, TeleportCause.COMMAND)).thenReturn(true);
+        assertThat(moderation.teleportTo(admin, visitor)).isTrue();
+        verify(admin).teleport(destination, TeleportCause.COMMAND);
+        assertThat(moderation.setOwnMode(admin, GameMode.CREATIVE)).isTrue();
+        verify(admin).setGameMode(GameMode.CREATIVE);
+        assertThat(moderation.setOwnMode(visitor, GameMode.CREATIVE)).isFalse();
+        verify(visitor, never()).setGameMode(any());
+        UUID visitorId = visitor.getUniqueId();
+        var offline = mock(OfflinePlayer.class);
+        bukkit.when(() -> Bukkit.getOfflinePlayer(visitorId)).thenReturn(offline);
+        assertThat(moderation.whitelist(admin, profile(visitor), false)).isTrue();
+        verify(offline).setWhitelisted(false);
+    }
+
+    @Test void demotedOwnerImmediatelyLosesVanillaTargetPermissions() {
+        var grants = new WorldPermissions();
+        var full = mock(PermissionAttachment.class);
+        var delegated = mock(PermissionAttachment.class);
+        when(owner.addAttachment(plugin)).thenReturn(full, delegated);
+        grants.apply(plugin, owner, Roles.Role.OWNER);
+        verify(full).setPermission("minecraft.command.teleport", true);
+        grants.apply(plugin, owner, Roles.Role.ADMIN);
+        verify(owner).removeAttachment(full);
+        for (var node : Set.of("teleport", "tp", "gamemode", "whitelist")) {
+            verify(delegated, never()).setPermission("minecraft.command." + node, true);
+        }
+        verify(delegated).setPermission("minecraft.command.time", true);
+        grants.apply(plugin, owner, Roles.Role.MEMBER);
+        verify(owner).removeAttachment(delegated);
     }
 
     @Test void ownerLoginPardonsOnlyTheLocalOwnerBanAndKeepsOtherAdmissionChecks() {

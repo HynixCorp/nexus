@@ -8,10 +8,12 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.RemoteConsoleCommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
 
 /**
@@ -100,6 +102,27 @@ final class WorldModeration {
         }
         bans.pardon(profile);
         sender.sendMessage(plugin.msg(sender, "pardon-done", "player", label(profile)));
+        return true;
+    }
+
+    /** Moves only the sender, to an online player they may target. */
+    boolean teleportTo(Player sender, Player destination) {
+        if (refused(sender, destination.getUniqueId())) return false;
+        // The destination is an online player's already-loaded chunk.
+        return sender.teleport(destination.getLocation(), TeleportCause.COMMAND);
+    }
+
+    boolean setOwnMode(Player sender, GameMode mode) {
+        if (!plugin.admin(sender)) return false;
+        sender.setGameMode(mode);
+        return true;
+    }
+
+    /** Rechecks both roles after any asynchronous profile lookup. */
+    boolean whitelist(CommandSender sender, PlayerProfile profile, boolean add) {
+        if (refused(sender, profile.getId())) return false;
+        Bukkit.getOfflinePlayer(profile.getId()).setWhitelisted(add);
+        sender.sendMessage(plugin.msg(sender, add ? "whitelist-added" : "whitelist-removed", "player", label(profile)));
         return true;
     }
 

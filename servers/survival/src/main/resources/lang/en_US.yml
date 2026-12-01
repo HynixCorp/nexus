@@ -90,7 +90,9 @@ survival:
   protected-self: "<red>You cannot use this on yourself."
   pardon: "<green>Lift local ban"
   pardon-confirm: "<gray>Allow this profile to join the world again?"
-  protected-admin: "<red>The owner cannot be removed, and only the owner can ban, kick or pardon an admin."
+  whitelist-added: "<green>Added <player> to the local whitelist."
+  whitelist-removed: "<green>Removed <player> from the local whitelist."
+  protected-admin: "<red>The owner cannot be removed or targeted. Only the owner can target an admin."
   commands:
     ban: "Ban a player from this world"
     kick: "Kick a player from this world"

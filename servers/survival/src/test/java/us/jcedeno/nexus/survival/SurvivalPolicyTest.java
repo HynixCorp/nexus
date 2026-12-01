@@ -27,11 +27,11 @@ class SurvivalPolicyTest {
     }
 
     @Test void adminPermissionsAreAnExplicitAllowlistWithoutVanillaRemovalCommands() {
-        assertThat(Roles.Role.OWNER.permissions()).isEqualTo(Roles.Role.ADMIN.permissions());
+        assertThat(Roles.Role.OWNER.permissions()).containsAll(Roles.Role.ADMIN.permissions()).contains(
+            "minecraft.command.gamemode", "minecraft.command.teleport", "minecraft.command.tp", "minecraft.command.whitelist");
         assertThat(Roles.Role.ADMIN.permissions()).containsExactlyInAnyOrder(
-            "minecraft.command.gamemode", "minecraft.command.teleport", "minecraft.command.tp",
             "minecraft.command.time", "minecraft.command.weather", "minecraft.command.banlist",
-            "minecraft.command.whitelist", "minecraft.command.gamerule", "minecraft.command.difficulty",
+            "minecraft.command.gamerule", "minecraft.command.difficulty",
             "minecraft.command.worldborder");
         // A raw vanilla grant cannot tell an admin from the owner, so none of these may come back.
         assertThat(Roles.Role.ADMIN.permissions()).doesNotContain(

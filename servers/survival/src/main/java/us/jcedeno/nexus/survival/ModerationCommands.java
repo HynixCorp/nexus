@@ -10,11 +10,13 @@ import com.mojang.brigadier.suggestion.SuggestionProvider;
 import io.papermc.paper.ban.BanListType;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
+import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import us.jcedeno.nexus.core.command.CommandSupport;
 
@@ -39,6 +41,25 @@ final class ModerationCommands {
         registrar.register(withReason(literal("kick"), CommandSupport.onlinePlayer(PLAYER), this::kick).build(), describe("kick"));
         registrar.register(literal("pardon").then(Commands.argument(PLAYER, StringArgumentType.word())
             .suggests(names(true)).executes(this::pardon)).build(), describe("pardon"), List.of("unban"));
+    }
+
+    /** Delegated alternatives to the owner's target-taking vanilla commands. */
+    void addManagerTools(LiteralArgumentBuilder<CommandSourceStack> server) {
+        server.then(literal("tp").then(CommandSupport.onlinePlayer(PLAYER).executes(ctx ->
+            moderation.teleportTo((Player) ctx.getSource().getSender(), CommandSupport.resolveOnlinePlayer(ctx, PLAYER)) ? 1 : 0)));
+        server.then(literal("gamemode").then(Commands.argument("mode", ArgumentTypes.gameMode()).executes(ctx ->
+            moderation.setOwnMode((Player) ctx.getSource().getSender(), ctx.getArgument("mode", GameMode.class)) ? 1 : 0)));
+        var whitelist = literal("whitelist");
+        for (boolean add : List.of(true, false)) {
+            whitelist.then(Commands.literal(add ? "add" : "remove").then(Commands.argument(PLAYER, StringArgumentType.word())
+                .suggests(names(false)).executes(ctx -> {
+                    var sender = ctx.getSource().getSender();
+                    moderation.lookup(sender, StringArgumentType.getString(ctx, PLAYER),
+                        profile -> moderation.whitelist(sender, profile, add));
+                    return 1;
+                })));
+        }
+        server.then(whitelist);
     }
 
     private LiteralArgumentBuilder<CommandSourceStack> literal(String name) {

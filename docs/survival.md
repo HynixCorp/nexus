@@ -13,7 +13,15 @@ Open **/server** or **/srv** inside a persistent world. The home screen shows th
 
 The plugin refreshes the owner, members and admins from `GetServer`. On a managed world, only a server-confirmed admin who is still a member receives admin access. Removing membership or demoting an admin revokes delegated access on the next successful refresh.
 
-Owners and admins receive Paper permission attachments for `minecraft.command.gamemode`, `teleport`, `tp`, `time`, `weather`, `banlist`, `whitelist`, `gamerule`, `difficulty` and `worldborder` (each under `minecraft.command.`). The plugin never sets OP and grants no vanilla `ban`, `kick` or `pardon` permission, because a permission node cannot tell an admin from the owner. Operators and other permission providers retain their separately assigned privileges.
+Owners and admins receive vanilla permissions for `time`, `weather`, `banlist`, `gamerule`, `difficulty` and `worldborder`. Owners also receive `gamemode`, `teleport`, `tp` and `whitelist`. Console and RCON retain their vanilla commands. Separately assigned operator or permission-provider grants still apply.
+
+Delegated admins use these commands under `/server` (alias `/srv`).
+
+| Command | Effect |
+| --- | --- |
+| `/server tp <online-player>` | Teleport yourself to a member or visitor |
+| `/server gamemode <mode>` | Change your own game mode |
+| `/server whitelist add\|remove <username>` | Add or remove a member or visitor from the local Paper whitelist. The roster independently admits members and managers. |
 
 ### Members and admins
 
