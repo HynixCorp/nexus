@@ -433,7 +433,9 @@ type MatchResult struct {
 	Participants    []*PlayerRef           `protobuf:"bytes,4,rep,name=participants,proto3" json:"participants,omitempty"`
 	DurationSeconds int64                  `protobuf:"varint,5,opt,name=duration_seconds,json=durationSeconds,proto3" json:"duration_seconds,omitempty"`
 	// Per-player stat deltas, keyed by player uuid.
-	Stats         map[string]*StatDeltas `protobuf:"bytes,6,rep,name=stats,proto3" json:"stats,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stats map[string]*StatDeltas `protobuf:"bytes,6,rep,name=stats,proto3" json:"stats,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Stable identifier for one match on this server. Reuse it on every retry.
+	ResultId      string `protobuf:"bytes,7,opt,name=result_id,json=resultId,proto3" json:"result_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -508,6 +510,13 @@ func (x *MatchResult) GetStats() map[string]*StatDeltas {
 		return x.Stats
 	}
 	return nil
+}
+
+func (x *MatchResult) GetResultId() string {
+	if x != nil {
+		return x.ResultId
+	}
+	return ""
 }
 
 type StatDeltas struct {
@@ -769,14 +778,15 @@ const file_nexus_v1_agent_proto_rawDesc = "" +
 	"\x10HeartbeatRequest\x129\n" +
 	"\theartbeat\x18\x01 \x01(\v2\x1b.nexus.v1.InstanceHeartbeatR\theartbeat\"<\n" +
 	"\x11HeartbeatResponse\x12'\n" +
-	"\x0fdrain_requested\x18\x01 \x01(\bR\x0edrainRequested\"\xd9\x02\n" +
+	"\x0fdrain_requested\x18\x01 \x01(\bR\x0edrainRequested\"\xf6\x02\n" +
 	"\vMatchResult\x12\x1b\n" +
 	"\tgame_type\x18\x01 \x01(\tR\bgameType\x12\x12\n" +
 	"\x04mode\x18\x02 \x01(\tR\x04mode\x12-\n" +
 	"\awinners\x18\x03 \x03(\v2\x13.nexus.v1.PlayerRefR\awinners\x127\n" +
 	"\fparticipants\x18\x04 \x03(\v2\x13.nexus.v1.PlayerRefR\fparticipants\x12)\n" +
 	"\x10duration_seconds\x18\x05 \x01(\x03R\x0fdurationSeconds\x126\n" +
-	"\x05stats\x18\x06 \x03(\v2 .nexus.v1.MatchResult.StatsEntryR\x05stats\x1aN\n" +
+	"\x05stats\x18\x06 \x03(\v2 .nexus.v1.MatchResult.StatsEntryR\x05stats\x12\x1b\n" +
+	"\tresult_id\x18\a \x01(\tR\bresultId\x1aN\n" +
 	"\n" +
 	"StatsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12*\n" +

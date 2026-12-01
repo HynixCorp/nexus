@@ -177,7 +177,7 @@ func (s *Service) ResolveHost(ctx context.Context, req *connect.Request[v1.Resol
 		return connect.NewResponse(&v1.ResolveHostResponse{DenyReason: privateDeny}), nil
 	}
 	now := s.now()
-	source := wakeSource(record, msg.IsLogin, msg.IsPing, now, s.config.PingCooldown)
+	source := wakeSource(record, player, msg.IsLogin, msg.IsPing, now, s.config.PingCooldown)
 	if source != "" {
 		staged := false
 		err := s.store.Write(ctx, func(tx transaction) error {
@@ -189,7 +189,7 @@ func (s *Service) ResolveHost(ctx context.Context, req *connect.Request[v1.Resol
 			if record.Server == nil || !allowsPlayer(record.Server, player) {
 				return nil
 			}
-			source := wakeSource(record, msg.IsLogin, msg.IsPing, s.now(), s.config.PingCooldown)
+			source := wakeSource(record, player, msg.IsLogin, msg.IsPing, s.now(), s.config.PingCooldown)
 			if source == "" {
 				return nil
 			}
@@ -231,17 +231,27 @@ func wakeInFlight(record serverRecord, now time.Time) bool {
 	return !record.WakeRequestedAt.IsZero() && now.Sub(record.WakeRequestedAt) < 5*time.Minute
 }
 
-func wakeSource(record serverRecord, login, ping bool, now time.Time, cooldown time.Duration) string {
+func wakeSource(record serverRecord, player string, login, ping bool, now time.Time, cooldown time.Duration) string {
 	if record.Server.Phase != hibernated || wakeInFlight(record, now) {
 		return ""
 	}
 	if login {
-		return "login"
+		if isOwnerOrMember(record.Server, player) {
+			return "login"
+		}
+		if allowsGuestWake(record.Server, player) && !guestWakeLimited(record, now, cooldown) {
+			return "guest-login"
+		}
+		return ""
 	}
 	if ping && record.WakeOnPing && (record.LastPingWake.IsZero() || now.Sub(record.LastPingWake) >= cooldown) {
 		return "ping"
 	}
 	return ""
+}
+
+func guestWakeLimited(record serverRecord, now time.Time, cooldown time.Duration) bool {
+	return !record.LastGuestWake.IsZero() && now.Sub(record.LastGuestWake) < cooldown
 }
 
 func (s *Service) recordWake(tx transaction, record *serverRecord, source string) error {
@@ -252,6 +262,9 @@ func (s *Service) recordWake(tx transaction, record *serverRecord, source string
 	record.WakeRequestedAt = now
 	if source == "ping" {
 		record.LastPingWake = now
+	}
+	if source == "guest-login" || source == "guest-start" {
+		record.LastGuestWake = now
 	}
 	// Membership and routes are reconstructed from their own tables.
 	stored := *record

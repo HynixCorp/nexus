@@ -30,11 +30,18 @@ type queueKey struct{ game, mode, region string }
 func (key queueKey) fleet() string { return key.game + "-" + key.mode }
 
 type ticket struct {
-	id        string
-	key       queueKey
-	players   []*v1.PlayerRef
-	expires   time.Time
-	assigning bool
+	id       string
+	key      queueKey
+	players  []*v1.PlayerRef
+	expires  time.Time
+	assigned *ticketAssignment
+}
+
+type ticketAssignment struct {
+	event       *v1.PlayerAssignmentEvent
+	deadline    time.Time
+	nextPublish time.Time
+	backoff     time.Duration
 }
 
 // LiveServer combines the KV heartbeat with the operator's observed Ready phase.
@@ -85,9 +92,12 @@ func (m *matchmaker) enqueue(key queueKey, players []*v1.PlayerRef, now time.Tim
 }
 
 func (m *matchmaker) position(t *ticket) int32 {
+	if t.assigned != nil {
+		return 0
+	}
 	var position int32
 	for _, queued := range m.waiting {
-		if queued.key == t.key {
+		if queued.key == t.key && queued.assigned == nil {
 			position++
 		}
 		if queued == t {
@@ -115,7 +125,7 @@ func (m *matchmaker) remove(player string, now time.Time) bool {
 	if t == nil {
 		return true
 	}
-	if t.assigning {
+	if t.assigned != nil {
 		return false
 	}
 	m.removeTicket(t)
@@ -131,19 +141,44 @@ func (m *matchmaker) removeTicket(t *ticket) {
 
 func (m *matchmaker) expire(now time.Time) {
 	m.waiting = slices.DeleteFunc(m.waiting, func(t *ticket) bool {
-		if t.assigning || t.expires.After(now) {
+		if t.expires.After(now) || t.assigned != nil && t.assigned.deadline.After(now) {
 			return false
 		}
 		for _, player := range t.players {
 			delete(m.byPlayer, player.Uuid)
+			if t.assigned != nil {
+				delete(m.reservations[t.assigned.event.ServerId], player.Uuid)
+			}
 		}
 		return true
 	})
 }
 
-func (m *matchmaker) current(now time.Time, live []LiveServer) []*ticket {
+func (m *matchmaker) current(now time.Time, location func(string) string) []*ticket {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	var candidates []*ticket
+	var confirmed []*ticket
+	for _, t := range m.waiting {
+		assignment := t.assigned
+		switch {
+		case assignment == nil:
+			candidates = append(candidates, t)
+		case !slices.ContainsFunc(t.players, func(p *v1.PlayerRef) bool {
+			return location(p.Uuid) != assignment.event.ServerId
+		}):
+			confirmed = append(confirmed, t)
+		case !assignment.deadline.After(now):
+			t.assigned = nil
+		case !assignment.nextPublish.After(now):
+			candidates = append(candidates, t)
+		}
+	}
+	for _, t := range confirmed {
+		// Keep seats reserved until their heartbeat accounts for the players, or
+		// the original reservation expires.
+		m.removeTicket(t)
+	}
 	m.expire(now)
 	for _, reservations := range m.reservations {
 		for player, until := range reservations {
@@ -152,17 +187,22 @@ func (m *matchmaker) current(now time.Time, live []LiveServer) []*ticket {
 			}
 		}
 	}
-	for _, server := range live {
-		for _, connected := range server.Event.GetHeartbeat().GetPlayers() {
-			delete(m.reservations[server.Event.GetServerId()], connected.GetUuid())
-		}
-	}
 	for id, players := range m.reservations {
 		if len(players) == 0 {
 			delete(m.reservations, id)
 		}
 	}
-	return slices.Clone(m.waiting)
+	return candidates
+}
+
+func unconfirmed(event *v1.PlayerAssignmentEvent, location func(string) string) []*v1.PlayerRef {
+	var players []*v1.PlayerRef
+	for _, player := range event.Players {
+		if location(player.Uuid) != event.ServerId {
+			players = append(players, player)
+		}
+	}
+	return players
 }
 
 func joinable(server LiveServer) bool {
@@ -183,11 +223,12 @@ func selectServer(key queueKey, party []*v1.PlayerRef, live []LiveServer, reserv
 			continue
 		}
 		reservations := reserved[event.ServerId]
-		open := int(event.Heartbeat.OpenSlots) - len(reservations)
+		pending := pendingSeats(event.Heartbeat.Players, reservations)
+		open := int(event.Heartbeat.OpenSlots) - pending
 		if open < len(party) || partyAlreadyPresent(event.Heartbeat.Players, party, reservations) {
 			continue
 		}
-		population := len(event.Heartbeat.Players) + len(reservations)
+		population := len(event.Heartbeat.Players) + pending
 		local := key.region != "" && key.region == event.Region
 		if best == nil || local && !bestLocal || local == bestLocal &&
 			(population > bestPopulation || population == bestPopulation && event.ServerId < best.ServerId) {
@@ -195,6 +236,16 @@ func selectServer(key queueKey, party []*v1.PlayerRef, live []LiveServer, reserv
 		}
 	}
 	return best
+}
+
+func pendingSeats(connected []*v1.PlayerRef, reservations map[string]time.Time) int {
+	pending := len(reservations)
+	for _, player := range connected {
+		if _, found := reservations[player.GetUuid()]; found {
+			pending--
+		}
+	}
+	return max(0, pending)
 }
 
 func partyAlreadyPresent(connected, party []*v1.PlayerRef, reserved map[string]time.Time) bool {
@@ -207,43 +258,48 @@ func partyAlreadyPresent(connected, party []*v1.PlayerRef, reserved map[string]t
 	return false
 }
 
-func (m *matchmaker) claim(t *ticket, live []LiveServer, now time.Time) *v1.PlayerAssignmentEvent {
+func (m *matchmaker) claim(t *ticket, live []LiveServer, now time.Time, location func(string) string) *v1.PlayerAssignmentEvent {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if t.assigning || m.byPlayer[t.players[0].Uuid] != t || !t.expires.After(now) {
+	if m.byPlayer[t.players[0].Uuid] != t {
+		return nil
+	}
+	if assignment := t.assigned; assignment != nil {
+		if assignment.nextPublish.After(now) || !assignment.deadline.After(now) {
+			return nil
+		}
+		players := unconfirmed(assignment.event, location)
+		if len(players) == 0 {
+			m.removeTicket(t)
+			return nil
+		}
+		assignment.nextPublish = now.Add(assignment.backoff)
+		assignment.backoff = min(2*assignment.backoff, 4*time.Second)
+		return &v1.PlayerAssignmentEvent{
+			Players: players, TicketId: t.id, ServerId: assignment.event.ServerId, Address: assignment.event.Address,
+		}
+	}
+	if !t.expires.After(now) {
 		return nil
 	}
 	server := selectServer(t.key, t.players, live, m.reservations)
 	if server == nil {
 		return nil
 	}
-	t.assigning = true
+	deadline := now.Add(m.reserveFor)
 	if m.reservations[server.ServerId] == nil {
 		m.reservations[server.ServerId] = make(map[string]time.Time)
 	}
 	for _, player := range t.players {
-		m.reservations[server.ServerId][player.Uuid] = now.Add(m.reserveFor)
+		m.reservations[server.ServerId][player.Uuid] = deadline
 	}
-	return &v1.PlayerAssignmentEvent{
+	event := &v1.PlayerAssignmentEvent{
 		Players: t.players, TicketId: t.id, ServerId: server.ServerId, Address: server.Address,
 	}
-}
-
-func (m *matchmaker) finish(t *ticket, assignment *v1.PlayerAssignmentEvent, sent bool, now time.Time) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	t.assigning = false
-	reservations := m.reservations[assignment.ServerId]
-	if sent {
-		for _, player := range t.players {
-			reservations[player.Uuid] = now.Add(m.reserveFor)
-		}
-		m.removeTicket(t)
-		return
+	t.assigned = &ticketAssignment{
+		event: event, deadline: deadline, nextPublish: now.Add(time.Second), backoff: 2 * time.Second,
 	}
-	for _, player := range t.players {
-		delete(reservations, player.Uuid)
-	}
+	return event
 }
 
 // Enqueue adds a player or their entire party to the requested game queue.
@@ -447,7 +503,7 @@ func (m *matchmaker) countQueues(entries map[string]*v1.QueueStatus, live []Live
 	defer m.mu.Unlock()
 	m.expire(now)
 	for _, t := range m.waiting {
-		if entry := entries[t.key.fleet()]; entry != nil {
+		if entry := entries[t.key.fleet()]; entry != nil && t.assigned == nil {
 			entry.PlayersQueued += int32(len(t.players))
 		}
 	}
@@ -461,7 +517,7 @@ func (m *matchmaker) countQueues(entries map[string]*v1.QueueStatus, live []Live
 		if hb.GetGameState() == v1.GameState_GAME_STATE_IN_GAME {
 			entry.PlayersInGame += int32(len(hb.GetPlayers()))
 		}
-		if joinable(server) && int(hb.OpenSlots) > len(m.reservations[event.ServerId]) {
+		if joinable(server) && int(hb.OpenSlots) > pendingSeats(hb.GetPlayers(), m.reservations[event.ServerId]) {
 			entry.OpenServers++
 		}
 	}
@@ -491,11 +547,12 @@ func (s *Service) liveServers(ctx context.Context) ([]LiveServer, error) {
 
 func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
 	processed := 0
-	for _, ticket := range s.matches.current(s.now(), live) {
+	var failures []error
+	for _, ticket := range s.matches.current(s.now(), s.bus.PlayerServer) {
 		if processed >= 64 || ctx.Err() != nil {
 			break
 		}
-		assignment := s.matches.claim(ticket, live, s.now())
+		assignment := s.matches.claim(ticket, live, s.now(), s.bus.PlayerServer)
 		if assignment == nil {
 			continue
 		}
@@ -504,20 +561,24 @@ func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
 		if err == nil {
 			err = s.publishAssignment(ctx, assignment)
 		}
-		s.matches.finish(ticket, assignment, err == nil, s.now())
 		if errors.Is(err, errRosterChanged) {
 			s.matches.discard(ticket)
 		} else if err != nil {
-			return err
+			failures = append(failures, err)
 		}
 	}
-	return nil
+	return errors.Join(failures...)
 }
 
 func (m *matchmaker) discard(t *ticket) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.byPlayer[t.players[0].Uuid] == t && !t.assigning {
+	if m.byPlayer[t.players[0].Uuid] == t {
+		if t.assigned != nil {
+			for _, player := range t.players {
+				delete(m.reservations[t.assigned.event.ServerId], player.Uuid)
+			}
+		}
 		m.removeTicket(t)
 	}
 }
@@ -558,7 +619,7 @@ func (m *matchmaker) unmet(live []LiveServer, now time.Time) map[string][]int {
 	m.expire(now)
 	unmet := make(map[string][]int)
 	for _, ticket := range m.waiting {
-		if !ticket.assigning && selectServer(ticket.key, ticket.players, live, m.reservations) == nil {
+		if ticket.assigned == nil && selectServer(ticket.key, ticket.players, live, m.reservations) == nil {
 			fleet := ticket.key.fleet()
 			unmet[fleet] = append(unmet[fleet], len(ticket.players))
 		}

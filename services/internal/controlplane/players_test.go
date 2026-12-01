@@ -15,7 +15,9 @@ func TestProfileTouchPreservesPlanAndRoles(t *testing.T) {
 	ctx := asRole(t.Context(), "proxy", "proxy:edge")
 	now := time.Now()
 	s.now = func() time.Time { return now }
-	first, err := s.TouchProfile(ctx, connect.NewRequest(&v1.TouchProfileRequest{Player: &v1.PlayerRef{Uuid: ownerID, Name: "First"}}))
+	first, err := s.TouchProfile(ctx, connect.NewRequest(&v1.TouchProfileRequest{
+		Player: &v1.PlayerRef{Uuid: ownerID, Name: "First"}, ProxyId: "edge",
+	}))
 	must(t, err)
 	if first.Msg.Profile.Plan != "free" || first.Msg.Profile.MaxOwnedServers != 1 {
 		t.Fatalf("unexpected default profile %v", first.Msg.Profile)
@@ -28,7 +30,7 @@ func TestProfileTouchPreservesPlanAndRoles(t *testing.T) {
 	}))
 	now = now.Add(time.Minute)
 	second, err := s.TouchProfile(ctx, connect.NewRequest(&v1.TouchProfileRequest{
-		Player: &v1.PlayerRef{Uuid: ownerID, Name: "Second"}, Locale: "es_EC",
+		Player: &v1.PlayerRef{Uuid: ownerID, Name: "Second"}, ProxyId: "edge", Locale: "es_EC",
 	}))
 	must(t, err)
 	profile := second.Msg.Profile
@@ -77,6 +79,31 @@ func TestPartyInviteExpiryAndLeaderDisband(t *testing.T) {
 		must(t, proto.Unmarshal(e.Payload, &event))
 		if e.Subject != partySubject+party.Msg.Party.Id || event.Type != want[i] {
 			t.Fatalf("event %d after party mutation %v", i, &event)
+		}
+	}
+}
+
+func TestTouchProfileProxyIdentity(t *testing.T) {
+	t.Parallel()
+	s, _ := testService(t)
+	for _, test := range []struct {
+		subject, proxyID string
+		want             connect.Code
+	}{
+		{subject: "proxy:edge-1", proxyID: "edge-1"},
+		{subject: "proxy:*", proxyID: "edge-1"},
+		{subject: "proxy:*", proxyID: "edge-2"},
+		{subject: "proxy:edge-1", proxyID: "edge-2", want: connect.CodePermissionDenied},
+		{subject: "proxy:*", proxyID: "", want: connect.CodeInvalidArgument},
+	} {
+		ctx := asRole(t.Context(), "proxy", test.subject)
+		_, err := s.TouchProfile(ctx, connect.NewRequest(&v1.TouchProfileRequest{
+			Player: &v1.PlayerRef{Uuid: ownerID}, ProxyId: test.proxyID,
+		}))
+		if test.want == 0 {
+			must(t, err)
+		} else {
+			code(t, err, test.want)
 		}
 	}
 }

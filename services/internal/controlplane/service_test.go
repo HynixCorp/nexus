@@ -36,10 +36,11 @@ const (
 )
 
 type fakeBus struct {
-	mu     sync.Mutex
-	events []eventRecord
-	live   []LiveServer
-	fail   bool
+	mu        sync.Mutex
+	events    []eventRecord
+	live      []LiveServer
+	fail      bool
+	locations map[string]string
 }
 
 func (b *fakeBus) Publish(_ context.Context, subject string, payload []byte) error {
@@ -59,6 +60,12 @@ func (b *fakeBus) Servers() []LiveServer {
 }
 
 func (*fakeBus) Ready() bool { return true }
+
+func (b *fakeBus) PlayerServer(id string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.locations[id]
+}
 
 func testService(t *testing.T, records ...client.Object) (*Service, *fakeBus) {
 	t.Helper()

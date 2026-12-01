@@ -29,21 +29,30 @@ const (
 
 // NATSBus publishes control-plane events and maintains a local JetStream KV view.
 type NATSBus struct {
-	conn       *nats.Conn
-	js         jetstream.JetStream
-	kv         jetstream.KeyValue
-	match      jetstream.Stream
-	consumer   jetstream.Consumer
-	log        *slog.Logger
-	synced     atomic.Bool
-	matchReady atomic.Bool
-	mu         sync.Mutex
-	servers    map[string]heartbeatEntry
+	conn          *nats.Conn
+	js            jetstream.JetStream
+	kv            jetstream.KeyValue
+	playerKV      jetstream.KeyValue
+	match         jetstream.Stream
+	consumer      jetstream.Consumer
+	log           *slog.Logger
+	synced        atomic.Bool
+	playerSync    atomic.Bool
+	matchReady    atomic.Bool
+	mu            sync.Mutex
+	servers       map[string]heartbeatEntry
+	players       map[string]locationEntry
+	locationSweep time.Time
 }
 
 type heartbeatEntry struct {
 	event   *v1.ServerHeartbeatEvent
 	expires time.Time
+}
+
+type locationEntry struct {
+	serverID string
+	expires  time.Time
 }
 
 // NewNATSBus binds to the shared buckets and provisions missing JetStream resources.
@@ -59,7 +68,8 @@ func NewNATSBus(ctx context.Context, conn *nats.Conn, log *slog.Logger) (*NATSBu
 	if err != nil {
 		return nil, err
 	}
-	if _, err := ensureBucket(ctx, js, playerBucket, playerTTL); err != nil {
+	players, err := ensureBucket(ctx, js, playerBucket, playerTTL)
+	if err != nil {
 		return nil, err
 	}
 	match, err := ensureStream(ctx, js, "NEXUS_MATCH_RESULTS", matchSubject, 7*24*time.Hour)
@@ -74,8 +84,8 @@ func NewNATSBus(ctx context.Context, conn *nats.Conn, log *slog.Logger) (*NATSBu
 		return nil, err
 	}
 	return &NATSBus{
-		conn: conn, js: js, kv: servers, match: match, consumer: consumer, log: log,
-		servers: make(map[string]heartbeatEntry),
+		conn: conn, js: js, kv: servers, playerKV: players, match: match, consumer: consumer, log: log,
+		servers: make(map[string]heartbeatEntry), players: make(map[string]locationEntry),
 	}, nil
 }
 
@@ -123,7 +133,23 @@ func ensureConsumer(ctx context.Context, stream jetstream.Stream) (jetstream.Con
 }
 
 // Ready reports whether the local KV view has finished its initial synchronization.
-func (b *NATSBus) Ready() bool { return b.conn.IsConnected() && b.synced.Load() && b.matchReady.Load() }
+func (b *NATSBus) Ready() bool {
+	return b.conn.IsConnected() && b.synced.Load() && b.playerSync.Load() && b.matchReady.Load()
+}
+
+// PlayerServer returns the last unexpired backend reported by the player's proxy.
+func (b *NATSBus) PlayerServer(playerID string) string {
+	if !b.playerSync.Load() || !b.conn.IsConnected() {
+		return ""
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	entry := b.players[playerID]
+	if !entry.expires.After(time.Now()) {
+		return ""
+	}
+	return entry.serverID
+}
 
 // Publish sends a protobuf event, or persists a snapshot deletion request in JetStream.
 func (b *NATSBus) Publish(ctx context.Context, subject string, payload []byte) error {
@@ -175,15 +201,22 @@ func (b *NATSBus) Run(ctx context.Context, service *Service) error {
 	}
 	defer subscription.Unsubscribe()
 	group, ctx := errgroup.WithContext(ctx)
-	group.Go(func() error { return b.watchServers(ctx) })
+	group.Go(func() error {
+		return b.watchKV(ctx, b.kv, &b.synced, b.applyHeartbeat, func() { clear(b.servers) })
+	})
+	group.Go(func() error {
+		return b.watchKV(ctx, b.playerKV, &b.playerSync, b.applyLocation, func() { clear(b.players) })
+	})
 	group.Go(func() error { return b.readMatches(ctx, service) })
 	return group.Wait()
 }
 
-func (b *NATSBus) watchServers(ctx context.Context) error {
+func (b *NATSBus) watchKV(ctx context.Context, kv jetstream.KeyValue, synced *atomic.Bool,
+	apply func(jetstream.KeyValueEntry), clearEntries func(),
+) error {
 	for ctx.Err() == nil {
-		if err := b.watchBucket(ctx); err != nil && ctx.Err() == nil {
-			b.log.WarnContext(ctx, "server heartbeat watch interrupted", "error", err)
+		if err := b.watchBucket(ctx, kv, synced, apply, clearEntries); err != nil && ctx.Err() == nil {
+			b.log.WarnContext(ctx, "NATS KV watch interrupted", "bucket", kv.Bucket(), "error", err)
 		}
 		if !waitRetry(ctx) {
 			break
@@ -192,13 +225,15 @@ func (b *NATSBus) watchServers(ctx context.Context) error {
 	return nil
 }
 
-func (b *NATSBus) watchBucket(ctx context.Context) error {
-	b.synced.Store(false)
-	defer b.synced.Store(false)
+func (b *NATSBus) watchBucket(ctx context.Context, kv jetstream.KeyValue, synced *atomic.Bool,
+	apply func(jetstream.KeyValueEntry), clearEntries func(),
+) error {
+	synced.Store(false)
+	defer synced.Store(false)
 	b.mu.Lock()
-	clear(b.servers)
+	clearEntries()
 	b.mu.Unlock()
-	watch, err := b.kv.WatchAll(ctx)
+	watch, err := kv.WatchAll(ctx)
 	if err != nil {
 		return err
 	}
@@ -212,12 +247,33 @@ func (b *NATSBus) watchBucket(ctx context.Context) error {
 				return errors.New("NATS KV watch closed")
 			}
 			if entry == nil {
-				b.synced.Store(true)
+				synced.Store(true)
 				continue
 			}
-			b.applyHeartbeat(entry)
+			apply(entry)
 		}
 	}
+}
+
+func (b *NATSBus) applyLocation(entry jetstream.KeyValueEntry) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var location v1.PlayerLocation
+	if entry.Operation() != jetstream.KeyValuePut || proto.Unmarshal(entry.Value(), &location) != nil ||
+		location.GetPlayer().GetUuid() != entry.Key() || !validLabel(location.GetServerId()) {
+		delete(b.players, entry.Key())
+		return
+	}
+	now := time.Now()
+	if now.After(b.locationSweep) {
+		for player, previous := range b.players {
+			if !previous.expires.After(now) {
+				delete(b.players, player)
+			}
+		}
+		b.locationSweep = now.Add(playerTTL)
+	}
+	b.players[entry.Key()] = locationEntry{serverID: location.ServerId, expires: entry.Created().Add(playerTTL)}
 }
 
 func (b *NATSBus) applyHeartbeat(entry jetstream.KeyValueEntry) {

@@ -58,6 +58,8 @@ message MatchResult {
   int64 duration_seconds = 5;
   // Per-player stat deltas, keyed by player uuid.
   map<string, StatDeltas> stats = 6;
+  // Stable identifier for one match on this server. Reuse it on every retry.
+  string result_id = 7;
 }
 message StatDeltas { map<string, int64> deltas = 1; }
 

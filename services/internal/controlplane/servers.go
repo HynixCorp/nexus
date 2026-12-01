@@ -486,7 +486,25 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 			return err
 		}
 		if err := authorizeServer(ctx, response, player, start); err != nil {
-			return err
+			if !start || !allowsGuestWake(response, player) {
+				return err
+			}
+			switch response.Phase {
+			case hibernated:
+				now := s.now()
+				if wakeInFlight(record, now) {
+					return nil
+				}
+				if guestWakeLimited(record, now, s.config.PingCooldown) {
+					return rpcError(connect.CodeResourceExhausted, "guest wakes are rate limited for this server")
+				}
+				return s.recordWake(tx, &record, "guest-start")
+			case pending, v1.ServerPhase_SERVER_PHASE_RESTORING, v1.ServerPhase_SERVER_PHASE_STARTING,
+				v1.ServerPhase_SERVER_PHASE_READY:
+				return nil
+			default:
+				return rpcError(connect.CodeFailedPrecondition, "server is unavailable to wake")
+			}
 		}
 		if response.Phase == terminated {
 			if start {

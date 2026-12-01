@@ -79,7 +79,7 @@ func TestSelectServer(t *testing.T) {
 	}
 }
 
-func TestReservationsFollowHeartbeatsAndExpire(t *testing.T) {
+func TestAssignmentRequiresLocationsAndRequeuesOnTimeout(t *testing.T) {
 	t.Parallel()
 	m := newMatchmaker(time.Minute, 10*time.Second)
 	now := time.Now()
@@ -89,30 +89,49 @@ func TestReservationsFollowHeartbeatsAndExpire(t *testing.T) {
 	second, _, err := m.enqueue(key, []*v1.PlayerRef{{Uuid: friendID}, {Uuid: otherID}}, now)
 	must(t, err)
 	live := []LiveServer{heartbeat("game", key.fleet(), "", true, waiting, 6, 2)}
-	assigned := m.claim(first, live, now)
+	locations := map[string]string{}
+	location := func(player string) string { return locations[player] }
+	assigned := m.claim(first, live, now, location)
 	if assigned == nil {
 		t.Fatal("expected initial assignment")
 	}
-	m.finish(first, assigned, true, now)
-	if m.claim(second, live, now) != nil {
+	if ticket, pos := m.find(ownerID, now); ticket != first || pos != 0 {
+		t.Fatal("assignment needs a retained ticket at position zero")
+	}
+	if m.claim(second, live, now, location) != nil {
 		t.Fatal("stale heartbeat caused overbooking")
 	}
-
+	if retry := m.claim(first, live, now.Add(500*time.Millisecond), location); retry != nil {
+		t.Fatal("republished before backoff elapsed")
+	}
+	locations[ownerID] = "other-game"
+	if retry := m.claim(first, live, now.Add(time.Second), location); !proto.Equal(retry, assigned) {
+		t.Fatalf("missing assignment retry after backoff: %v", retry)
+	}
 	fresh := heartbeat("game", key.fleet(), "", true, waiting, 5, 2)
 	fresh.Event.Heartbeat.Players = append(fresh.Event.Heartbeat.Players, &v1.PlayerRef{Uuid: ownerID})
 	live = []LiveServer{fresh}
-	m.current(now.Add(time.Second), live)
-	assigned = m.claim(second, live, now.Add(time.Second))
-	if assigned == nil {
+	m.current(now.Add(time.Second), location)
+	if ticket, _ := m.find(ownerID, now); ticket != first {
+		t.Fatal("a server heartbeat alone confirmed the ticket")
+	}
+	locations[ownerID] = "game"
+	m.current(now.Add(time.Second), location)
+	if ticket, _ := m.find(ownerID, now); ticket != nil {
+		t.Fatal("a matching player location should confirm the ticket")
+	}
+	if m.claim(second, live, now.Add(time.Second), location) == nil {
 		t.Fatal("fresh heartbeat should account for the joined player")
 	}
-	m.finish(second, assigned, false, now.Add(time.Second))
-	if assigned := m.claim(second, live, now.Add(2*time.Second)); assigned == nil {
-		t.Fatal("failed publication should release capacity")
-	} else {
-		m.finish(second, assigned, true, now.Add(2*time.Second))
+	locations[friendID] = "game"
+	retry := m.claim(second, live, now.Add(2*time.Second), location)
+	if retry.GetTicketId() != second.id || len(retry.GetPlayers()) != 1 || retry.Players[0].Uuid != otherID {
+		t.Fatalf("retry sent to an already-confirmed party member: %v", retry)
 	}
-	m.current(now.Add(13*time.Second), live)
+	m.current(now.Add(12*time.Second), location)
+	if ticket, pos := m.find(friendID, now.Add(12*time.Second)); ticket != second || pos != 1 {
+		t.Fatal("partial party assignment must return to the queue with its original ticket")
+	}
 	if len(m.reservations) != 0 {
 		t.Fatalf("unused reservations remain after expiry: %v", m.reservations)
 	}

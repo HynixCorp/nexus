@@ -42,6 +42,7 @@ func DefaultConfig() Config {
 type EventBus interface {
 	Publish(context.Context, string, []byte) error
 	Servers() []LiveServer
+	PlayerServer(playerID string) string
 	Ready() bool
 }
 

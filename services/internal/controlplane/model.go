@@ -35,6 +35,7 @@ type serverRecord struct {
 	BootTime        time.Duration `json:"boot_time,omitempty"`
 	WakeOnPing      bool          `json:"wake_on_ping,omitempty"`
 	LastPingWake    time.Time     `json:"last_ping_wake,omitempty"`
+	LastGuestWake   time.Time     `json:"last_guest_wake,omitempty"`
 	WakeRequestedAt time.Time     `json:"wake_requested_at,omitempty"`
 	SnapshotPrefix  string        `json:"snapshot_prefix,omitempty"`
 	Managed         bool          `json:"managed,omitempty"`
@@ -242,5 +243,15 @@ func namedPlan(tx transaction, id string) (planRecord, error) {
 
 func allowsPlayer(server *v1.Server, player string) bool {
 	return server.Visibility != v1.Visibility_VISIBILITY_PRIVATE ||
-		player != "" && (server.OwnerUuid == player || slices.Contains(server.MemberUuids, player))
+		isOwnerOrMember(server, player)
+}
+
+func isOwnerOrMember(server *v1.Server, player string) bool {
+	return player != "" && (server.OwnerUuid == player || slices.Contains(server.MemberUuids, player))
+}
+
+func allowsGuestWake(server *v1.Server, player string) bool {
+	visibility := server.Visibility
+	return player != "" && (visibility == v1.Visibility_VISIBILITY_PUBLIC ||
+		visibility == v1.Visibility_VISIBILITY_UNLISTED) && server.Settings["wakeOnJoin"] != "false"
 }

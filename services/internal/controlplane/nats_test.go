@@ -60,7 +60,40 @@ func TestJetStreamBucketsHeartbeatAndMatchAggregation(t *testing.T) {
 	must(t, bus.kv.Delete(ctx, instance.Event.ServerId))
 	eventually(t, ctx, "remove from KV", func() bool { return len(bus.Servers()) == 0 })
 
-	proxy := asRole(ctx, "proxy", "proxy:edge")
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	instance.Ready = true
+	key := queueKey{game: "skywars", mode: "solo"}
+	ticket, _, err := s.matches.enqueue(key, []*v1.PlayerRef{{Uuid: ownerID}}, now)
+	must(t, err)
+	must(t, s.assignTickets(ctx, []LiveServer{instance})) // No proxy subscriber yet.
+	subscription, err := conn.SubscribeSync(assignmentSubject)
+	must(t, err)
+	defer subscription.Unsubscribe()
+	must(t, conn.FlushWithContext(ctx))
+	now = now.Add(time.Second)
+	must(t, s.assignTickets(ctx, []LiveServer{instance}))
+	message, err := subscription.NextMsgWithContext(ctx)
+	must(t, err)
+	var assignment v1.PlayerAssignmentEvent
+	must(t, proto.Unmarshal(message.Data, &assignment))
+	if assignment.TicketId != ticket.id || assignment.ServerId != instance.Event.ServerId {
+		t.Fatalf("retried assignment = %v", &assignment)
+	}
+	location := &v1.PlayerLocation{Player: &v1.PlayerRef{Uuid: ownerID}, ProxyId: "edge-7bf4", ServerId: assignment.ServerId}
+	raw, err = proto.Marshal(location)
+	must(t, err)
+	_, err = bus.playerKV.Put(ctx, ownerID, raw)
+	must(t, err)
+	eventually(t, ctx, "player location synced", func() bool { return bus.PlayerServer(ownerID) == assignment.ServerId })
+	must(t, s.assignTickets(ctx, []LiveServer{instance}))
+	if active, _ := s.matches.find(ownerID, now); active != nil {
+		t.Fatal("target location did not confirm ticket")
+	}
+	must(t, bus.playerKV.Delete(ctx, ownerID))
+	eventually(t, ctx, "offline player cleared", func() bool { return bus.PlayerServer(ownerID) == "" })
+
+	proxy := asRole(ctx, "proxy", "proxy:*")
 	_, err = s.TouchProfile(proxy, connect.NewRequest(&v1.TouchProfileRequest{
 		Player: &v1.PlayerRef{Uuid: ownerID, Name: "First"}, ProxyId: "edge-7bf4",
 	}))
@@ -77,19 +110,29 @@ func TestJetStreamBucketsHeartbeatAndMatchAggregation(t *testing.T) {
 	for range 2 {
 		must(t, conn.Publish(matchSubject, payload))
 	}
+	event.Result.ResultId = "stable-result"
+	for i := range 3 {
+		event.At = timestamppb.New(now.Add(time.Duration(i) * time.Second))
+		if i == 2 {
+			event.ServerId = "other-game"
+		}
+		payload, err := proto.Marshal(event)
+		must(t, err)
+		must(t, conn.Publish(matchSubject, payload))
+	}
 	must(t, conn.FlushWithContext(ctx))
 	eventually(t, ctx, "consume and acknowledge duplicate results", func() bool {
 		state, err := bus.consumer.Info(ctx)
-		return err == nil && state.AckFloor.Stream >= 2
+		return err == nil && state.AckFloor.Stream >= 5
 	})
 	stats, err := s.GetStats(proxy, connect.NewRequest(&v1.GetStatsRequest{Uuid: ownerID, GameType: "skywars"}))
 	must(t, err)
-	if entries := stats.Msg.Stats.Stats; len(entries) != 2 || entries[0].Key != "kills" || entries[0].Value != 4 || entries[1].Value != 1 {
+	if entries := stats.Msg.Stats.Stats; len(entries) != 2 || entries[0].Key != "kills" || entries[0].Value != 12 || entries[1].Value != 3 {
 		t.Fatalf("stats were duplicated or lost: %v", stats.Msg)
 	}
 	leaders, err := s.Leaderboard(proxy, connect.NewRequest(&v1.LeaderboardRequest{GameType: "skywars", StatKey: "kills"}))
 	must(t, err)
-	if list := leaders.Msg.Entries; len(list) != 2 || list[0].Rank != 1 || list[0].Player.Name != "First" || list[1].Value != 2 {
+	if list := leaders.Msg.Entries; len(list) != 2 || list[0].Rank != 1 || list[0].Player.Name != "First" || list[1].Value != 6 {
 		t.Fatalf("unexpected leaderboard: %v", leaders.Msg)
 	}
 	deletion := []byte(`{"server_id":"srv-example","snapshot_prefix":"servers/srv-example/"}`)

@@ -181,3 +181,78 @@ func TestCustomDomainRequiresBothProofsAndInvalidatesCache(t *testing.T) {
 		t.Fatalf("verified domain did not resolve: %v", route)
 	}
 }
+
+func TestGuestStartSharesLoginCooldown(t *testing.T) {
+	t.Parallel()
+	s, _ := testService(t)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	server := create(t, s, ownerID, "Community", v1.Visibility_VISIBILITY_UNLISTED)
+	start := func(player string) error {
+		_, err := s.StartServer(lobby(t), connect.NewRequest(&v1.StartServerRequest{Id: server.Id, ActorUuid: player}))
+		return err
+	}
+
+	stopAndHibernate(t, s, server.Id)
+	must(t, start(otherID))
+	must(t, start(otherID))
+	if desired := kubeServer(t, s, server.Id).Spec.Lifecycle.DesiredState; desired != api.DesiredRunning {
+		t.Fatalf("guest start left desired state %s", desired)
+	}
+	now = now.Add(time.Second)
+	stopAndHibernate(t, s, server.Id)
+	code(t, start(friendID), connect.CodeResourceExhausted)
+	if resolve(t, s, server.Hostnames[0], friendID, false, true).Waking {
+		t.Fatal("login bypassed the guest cooldown")
+	}
+	must(t, start(ownerID))
+	now = now.Add(s.config.PingCooldown)
+	stopAndHibernate(t, s, server.Id)
+	if !resolve(t, s, server.Hostnames[0], otherID, false, true).Waking {
+		t.Fatal("login did not wake after cooldown")
+	}
+	now = now.Add(time.Second)
+	stopAndHibernate(t, s, server.Id)
+	code(t, start(friendID), connect.CodeResourceExhausted)
+}
+
+func TestGuestStartVisibilityAndOptOut(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name       string
+		visibility v1.Visibility
+		optOut     bool
+		allowed    bool
+	}{
+		{"public", v1.Visibility_VISIBILITY_PUBLIC, false, true},
+		{"unlisted", v1.Visibility_VISIBILITY_UNLISTED, false, true},
+		{"private", v1.Visibility_VISIBILITY_PRIVATE, false, false},
+		{"disabled", v1.Visibility_VISIBILITY_PUBLIC, true, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, _ := testService(t)
+			server := create(t, s, ownerID, test.name, test.visibility)
+			stopAndHibernate(t, s, server.Id)
+			if test.optOut {
+				must(t, s.store.Write(t.Context(), func(tx transaction) error {
+					record, err := readServer(tx, server.Id)
+					if err != nil {
+						return err
+					}
+					record.Server.Settings["wakeOnJoin"] = "false"
+					return saveServer(tx, record)
+				}))
+			}
+			_, err := s.StartServer(lobby(t), connect.NewRequest(&v1.StartServerRequest{Id: server.Id}))
+			code(t, err, connect.CodeInvalidArgument)
+			_, err = s.StartServer(lobby(t), connect.NewRequest(&v1.StartServerRequest{Id: server.Id, ActorUuid: otherID}))
+			if test.allowed {
+				must(t, err)
+			} else {
+				code(t, err, connect.CodePermissionDenied)
+			}
+			_, err = s.StopServer(lobby(t), connect.NewRequest(&v1.StopServerRequest{Id: server.Id, ActorUuid: otherID}))
+			code(t, err, connect.CodePermissionDenied)
+		})
+	}
+}

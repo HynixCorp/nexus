@@ -40,6 +40,16 @@ func (s *Service) GetProfile(ctx context.Context, req *connect.Request[v1.GetPro
 
 // TouchProfile records a proxy login while preserving the player's plan and roles.
 func (s *Service) TouchProfile(ctx context.Context, req *connect.Request[v1.TouchProfileRequest]) (*connect.Response[v1.TouchProfileResponse], error) {
+	claims := identity(ctx)
+	if claims.Role == "proxy" {
+		proxyID := req.Msg.ProxyId
+		if proxyID == "" || proxyID == "*" || len(proxyID) > 253 || strings.ContainsAny(proxyID, " \r\n\t:") {
+			return nil, invalid("a valid proxy_id is required")
+		}
+		if claims.Subject != "proxy:*" && claims.Subject != "proxy:"+proxyID {
+			return nil, rpcError(connect.CodePermissionDenied, "proxy token does not match proxy_id")
+		}
+	}
 	player, err := playerReference(req.Msg.Player)
 	if err != nil {
 		return nil, err
@@ -201,12 +211,10 @@ func (s *Service) ingestMatch(ctx context.Context, event *v1.MatchResultEvent) e
 			normalized[id] = deltas
 		}
 	}
-	payload, err := (proto.MarshalOptions{Deterministic: true}).Marshal(event)
+	dedupeKey, err := matchResultKey(event)
 	if err != nil {
-		return fmt.Errorf("%w: %v", errInvalidMatch, err)
+		return err
 	}
-	hash := sha256.Sum256(payload)
-	dedupeKey := hex.EncodeToString(hash[:])
 	return s.store.Write(ctx, func(tx transaction) error {
 		_, found, err := tx.get(matchResults, dedupeKey)
 		if err != nil || found {
@@ -231,6 +239,21 @@ func (s *Service) ingestMatch(ctx context.Context, event *v1.MatchResultEvent) e
 		}
 		return put(tx, matchResults, dedupeKey, game, event)
 	})
+}
+
+func matchResultKey(event *v1.MatchResultEvent) (string, error) {
+	if id := event.Result.ResultId; id != "" {
+		if len(id) > 256 || strings.ContainsRune(id, 0) {
+			return "", errInvalidMatch
+		}
+		return "id:" + event.ServerId + ":" + id, nil
+	}
+	payload, err := (proto.MarshalOptions{Deterministic: true}).Marshal(event)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", errInvalidMatch, err)
+	}
+	hash := sha256.Sum256(payload)
+	return hex.EncodeToString(hash[:]), nil
 }
 
 func addStat(value, delta int64) int64 {
