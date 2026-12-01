@@ -36,9 +36,9 @@ On first launch, the plugin installs `plugins/nexus-proxy/config.yml` and `plugi
 | `play-domains` | `play.localhost` | Comma-separated network entry hostnames. The first expands a slug for `/join`. The chart's `NEXUS_PLAY_DOMAIN` also works. |
 | `controlplane-url` | `http://127.0.0.1:8080` | Connect API base URL |
 | `token` | empty | Proxy-role bearer token with subject `proxy:<proxy-id>` |
-| `nats-url` | `nats://127.0.0.1:4222` | NATS endpoint or comma-separated endpoints |
+| `nats-url` | `nats://127.0.0.1:4222` | NATS endpoint or comma-separated endpoints with the same role credentials. Use the proxy role in URL userinfo and percent-encode reserved characters. |
 | `lobby-fleet`, `lobby-game` | `lobby`, `lobby` | Preferred fleet and game type |
-| `soft-capacity` | 80 | Preferred upper occupancy for a lobby |
+| `soft-capacity` | 80 | Maximum occupancy threshold for lobby selection. A lobby at this count is skipped. |
 | `reconcile-seconds` | 30 | Full registry refresh |
 | `location-refresh-seconds` | 20 | KV refresh interval, from 1 to 59 seconds |
 | `ping-cache-seconds`, `login-cache-seconds` | 5, 2 | Per-host status cache and per-player READY authorization cache |
@@ -51,15 +51,17 @@ The control plane verifies the proxy ID on TouchProfile. Give each replica a tok
 
 ## Routing and recovery
 
-Bare IPs and configured network entry hostnames bypass ResolveHost on both ping and login. A dedicated or custom hostname uses separate ping and authenticated login lookups. Concurrent lookups share an RPC only for the same cache key. Lifecycle events invalidate cached replies. Players denied by ResolveHost receive its MiniMessage reason.
+Bare IPs and configured network entry hostnames bypass ResolveHost on both ping and login. A dedicated or custom hostname uses separate ping and authenticated login lookups. Concurrent lookups share an RPC only for the same cache key. Lifecycle events invalidate cached replies. ResolveHost denials display the supplied MiniMessage reason. A denied login disconnects. A denied in-session `/join` leaves the current backend connected.
 
 The status response uses the target's MOTD and network-wide heartbeat counts. A hibernated target shows the sleeping message. A starting target shows its ETA. The control plane decides whether a ping can wake the server. On login to a waking server, the proxy sends the player to a lobby, displays the phase and estimated progress and transfers once the server is READY. Timeouts show the retry command. A login with no available waiting lobby receives the ETA and disconnects.
 
-The proxy takes a paginated READY/DRAINING snapshot on startup, subscribes to lifecycle events and reconciles periodically. A failed page leaves the previous registry intact. Draining servers keep connected players and stop accepting new transfers. An occupied registration can outlive an absent snapshot entry until the endpoint empties or a lifecycle event confirms the pod is gone.
+The proxy waits for broker confirmation of its lifecycle, assignment, player-message, broadcast and party subscriptions before opening routing and matchmaking. During broker startup, login attempts receive an availability message. The proxy takes a paginated READY/DRAINING snapshot after initial subscription, after resubscription and periodically. A failed page leaves the previous registry intact. Draining servers keep connected players and stop accepting new transfers. An occupied registration can outlive an absent snapshot entry until the endpoint empties or a lifecycle event confirms the pod is gone.
 
-Lobby selection prefers the least occupied READY lobby in the configured fleet and game below soft capacity. Fallback order is available preferred lobbies above soft capacity, other READY lobbies, READY limbo and the static `servers.try` list. A heartbeat with zero open slots excludes a server. When its heartbeat expires the proxy uses the server's catalog counts. After a kick, the proxy skips backends already tried for that connection attempt.
+Lobby selection prefers the least occupied READY lobby in the configured fleet and game below soft capacity. Fallback order is other READY lobbies below the same soft capacity, READY limbo with room, then the static `servers.try` list. A heartbeat with zero open slots excludes a server. When its heartbeat expires the proxy uses the server's catalog counts. After a kick, the proxy skips backends already tried for that connection attempt.
 
-Matchmaking lists all party players on a single assignment. Each proxy moves only sessions it currently owns. Party warp, targeted chat and server-scoped broadcasts are delivered across proxies by NATS. Login touches the player profile. Backend switches and periodic refreshes record the current server and proxy in KV. Disconnect deletes only the revision owned by that session. If cleanup cannot reach JetStream, bucket expiry removes the stale location.
+The proxy resolves assignment and warp server IDs through GetServer. Each local player must qualify under the returned visibility and membership policy, and the destination must be READY with a usable catalog address. The assignment's address is ignored. A newer assignment, warp, `/join` or `/hub` supersedes pending routing lookups for that login. Replayed tickets can retry a failed move while it is still the current choice.
+
+Login touches the player profile and claims `nexus_players`. Each backend switch schedules an immediate KV write so the matchmaker can confirm arrival. Periodic refreshes keep the entry alive. Proxies order sessions by login timestamp and use the session ID as a tie-breaker, so proxy clocks should be synchronized. Each write compares the observed KV revision. Disconnect writes a conditional KV delete marker that retains the ownership token until expiry. Existing records without session fields are accepted during upgrade. Targeted chat and server-scoped broadcasts continue to use NATS.
 
 ## Commands
 
@@ -78,4 +80,4 @@ Player arguments accept an online name or UUID. Remote names use the server hear
 
 ## Metrics
 
-Scrape `GET /metrics` on the configured listener. `nexus_proxy_players` is the local connected count. `nexus_proxy_resolve_seconds_count` and `nexus_proxy_resolve_seconds_sum` measure actual ResolveHost RPCs including failures. `nexus_proxy_wake_requests_total` counts RPC responses carrying `waking=true`, including requests for a wake already in progress. Counters have no hostname or player labels.
+Scrape `GET /metrics` on the configured listener. `nexus_proxy_players` is the local connected count. `nexus_proxy_resolve_seconds_count` and `nexus_proxy_resolve_seconds_sum` measure actual ResolveHost RPCs including failures. `nexus_proxy_wake_requests_total` counts RPC responses carrying `waking=true`, including requests for a wake already in progress. `nexus_proxy_transfer_rejections_total` counts local assignment and warp destinations rejected by a failed lookup, readiness or access check. The log records the player and server ID. Counters have no hostname or player labels.
