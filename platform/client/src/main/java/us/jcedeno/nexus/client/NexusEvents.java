@@ -16,6 +16,7 @@ public interface NexusEvents extends AutoCloseable {
     String SUBJECT_PLAYER_MESSAGE = "nexus.player.message";
     String SUBJECT_BROADCAST = "nexus.broadcast";
     String SUBJECT_PARTY_PREFIX = "nexus.party.";
+    String SUBJECT_MATCH_RESULT = "nexus.match.result";
     String KV_SERVERS = "nexus_servers";
     String KV_PLAYERS = "nexus_players";
 
@@ -28,8 +29,10 @@ public interface NexusEvents extends AutoCloseable {
     /** Snapshot of all live servers from the nexus_servers KV bucket. */
     CompletableFuture<java.util.List<ServerHeartbeatEvent>> allServerStatuses();
 
+    /** Updates the player-location bucket. Network implementations perform I/O on the calling thread. */
     void putPlayerLocation(PlayerLocation location);
 
+    /** Reads the player-location bucket. Network implementations perform I/O on the calling thread. */
     Optional<PlayerLocation> playerLocation(String uuid);
 
     @Override

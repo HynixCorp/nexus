@@ -8,6 +8,7 @@ import us.jcedeno.nexus.proto.v1.*;
 
 final class DevFixtures {
     static final String OWNER = "553de588-77f3-4e79-a9da-e2fb2c221be7";
+    static final String SECOND_PLAYER = "7257112e-7042-44d0-a374-a50c439208ed";
     static final String PLAY_DOMAIN = ".play.localhost";
 
     private DevFixtures() {}
@@ -42,6 +43,25 @@ final class DevFixtures {
                 .setFleet("skywars-solo").setGameState(GameState.GAME_STATE_WAITING).build(),
             server("uhc-dev", "Sunday UHC", "uhc", ServerKind.SERVER_KIND_CUSTOM_GAME, ServerPhase.SERVER_PHASE_READY, 14, 24, 25570)
                 .setOwnerUuid(OWNER).setGameState(GameState.GAME_STATE_IN_GAME).build());
+    }
+
+    static List<PlayerStats> stats() {
+        return List.of(stats(OWNER, "uhc", 12, 38), stats(SECOND_PLAYER, "uhc", 9, 45),
+            stats(OWNER, "skywars", 4, 16), stats(SECOND_PLAYER, "skywars", 8, 32));
+    }
+
+    static String profileName(String uuid) {
+        return switch (uuid) {
+            case OWNER -> "Oakkeeper";
+            case SECOND_PLAYER -> "Summit";
+            default -> "";
+        };
+    }
+
+    private static PlayerStats stats(String uuid, String game, long wins, long kills) {
+        return PlayerStats.newBuilder().setUuid(uuid).setGameType(game)
+            .addStats(StatEntry.newBuilder().setKey("wins").setValue(wins))
+            .addStats(StatEntry.newBuilder().setKey("kills").setValue(kills)).build();
     }
 
     static List<QueueStatus> queues() {

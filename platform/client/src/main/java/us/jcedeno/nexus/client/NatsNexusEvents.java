@@ -88,6 +88,7 @@ public final class NatsNexusEvents implements NexusEvents {
 
     @Override
     public Optional<ServerHeartbeatEvent> serverStatus(String serverId) {
+        if (closed.get()) return Optional.empty();
         CachedStatus status = statuses.get(serverId);
         return status != null && status.expiresAt().isAfter(Instant.now())
             ? Optional.of(status.event()) : Optional.empty();
@@ -95,6 +96,7 @@ public final class NatsNexusEvents implements NexusEvents {
 
     @Override
     public CompletableFuture<List<ServerHeartbeatEvent>> allServerStatuses() {
+        if (closed.get()) return CompletableFuture.completedFuture(List.of());
         Instant now = Instant.now();
         return CompletableFuture.completedFuture(statuses.values().stream()
             .filter(status -> status.expiresAt().isAfter(now)).map(CachedStatus::event).toList());

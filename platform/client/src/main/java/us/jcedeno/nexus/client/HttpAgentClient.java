@@ -7,8 +7,8 @@ import us.jcedeno.nexus.proto.v1.*;
 
 /** Connect client for the colocated nexus-agent. */
 public final class HttpAgentClient implements AgentClient {
+    private static final Duration IDENTITY_TIMEOUT = Duration.ofMillis(750);
     private final ConnectTransport transport;
-    private final ConnectTransport identityTransport;
 
     /** Uses NEXUS_AGENT_URL or the default loopback endpoint. */
     public HttpAgentClient() {
@@ -18,13 +18,12 @@ public final class HttpAgentClient implements AgentClient {
     /** Uses an explicit agent endpoint with a short independent deadline for identity. */
     public HttpAgentClient(URI baseUrl) {
         transport = new ConnectTransport(baseUrl, null, Duration.ofSeconds(3));
-        identityTransport = new ConnectTransport(baseUrl, null, Duration.ofMillis(750));
     }
 
     @Override
     public CompletableFuture<ServerIdentity> identify() {
-        return identityTransport.call("AgentLocalService", "Identify", IdentifyRequest.getDefaultInstance(),
-            IdentifyResponse.parser(), true).thenApply(IdentifyResponse::getIdentity);
+        return transport.call("AgentLocalService", "Identify", IdentifyRequest.getDefaultInstance(),
+            IdentifyResponse.parser(), true, IDENTITY_TIMEOUT).thenApply(IdentifyResponse::getIdentity);
     }
 
     @Override
@@ -48,6 +47,5 @@ public final class HttpAgentClient implements AgentClient {
     @Override
     public void close() {
         transport.close();
-        identityTransport.close();
     }
 }

@@ -8,3 +8,7 @@ dependencies {
     api(libs.jnats)
     implementation(libs.protobuf.java.util)
 }
+
+tasks.test {
+    inputs.property("nexusTestNatsServer", providers.environmentVariable("NEXUS_TEST_NATS_SERVER").orElse(""))
+}

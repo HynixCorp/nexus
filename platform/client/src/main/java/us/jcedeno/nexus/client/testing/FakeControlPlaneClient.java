@@ -25,9 +25,11 @@ public final class FakeControlPlaneClient implements ControlPlaneClient {
     private final List<Template> templates = DevFixtures.templates();
     private final Map<String, Server> servers = new LinkedHashMap<>();
     private final Map<String, PlayerProfile> profiles = new HashMap<>();
+    private final List<PlayerStats> stats = DevFixtures.stats();
     private final Map<String, Ticket> tickets = new LinkedHashMap<>();
     private final Map<String, Party> parties = new LinkedHashMap<>();
     private final Map<String, String> invites = new HashMap<>();
+    private final Map<String, Object> boots = new HashMap<>();
     private final ScheduledExecutorService lifecycle = Executors.newSingleThreadScheduledExecutor(
         Thread.ofPlatform().daemon().name("nexus-dev-lifecycle").factory());
     private final FakeNexusEvents events;
@@ -262,12 +264,25 @@ public final class FakeControlPlaneClient implements ControlPlaneClient {
 
     @Override
     public CompletableFuture<PlayerStats> getStats(String uuid, String gameType) {
-        return call(() -> PlayerStats.newBuilder().setUuid(uuid).setGameType(gameType).build());
+        return call(() -> stats.stream().filter(row -> row.getUuid().equals(uuid) && row.getGameType().equals(gameType))
+            .findFirst().orElseGet(() -> PlayerStats.newBuilder().setUuid(uuid).setGameType(gameType).build()));
     }
 
     @Override
     public CompletableFuture<LeaderboardResponse> leaderboard(LeaderboardRequest request) {
-        return call(LeaderboardResponse::getDefaultInstance);
+        return call(() -> {
+            List<LeaderboardEntry> values = stats.stream().filter(row -> row.getGameType().equals(request.getGameType()))
+                .flatMap(row -> row.getStatsList().stream().filter(stat -> stat.getKey().equals(request.getStatKey()))
+                    .map(stat -> LeaderboardEntry.newBuilder().setValue(stat.getValue()).setPlayer(PlayerRef.newBuilder()
+                        .setUuid(row.getUuid()).setName(profile(row.getUuid()).getName())).build()))
+                .sorted(Comparator.comparingLong(LeaderboardEntry::getValue).reversed()).toList();
+            var result = LeaderboardResponse.newBuilder();
+            int limit = request.getLimit() <= 0 ? 10 : request.getLimit();
+            for (int index = 0; index < Math.min(limit, values.size()); index++) {
+                result.addEntries(values.get(index).toBuilder().setRank(index + 1));
+            }
+            return result.build();
+        });
     }
 
     @Override
@@ -337,8 +352,6 @@ public final class FakeControlPlaneClient implements ControlPlaneClient {
         lifecycle.shutdownNow();
         boots.clear();
     }
-
-    private final Map<String, Object> boots = new HashMap<>();
 
     private <T> CompletableFuture<T> call(Supplier<T> action) {
         synchronized (this) {
@@ -426,7 +439,7 @@ public final class FakeControlPlaneClient implements ControlPlaneClient {
 
     private PlayerProfile profile(String uuid) {
         return profiles.computeIfAbsent(uuid, key -> PlayerProfile.newBuilder().setUuid(uuid).setPlan("free")
-            .setLocale("en_US").setFirstSeen(DevFixtures.now()).setLastSeen(DevFixtures.now()).setMaxOwnedServers(3).build());
+            .setName(DevFixtures.profileName(uuid)).setLocale("en_US").setFirstSeen(DevFixtures.now()).setLastSeen(DevFixtures.now()).setMaxOwnedServers(3).build());
     }
 
     private Party party(String uuid) {

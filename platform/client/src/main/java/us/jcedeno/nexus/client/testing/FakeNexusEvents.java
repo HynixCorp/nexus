@@ -9,12 +9,18 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import us.jcedeno.nexus.client.NexusEvents;
 import us.jcedeno.nexus.proto.v1.PlayerLocation;
 import us.jcedeno.nexus.proto.v1.ServerHeartbeatEvent;
 
-/** In-process event bus and live state for local development and deterministic tests. */
+/**
+ * In-process event bus and live state for local development and deterministic tests.
+ * Subscribers run synchronously on the publishing thread.
+ */
 public final class FakeNexusEvents implements NexusEvents {
+    private static final Logger LOGGER = Logger.getLogger(FakeNexusEvents.class.getName());
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private final ConcurrentHashMap<String, PlayerLocation> locations = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ServerHeartbeatEvent> statuses = new ConcurrentHashMap<>();
@@ -45,8 +51,8 @@ public final class FakeNexusEvents implements NexusEvents {
         Listener listener = new Listener(subject, bytes -> {
             try {
                 handler.accept(parser.parseFrom(bytes));
-            } catch (InvalidProtocolBufferException e) {
-                throw new IllegalArgumentException("Invalid protobuf on " + subject, e);
+            } catch (InvalidProtocolBufferException | RuntimeException e) {
+                LOGGER.log(Level.WARNING, "Fake NATS handler failed for " + subject, e);
             }
         });
         listeners.add(listener);

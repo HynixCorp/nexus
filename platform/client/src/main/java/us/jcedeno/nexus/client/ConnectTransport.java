@@ -32,6 +32,7 @@ public final class ConnectTransport implements AutoCloseable {
     private final String token;
     private final Duration timeout;
     private final HttpClient http;
+    private volatile boolean closed;
 
     /** Creates a transport whose timeout covers all attempts and response body reads. */
     public ConnectTransport(URI baseUrl, String token, Duration timeout) {
@@ -55,12 +56,18 @@ public final class ConnectTransport implements AutoCloseable {
     public <T extends MessageLite> CompletableFuture<T> call(
         String service, String method, MessageLite body, Parser<T> parser, boolean idempotent
     ) {
+        return call(service, method, body, parser, idempotent, timeout);
+    }
+
+    <T extends MessageLite> CompletableFuture<T> call(
+        String service, String method, MessageLite body, Parser<T> parser, boolean idempotent, Duration callTimeout
+    ) {
         if (!service.matches("[a-zA-Z][a-zA-Z0-9]*") || !method.matches("[a-zA-Z][a-zA-Z0-9]*")) {
             return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid Connect RPC name"));
         }
         URI endpoint = URI.create(baseUrl.toASCIIString().replaceAll("/+$", "") + "/nexus.v1." + service + "/" + method);
         CompletableFuture<T> result = new CompletableFuture<>();
-        attempt(endpoint, body.toByteArray(), parser, idempotent, System.nanoTime() + timeout.toNanos(), 1, result);
+        attempt(endpoint, body.toByteArray(), parser, idempotent, System.nanoTime() + callTimeout.toNanos(), 1, result);
         return result;
     }
 
@@ -73,7 +80,7 @@ public final class ConnectTransport implements AutoCloseable {
             result.completeExceptionally(new NexusRpcException("deadline_exceeded", "RPC deadline exceeded"));
             return;
         }
-        if (http.isTerminated()) {
+        if (closed) {
             result.completeExceptionally(new NexusRpcException("unavailable", "RPC transport is closed"));
             return;
         }
@@ -81,11 +88,16 @@ public final class ConnectTransport implements AutoCloseable {
         HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint).timeout(Duration.ofNanos(remaining))
             .header("Content-Type", PROTO).header("Accept", PROTO)
             .header("Connect-Protocol-Version", "1")
-            .header("Connect-Timeout-Ms", Long.toString(Math.max(1, TimeUnit.NANOSECONDS.toMillis(remaining))))
+            .header("Connect-Timeout-Ms", Long.toString(Math.max(1, TimeUnit.NANOSECONDS.toMillis(remaining + 999_999))))
             .POST(HttpRequest.BodyPublishers.ofByteArray(body));
-        if (!token.isBlank()) builder.header("Authorization", "Bearer " + token);
-
-        CompletableFuture<HttpResponse<byte[]>> exchange = http.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+        CompletableFuture<HttpResponse<byte[]>> exchange;
+        try {
+            if (!token.isBlank()) builder.header("Authorization", "Bearer " + token);
+            exchange = http.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+        } catch (RuntimeException e) {
+            result.completeExceptionally(rpcError(e));
+            return;
+        }
         result.whenComplete((value, failure) -> {
             if (result.isCancelled()) exchange.cancel(true);
         });
@@ -134,16 +146,11 @@ public final class ConnectTransport implements AutoCloseable {
 
     private static NexusRpcException decodeError(int status, byte[] body) {
         String code = switch (status) {
-            case 400 -> "invalid_argument";
+            case 400 -> "internal";
             case 401 -> "unauthenticated";
             case 403 -> "permission_denied";
-            case 404 -> "not_found";
-            case 408, 504 -> "deadline_exceeded";
-            case 409 -> "aborted";
-            case 429 -> "resource_exhausted";
-            case 500 -> "internal";
-            case 501 -> "unimplemented";
-            case 502, 503 -> "unavailable";
+            case 404 -> "unimplemented";
+            case 429, 502, 503, 504 -> "unavailable";
             default -> "unknown";
         };
         String message = "RPC returned HTTP " + status;
@@ -152,8 +159,12 @@ public final class ConnectTransport implements AutoCloseable {
             JsonFormat.parser().merge(new String(body, StandardCharsets.UTF_8), error);
             Value errorCode = error.getFieldsOrDefault("code", Value.getDefaultInstance());
             Value errorMessage = error.getFieldsOrDefault("message", Value.getDefaultInstance());
-            if (errorCode.hasStringValue() && !errorCode.getStringValue().isEmpty()) code = errorCode.getStringValue();
-            if (errorMessage.hasStringValue()) message = errorMessage.getStringValue();
+            if (errorCode.hasStringValue() && !errorCode.getStringValue().isEmpty()) {
+                code = errorCode.getStringValue();
+                if (errorMessage.hasStringValue() && !errorMessage.getStringValue().isEmpty()) {
+                    message = errorMessage.getStringValue();
+                }
+            }
         } catch (InvalidProtocolBufferException ignored) {
             // Intermediaries may return HTML or an empty response.
         }
@@ -172,6 +183,7 @@ public final class ConnectTransport implements AutoCloseable {
 
     @Override
     public void close() {
+        closed = true;
         http.shutdownNow();
     }
 }
