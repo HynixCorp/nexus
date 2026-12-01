@@ -2,6 +2,8 @@ package us.jcedeno.nexus.survival;
 
 import com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent;
 import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -10,6 +12,10 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.BlockMultiPlaceEvent;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.server.ServerListPingEvent;
+import us.jcedeno.nexus.proto.v1.Visibility;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -35,7 +41,12 @@ final class VisitorSafety implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     void placeBlock(BlockPlaceEvent event) {
-        if (protectedBlock(event.getPlayer(), event.getBlockPlaced())) event.setCancelled(true);
+        if (protectedBlock(event.getPlayer(), event.getBlockPlaced())) {
+            event.setCancelled(true);
+        } else if (event instanceof BlockMultiPlaceEvent placement && placement.getReplacedBlockStates().stream()
+            .anyMatch(state -> protectedBlock(event.getPlayer(), state.getBlock()))) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -51,6 +62,23 @@ final class VisitorSafety implements Listener {
     @EventHandler(ignoreCancelled = true)
     void fill(PlayerBucketFillEvent event) {
         if (protectedBlock(event.getPlayer(), event.getBlock())) event.setCancelled(true);
+    }
+
+    @EventHandler
+    void ping(ServerListPingEvent event) {
+        String motd = plugin.directory.confirmed().getMotd();
+        if (!motd.isBlank()) event.motd(Component.text(motd));
+    }
+
+    @EventHandler
+    void privateDevWorld(AsyncPlayerPreLoginEvent event) {
+        if (!plugin.api.standalone() || plugin.directory.confirmed().getVisibility() != Visibility.VISIBILITY_PRIVATE) return;
+        Roles roles = plugin.directory.roles();
+        // An unclaimed standalone world still needs its first owner.
+        if (roles.owner() != null && roles.of(event.getUniqueId()) == Roles.Role.VISITOR
+            && event.getLoginResult() == AsyncPlayerPreLoginEvent.Result.ALLOWED) {
+            event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, plugin.msg(Audience.empty(), "private-world"));
+        }
     }
 
     @EventHandler

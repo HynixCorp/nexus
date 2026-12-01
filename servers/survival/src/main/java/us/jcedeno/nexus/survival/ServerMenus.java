@@ -61,8 +61,7 @@ final class ServerMenus {
                 detail(p, "players", Bukkit.getOnlinePlayers().size() + " / " + Bukkit.getMaxPlayers()),
                 detail(p, "uptime", ManagementFactory.getRuntimeMXBean().getUptime() / 60000),
                 detail(p, "ticks", ticks), detail(p, "heap", memory),
-                plugin.api.standalone() || plugin.idleSeconds <= 0 ? plugin.msg(p, "no-sleep") :
-                    detail(p, "eta", plugin.duration(p, plugin.idleSeconds)));
+                sleepEta(p));
             tile(v, 12, Material.COMPASS, "invite", () -> {
                 String host = directory.hostname();
                 if (host.isBlank()) { plugin.notice(p, "unknown"); return; }
@@ -79,10 +78,16 @@ final class ServerMenus {
             }
             if (plugin.owner(p)) {
                 tile(v, 22, Material.PLAYER_HEAD, "members", () -> roster(p, false, 0));
-                if (!plugin.api.standalone()) tile(v, 31, Material.RED_BED, "sleep", () ->
+                if (!plugin.api.standalone() && !plugin.api.status().drainRequested()) tile(v, 31, Material.RED_BED, "sleep", () ->
                     confirm(p, "sleep", "sleep-confirm", () -> directory.sleep(p)));
             }
         });
+    }
+
+    private Component sleepEta(Player p) {
+        if (plugin.api.status().drainRequested()) return plugin.msg(p, "draining");
+        if (plugin.api.standalone() || plugin.idleSeconds <= 0) return plugin.msg(p, "no-sleep");
+        return detail(p, "eta", plugin.duration(p, plugin.idleSeconds));
     }
 
     private Component snapshot(Player p) {

@@ -39,6 +39,7 @@ class ServerDirectoryTest {
         when(plugin.api.context()).thenReturn(context);
         when(plugin.api.controlPlane()).thenReturn(client);
         when(plugin.getConfig()).thenReturn(config);
+        when(plugin.isEnabled()).thenReturn(true);
         when(plugin.owner(actor)).thenReturn(true);
         when(actor.getUniqueId()).thenReturn(owner);
         when(client.getProfile(owner.toString())).thenReturn(new CompletableFuture<>());
@@ -84,6 +85,17 @@ class ServerDirectoryTest {
         when(client.getServer("alpha")).thenReturn(CompletableFuture.completedFuture(record));
         directory.refresh();
         assertThat(directory.roles().of(target)).isEqualTo(Roles.Role.VISITOR);
+    }
+
+    @Test void existingMembersCanBePromotedAndDemotedLocally() {
+        config.set("roles.members", List.of(target.toString()));
+        directory = new ServerDirectory(plugin);
+        var request = ServerEdit.membership("alpha", owner, target, false);
+        directory.edit(actor, request, target, "Alex", true);
+        assertThat(directory.roles().of(target)).isEqualTo(Roles.Role.ADMIN);
+        directory.edit(actor, request, target, "Alex", false);
+        assertThat(directory.roles().of(target)).isEqualTo(Roles.Role.MEMBER);
+        verifyNoInteractions(client);
     }
 
     @Test void restoreNoticeRequiresActualRestoreTelemetry() {

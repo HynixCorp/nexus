@@ -16,7 +16,7 @@ import us.jcedeno.nexus.proto.v1.UpdateServerRequest;
 final class ServerDirectory {
     private final SurvivalPlugin plugin;
     private final Set<UUID> admins;
-    private Server confirmed;
+    private volatile Server confirmed;
     private Server preview;
     private long revision;
     private boolean reading;
@@ -51,6 +51,7 @@ final class ServerDirectory {
     }
 
     Roles roles() { return roles; }
+    Server confirmed() { return confirmed; }
     Server display() { return preview == null ? confirmed : preview; }
     String plan() { return plan; }
 
@@ -156,6 +157,13 @@ final class ServerDirectory {
     void edit(Player actor, UpdateServerRequest change, UUID target, String name, boolean grantAdmin) {
         if (!plugin.owner(actor) || !actor.getUniqueId().toString().equals(change.getActorUuid())) return;
         if (preview != null) { plugin.notice(actor, "busy"); return; }
+        if (target != null && confirmed.getMemberUuidsList().contains(target.toString()) && change.getRemoveMemberUuidsCount() == 0) {
+            setAdmin(target, grantAdmin);
+            accept(confirmed);
+            if (name != null) rememberMember(target, name);
+            plugin.notice(actor, "saved");
+            return;
+        }
         revision++;
         preview = ServerEdit.preview(confirmed, change);
         plugin.notice(actor, "saving");
@@ -168,14 +176,16 @@ final class ServerDirectory {
                 refresh();
                 return;
             }
-            if (target != null) {
-                if (grantAdmin) admins.add(target);
-                else admins.remove(target);
-            }
+            if (target != null) setAdmin(target, grantAdmin);
             accept(record);
             if (target != null && name != null) rememberMember(target, name);
             plugin.notice(actor, "saved");
         });
+    }
+
+    private void setAdmin(UUID target, boolean grantAdmin) {
+        if (grantAdmin) admins.add(target);
+        else admins.remove(target);
     }
 
     void sleep(Player actor) {

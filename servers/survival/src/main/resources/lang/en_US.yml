@@ -83,3 +83,5 @@ survival:
   blocked: "<gold>The whitelist blocked <white><value></white> from joining."
   restored: "<green>Welcome back! The world was restored in <value>s."
   filtered: "<red>Your message was blocked by the server's chat filter."
+  private-world: "<gray>This is a private world. Ask the owner to add you as a member."
+  draining: "<gold>Preparing to stop"
