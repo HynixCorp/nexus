@@ -1,0 +1,116 @@
+# Build a minigame in 50 lines
+
+Shade `:platform:game-api` into the game plugin and declare NexusCore as a required Paper server dependency with `load: BEFORE` and `join-classpath: true`. The example gives each entrant a kit and a loot roll, waits for two players, and awards the last survivor a win.
+
+```java
+import java.util.List;
+import java.util.random.RandomGenerator;
+import org.bukkit.event.*;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import us.jcedeno.nexus.game.*;
+import us.jcedeno.nexus.game.kit.KitRegistry;
+import us.jcedeno.nexus.game.loot.LootTable;
+import us.jcedeno.nexus.game.phase.*;
+import us.jcedeno.nexus.proto.v1.GameState;
+
+public final class Duel extends JavaPlugin {
+    @Override public void onEnable() {
+        saveDefaultConfig();
+        var kits = new KitRegistry(getConfig().getConfigurationSection("kits"));
+        var loot = new LootTable(getConfig().getConfigurationSection("tiers"));
+        var definition = new GameDefinition("duel", "Duel", 2, 2, List.of("solo"));
+        GameBootstrap.start(this, definition, game -> new WaitingPhase(game, () -> {
+            class Battle implements Phase, Listener {
+                public String id() { return "battle"; }
+                public GameState gameState() { return GameState.GAME_STATE_IN_GAME; }
+                public List<Listener> listeners() { return List.of(this); }
+                public void onEnter() {
+                    var rng = RandomGenerator.getDefault();
+                    game.alive().forEach(p -> p.player().ifPresent(player -> {
+                        kits.random(rng).apply(player, rng);
+                        loot.roll(rng).forEach(item -> player.getInventory().addItem(item));
+                    }));
+                }
+                @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+                public void death(PlayerDeathEvent event) {
+                    game.participant(event.getPlayer().getUniqueId())
+                        .ifPresent(p -> game.eliminate(p, GameSession.EliminationCause.KILLED));
+                }
+                public void onTick(long ticks) {
+                    if (game.alive().size() <= 1) game.end(game.alive());
+                }
+            }
+            return new Battle();
+        }));
+    }
+}
+```
+
+Ship the following `config.yml` with the plugin. Item slots use indices 0–35. Armor uses Bukkit equipment slot names. A scalar amount, enchantment level or roll count gives a fixed value. A min/max mapping samples both endpoints inclusively.
+
+```yaml
+game:
+  countdown-seconds: 8
+  disconnect-grace-seconds: 30
+kits:
+  scout:
+    weight: 1
+    items:
+      '0': {material: stone_sword}
+    armor:
+      feet: {material: leather_boots}
+    effects:
+      speed: {level: 1, ticks: 200}
+tiers:
+  common:
+    weight: 4
+    rolls: {min: 1, max: 2}
+    items:
+      food: {material: bread, amount: {min: 1, max: 3}, weight: 5}
+      weapon:
+        material: iron_sword
+        weight: 1
+        enchants:
+          sharpness: {min: 1, max: 2}
+```
+
+Call `KitMenu.open(game, player, kits, selection)` to let an entrant choose a kit before play. The callback receives the selected loadout.
+
+## Session behavior
+
+Call session methods on the Paper main thread. The framework registers each phase's listeners before its enter callback, runs a tick every server tick, then calls its exit callback and unregisters its listeners. Enter/exit callbacks may request another transition. The driver processes nested requests in order. Use a fresh listener instance per phase so unregistering it cannot remove another registration.
+
+The first in-game transition assigns teams, starts the match clock and fires `GameStartEvent`. `alive()` includes players in disconnect grace so a brief disconnect cannot prematurely award victory. Use `p.state() == Participant.State.ALIVE` to select online entrants. Pregame expiry releases a reserved slot. In-game expiry calls `eliminate`. A reconnect before expiry restores the same participant and team.
+
+Games decide which deaths end a life. `eliminate` is idempotent and publishes `ParticipantEliminatedEvent` after updating kills, assists and deaths. The last eligible attacker gets kill credit for environmental deaths in the configured time window. Earlier distinct attackers in that window earn assists. Damage accumulates as whole health points with fractional carry. Read a delta with `p.stat("deaths")` and record custom deltas with `game.stat(p.uuid(), "objectives", 1)`.
+
+`end(winners)` awards wins, snapshots the participant roster and deltas, dispatches a match result, and enters the celebration phase. Pure spectators are excluded from the report. A managed server requests shutdown after the result RPC settles. Standalone play schedules a Bukkit shutdown. The platform owns transfer and pod recycling.
+
+## Game settings and player controls
+
+Server context settings override game YAML, which overrides the packaged framework defaults. The first declared mode and the definition's player bounds supply the game-specific defaults. Set `game.mode`, `game.min-players`, `game.max-players`, `game.disconnect-grace-seconds`, `game.countdown-seconds`, `game.kill-credit-seconds`, `game.recycle-seconds`, `game.friendly-fire` `game.shutdown-retry-seconds` and `game.invite-seconds` as needed.
+
+Players form groups during waiting and countdown with `/team create`, `/team invite <player>`, `/team accept`, `/team leave` and `/team list`. Solo, duos, trios, squads and teams-N determine team size. Assignment preserves friends, merges small groups when several groups can fit, and fills free places in shuffled player order. `@message` and `/tc message` reach playing teammates. Spectators can use `/spec` to select a living player and chat with other spectators.
+
+Framework message overrides belong in `lang/en_US.yml` and optional locale bundles. Keys and default MiniMessage templates are in `src/main/resources/nexus-game/lang/en_US.yml`.
+
+## Arenas, chests and UI
+
+```java
+var worlds = new WorldReset(plugin);
+var world = worlds.create("duel", new VoidChunkGenerator());
+var floor = new Location(world, 0, 96, 0);
+var ready = new ArenaBuilder(plugin, 512).enclosed(floor, 12, 6, 2);
+ready.thenAccept(arena -> player.teleportAsync(arena.spawns().getFirst()));
+```
+
+Wait for the arena future before opening the match. Builders take a floor location in empty space, request missing chunks asynchronously, and apply at most the requested block writes per tick. The same builder exposes `islands`, `pedestalRing` and `circularPlatform`. Results include a center, separate player spawns, and chest positions. `WorldReset.delete` unloads an empty owned world and removes its files off-thread. `SafeLocations.find` searches loaded columns, and `BorderSchedule.tick` advances a data-defined shrink schedule.
+
+Create a `ChestFiller` with the plugin, arena cuboid, loot table and RNG. Call `register()` once or include the filler in a phase's listener list. `refill(null, false, 2)` stocks all chests, sampling a tier per chest and visiting two chunks per batch. `refill("common", true, 2)` restocks only opened chests in the named tier. Wait for the future or handle `ChestRefillEvent`. Close the filler when retiring the region.
+
+Use `ScoreboardTemplate.show` with the core sidebar service, translated line keys and a per-player tag resolver. A phase can own a `Countdown` boss bar, call its `tick` method with current viewers and close it on exit. `GameMessages.broadcast` adds the localized game prefix and resolves tags per viewer.
+
+## Verification
+
+Run `./gradlew :platform:game-api:build --console=plain` from the repository root. The suite uses deterministic Java tests and mocked Paper interfaces, including match reporting and graceful reconnection.
