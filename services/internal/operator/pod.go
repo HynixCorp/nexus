@@ -98,7 +98,7 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 	if s.Kind == api.KindCustomGame {
 		kind = "CUSTOM_GAME"
 	}
-	flags := append(slices.Clone(t.Spec.JVMFlags), fmt.Sprintf("-Xmx%dm", max(1, limitMi*8/10)))
+	flags := append(slices.Clone(t.Spec.JVMFlags), fmt.Sprintf("-Xmx%dm", HeapMB(limitMi)))
 	vals := map[string]string{
 		"JAVA_TOOL_OPTIONS":             strings.Join(flags, " "),
 		"NEXUS_SERVER_ID":               s.ServerID,
@@ -342,4 +342,11 @@ func templateProjection(files []api.TemplateFile) *core.ProjectedVolumeSource {
 
 func owner(obj meta.Object, kind string) []meta.OwnerReference {
 	return []meta.OwnerReference{{APIVersion: api.GroupVersion.String(), Kind: kind, Name: obj.GetName(), UID: obj.GetUID(), Controller: ptr.To(true)}}
+}
+
+// HeapMB returns the JVM heap for a container memory limit, reserving a fixed native budget
+// (metaspace, code cache, threads, profilers and the in-pod agent) of max(256 MiB, 25%).
+// The agent applies the same formula; keep them in sync.
+func HeapMB(limitMB int64) int64 {
+	return max(128, limitMB-max(256, limitMB/4))
 }

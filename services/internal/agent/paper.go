@@ -69,7 +69,7 @@ func javaArguments(cfg Config, args []string) []string {
 	if filepath.Base(args[0]) != "java" {
 		return args
 	}
-	heap := cfg.MemoryMB * 8 / 10
+	heap := heapMB(cfg.MemoryMB)
 	flags := []string{"-Xms" + strconv.Itoa(min(256, max(64, heap/2))) + "m", "-Xmx" + strconv.Itoa(heap) + "m",
 		"-Dterminal.jline=false", "-Dterminal.ansi=false"}
 	jvmOptions := make([]string, 0, len(args))
@@ -239,4 +239,10 @@ func killPaper(paper paperProcess) {
 		case <-timer.C:
 		}
 	}
+}
+
+// heapMB reserves a native budget of max(256 MiB, 25%) of the container limit for metaspace, code cache,
+// threads and this agent; the operator's HeapMB uses the same formula.
+func heapMB[T ~int | ~int32 | ~int64](limitMB T) T {
+	return max(128, limitMB-max(256, limitMB/4))
 }

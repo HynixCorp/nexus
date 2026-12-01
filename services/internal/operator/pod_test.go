@@ -72,7 +72,7 @@ func TestBuildPod(t *testing.T) {
 			for _, e := range c.Env {
 				env[e.Name] = e
 			}
-			for k, v := range map[string]string{"NEXUS_SETTINGS": `{"a":"1","b":"3"}`, "NEXUS_PLUGINS": "core.jar", "NEXUS_MEMORY_MB": "1536", "JAVA_TOOL_OPTIONS": "-Xmx1228m", "NEXUS_SNAPSHOT_PREFIX": "servers/test-01/", "EXTRA": "local", "NEXUS_PERSISTENCE_MODE": string(tc.mode)} {
+			for k, v := range map[string]string{"NEXUS_SETTINGS": `{"a":"1","b":"3"}`, "NEXUS_PLUGINS": "core.jar", "NEXUS_MEMORY_MB": "1536", "JAVA_TOOL_OPTIONS": "-Xmx1152m", "NEXUS_SNAPSHOT_PREFIX": "servers/test-01/", "EXTRA": "local", "NEXUS_PERSISTENCE_MODE": string(tc.mode)} {
 				if env[k].Value != v {
 					t.Fatalf("%s=%q want %q", k, env[k].Value, v)
 				}
@@ -176,6 +176,16 @@ func TestLobbyNATSIdentity(t *testing.T) {
 		}
 		if !found {
 			t.Fatal("missing NATS identity")
+		}
+	}
+}
+
+func TestHeapMBReservesNativeBudget(t *testing.T) {
+	for _, tc := range []struct{ limit, want int64 }{
+		{256, 128}, {704, 448}, {896, 640}, {1024, 768}, {2048, 1536}, {4096, 3072},
+	} {
+		if got := HeapMB(tc.limit); got != tc.want {
+			t.Errorf("HeapMB(%d) = %d, want %d", tc.limit, got, tc.want)
 		}
 	}
 }
