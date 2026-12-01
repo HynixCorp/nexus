@@ -47,6 +47,8 @@ Command-line flags override environment defaults. The Helm chart supplies its na
 | `--nats-secret` | `NEXUS_NATS_SECRET` | Use URL configuration |
 | `--lobby-nats-secret` | `NEXUS_LOBBY_NATS_SECRET` | Use the game-pod NATS setting |
 | `--nats-secret-key` | `NEXUS_NATS_SECRET_KEY` | `NEXUS_NATS_URL` |
+| | `NEXUS_NATS_PER_SERVER` | `false`. Mount each server's own `nexus-nats-server-<serverID>` Secret instead of a role Secret |
+| | `NEXUS_PAPER_MODERATION` | `false`. Mark Paper workloads that enforce moderation and mount a token into game pods |
 | `--credential-wait` | `NEXUS_CREDENTIAL_WAIT` | `60s` |
 | `--snapshot-writer-secret` | `NEXUS_SNAPSHOT_WRITER_SECRET` | `nexus-snapshot-{serverID}` |
 | `--template-reader-secret` | `NEXUS_TEMPLATE_READER_SECRET` | `nexus-template-reader` |
@@ -54,7 +56,7 @@ Command-line flags override environment defaults. The Helm chart supplies its na
 | `--s3-bucket` | `NEXUS_S3_BUCKET` | Empty |
 | `--s3-region` | `NEXUS_S3_REGION` | `us-east-1` |
 
-The runtime Secret supplies the forwarding key `NEXUS_VELOCITY_SECRET`. Each workload receives individual secret-key references. The game-pod NATS Secret supplies the broker URL. Set the lobby NATS Secret to give Lobby pods their own broker role. Both use `--nats-secret-key`.
+The runtime Secret supplies the forwarding key `NEXUS_VELOCITY_SECRET`. Each workload receives individual secret-key references. The game-pod NATS Secret supplies the broker URL. Set the lobby NATS Secret to give Lobby pods their own broker role. Both use `--nats-secret-key`. The two environment-only settings must match the control plane's, and the chart sets all of them from `nats.perServer.enabled` and `auth.paperModeration`.
 
 ### Credential issuance
 
@@ -62,13 +64,17 @@ The runtime Secret supplies the forwarding key `NEXUS_VELOCITY_SECRET`. Each wor
 |---|---|---|
 | Lobby | `nexus-token-<serverID>`, key `NEXUS_TOKEN` | Role `lobby` for the current server identity |
 | Persistent | `nexus-token-<serverID>`, key `NEXUS_TOKEN` | Role `server` scoped to that world |
-| Snapshot agent | `nexus-snapshot-<serverID>`, keys `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` | Get, list, upload, prune and abort uploads within this world's prefix |
+| Minigame and CustomGame with Paper moderation | `nexus-token-<serverID>`, key `NEXUS_TOKEN` | Role `server` scoped to that server, for the two enforcement RPCs |
+| Every pod with per-server broker credentials | `nexus-nats-server-<serverID>`, key `NEXUS_NATS_URL` | Broker login for that server's subjects only |
+| Snapshot agent | `nexus-snapshot-<serverID>`, keys `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` | Get, list, upload, prune object versions and abort uploads within this world's prefix |
 | Agent fetching any S3 template file | Template-reader Secret, same two AWS key names | GetObject on the designated template and map objects |
 | Operator | AWS SDK credential chain in the operator process | GetObject on each world's `latest.json` |
 
 The control plane observes MinecraftServer creation, including fleet members, and issues runtime credentials in the game namespace. Provision storage policies at the object store. Giving each Secret a unique name provides isolation only when the contained credentials have the corresponding prefix restriction. The snapshot-writer Secret setting expands `{serverID}`. Template and snapshot operations use independent credentials even when the same pod needs both.
 
-At boot the operator checks issued keys with an uncached Secret GET and retries every three seconds. `CredentialsReady=False` identifies the missing Secret. After the configured wait, a missing control-plane token emits a `ControlTokenMissing` Warning and the Lobby or Persistent pod starts without that environment variable. A missing snapshot writer emits `SnapshotCredentialsMissing` and keeps the world Pending until issuance succeeds. A token arriving after pod creation becomes available on the next boot. Minigame, CustomGame and Limbo receive no control-plane token.
+At boot the operator checks issued keys with an uncached Secret GET and retries every three seconds. `CredentialsReady=False` identifies the missing Secret. After the configured wait, a missing control-plane token emits a `ControlTokenMissing` Warning and the pod starts without the `NEXUS_TOKEN` variable. A missing snapshot writer emits `SnapshotCredentialsMissing` and keeps the world Pending until issuance succeeds. A missing or foreign-owned per-server broker Secret emits `BrokerCredentialsMissing` and also keeps the pod Pending, because a pod without its broker login cannot report. Limbo receives no control-plane token, and Minigame and CustomGame receive one only with Paper moderation.
+
+A pod that receives a token also mounts the token Secret read-only at `/var/run/nexus/token` and gets `NEXUS_TOKEN_FILE`. The mount is optional and follows the Secret, so a token that arrives or is renewed after the pod started reaches it without a restart. The agent serves the newest token from that file to Paper. Moderation-enabled pods also get `NEXUS_MODERATION_ENABLED=true`. Templates and servers cannot set `NEXUS_TOKEN`, `NEXUS_TOKEN_FILE` or `NEXUS_MODERATION_ENABLED` through `env`.
 
 ## Pods and template changes
 

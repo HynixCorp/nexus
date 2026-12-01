@@ -35,11 +35,12 @@ Archives accept regular files and directories. Extraction rejects traversal, lin
 | `NEXUS_PLUGINS` | Comma-separated jar basenames from `/opt/nexus/plugins`. Include `nexus-core.jar` for a managed instance. |
 | `NEXUS_TEMPLATE_FILES` | JSON array of `{source,path,initialOnly}` objects. See template source paths below. Defaults to empty. |
 | `NEXUS_VELOCITY_SECRET` | Shared modern forwarding secret. Required for a managed instance. A local instance with no ID or secret uses standalone online mode. |
-| `NEXUS_CONTROLPLANE_URL`, `NEXUS_TOKEN`, `NEXUS_NATS_URL` | Platform endpoints and token. `Identify` returns the control plane endpoint and token for Lobby and Persistent instances. Persistent tokens are scoped to the world. |
+| `NEXUS_CONTROLPLANE_URL`, `NEXUS_TOKEN`, `NEXUS_NATS_URL` | Platform endpoints and token. `Identify` returns the control plane endpoint and token for Lobby and Persistent instances. Persistent tokens are scoped to the world. A `nexus-server-<id>` broker login makes the agent use the reply inbox `_INBOX.nexus-server-<id>.`. |
+| `NEXUS_TOKEN_FILE` | File holding the renewable control-plane token, set by the operator with the token mount. Enables the control-plane relay below. |
 | `NEXUS_PERSISTENCE_MODE`, `NEXUS_SNAPSHOT_PREFIX` | `Ephemeral` by default, or `Snapshot`. The default object prefix is `servers/<id>`. |
 | `NEXUS_BACKUP_INTERVAL_SECONDS`, `NEXUS_RETAIN_SNAPSHOTS` | Periodic backup interval. Managed Snapshot worlds default to 900 seconds. An explicit zero disables backups. Retention defaults to five snapshots including the current manifest target. |
 | `NEXUS_S3_BUCKET`, `NEXUS_S3_ENDPOINT`, `NEXUS_S3_REGION` | Snapshot bucket and storage endpoint. A custom endpoint uses path-style requests. Region defaults to `us-east-1`; use the value expected by the provider. |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | S3 credentials from the AWS credential chain. The snapshot role needs permission to list the prefix, get, put, delete and abort multipart uploads. |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | S3 credentials from the AWS credential chain. The snapshot role needs permission to list the prefix and its object versions, get, put, delete objects and object versions, and abort multipart uploads. |
 | `NEXUS_TEMPLATE_AWS_ACCESS_KEY_ID`, `NEXUS_TEMPLATE_AWS_SECRET_ACCESS_KEY` | Read-only keys for S3 template files, removed from the Paper environment. |
 | `NEXUS_POD_UID` | Downward API pod UID used in save receipts. |
 | `NEXUS_REQUIRE_SNAPSHOT` | Set to `true` on a new Snapshot pod when the operator already knows a save exists. A missing manifest prevents blank-world initialization. |
@@ -54,7 +55,9 @@ Template sources include `s3://bucket/key`, `https://host/file`, and `configmap:
 
 ## Endpoints
 
-- `127.0.0.1:9100` serves Connect `AgentLocalService`. Match results are queued in memory and retried on `nexus.match.result`. The agent gives pending results a short flush window during shutdown.
+- `127.0.0.1:9100` serves Connect `AgentLocalService`. `ReportMatchResult` publishes to `nexus.match.result.<id>` through JetStream and answers only after the stream acknowledged the result. Without an acknowledgment within two seconds, with no stream, or with the broker disconnected it returns `unavailable`, and the plugin's outbox retries with the same `result_id`. That ID is also the JetStream message ID, so a retry inside the stream's duplicate window is stored once. The agent keeps no result queue of its own. While the control plane's stream predates per-server subjects, the agent falls back to `nexus.match.result`.
+- With `NEXUS_TOKEN_FILE` set, the same listener relays every other path to the control plane and signs each request with the newest token from that file. The agent points Paper at the relay by returning `http://127.0.0.1:9100` from `Identify` and setting `NEXUS_CONTROLPLANE_URL` for the child process. Paper reads its credentials once at startup, so the relay is what lets a renewed or rotated token take effect without a restart. Any `Authorization` header Paper sends is replaced. A Minigame or CustomGame JVM never holds the token. An unreachable control plane yields `502`.
+- A per-server broker login is authorized by the control plane on every connection and expires about hourly. The agent reconnects on its own and keeps retrying while logins are refused.
 - `:9101/healthz` responds during restore, startup, and shutdown. `:9101/readyz` tracks Paper heartbeat readiness.
 - `:9101/metrics` exports `nexus_agent_tps`, `nexus_agent_mspt`, `nexus_agent_players`, and snapshot duration and byte counts labeled by operation.
 
