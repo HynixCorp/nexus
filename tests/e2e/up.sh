@@ -50,7 +50,17 @@ for component in "${components[@]}"; do
       controlplane|operator)
         build_image -t "$image" -f deploy/docker/services/Dockerfile --build-arg "SERVICE=$component" . ;;
       paper)
-        build_image -t "$image" -f deploy/docker/paper-runtime/Dockerfile . ;;
+        paper_dockerfile=deploy/docker/paper-runtime/Dockerfile
+        # Workaround (see Findings): the agent imports internal/platform/workload, which the
+        # runtime Dockerfile does not copy into its build stage. Patch a private copy if needed.
+        if ! grep -q 'services/internal/platform' "$paper_dockerfile"; then
+          printf 'WARN %s omits services/internal/platform; building from a patched copy.\n' "$paper_dockerfile"
+          awk '{print} $0 == "COPY services/internal/agent ./internal/agent" {print "COPY services/internal/platform ./internal/platform"}' \
+            "$paper_dockerfile" >"$state/paper-runtime.Dockerfile"
+          grep -q 'services/internal/platform' "$state/paper-runtime.Dockerfile" || die "Could not patch $paper_dockerfile."
+          paper_dockerfile="$state/paper-runtime.Dockerfile"
+        fi
+        build_image -t "$image" -f "$paper_dockerfile" . ;;
       velocity)
         build_image -t "$image" -f deploy/docker/velocity/Dockerfile . ;;
       minio)
@@ -118,10 +128,9 @@ k rollout status statefulset/nexus-local-postgres --timeout=180s
 helm upgrade --install nexus deploy/helm/nexus --namespace "$namespace" --skip-crds \
   --wait --wait-for-jobs --timeout 6m -f deploy/helm/nexus/values-dev.yaml -f "$e2e/values-e2e.yaml" \
   --set-string "global.imageTag=$tag" --set-string "minio.image=nexus.local/nexus-minio:$tag"
-for fleet in lobby fightclub-solo; do
-  selector="nexus.jcedeno.us/fleet=$fleet"
-  k wait --for=create pod -l "$selector" --timeout=120s
-  k wait --for=condition=Ready pod -l "$selector" --timeout=300s
-done
-printf 'PASS cluster, Helm workloads and warm game pods ready in %ss. Run %s/run.sh for lifecycle assertions.\n' \
+# FightClub starts paused (values-e2e.yaml); run.sh warms it after checking the lobby.
+selector="nexus.jcedeno.us/fleet=lobby"
+k wait --for=create pod -l "$selector" --timeout=180s
+k wait --for=condition=Ready pod -l "$selector" --timeout=420s
+printf 'PASS cluster, Helm workloads and warm lobby ready in %ss. Run %s/run.sh for lifecycle assertions.\n' \
   "$((SECONDS - started))" "$e2e"

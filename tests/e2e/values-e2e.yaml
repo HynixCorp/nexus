@@ -7,10 +7,10 @@ operator:
     requests: {cpu: 50m, memory: 64Mi}
 proxy:
   env:
-    - {name: JDK_JAVA_OPTIONS, value: "-XX:ActiveProcessorCount=2 -XX:+UseSerialGC -Xmx192m"}
+    - {name: JDK_JAVA_OPTIONS, value: "-XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xmx160m"}
   resources:
     requests: {cpu: 100m, memory: 128Mi}
-    limits: {memory: 384Mi}
+    limits: {memory: 352Mi}
 nats:
   storage: {size: 1Gi}
   resources:
@@ -21,7 +21,7 @@ serverTemplates:
   lobby:
     spec: &warm-world
       memoryMB: 896
-      jvmFlags: ["-XX:ActiveProcessorCount=2", "-XX:+UseSerialGC"]
+      jvmFlags: &jvm ["-XX:ActiveProcessorCount=2", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1"]
       files: &world-files
         - {source: "configmap://nexus-e2e-world/server.properties", path: server.properties, initialOnly: true}
         - {source: "configmap://nexus-e2e-world/bukkit.yml", path: bukkit.yml, initialOnly: true}
@@ -29,8 +29,8 @@ serverTemplates:
     spec: *warm-world
   survival-vanilla:
     spec:
-      memoryMB: 1024
-      jvmFlags: ["-XX:ActiveProcessorCount=2", "-XX:+UseSerialGC"]
+      memoryMB: 896
+      jvmFlags: *jvm
       files: *world-files
       lifecycle: {idleTimeoutSeconds: 120, wakeOnPing: true}
       persistence: {backupIntervalSeconds: 0}
@@ -39,6 +39,7 @@ serverTemplates:
 serverFleets:
   lobby:
     spec: {maxReplicas: 2, scaleDownDelaySeconds: 15}
+  # Paused at install: run.sh warms FightClub after the lobby check (one Paper JVM at a time).
   fightclub-solo:
     enabled: true
-    spec: {maxReplicas: 1}
+    spec: {minReplicas: 0, maxReplicas: 0, buffer: 0}
