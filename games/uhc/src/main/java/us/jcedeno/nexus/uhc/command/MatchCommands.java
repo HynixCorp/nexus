@@ -246,11 +246,11 @@ public final class MatchCommands {
         if (sub(args, "").equals("reply")) {
             requireStaff(player);
             Player target = target(args, 1);
-            String msg = join(args, 2);
+            String msg = helpMessage(args, 2);
             match.text().send(target, "chat.helpop-reply", "staff", player.getName(), "message", msg);
             match.text().send(player, "chat.helpop-sent");
         } else {
-            String msg = join(args, 0);
+            String msg = helpMessage(args, 0);
             Bukkit.getOnlinePlayers().stream().filter(match::staff)
                     .forEach(staff -> match.text().send(staff, "chat.helpop", "player", player.getName(), "message", msg));
             match.text().send(player, "chat.helpop-sent");
@@ -313,6 +313,12 @@ public final class MatchCommands {
     private static String arg(String[] args, int index) {
         if (index >= args.length) throw new IllegalArgumentException("Missing command argument");
         return args[index];
+    }
+
+    private static String helpMessage(String[] args, int index) {
+        String message = join(args, index);
+        if (message.isBlank()) throw new IllegalArgumentException("Enter a message");
+        return message;
     }
 
     private static String join(String[] args, int index) {

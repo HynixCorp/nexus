@@ -49,12 +49,13 @@ public final class MatchChat implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void chat(AsyncChatEvent event) {
+        event.setCancelled(true);
+        Player player = event.getPlayer();
+        Component message = event.message();
         if (event.isAsynchronous()) {
-            event.setCancelled(true);
-            Bukkit.getScheduler().runTask(match.plugin(), () -> deliver(event.getPlayer(), event.message()));
+            Bukkit.getScheduler().runTask(match.plugin(), () -> deliver(player, message));
         } else {
-            event.setCancelled(true);
-            deliver(event.getPlayer(), event.message());
+            deliver(player, message);
         }
     }
 
@@ -63,7 +64,8 @@ public final class MatchChat implements Listener {
         if (spectator(player)) {
             Bukkit.getOnlinePlayers().stream().filter(recipient -> spectator(recipient) || match.moderator(recipient))
                     .forEach(recipient -> match.text().send(recipient, "chat.spectator", "player", player.getName(), "message", message));
-        } else if (teamChat.contains(player.getUniqueId()) && match.session().teams().teamOf(player.getUniqueId()).isPresent()) {
+        } else if (match.session().teams().teamSize() > 1 && teamChat.contains(player.getUniqueId())
+                && match.session().teams().teamOf(player.getUniqueId()).isPresent()) {
             team(player, message);
         } else {
             match.text().broadcast("chat.public", "player", player.getName(), "message", message);
