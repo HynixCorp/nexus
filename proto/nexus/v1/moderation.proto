@@ -1,0 +1,226 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+service ModerationService {
+  rpc IssuePunishment(IssuePunishmentRequest) returns (IssuePunishmentResponse);
+  rpc RevokePunishment(RevokePunishmentRequest) returns (RevokePunishmentResponse);
+  rpc GetActivePunishments(GetActivePunishmentsRequest) returns (GetActivePunishmentsResponse);
+  rpc History(HistoryRequest) returns (HistoryResponse);
+  rpc FindAlts(FindAltsRequest) returns (FindAltsResponse);
+  rpc CreateReport(CreateReportRequest) returns (CreateReportResponse);
+  rpc ListReports(ListReportsRequest) returns (ListReportsResponse);
+  rpc ClaimReport(ClaimReportRequest) returns (ClaimReportResponse);
+  rpc ResolveReport(ResolveReportRequest) returns (ResolveReportResponse);
+}
+
+enum PunishmentKind {
+  PUNISHMENT_KIND_UNSPECIFIED = 0;
+  PUNISHMENT_KIND_BAN = 1;
+  PUNISHMENT_KIND_TEMPBAN = 2;
+  PUNISHMENT_KIND_MUTE = 3;
+  PUNISHMENT_KIND_TEMPMUTE = 4;
+  PUNISHMENT_KIND_KICK = 5;
+  PUNISHMENT_KIND_WARN = 6;
+}
+
+message Punishment {
+  string id = 1;
+  string player_uuid = 2;
+  PunishmentKind kind = 3;
+  // Empty means network-wide.
+  string server_id = 4;
+  string reason = 5;
+  string evidence = 6;
+  string issued_by = 7;
+  google.protobuf.Timestamp issued_at = 8;
+  // Absent for permanent and one-shot punishments.
+  google.protobuf.Timestamp expires_at = 9;
+  google.protobuf.Timestamp revoked_at = 10;
+  string revoked_by = 11;
+  string revoke_reason = 12;
+  bool matches_ip = 13;
+}
+
+message IssuePunishmentRequest {
+  string player_uuid = 1;
+  PunishmentKind kind = 2;
+  string server_id = 3;
+  string reason = 4;
+  google.protobuf.Duration duration = 5;
+  string evidence = 6;
+  // Optional explicit HMAC-SHA256 digest for a ban. Alt matches never add punishments.
+  string ip_hash = 7;
+  // Supplied only by a trusted staff proxy acting on behalf of an authenticated player.
+  string actor_uuid = 8;
+}
+
+message IssuePunishmentResponse {
+  Punishment punishment = 1;
+}
+
+message RevokePunishmentRequest {
+  // Supply a punishment ID or the player, kind and scope. The latter revokes all
+  // active matches in that scope, treating permanent and temporary kinds as a family.
+  string punishment_id = 1;
+  string reason = 2;
+  string player_uuid = 3;
+  PunishmentKind kind = 4;
+  string server_id = 5;
+  string actor_uuid = 6;
+}
+
+message RevokePunishmentResponse {
+  repeated Punishment punishments = 1;
+}
+
+message GetActivePunishmentsRequest {
+  string player_uuid = 1;
+  // Lowercase hex HMAC-SHA256 of the canonical address. Only a proxy or staff
+  // can query by digest. Raw addresses are never accepted.
+  string ip_hash = 2;
+  // Empty returns network-wide and all scoped results for authorized callers.
+  // Servers are restricted to their authenticated server ID and network-wide results.
+  string server_id = 3;
+  // A proxy sets this on authenticated login to record the player/digest association.
+  bool observe_ip = 4;
+}
+
+message GetActivePunishmentsResponse {
+  repeated Punishment punishments = 1;
+}
+
+message HistoryRequest {
+  string player_uuid = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+  string actor_uuid = 4;
+}
+
+message HistoryResponse {
+  repeated Punishment punishments = 1;
+  string next_page_token = 2;
+}
+
+message FindAltsRequest {
+  string player_uuid = 1;
+  string actor_uuid = 2;
+}
+
+message FindAltsResponse {
+  // Recent accounts that share a digest with the subject. These are leads only.
+  repeated string player_uuids = 1;
+  bool truncated = 2;
+}
+
+enum ReportCategory {
+  REPORT_CATEGORY_UNSPECIFIED = 0;
+  REPORT_CATEGORY_CHEATING = 1;
+  REPORT_CATEGORY_CHAT = 2;
+  REPORT_CATEGORY_GRIEFING = 3;
+  REPORT_CATEGORY_OTHER = 4;
+}
+
+enum ReportState {
+  REPORT_STATE_UNSPECIFIED = 0;
+  REPORT_STATE_OPEN = 1;
+  REPORT_STATE_CLAIMED = 2;
+  REPORT_STATE_RESOLVED = 3;
+}
+
+message ModerationChatLine {
+  string player_uuid = 1;
+  string player_name = 2;
+  string message = 3;
+  google.protobuf.Timestamp at = 4;
+}
+
+message Report {
+  string id = 1;
+  string reporter_uuid = 2;
+  string target_uuid = 3;
+  ReportCategory category = 4;
+  string message = 5;
+  string server_id = 6;
+  repeated ModerationChatLine chat_context = 7;
+  ReportState state = 8;
+  google.protobuf.Timestamp created_at = 9;
+  string claimed_by = 10;
+  google.protobuf.Timestamp claimed_at = 11;
+  string resolved_by = 12;
+  google.protobuf.Timestamp resolved_at = 13;
+  string resolution = 14;
+}
+
+message CreateReportRequest {
+  string reporter_uuid = 1;
+  string target_uuid = 2;
+  ReportCategory category = 3;
+  string message = 4;
+  string server_id = 5;
+  repeated ModerationChatLine chat_context = 6;
+}
+
+message CreateReportResponse {
+  Report report = 1;
+}
+
+message ListReportsRequest {
+  // Unspecified returns all states. A report ID can select one report directly.
+  ReportState state = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+  string report_id = 4;
+  string actor_uuid = 5;
+}
+
+message ListReportsResponse {
+  repeated Report reports = 1;
+  string next_page_token = 2;
+}
+
+message ClaimReportRequest {
+  string report_id = 1;
+  string actor_uuid = 2;
+}
+
+message ClaimReportResponse {
+  Report report = 1;
+}
+
+message ResolveReportRequest {
+  string report_id = 1;
+  string resolution = 2;
+  string actor_uuid = 3;
+}
+
+message ResolveReportResponse {
+  Report report = 1;
+}
+
+// Binary protobuf on nexus.moderation.punishment (control plane -> Velocity and Paper).
+// Sends only enforcement and notification fields. Revoke events carry revoked_at.
+message PunishmentEvent {
+  string event_id = 1;
+  Punishment punishment = 2;
+}
+
+// Binary protobuf on nexus.moderation.report (control plane -> staff notifications).
+message ReportEvent {
+  string report_id = 1;
+  string target_uuid = 2;
+  ReportCategory category = 3;
+  string server_id = 4;
+}
+
+// Binary protobuf on nexus.moderation.staff-chat (trusted Velocity proxies -> proxies).
+message StaffChatEvent {
+  string sender_name = 1;
+  string message = 2;
+}
