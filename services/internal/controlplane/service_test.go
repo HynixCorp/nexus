@@ -21,6 +21,7 @@ import (
 	pbconnect "github.com/InfinityZ25/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/InfinityZ25/nexus/services/internal/platform"
 	"google.golang.org/protobuf/proto"
+	core "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -71,6 +72,7 @@ func testService(t *testing.T, records ...client.Object) (*Service, *fakeBus) {
 	t.Helper()
 	scheme := runtime.NewScheme()
 	must(t, api.AddToScheme(scheme))
+	must(t, core.AddToScheme(scheme))
 	kube := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&api.MinecraftServer{}).
 		WithObjects(append(records, survivalTemplate())...).Build()
 	bus := &fakeBus{}

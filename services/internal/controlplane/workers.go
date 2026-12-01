@@ -65,6 +65,15 @@ func (s *Service) ReconcileCatalog(ctx context.Context) error {
 // Run starts the independent reconciliation loops and blocks until canceled.
 func (s *Service) Run(ctx context.Context) error {
 	group, ctx := errgroup.WithContext(ctx)
+	if s.credentials != nil {
+		context.AfterFunc(ctx, s.credentials.queue.ShutDown)
+		for range 2 {
+			group.Go(func() error { return s.runCredentialWorker(ctx) })
+		}
+		group.Go(func() error {
+			return s.poll(ctx, "credential scan", time.Minute, 10*time.Second, s.rescanCredentials)
+		})
+	}
 	group.Go(func() error {
 		return s.poll(ctx, "pending MinecraftServer writes", 500*time.Millisecond, 30*time.Second, s.applyPending)
 	})

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"errors"
 	"flag"
@@ -19,6 +20,8 @@ type config struct {
 	kubeconfig            string
 	privateKeyFile        string
 	publicKeyFile         string
+	snapshotMode          string
+	s3Endpoint, s3Bucket  string
 }
 
 func parseConfig(args []string) (config, error) {
@@ -34,6 +37,9 @@ func parseConfig(args []string) (config, error) {
 	fs.StringVar(&cfg.kubeconfig, "kubeconfig", platform.Env("KUBECONFIG", ""), "optional kubeconfig path")
 	fs.StringVar(&cfg.privateKeyFile, "jwt-private-key-file", platform.Env("NEXUS_JWT_PRIVATE_KEY_FILE", ""), "Ed25519 signing key file")
 	fs.StringVar(&cfg.publicKeyFile, "jwt-public-key-file", platform.Env("NEXUS_JWT_PUBLIC_KEY_FILE", ""), "Ed25519 verification key file")
+	fs.StringVar(&cfg.snapshotMode, "snapshot-issuer", platform.Env("NEXUS_SNAPSHOT_ISSUER", "disabled"), "snapshot credential issuer (disabled, shared, minio, or b2)")
+	fs.StringVar(&cfg.s3Endpoint, "s3-endpoint", os.Getenv("NEXUS_S3_ENDPOINT"), "MinIO endpoint for snapshot credential issuance")
+	fs.StringVar(&cfg.s3Bucket, "s3-bucket", os.Getenv("NEXUS_S3_BUCKET"), "bucket for the MinIO snapshot policy")
 
 	durations := []struct {
 		env, name, description string
@@ -82,22 +88,47 @@ func parseConfig(args []string) (config, error) {
 	return cfg, nil
 }
 
-func (cfg config) verificationKey() (ed25519.PublicKey, error) {
+func (cfg config) verificationKey(signingKey ed25519.PrivateKey) (ed25519.PublicKey, error) {
 	if cfg.publicKeyFile != "" {
 		raw, err := os.ReadFile(cfg.publicKeyFile)
 		if err != nil {
 			return nil, err
 		}
-		return platform.ParseEd25519Public(raw)
+		public, err := platform.ParseEd25519Public(raw)
+		if err == nil && len(signingKey) != 0 && !bytes.Equal(public, signingKey.Public().(ed25519.PublicKey)) {
+			return nil, errors.New("JWT signing and verification keys disagree")
+		}
+		return public, err
 	}
-	key, err := loadSigningKey(cfg.privateKeyFile)
-	if err != nil {
-		return nil, err
+	if len(signingKey) == 0 {
+		return nil, errors.New("set NEXUS_JWT_PRIVATE_KEY_FILE or provide a verification key file")
 	}
-	defer clear(key)
-	return key.Public().(ed25519.PublicKey), nil
+	return signingKey.Public().(ed25519.PublicKey), nil
 }
 
+func (cfg config) snapshotIssuer() (cp.SnapshotCredentialIssuer, error) {
+	switch cfg.snapshotMode {
+	case "disabled":
+		return nil, nil
+	case "shared":
+		return cp.SharedSnapshotIssuer{
+			AccessKeyID:     os.Getenv("NEXUS_SNAPSHOT_WRITER_ACCESS_KEY_ID"),
+			SecretAccessKey: os.Getenv("NEXUS_SNAPSHOT_WRITER_SECRET_ACCESS_KEY"),
+		}, nil
+	case "minio":
+		return cp.NewMinIOSnapshotIssuer(cfg.s3Endpoint, cfg.s3Bucket, cp.SnapshotCredentials{
+			AccessKeyID:     os.Getenv("NEXUS_MINIO_ADMIN_ACCESS_KEY_ID"),
+			SecretAccessKey: os.Getenv("NEXUS_MINIO_ADMIN_SECRET_ACCESS_KEY"),
+		})
+	case "b2":
+		return cp.NewB2SnapshotIssuer(os.Getenv("NEXUS_B2_BUCKET_ID"), cp.SnapshotCredentials{
+			AccessKeyID:     os.Getenv("NEXUS_B2_ADMIN_ACCESS_KEY_ID"),
+			SecretAccessKey: os.Getenv("NEXUS_B2_ADMIN_SECRET_ACCESS_KEY"),
+		})
+	default:
+		return nil, errors.New("--snapshot-issuer must be disabled, shared, minio, or b2")
+	}
+}
 func loadSigningKey(path string) (ed25519.PrivateKey, error) {
 	if path == "" {
 		return nil, errors.New("set NEXUS_JWT_PRIVATE_KEY_FILE or provide a verification key file")

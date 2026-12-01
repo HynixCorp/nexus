@@ -16,7 +16,9 @@ import (
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
 	cp "github.com/InfinityZ25/nexus/services/internal/controlplane"
 	"github.com/InfinityZ25/nexus/services/internal/platform"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
+	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	toolscache "k8s.io/client-go/tools/cache"
 	"k8s.io/client-go/tools/clientcmd"
@@ -45,7 +47,15 @@ func run(args []string, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	key, err := cfg.verificationKey()
+	var signingKey ed25519.PrivateKey
+	if cfg.privateKeyFile != "" {
+		signingKey, err = loadSigningKey(cfg.privateKeyFile)
+		if err != nil {
+			return fmt.Errorf("load JWT signing key: %w", err)
+		}
+		defer clear(signingKey)
+	}
+	key, err := cfg.verificationKey(signingKey)
 	if err != nil {
 		return fmt.Errorf("load JWT verification key: %w", err)
 	}
@@ -55,10 +65,11 @@ func run(args []string, log *slog.Logger) error {
 	defer cancelInit()
 
 	var store cp.Store
+	var pool *pgxpool.Pool
 	if cfg.store == "memory" {
 		store = cp.NewMemoryStore()
 	} else {
-		pool, err := platform.OpenPostgres(init, cfg.database)
+		pool, err = platform.OpenPostgres(init, cfg.database)
 		if err != nil {
 			return fmt.Errorf("open control-plane database: %w", err)
 		}
@@ -86,7 +97,20 @@ func run(args []string, log *slog.Logger) error {
 		return err
 	}
 	service.UseCatalogCache(catalog)
-	return serve(ctx, cfg, service, catalog, bus, key, log)
+	issuer, err := cfg.snapshotIssuer()
+	if err != nil {
+		return err
+	}
+	if cfg.snapshotMode == "shared" {
+		log.Warn("shared snapshot writer is enabled; every snapshot workload receives bucket-wide write access within its configured IAM policy")
+	}
+	service.UseCredentialIssuance(signingKey, issuer)
+	extensions, err := configureExtensions(init, pool, service, key, log)
+	if err != nil {
+		return err
+	}
+	defer clear(extensions.webKey)
+	return serve(ctx, cfg, service, catalog, bus, key, extensions, log)
 }
 
 func kubernetes(cfg config) (client.Client, cache.Cache, error) {
@@ -102,6 +126,9 @@ func kubernetes(cfg config) (client.Client, cache.Cache, error) {
 	if err := api.AddToScheme(scheme); err != nil {
 		return kube, nil, err
 	}
+	if err := core.AddToScheme(scheme); err != nil {
+		return kube, nil, err
+	}
 	kube, err = client.New(rest, client.Options{Scheme: scheme})
 	if err != nil {
 		return nil, nil, err
@@ -113,7 +140,7 @@ func kubernetes(cfg config) (client.Client, cache.Cache, error) {
 	return kube, catalog, err
 }
 
-func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.Cache, bus *cp.NATSBus, key ed25519.PublicKey, log *slog.Logger) error {
+func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.Cache, bus *cp.NATSBus, key ed25519.PublicKey, extensions extensions, log *slog.Logger) error {
 	group, ctx := errgroup.WithContext(ctx)
 	templateInformer, err := catalog.GetInformer(ctx, &api.ServerTemplate{}, cache.BlockUntilSynced(false))
 	if err != nil {
@@ -156,7 +183,7 @@ func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.C
 	})
 	group.Go(func() error { return bus.Run(ctx, service) })
 	httpAPI := &http.Server{
-		Addr: cfg.apiAddr, Handler: service.Handler(key, synced.Load),
+		Addr: cfg.apiAddr, Handler: extensions.handler(service, key, synced.Load, log),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: time.Minute,
 		Protocols: new(http.Protocols),
 	}
@@ -164,6 +191,7 @@ func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.C
 	httpAPI.Protocols.SetUnencryptedHTTP2(true)
 	group.Go(func() error { return platform.ServeHTTP(ctx, httpAPI) })
 	group.Go(func() error { return platform.ServeHTTP(ctx, platform.MetricsServer(cfg.metricsAddr)) })
+	extensions.start(ctx, group, bus, log)
 	log.Info("starting control plane", "version", platform.Version(), "namespace", cfg.Namespace,
 		"api_addr", cfg.apiAddr, "metrics_addr", cfg.metricsAddr, "store", cfg.store)
 	return group.Wait()

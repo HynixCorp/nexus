@@ -19,6 +19,7 @@ type Claims struct {
 	ExpiresAt int64  `json:"exp,omitempty"`
 	NotBefore int64  `json:"nbf,omitempty"`
 	IssuedAt  int64  `json:"iat,omitempty"`
+	ServerUID string `json:"server_uid,omitempty"`
 }
 
 // DecodeEd25519 decodes a standard or URL-safe base64 Ed25519 key.

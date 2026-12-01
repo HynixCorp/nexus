@@ -41,6 +41,8 @@ message Server {
   google.protobuf.Timestamp last_active_at = 23;
   // For fleet-managed servers.
   string fleet = 24;
+  // Members granted server-management permissions by the owner.
+  repeated string admin_member_uuids = 25;
 }
 
 message CreateServerRequest {
@@ -90,6 +92,8 @@ message UpdateServerRequest {
   map<string, string> settings = 7;
   repeated string add_member_uuids = 8;
   repeated string remove_member_uuids = 9;
+  repeated string add_admin_member_uuids = 10;
+  repeated string remove_admin_member_uuids = 11;
 }
 message UpdateServerResponse { Server server = 1; }
 
@@ -109,7 +113,7 @@ message ResolveHostRequest {
   string hostname = 1;
   // True when called for a status ping (may trigger a wake if the server allows wake-on-ping).
   bool is_ping = 2;
-  // True when called for a login attempt (always wakes a hibernated server the player may access).
+  // True when called for a login attempt (can wake a hibernated server the player may access).
   bool is_login = 3;
   string player_uuid = 4;
 }

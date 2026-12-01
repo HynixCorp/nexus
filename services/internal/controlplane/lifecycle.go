@@ -328,8 +328,22 @@ func (s *Service) finalizeDelete(ctx context.Context, id, uid string) error {
 // ServerEvents supplies informer callbacks for projecting MinecraftServer changes.
 func (s *Service) ServerEvents(ctx context.Context) cache.ResourceEventHandler {
 	return cache.ResourceEventHandlerFuncs{
-		AddFunc:    func(obj any) { s.handleServerEvent(ctx, obj, false) },
-		UpdateFunc: func(_, obj any) { s.handleServerEvent(ctx, obj, false) },
+		AddFunc: func(obj any) {
+			if cr, ok := obj.(*api.MinecraftServer); ok && cr.Namespace == s.config.Namespace {
+				s.enqueueCredentials(cr)
+			}
+			s.handleServerEvent(ctx, obj, false)
+		},
+		UpdateFunc: func(old, obj any) {
+			cr, ok := obj.(*api.MinecraftServer)
+			before, beforeOK := old.(*api.MinecraftServer)
+			if ok && beforeOK && cr.Namespace == s.config.Namespace &&
+				(cr.Generation != before.Generation || cr.UID != before.UID ||
+					cr.DeletionTimestamp.IsZero() != before.DeletionTimestamp.IsZero()) {
+				s.enqueueCredentials(cr)
+			}
+			s.handleServerEvent(ctx, obj, false)
+		},
 		DeleteFunc: func(obj any) { s.handleServerEvent(ctx, obj, true) },
 	}
 }

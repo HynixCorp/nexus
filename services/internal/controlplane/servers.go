@@ -347,8 +347,14 @@ func (s *Service) UpdateServer(ctx context.Context, req *connect.Request[v1.Upda
 	if msg.Visibility != nil && !validVisibility(*msg.Visibility) {
 		return nil, invalid("unknown visibility")
 	}
-	if len(msg.AddMemberUuids)+len(msg.RemoveMemberUuids) > 256 {
+	if len(msg.AddMemberUuids)+len(msg.RemoveMemberUuids)+len(msg.AddAdminMemberUuids)+len(msg.RemoveAdminMemberUuids) > 256 {
 		return nil, invalid("too many membership changes")
+	}
+	scoped := scopedPersistent(identity(ctx))
+	membershipChange := len(msg.AddMemberUuids)+len(msg.RemoveMemberUuids) != 0
+	if scoped && (msg.DisplayName != nil || msg.Description != nil || len(msg.Settings) != 0 ||
+		len(msg.AddAdminMemberUuids)+len(msg.RemoveAdminMemberUuids) != 0) {
+		return nil, rpcError(connect.CodePermissionDenied, "that field cannot be updated from the server")
 	}
 
 	var templateID string
@@ -378,7 +384,8 @@ func (s *Service) UpdateServer(ctx context.Context, req *connect.Request[v1.Upda
 			return err
 		}
 		v := record.Server
-		if err := authorizeServer(ctx, v, player, false); err != nil {
+		if err := authorizeServer(ctx, v, player, false); err != nil &&
+			!(scoped && !membershipChange && isPersistentAdmin(v, player)) {
 			return err
 		}
 		if msg.DisplayName != nil {
@@ -421,7 +428,35 @@ func (s *Service) UpdateServer(ctx context.Context, req *connect.Request[v1.Upda
 			if err := tx.remove(serverMembers, memberKey(v.Id, id)); err != nil {
 				return err
 			}
+			v.AdminMemberUuids = slices.DeleteFunc(v.AdminMemberUuids, func(admin string) bool { return admin == id })
 		}
+		for _, raw := range msg.AddAdminMemberUuids {
+			id, err := playerID(raw)
+			if err != nil {
+				return err
+			}
+			if v.Kind != v1.ServerKind_SERVER_KIND_PERSISTENT {
+				return rpcError(connect.CodeFailedPrecondition, "admin memberships are for persistent servers")
+			}
+			_, member, err := tx.get(serverMembers, memberKey(v.Id, id))
+			if err != nil {
+				return err
+			}
+			if !member {
+				return rpcError(connect.CodeFailedPrecondition, "an admin must be a current member")
+			}
+			if !slices.Contains(v.AdminMemberUuids, id) {
+				v.AdminMemberUuids = append(v.AdminMemberUuids, id)
+			}
+		}
+		for _, raw := range msg.RemoveAdminMemberUuids {
+			id, err := playerID(raw)
+			if err != nil {
+				return err
+			}
+			v.AdminMemberUuids = slices.DeleteFunc(v.AdminMemberUuids, func(admin string) bool { return admin == id })
+		}
+		slices.Sort(v.AdminMemberUuids)
 		if msg.DisplayName != nil || template != nil {
 			if err := stageOperation(tx, v.Id, func(op *serverOperation) {
 				if msg.DisplayName != nil {
@@ -450,6 +485,10 @@ func (s *Service) UpdateServer(ctx context.Context, req *connect.Request[v1.Upda
 	s.hostCache.invalidate(msg.Id)
 	s.tryApply(ctx, msg.Id)
 	return connect.NewResponse(&v1.UpdateServerResponse{Server: response}), nil
+}
+
+func isPersistentAdmin(server *v1.Server, player string) bool {
+	return server.Kind == v1.ServerKind_SERVER_KIND_PERSISTENT && slices.Contains(server.AdminMemberUuids, player)
 }
 
 // StartServer requests a running instance. Owners and members can start their server.
@@ -485,7 +524,8 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 		if err != nil {
 			return err
 		}
-		if err := authorizeServer(ctx, response, player, start); err != nil {
+		scopedAdminStop := !start && scopedPersistent(identity(ctx)) && isPersistentAdmin(response, player)
+		if err := authorizeServer(ctx, response, player, start); err != nil && !scopedAdminStop {
 			if !start || !allowsGuestWake(response, player) {
 				return err
 			}

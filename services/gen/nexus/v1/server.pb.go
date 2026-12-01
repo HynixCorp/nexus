@@ -55,9 +55,11 @@ type Server struct {
 	CreatedAt    *timestamppb.Timestamp `protobuf:"bytes,22,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	LastActiveAt *timestamppb.Timestamp `protobuf:"bytes,23,opt,name=last_active_at,json=lastActiveAt,proto3" json:"last_active_at,omitempty"`
 	// For fleet-managed servers.
-	Fleet         string `protobuf:"bytes,24,opt,name=fleet,proto3" json:"fleet,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Fleet string `protobuf:"bytes,24,opt,name=fleet,proto3" json:"fleet,omitempty"`
+	// Members granted server-management permissions by the owner.
+	AdminMemberUuids []string `protobuf:"bytes,25,rep,name=admin_member_uuids,json=adminMemberUuids,proto3" json:"admin_member_uuids,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Server) Reset() {
@@ -256,6 +258,13 @@ func (x *Server) GetFleet() string {
 		return x.Fleet
 	}
 	return ""
+}
+
+func (x *Server) GetAdminMemberUuids() []string {
+	if x != nil {
+		return x.AdminMemberUuids
+	}
+	return nil
 }
 
 type CreateServerRequest struct {
@@ -664,11 +673,13 @@ type UpdateServerRequest struct {
 	Visibility  *Visibility            `protobuf:"varint,5,opt,name=visibility,proto3,enum=nexus.v1.Visibility,oneof" json:"visibility,omitempty"`
 	Motd        *string                `protobuf:"bytes,6,opt,name=motd,proto3,oneof" json:"motd,omitempty"`
 	// Merged into existing settings; empty value deletes a key.
-	Settings          map[string]string `protobuf:"bytes,7,rep,name=settings,proto3" json:"settings,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	AddMemberUuids    []string          `protobuf:"bytes,8,rep,name=add_member_uuids,json=addMemberUuids,proto3" json:"add_member_uuids,omitempty"`
-	RemoveMemberUuids []string          `protobuf:"bytes,9,rep,name=remove_member_uuids,json=removeMemberUuids,proto3" json:"remove_member_uuids,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	Settings               map[string]string `protobuf:"bytes,7,rep,name=settings,proto3" json:"settings,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	AddMemberUuids         []string          `protobuf:"bytes,8,rep,name=add_member_uuids,json=addMemberUuids,proto3" json:"add_member_uuids,omitempty"`
+	RemoveMemberUuids      []string          `protobuf:"bytes,9,rep,name=remove_member_uuids,json=removeMemberUuids,proto3" json:"remove_member_uuids,omitempty"`
+	AddAdminMemberUuids    []string          `protobuf:"bytes,10,rep,name=add_admin_member_uuids,json=addAdminMemberUuids,proto3" json:"add_admin_member_uuids,omitempty"`
+	RemoveAdminMemberUuids []string          `protobuf:"bytes,11,rep,name=remove_admin_member_uuids,json=removeAdminMemberUuids,proto3" json:"remove_admin_member_uuids,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UpdateServerRequest) Reset() {
@@ -760,6 +771,20 @@ func (x *UpdateServerRequest) GetAddMemberUuids() []string {
 func (x *UpdateServerRequest) GetRemoveMemberUuids() []string {
 	if x != nil {
 		return x.RemoveMemberUuids
+	}
+	return nil
+}
+
+func (x *UpdateServerRequest) GetAddAdminMemberUuids() []string {
+	if x != nil {
+		return x.AddAdminMemberUuids
+	}
+	return nil
+}
+
+func (x *UpdateServerRequest) GetRemoveAdminMemberUuids() []string {
+	if x != nil {
+		return x.RemoveAdminMemberUuids
 	}
 	return nil
 }
@@ -1112,7 +1137,7 @@ type ResolveHostRequest struct {
 	Hostname string                 `protobuf:"bytes,1,opt,name=hostname,proto3" json:"hostname,omitempty"`
 	// True when called for a status ping (may trigger a wake if the server allows wake-on-ping).
 	IsPing bool `protobuf:"varint,2,opt,name=is_ping,json=isPing,proto3" json:"is_ping,omitempty"`
-	// True when called for a login attempt (always wakes a hibernated server the player may access).
+	// True when called for a login attempt (can wake a hibernated server the player may access).
 	IsLogin       bool   `protobuf:"varint,3,opt,name=is_login,json=isLogin,proto3" json:"is_login,omitempty"`
 	PlayerUuid    string `protobuf:"bytes,4,opt,name=player_uuid,json=playerUuid,proto3" json:"player_uuid,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1366,7 +1391,7 @@ var File_nexus_v1_server_proto protoreflect.FileDescriptor
 
 const file_nexus_v1_server_proto_rawDesc = "" +
 	"\n" +
-	"\x15nexus/v1/server.proto\x12\bnexus.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15nexus/v1/common.proto\"\xc4\a\n" +
+	"\x15nexus/v1/server.proto\x12\bnexus.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15nexus/v1/common.proto\"\xf2\a\n" +
 	"\x06Server\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04slug\x18\x02 \x01(\tR\x04slug\x12!\n" +
@@ -1399,7 +1424,8 @@ const file_nexus_v1_server_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x16 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12@\n" +
 	"\x0elast_active_at\x18\x17 \x01(\v2\x1a.google.protobuf.TimestampR\flastActiveAt\x12\x14\n" +
-	"\x05fleet\x18\x18 \x01(\tR\x05fleet\x1a;\n" +
+	"\x05fleet\x18\x18 \x01(\tR\x05fleet\x12,\n" +
+	"\x12admin_member_uuids\x18\x19 \x03(\tR\x10adminMemberUuids\x1a;\n" +
 	"\rSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x82\x03\n" +
@@ -1441,7 +1467,7 @@ const file_nexus_v1_server_proto_rawDesc = "" +
 	"\border_by\x18\t \x01(\tR\aorderBy\"i\n" +
 	"\x13ListServersResponse\x12*\n" +
 	"\aservers\x18\x01 \x03(\v2\x10.nexus.v1.ServerR\aservers\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x80\x04\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xf0\x04\n" +
 	"\x13UpdateServerRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -1454,7 +1480,10 @@ const file_nexus_v1_server_proto_rawDesc = "" +
 	"\x04motd\x18\x06 \x01(\tH\x03R\x04motd\x88\x01\x01\x12G\n" +
 	"\bsettings\x18\a \x03(\v2+.nexus.v1.UpdateServerRequest.SettingsEntryR\bsettings\x12(\n" +
 	"\x10add_member_uuids\x18\b \x03(\tR\x0eaddMemberUuids\x12.\n" +
-	"\x13remove_member_uuids\x18\t \x03(\tR\x11removeMemberUuids\x1a;\n" +
+	"\x13remove_member_uuids\x18\t \x03(\tR\x11removeMemberUuids\x123\n" +
+	"\x16add_admin_member_uuids\x18\n" +
+	" \x03(\tR\x13addAdminMemberUuids\x129\n" +
+	"\x19remove_admin_member_uuids\x18\v \x03(\tR\x16removeAdminMemberUuids\x1a;\n" +
 	"\rSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0f\n" +

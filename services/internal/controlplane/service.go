@@ -14,6 +14,7 @@ import (
 	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
 	"github.com/InfinityZ25/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/InfinityZ25/nexus/services/internal/platform"
+	"github.com/InfinityZ25/nexus/services/internal/webauth"
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -58,6 +59,8 @@ type Service struct {
 	resolve        dnsResolver
 	hostCache      *hostCache
 	matches        *matchmaker
+	credentials    *serverCredentials
+	browserAuth    bool
 	operationLocks [64]chan struct{}
 }
 
@@ -96,6 +99,31 @@ var rpcDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 }, []string{"procedure"})
 
 func init() { prometheus.MustRegister(rpcCalls, rpcDuration) }
+
+// EnableBrowserAuth allows the dashboard's public reads and verified same-origin sessions.
+// The outer HTTP handler must install the webauth middleware before serving traffic.
+func (s *Service) EnableBrowserAuth() { s.browserAuth = true }
+
+// GuardAuxiliaryRPC applies workload token restrictions to separately authenticated handlers.
+func (s *Service) GuardAuxiliaryRPC(publicKey ed25519.PublicKey, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token := strings.Fields(r.Header.Get("Authorization"))
+		if len(token) == 2 && strings.EqualFold(token[0], "Bearer") {
+			claims, err := platform.VerifyToken(publicKey, token[1], s.now())
+			if err == nil && claims.ServerUID != "" {
+				if !s.isCurrentServerCredential(r.Context(), claims) {
+					http.Error(w, "service credential has no active MinecraftServer", http.StatusUnauthorized)
+					return
+				}
+				if scopedPersistent(claims) {
+					http.Error(w, "service role cannot perform this action", http.StatusForbidden)
+					return
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 // Handler mounts the authenticated Connect services and HTTP health probes.
 func (s *Service) Handler(publicKey ed25519.PublicKey, synced func() bool) http.Handler {
@@ -159,6 +187,21 @@ func (s *Service) interceptor(publicKey ed25519.PublicKey) connect.UnaryIntercep
 				s.log.InfoContext(ctx, "RPC", "procedure", procedure, "code", code, "elapsed", elapsed)
 			}()
 
+			request, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			if s.browserAuth {
+				claims, handled, err := webauth.BrowserClaims(request, req)
+				if handled {
+					if err != nil {
+						return nil, err
+					}
+					response, err := next(context.WithValue(request, identityKey{}, claims), req)
+					if err == nil {
+						webauth.FilterBrowserResponse(req, response)
+					}
+					return response, err
+				}
+			}
 			token := strings.Fields(req.Header().Get("Authorization"))
 			if len(token) != 2 || !strings.EqualFold(token[0], "Bearer") {
 				return nil, rpcError(connect.CodeUnauthenticated, "a bearer token is required")
@@ -170,8 +213,9 @@ func (s *Service) interceptor(publicKey ed25519.PublicKey) connect.UnaryIntercep
 			if !procedureAllowed(claims, procedure, req.Any()) {
 				return nil, rpcError(connect.CodePermissionDenied, "service role cannot perform this action")
 			}
-			request, cancel := context.WithTimeout(ctx, 15*time.Second)
-			defer cancel()
+			if claims.ServerUID != "" && !s.isCurrentServerCredential(request, claims) {
+				return nil, rpcError(connect.CodeUnauthenticated, "service credential has no active MinecraftServer")
+			}
 			return next(context.WithValue(request, identityKey{}, claims), req)
 		}
 	}
@@ -180,6 +224,16 @@ func (s *Service) interceptor(publicKey ed25519.PublicKey) connect.UnaryIntercep
 func procedureAllowed(claims platform.Claims, procedure string, message any) bool {
 	if claims.Role == "admin" {
 		return true
+	}
+	if scopedPersistent(claims) {
+		switch procedure {
+		case nexusv1connect.ServerServiceGetServerProcedure, nexusv1connect.ServerServiceUpdateServerProcedure,
+			nexusv1connect.ServerServiceStopServerProcedure:
+			request, ok := message.(interface{ GetId() string })
+			return ok && claims.Subject == "server:"+request.GetId()
+		default:
+			return false
+		}
 	}
 	switch procedure {
 	case nexusv1connect.ServerServiceResolveHostProcedure, nexusv1connect.PlayerServiceTouchProfileProcedure:
@@ -204,6 +258,10 @@ func procedureAllowed(claims platform.Claims, procedure string, message any) boo
 	default:
 		return false
 	}
+}
+
+func scopedPersistent(claims platform.Claims) bool {
+	return claims.Role == "server" && claims.ServerUID != ""
 }
 
 func rpcError(code connect.Code, message string) error {
