@@ -64,8 +64,12 @@ func TestJetStreamBucketsHeartbeatAndMatchAggregation(t *testing.T) {
 	s.now = func() time.Time { return now }
 	instance.Ready = true
 	key := queueKey{game: "skywars", mode: "solo"}
-	ticket, _, err := s.matches.enqueue(key, []*v1.PlayerRef{{Uuid: ownerID}}, now)
-	must(t, err)
+	var queued *ticket
+	must(t, s.writeMatches(ctx, func(_ transaction, m *matchmaker) error {
+		var err error
+		queued, _, err = m.enqueue(key, []*v1.PlayerRef{{Uuid: ownerID}}, now)
+		return err
+	}))
 	must(t, s.assignTickets(ctx, []LiveServer{instance})) // No proxy subscriber yet.
 	subscription, err := conn.SubscribeSync(assignmentSubject)
 	must(t, err)
@@ -77,7 +81,7 @@ func TestJetStreamBucketsHeartbeatAndMatchAggregation(t *testing.T) {
 	must(t, err)
 	var assignment v1.PlayerAssignmentEvent
 	must(t, proto.Unmarshal(message.Data, &assignment))
-	if assignment.TicketId != ticket.id || assignment.ServerId != instance.Event.ServerId {
+	if assignment.TicketId != queued.id || assignment.ServerId != instance.Event.ServerId {
 		t.Fatalf("retried assignment = %v", &assignment)
 	}
 	location := &v1.PlayerLocation{Player: &v1.PlayerRef{Uuid: ownerID}, ProxyId: "edge-7bf4", ServerId: assignment.ServerId}
@@ -87,9 +91,11 @@ func TestJetStreamBucketsHeartbeatAndMatchAggregation(t *testing.T) {
 	must(t, err)
 	eventually(t, ctx, "player location synced", func() bool { return bus.PlayerServer(ownerID) == assignment.ServerId })
 	must(t, s.assignTickets(ctx, []LiveServer{instance}))
-	if active, _ := s.matches.find(ownerID, now); active != nil {
-		t.Fatal("target location did not confirm ticket")
-	}
+	must(t, s.readMatches(ctx, func(m *matchmaker) {
+		if active, _ := m.find(ownerID, now); active != nil {
+			t.Fatal("target location did not confirm ticket")
+		}
+	}))
 	must(t, bus.playerKV.Delete(ctx, ownerID))
 	eventually(t, ctx, "offline player cleared", func() bool { return bus.PlayerServer(ownerID) == "" })
 

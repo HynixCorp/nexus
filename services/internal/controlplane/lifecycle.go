@@ -68,10 +68,20 @@ func (s *Service) applyOperation(ctx context.Context, id string) error {
 	}
 	defer func() { <-*lock }()
 
+	// Read Kubernetes before the operation. If a replica applies a newer
+	// operation after this GET, the resource-version precondition rejects our write.
+	key := types.NamespacedName{Namespace: s.config.Namespace, Name: id}
+	var current api.MinecraftServer
+	err := s.kube.Get(ctx, key, &current)
+	if err != nil && !kerrors.IsNotFound(err) {
+		return err
+	}
+	exists := err == nil
+
 	var op serverOperation
 	var stored serverRecord
 	var found bool
-	err := s.store.Read(ctx, func(tx transaction) error {
+	err = s.store.Read(ctx, func(tx transaction) error {
 		var err error
 		op, found, err = get[serverOperation](tx, operations, id)
 		if err != nil || !found {
@@ -83,13 +93,6 @@ func (s *Service) applyOperation(ctx context.Context, id string) error {
 	if err != nil || !found || stored.Server == nil {
 		return err
 	}
-	key := types.NamespacedName{Namespace: s.config.Namespace, Name: id}
-	var current api.MinecraftServer
-	err = s.kube.Get(ctx, key, &current)
-	if err != nil && !kerrors.IsNotFound(err) {
-		return err
-	}
-	exists := err == nil
 	if exists && (stored.KubeUID != "" && stored.KubeUID != string(current.UID) ||
 		stored.Managed && current.Annotations[managedAnnotation] != "true") {
 		if op.Delete {
@@ -102,6 +105,9 @@ func (s *Service) applyOperation(ctx context.Context, id string) error {
 	switch {
 	case op.Delete:
 		if !exists {
+			if err := s.kube.Get(ctx, key, &current); !kerrors.IsNotFound(err) {
+				return err
+			}
 			return s.finalizeDelete(ctx, id, stored.KubeUID)
 		}
 		if current.DeletionTimestamp.IsZero() {
@@ -118,8 +124,9 @@ func (s *Service) applyOperation(ctx context.Context, id string) error {
 				return s.kube.Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 			}
 			propagation := metav1.DeletePropagationForeground
-			uid := current.UID
-			err = s.kube.Delete(ctx, &current, client.PropagationPolicy(propagation), client.Preconditions{UID: &uid})
+			uid, version := current.UID, current.ResourceVersion
+			err = s.kube.Delete(ctx, &current, client.PropagationPolicy(propagation),
+				client.Preconditions{UID: &uid, ResourceVersion: &version})
 			if err != nil && !kerrors.IsNotFound(err) {
 				return err
 			}
@@ -132,6 +139,9 @@ func (s *Service) applyOperation(ctx context.Context, id string) error {
 		return nil
 	case !exists:
 		if op.Create == nil {
+			if err := s.kube.Get(ctx, key, &current); !kerrors.IsNotFound(err) {
+				return err // The remaining operation will be retried against the resource.
+			}
 			return s.finalizeDelete(ctx, id, stored.KubeUID)
 		}
 		current.ObjectMeta = metav1.ObjectMeta{

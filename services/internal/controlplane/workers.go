@@ -88,6 +88,9 @@ func (s *Service) Run(ctx context.Context) error {
 	})
 	group.Go(func() error {
 		return s.poll(ctx, "matchmaking", time.Second, 5*time.Second, func(ctx context.Context) error {
+			if !s.bus.Ready() {
+				return nil
+			}
 			live, err := s.liveServers(ctx)
 			if err != nil {
 				return err
@@ -96,7 +99,12 @@ func (s *Service) Run(ctx context.Context) error {
 		})
 	})
 	group.Go(func() error {
-		return s.poll(ctx, "fleet demand", 5*time.Second, 4*time.Second, s.reconcileDemand)
+		return s.poll(ctx, "fleet demand", 5*time.Second, 4*time.Second, func(ctx context.Context) error {
+			if !s.bus.Ready() {
+				return nil
+			}
+			return s.reconcileDemand(ctx)
+		})
 	})
 	return group.Wait()
 }

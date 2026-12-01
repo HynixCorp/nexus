@@ -3,6 +3,9 @@ global:
   playDomain: play.example.com
 
 controlplane:
+  replicas: 2
+  pdb:
+    enabled: true
   nodeSelector: {nexus.jcedeno.us/pool: dedicated}
 operator:
   replicas: 2

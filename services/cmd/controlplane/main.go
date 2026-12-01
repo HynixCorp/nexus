@@ -16,12 +16,17 @@ import (
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
 	cp "github.com/InfinityZ25/nexus/services/internal/controlplane"
 	"github.com/InfinityZ25/nexus/services/internal/platform"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 	core "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes/typed/coordination/v1"
 	toolscache "k8s.io/client-go/tools/cache"
 	"k8s.io/client-go/tools/clientcmd"
+	"k8s.io/client-go/tools/leaderelection"
+	"k8s.io/client-go/tools/leaderelection/resourcelock"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	kubeconfig "sigs.k8s.io/controller-runtime/pkg/client/config"
@@ -88,7 +93,7 @@ func run(args []string, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	kube, catalog, err := kubernetes(cfg)
+	kube, catalog, lease, err := kubernetes(cfg)
 	if err != nil {
 		return err
 	}
@@ -110,43 +115,50 @@ func run(args []string, log *slog.Logger) error {
 		return err
 	}
 	defer clear(extensions.webKey)
-	return serve(ctx, cfg, service, catalog, bus, key, extensions, log)
+	return serve(ctx, cfg, service, catalog, lease, bus, key, extensions, log)
 }
 
-func kubernetes(cfg config) (client.Client, cache.Cache, error) {
-	var kube client.Client
+func kubernetes(cfg config) (client.Client, cache.Cache, *resourcelock.LeaseLock, error) {
 	rest, err := kubeconfig.GetConfigWithContext("")
 	if cfg.kubeconfig != "" {
 		rest, err = clientcmd.BuildConfigFromFlags("", cfg.kubeconfig)
 	}
 	if err != nil {
-		return kube, nil, fmt.Errorf("load Kubernetes configuration: %w", err)
+		return nil, nil, nil, fmt.Errorf("load Kubernetes configuration: %w", err)
 	}
 	scheme := runtime.NewScheme()
 	if err := api.AddToScheme(scheme); err != nil {
-		return kube, nil, err
+		return nil, nil, nil, err
 	}
 	if err := core.AddToScheme(scheme); err != nil {
-		return kube, nil, err
+		return nil, nil, nil, err
 	}
-	kube, err = client.New(rest, client.Options{Scheme: scheme})
+	kube, err := client.New(rest, client.Options{Scheme: scheme})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	catalog, err := cache.New(rest, cache.Options{
 		Scheme: scheme, DefaultNamespaces: map[string]cache.Config{cfg.Namespace: {}},
 		DefaultTransform: cache.TransformStripManagedFields(), ReaderFailOnMissingInformer: true,
 	})
-	return kube, catalog, err
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	coordination, err := v1.NewForConfig(rest)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	host, _ := os.Hostname()
+	lease := &resourcelock.LeaseLock{
+		LeaseMeta: metav1.ObjectMeta{Name: cfg.leaseName, Namespace: cfg.Namespace},
+		Client:    coordination, LockConfig: resourcelock.ResourceLockConfig{Identity: host + "_" + uuid.NewString()},
+	}
+	return kube, catalog, lease, nil
 }
 
-func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.Cache, bus *cp.NATSBus, key ed25519.PublicKey, extensions extensions, log *slog.Logger) error {
+func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.Cache, lease *resourcelock.LeaseLock, bus *cp.NATSBus, key ed25519.PublicKey, extensions extensions, log *slog.Logger) error {
 	group, ctx := errgroup.WithContext(ctx)
 	templateInformer, err := catalog.GetInformer(ctx, &api.ServerTemplate{}, cache.BlockUntilSynced(false))
-	if err != nil {
-		return err
-	}
-	templates, err := templateInformer.AddEventHandler(service.TemplateEvents(ctx))
 	if err != nil {
 		return err
 	}
@@ -161,25 +173,43 @@ func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.C
 	var synced atomic.Bool
 	group.Go(func() error { return catalog.Start(ctx) })
 	group.Go(func() error {
-		if !toolscache.WaitForCacheSync(ctx.Done(), templates.HasSynced, fleetInformer.HasSynced) {
+		if !toolscache.WaitForCacheSync(ctx.Done(), templateInformer.HasSynced, serverInformer.HasSynced, fleetInformer.HasSynced) {
 			return nil
-		}
-		servers, err := serverInformer.AddEventHandler(service.ServerEvents(ctx))
-		if err != nil {
-			return err
-		}
-		if !toolscache.WaitForCacheSync(ctx.Done(), servers.HasSynced) {
-			return nil
-		}
-		startup, cancel := context.WithTimeout(ctx, 15*time.Second)
-		err = service.ReconcileCatalog(startup)
-		cancel()
-		if err != nil {
-			return err
 		}
 		synced.Store(true)
 		defer synced.Store(false)
-		return service.Run(ctx)
+		return cp.RunLeader(ctx, leaderelection.LeaderElectionConfig{
+			Lock: lease, LeaseDuration: 8 * time.Second, RenewDeadline: 5 * time.Second, RetryPeriod: time.Second,
+			Name: cfg.leaseName,
+		}, func(leader context.Context) error {
+			log.Info("acquired control-plane worker lease", "lease", cfg.leaseName)
+			templates, err := templateInformer.AddEventHandler(service.TemplateEvents(leader))
+			if err != nil {
+				return err
+			}
+			defer templateInformer.RemoveEventHandler(templates)
+			if !toolscache.WaitForCacheSync(leader.Done(), templates.HasSynced) {
+				return nil
+			}
+			servers, err := serverInformer.AddEventHandler(service.ServerEvents(leader))
+			if err != nil {
+				return err
+			}
+			defer serverInformer.RemoveEventHandler(servers)
+			if !toolscache.WaitForCacheSync(leader.Done(), servers.HasSynced) {
+				return nil
+			}
+			startup, cancel := context.WithTimeout(leader, 15*time.Second)
+			err = service.ReconcileCatalog(startup)
+			cancel()
+			if err != nil {
+				return err
+			}
+			workers, leader := errgroup.WithContext(leader)
+			workers.Go(func() error { return service.Run(leader) })
+			extensions.start(leader, workers, bus, log)
+			return workers.Wait()
+		})
 	})
 	group.Go(func() error { return bus.Run(ctx, service) })
 	httpAPI := &http.Server{
@@ -191,7 +221,6 @@ func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.C
 	httpAPI.Protocols.SetUnencryptedHTTP2(true)
 	group.Go(func() error { return platform.ServeHTTP(ctx, httpAPI) })
 	group.Go(func() error { return platform.ServeHTTP(ctx, platform.MetricsServer(cfg.metricsAddr)) })
-	extensions.start(ctx, group, bus, log)
 	log.Info("starting control plane", "version", platform.Version(), "namespace", cfg.Namespace,
 		"api_addr", cfg.apiAddr, "metrics_addr", cfg.metricsAddr, "store", cfg.store)
 	return group.Wait()

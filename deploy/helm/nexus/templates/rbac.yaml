@@ -53,11 +53,9 @@ rules:
     resources: [secrets]
     verbs: [get]
   {{- end }}
-  {{- if ne $name "controlplane" }}
   - apiGroups: [coordination.k8s.io]
     resources: [leases]
     verbs: [get, list, watch, create, update, patch]
-  {{- end }}
   - apiGroups: ["", events.k8s.io]
     resources: [events]
     verbs: [create, patch, update]

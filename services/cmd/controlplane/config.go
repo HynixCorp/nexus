@@ -17,7 +17,7 @@ type config struct {
 	cp.Config
 	apiAddr, metricsAddr  string
 	store, database, nats string
-	kubeconfig            string
+	kubeconfig, leaseName string
 	privateKeyFile        string
 	publicKeyFile         string
 	snapshotMode          string
@@ -35,6 +35,7 @@ func parseConfig(args []string) (config, error) {
 	fs.StringVar(&cfg.Namespace, "namespace", platform.Env("NEXUS_NAMESPACE", platform.Env("POD_NAMESPACE", cfg.Namespace)), "Kubernetes resource namespace")
 	fs.StringVar(&cfg.PlayDomain, "play-domain", platform.Env("NEXUS_PLAY_DOMAIN", cfg.PlayDomain), "wildcard routing base domain")
 	fs.StringVar(&cfg.kubeconfig, "kubeconfig", platform.Env("KUBECONFIG", ""), "optional kubeconfig path")
+	fs.StringVar(&cfg.leaseName, "lease-name", platform.Env("NEXUS_LEASE_NAME", "nexus-controlplane"), "namespace-local Lease for control-plane workers")
 	fs.StringVar(&cfg.privateKeyFile, "jwt-private-key-file", platform.Env("NEXUS_JWT_PRIVATE_KEY_FILE", ""), "Ed25519 signing key file")
 	fs.StringVar(&cfg.publicKeyFile, "jwt-public-key-file", platform.Env("NEXUS_JWT_PUBLIC_KEY_FILE", ""), "Ed25519 verification key file")
 	fs.StringVar(&cfg.snapshotMode, "snapshot-issuer", platform.Env("NEXUS_SNAPSHOT_ISSUER", "disabled"), "snapshot credential issuer (disabled, shared, minio, or b2)")

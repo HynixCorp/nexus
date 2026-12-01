@@ -192,6 +192,15 @@ func (s *Service) LeaveParty(ctx context.Context, req *connect.Request[v1.LeaveP
 		if err != nil || party == nil {
 			return err
 		}
+		if err := tx.lockMatches(); err != nil {
+			return err
+		}
+		if err := s.updateMatches(tx, func(_ transaction, m *matchmaker) error {
+			m.remove(player, s.now())
+			return nil
+		}); err != nil {
+			return err
+		}
 		if party.Leader.Uuid == player {
 			for _, table := range []table{partyMembers, partyInvites} {
 				rows, err := tx.scan(table, party.Id)
@@ -218,7 +227,6 @@ func (s *Service) LeaveParty(ctx context.Context, req *connect.Request[v1.LeaveP
 	if err != nil {
 		return nil, err
 	}
-	s.matches.remove(player, s.now())
 	return connect.NewResponse(&v1.LeavePartyResponse{}), nil
 }
 

@@ -58,7 +58,6 @@ type Service struct {
 	now            func() time.Time
 	resolve        dnsResolver
 	hostCache      *hostCache
-	matches        *matchmaker
 	credentials    *serverCredentials
 	browserAuth    bool
 	operationLocks [64]chan struct{}
@@ -84,7 +83,6 @@ func NewService(config Config, store Store, kube client.Client, bus EventBus, lo
 	for i := range s.operationLocks {
 		s.operationLocks[i] = make(chan struct{}, 1)
 	}
-	s.matches = newMatchmaker(config.TicketTimeout, config.ReservationTTL)
 	return s, nil
 }
 

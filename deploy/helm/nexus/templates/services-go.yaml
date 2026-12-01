@@ -15,10 +15,9 @@ metadata:
     app.kubernetes.io/component: {{ $name }}
 spec:
   {{- if eq $name "controlplane" }}
-  {{- if gt (int $config.replicas) 1 }}
-  {{- fail "controlplane.replicas must be at most one while matchmaking state is in memory" }}
-  {{- end }}
-  strategy: {type: Recreate}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
   {{- end }}
   replicas: {{ $config.replicas }}
   selector:
@@ -39,7 +38,7 @@ spec:
       {{- with include "nexus.podPlacement" (dict "root" $ "component" $config) | trim }}
       {{- . | nindent 6 }}
       {{- end }}
-      {{- if eq $name "operator" }}
+      {{- if or (eq $name "operator") (eq $name "controlplane") }}
       affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
@@ -71,6 +70,8 @@ spec:
             {{- include "nexus.natsEnv" (dict "root" $ "role" "controlplane") | nindent 12 }}
             - name: NEXUS_NAMESPACE
               value: "$(POD_NAMESPACE)"
+            - name: NEXUS_LEASE_NAME
+              value: {{ $resource | quote }}
             - name: NEXUS_PLAY_DOMAIN
               value: {{ $.Values.global.playDomain | quote }}
             - name: NEXUS_DATABASE_URL
@@ -187,4 +188,18 @@ spec:
   maxUnavailable: {{ .Values.operator.pdb.maxUnavailable | toJson }}
   selector:
     matchLabels:{{ include "nexus.selector" (dict "root" . "component" "operator") | nindent 6 }}
+{{- end }}
+
+{{- if .Values.controlplane.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "nexus.fullname" . }}-controlplane
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: {{ .Values.controlplane.pdb.maxUnavailable | toJson }}
+  selector:
+    matchLabels:{{ include "nexus.selector" (dict "root" . "component" "controlplane") | nindent 6 }}
 {{- end }}

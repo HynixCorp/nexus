@@ -155,6 +155,9 @@ func (b *NATSBus) PlayerServer(playerID string) string {
 func (b *NATSBus) Publish(ctx context.Context, subject string, payload []byte) error {
 	request, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+	if err := request.Err(); err != nil {
+		return err
+	}
 	if !b.conn.IsConnected() {
 		return nats.ErrDisconnected
 	}

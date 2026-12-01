@@ -39,6 +39,10 @@ controlplane:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {memory: 512Mi}
 
+  pdb:
+    enabled: false
+    maxUnavailable: 1
+
 operator:
   replicas: 1
   image: nexus-operator

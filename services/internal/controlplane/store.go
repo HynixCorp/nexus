@@ -23,26 +23,29 @@ import (
 type Store interface {
 	Read(context.Context, func(transaction) error) error
 	Write(context.Context, func(transaction) error) error
+	WriteMatches(context.Context, func(transaction) error) error
 	Ping(context.Context) error
 }
 
 type table string
 
 const (
-	servers       table = "servers"
-	serverMembers table = "server_members"
-	hostnames     table = "hostnames"
-	templates     table = "templates"
-	players       table = "players"
-	plans         table = "plans"
-	parties       table = "parties"
-	partyMembers  table = "party_members"
-	partyInvites  table = "party_invites"
-	matchResults  table = "match_results"
-	playerStats   table = "player_stats"
-	wakeEvents    table = "wake_events"
-	operations    table = "server_operations"
-	outbox        table = "event_outbox"
+	servers           table = "servers"
+	serverMembers     table = "server_members"
+	hostnames         table = "hostnames"
+	templates         table = "templates"
+	players           table = "players"
+	plans             table = "plans"
+	parties           table = "parties"
+	partyMembers      table = "party_members"
+	partyInvites      table = "party_invites"
+	matchResults      table = "match_results"
+	matchTickets      table = "matchmaking_tickets"
+	matchReservations table = "matchmaking_reservations"
+	playerStats       table = "player_stats"
+	wakeEvents        table = "wake_events"
+	operations        table = "server_operations"
+	outbox            table = "event_outbox"
 )
 
 const pendingDomains = "__pending_domains__"
@@ -53,6 +56,7 @@ type row struct {
 }
 
 type transaction interface {
+	lockMatches() error
 	get(table, string) (row, bool, error)
 	scan(table, string) ([]row, error)
 	put(table, row) error
@@ -140,6 +144,16 @@ func (s *postgresStore) Write(ctx context.Context, run func(transaction) error) 
 	})
 }
 
+// WriteMatches serializes queue mutations across replicas without blocking unrelated metadata writes.
+func (s *postgresStore) WriteMatches(ctx context.Context, run func(transaction) error) error {
+	return s.transact(ctx, pgx.TxOptions{}, func(tx transaction) error {
+		if err := tx.lockMatches(); err != nil {
+			return err
+		}
+		return run(tx)
+	})
+}
+
 func (s *postgresStore) transact(ctx context.Context, opts pgx.TxOptions, run func(transaction) error) error {
 	tx, err := s.pool.BeginTx(ctx, opts)
 	if err != nil {
@@ -159,6 +173,11 @@ func (s *postgresStore) transact(ctx context.Context, opts pgx.TxOptions, run fu
 type postgresTx struct {
 	ctx context.Context
 	tx  pgx.Tx
+}
+
+func (s postgresTx) lockMatches() error {
+	var id int
+	return s.tx.QueryRow(s.ctx, "SELECT id FROM matchmaking_lock WHERE id=1 FOR UPDATE").Scan(&id)
 }
 
 func (s postgresTx) get(name table, id string) (row, bool, error) {
@@ -236,6 +255,10 @@ func (s *memoryStore) Write(ctx context.Context, run func(transaction) error) er
 	return s.transact(ctx, true, run)
 }
 
+func (s *memoryStore) WriteMatches(ctx context.Context, run func(transaction) error) error {
+	return s.Write(ctx, run)
+}
+
 func (s *memoryStore) transact(ctx context.Context, write bool, run func(transaction) error) error {
 	select {
 	case <-ctx.Done():
@@ -264,6 +287,8 @@ type memoryTx struct {
 	copied   map[table]bool
 	readOnly bool
 }
+
+func (s memoryTx) lockMatches() error { return nil }
 
 func (s memoryTx) get(name table, id string) (row, bool, error) {
 	r, found := s.data[name][id]
