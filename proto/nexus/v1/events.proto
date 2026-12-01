@@ -78,6 +78,10 @@ message PlayerLocation {
   string proxy_id = 2;
   string server_id = 3;
   google.protobuf.Timestamp at = 4;
+  // Login session that owns this entry. A proxy only overwrites/deletes an entry whose session it owns,
+  // or one from an older session (compare session_started_at), using conditional KV writes.
+  google.protobuf.Timestamp session_started_at = 5;
+  string session_id = 6;
 }
 
 message MatchResultEvent {

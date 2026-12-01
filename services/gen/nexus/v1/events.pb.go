@@ -450,13 +450,17 @@ func (x *PartyEvent) GetTargetServerId() string {
 }
 
 type PlayerLocation struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Player        *PlayerRef             `protobuf:"bytes,1,opt,name=player,proto3" json:"player,omitempty"`
-	ProxyId       string                 `protobuf:"bytes,2,opt,name=proxy_id,json=proxyId,proto3" json:"proxy_id,omitempty"`
-	ServerId      string                 `protobuf:"bytes,3,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
-	At            *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=at,proto3" json:"at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Player   *PlayerRef             `protobuf:"bytes,1,opt,name=player,proto3" json:"player,omitempty"`
+	ProxyId  string                 `protobuf:"bytes,2,opt,name=proxy_id,json=proxyId,proto3" json:"proxy_id,omitempty"`
+	ServerId string                 `protobuf:"bytes,3,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	At       *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=at,proto3" json:"at,omitempty"`
+	// Login session that owns this entry. A proxy only overwrites/deletes an entry whose session it owns,
+	// or one from an older session (compare session_started_at), using conditional KV writes.
+	SessionStartedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=session_started_at,json=sessionStartedAt,proto3" json:"session_started_at,omitempty"`
+	SessionId        string                 `protobuf:"bytes,6,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *PlayerLocation) Reset() {
@@ -515,6 +519,20 @@ func (x *PlayerLocation) GetAt() *timestamppb.Timestamp {
 		return x.At
 	}
 	return nil
+}
+
+func (x *PlayerLocation) GetSessionStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SessionStartedAt
+	}
+	return nil
+}
+
+func (x *PlayerLocation) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
 }
 
 type MatchResultEvent struct {
@@ -615,12 +633,15 @@ const file_nexus_v1_events_proto_rawDesc = "" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12)\n" +
 	"\x05actor\x18\x03 \x01(\v2\x13.nexus.v1.PlayerRefR\x05actor\x12!\n" +
 	"\fmember_uuids\x18\x04 \x03(\tR\vmemberUuids\x12(\n" +
-	"\x10target_server_id\x18\x05 \x01(\tR\x0etargetServerId\"\xa1\x01\n" +
+	"\x10target_server_id\x18\x05 \x01(\tR\x0etargetServerId\"\x8a\x02\n" +
 	"\x0ePlayerLocation\x12+\n" +
 	"\x06player\x18\x01 \x01(\v2\x13.nexus.v1.PlayerRefR\x06player\x12\x19\n" +
 	"\bproxy_id\x18\x02 \x01(\tR\aproxyId\x12\x1b\n" +
 	"\tserver_id\x18\x03 \x01(\tR\bserverId\x12*\n" +
-	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\x8a\x01\n" +
+	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12H\n" +
+	"\x12session_started_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x10sessionStartedAt\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x06 \x01(\tR\tsessionId\"\x8a\x01\n" +
 	"\x10MatchResultEvent\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12-\n" +
 	"\x06result\x18\x02 \x01(\v2\x15.nexus.v1.MatchResultR\x06result\x12*\n" +
@@ -671,13 +692,14 @@ var file_nexus_v1_events_proto_depIdxs = []int32{
 	14, // 9: nexus.v1.PartyEvent.actor:type_name -> nexus.v1.PlayerRef
 	14, // 10: nexus.v1.PlayerLocation.player:type_name -> nexus.v1.PlayerRef
 	10, // 11: nexus.v1.PlayerLocation.at:type_name -> google.protobuf.Timestamp
-	15, // 12: nexus.v1.MatchResultEvent.result:type_name -> nexus.v1.MatchResult
-	10, // 13: nexus.v1.MatchResultEvent.at:type_name -> google.protobuf.Timestamp
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	10, // 12: nexus.v1.PlayerLocation.session_started_at:type_name -> google.protobuf.Timestamp
+	15, // 13: nexus.v1.MatchResultEvent.result:type_name -> nexus.v1.MatchResult
+	10, // 14: nexus.v1.MatchResultEvent.at:type_name -> google.protobuf.Timestamp
+	15, // [15:15] is the sub-list for method output_type
+	15, // [15:15] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_events_proto_init() }
