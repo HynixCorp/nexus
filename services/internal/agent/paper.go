@@ -170,7 +170,8 @@ func (c *paperConsole) Write(chunk []byte) (int, error) {
 		}
 		if newline {
 			if prefix, message, ok := bytes.Cut(bytes.TrimSpace(c.line), []byte("INFO]: ")); ok &&
-				bytes.HasPrefix(prefix, []byte("[")) && bytes.Equal(message, []byte("Saved the game")) {
+				bytes.HasPrefix(prefix, []byte("[")) &&
+				bytes.Equal(bytes.TrimPrefix(message, []byte("System chat: ")), []byte("Saved the game")) {
 				select {
 				case c.saved <- struct{}{}:
 				default:

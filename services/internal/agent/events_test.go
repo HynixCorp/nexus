@@ -1,0 +1,108 @@
+package agent
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	pb "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	natsserver "github.com/nats-io/nats-server/v2/server"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+func TestPublishHeartbeatAndMatchResult(t *testing.T) {
+	broker, err := natsserver.NewServer(&natsserver.Options{
+		Host: "127.0.0.1", Port: -1, JetStream: true, StoreDir: t.TempDir(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go broker.Start()
+	defer broker.Shutdown()
+	if !broker.ReadyForConnections(5 * time.Second) {
+		t.Fatal("NATS did not start")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cfg := Config{Identity: &pb.ServerIdentity{ServerId: "test", NatsUrl: broker.ClientURL()}}
+	bus, err := connectEvents(ctx, cfg, testLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bus.conn.Close()
+	sub, err := nats.Connect(broker.ClientURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	live, err := sub.SubscribeSync(heartbeatSubject + "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, err := sub.SubscribeSync(matchSubject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sub.FlushWithContext(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	want := &pb.ServerHeartbeatEvent{
+		ServerId: "test", At: timestamppb.Now(),
+		Address:   &pb.Address{Host: "10.0.0.1", Port: minecraftPort},
+		Heartbeat: &pb.InstanceHeartbeat{GameState: pb.GameState_GAME_STATE_WAITING, OpenSlots: 10},
+	}
+	go bus.serveHeartbeats(ctx, func() *pb.ServerHeartbeatEvent { return want })
+	go bus.serveMatches(ctx)
+	bus.heartbeat()
+	assertPublished(t, ctx, live, want) // The control plane has yet to create the KV bucket.
+
+	client, err := jetstream.New(sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bucket, err := client.CreateKeyValue(ctx, jetstream.KeyValueConfig{Bucket: serverBucket, Storage: jetstream.MemoryStorage})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bus.heartbeat()
+	assertPublished(t, ctx, live, want)
+	for {
+		if entry, err := bucket.Get(ctx, "test"); err == nil {
+			var got pb.ServerHeartbeatEvent
+			if err := proto.Unmarshal(entry.Value(), &got); err != nil || !proto.Equal(&got, want) {
+				t.Fatalf("KV heartbeat = %v, error = %v", &got, err)
+			}
+			break
+		}
+		timer := time.NewTimer(10 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			t.Fatal("heartbeat did not reach KV")
+		case <-timer.C:
+		}
+	}
+
+	match := &pb.MatchResultEvent{ServerId: "test", At: timestamppb.Now(), Result: &pb.MatchResult{GameType: "uhc", Mode: "solo"}}
+	if err := bus.enqueue(match); err != nil {
+		t.Fatal(err)
+	}
+	bus.finish(ctx)
+	assertPublished(t, ctx, results, match)
+}
+
+func assertPublished(t *testing.T, ctx context.Context, sub *nats.Subscription, want proto.Message) {
+	t.Helper()
+	message, err := sub.NextMsgWithContext(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := want.ProtoReflect().New().Interface()
+	if err := proto.Unmarshal(message.Data, got); err != nil || !proto.Equal(got, want) {
+		t.Fatalf("published %v, error = %v, want %v", got, err, want)
+	}
+}

@@ -197,7 +197,7 @@ func TestPaperProcessFlushesRealPipe(t *testing.T) {
 while IFS= read -r command; do
     printf '%s\n' "$command" >> commands
     case "$command" in
-        'save-all flush') printf '[10:58:36 INFO]: Saved the game\n' ;;
+        'save-all flush') printf '[10:58:36 INFO]: System chat: Saved the game\n' ;;
         stop) exit 0 ;;
     esac
 done
