@@ -59,8 +59,12 @@ type Server struct {
 	Fleet string `protobuf:"bytes,24,opt,name=fleet,proto3" json:"fleet,omitempty"`
 	// Members granted server-management permissions by the owner.
 	AdminMemberUuids []string `protobuf:"bytes,25,rep,name=admin_member_uuids,json=adminMemberUuids,proto3" json:"admin_member_uuids,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Custom-domain claims that do not route yet: unverified claims, challenges
+	// and verified domains paused by the owner's plan. Only for the owner, their
+	// delegated admins and trusted services; public projections omit it.
+	PendingDomains []*PendingDomain `protobuf:"bytes,26,rep,name=pending_domains,json=pendingDomains,proto3" json:"pending_domains,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Server) Reset() {
@@ -268,6 +272,113 @@ func (x *Server) GetAdminMemberUuids() []string {
 	return nil
 }
 
+func (x *Server) GetPendingDomains() []*PendingDomain {
+	if x != nil {
+		return x.PendingDomains
+	}
+	return nil
+}
+
+// A custom hostname reserved by a server that is not currently routable.
+type PendingDomain struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Hostname string                 `protobuf:"bytes,1,opt,name=hostname,proto3" json:"hostname,omitempty"`
+	// Value for the TXT record at `_nexus-verify.<hostname>`.
+	VerificationToken string `protobuf:"bytes,2,opt,name=verification_token,json=verificationToken,proto3" json:"verification_token,omitempty"`
+	// The server's dedicated hostname the CNAME must name.
+	CnameTarget string `protobuf:"bytes,3,opt,name=cname_target,json=cnameTarget,proto3" json:"cname_target,omitempty"`
+	// When an unverified claim lapses unless DNS proves it or it is requested again.
+	// Unset for verified domains and for claims recorded before leases existed.
+	LeaseExpiresAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
+	// True when another server currently holds the hostname. DNS proof settles it.
+	Challenge bool `protobuf:"varint,5,opt,name=challenge,proto3" json:"challenge,omitempty"`
+	// True for a verified domain kept reserved while the owner's plan does not cover it.
+	PlanBlocked bool `protobuf:"varint,6,opt,name=plan_blocked,json=planBlocked,proto3" json:"plan_blocked,omitempty"`
+	// True once DNS proved the claim. A verified pending domain is plan-blocked.
+	Verified      bool `protobuf:"varint,7,opt,name=verified,proto3" json:"verified,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PendingDomain) Reset() {
+	*x = PendingDomain{}
+	mi := &file_nexus_v1_server_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PendingDomain) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PendingDomain) ProtoMessage() {}
+
+func (x *PendingDomain) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_server_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PendingDomain.ProtoReflect.Descriptor instead.
+func (*PendingDomain) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *PendingDomain) GetHostname() string {
+	if x != nil {
+		return x.Hostname
+	}
+	return ""
+}
+
+func (x *PendingDomain) GetVerificationToken() string {
+	if x != nil {
+		return x.VerificationToken
+	}
+	return ""
+}
+
+func (x *PendingDomain) GetCnameTarget() string {
+	if x != nil {
+		return x.CnameTarget
+	}
+	return ""
+}
+
+func (x *PendingDomain) GetLeaseExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LeaseExpiresAt
+	}
+	return nil
+}
+
+func (x *PendingDomain) GetChallenge() bool {
+	if x != nil {
+		return x.Challenge
+	}
+	return false
+}
+
+func (x *PendingDomain) GetPlanBlocked() bool {
+	if x != nil {
+		return x.PlanBlocked
+	}
+	return false
+}
+
+func (x *PendingDomain) GetVerified() bool {
+	if x != nil {
+		return x.Verified
+	}
+	return false
+}
+
 type CreateServerRequest struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	TemplateId  string                 `protobuf:"bytes,1,opt,name=template_id,json=templateId,proto3" json:"template_id,omitempty"`
@@ -286,7 +397,7 @@ type CreateServerRequest struct {
 
 func (x *CreateServerRequest) Reset() {
 	*x = CreateServerRequest{}
-	mi := &file_nexus_v1_server_proto_msgTypes[1]
+	mi := &file_nexus_v1_server_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -298,7 +409,7 @@ func (x *CreateServerRequest) String() string {
 func (*CreateServerRequest) ProtoMessage() {}
 
 func (x *CreateServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[1]
+	mi := &file_nexus_v1_server_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -311,7 +422,7 @@ func (x *CreateServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateServerRequest.ProtoReflect.Descriptor instead.
 func (*CreateServerRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{1}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *CreateServerRequest) GetTemplateId() string {
@@ -379,7 +490,7 @@ type CreateServerResponse struct {
 
 func (x *CreateServerResponse) Reset() {
 	*x = CreateServerResponse{}
-	mi := &file_nexus_v1_server_proto_msgTypes[2]
+	mi := &file_nexus_v1_server_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -391,7 +502,7 @@ func (x *CreateServerResponse) String() string {
 func (*CreateServerResponse) ProtoMessage() {}
 
 func (x *CreateServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[2]
+	mi := &file_nexus_v1_server_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -404,7 +515,7 @@ func (x *CreateServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateServerResponse.ProtoReflect.Descriptor instead.
 func (*CreateServerResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{2}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CreateServerResponse) GetServer() *Server {
@@ -423,7 +534,7 @@ type GetServerRequest struct {
 
 func (x *GetServerRequest) Reset() {
 	*x = GetServerRequest{}
-	mi := &file_nexus_v1_server_proto_msgTypes[3]
+	mi := &file_nexus_v1_server_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -435,7 +546,7 @@ func (x *GetServerRequest) String() string {
 func (*GetServerRequest) ProtoMessage() {}
 
 func (x *GetServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[3]
+	mi := &file_nexus_v1_server_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -448,7 +559,7 @@ func (x *GetServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServerRequest.ProtoReflect.Descriptor instead.
 func (*GetServerRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{3}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetServerRequest) GetId() string {
@@ -467,7 +578,7 @@ type GetServerResponse struct {
 
 func (x *GetServerResponse) Reset() {
 	*x = GetServerResponse{}
-	mi := &file_nexus_v1_server_proto_msgTypes[4]
+	mi := &file_nexus_v1_server_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -479,7 +590,7 @@ func (x *GetServerResponse) String() string {
 func (*GetServerResponse) ProtoMessage() {}
 
 func (x *GetServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[4]
+	mi := &file_nexus_v1_server_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -492,7 +603,7 @@ func (x *GetServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServerResponse.ProtoReflect.Descriptor instead.
 func (*GetServerResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{4}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetServerResponse) GetServer() *Server {
@@ -522,7 +633,7 @@ type ListServersRequest struct {
 
 func (x *ListServersRequest) Reset() {
 	*x = ListServersRequest{}
-	mi := &file_nexus_v1_server_proto_msgTypes[5]
+	mi := &file_nexus_v1_server_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -534,7 +645,7 @@ func (x *ListServersRequest) String() string {
 func (*ListServersRequest) ProtoMessage() {}
 
 func (x *ListServersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[5]
+	mi := &file_nexus_v1_server_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -547,7 +658,7 @@ func (x *ListServersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServersRequest.ProtoReflect.Descriptor instead.
 func (*ListServersRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{5}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListServersRequest) GetKinds() []ServerKind {
@@ -623,7 +734,7 @@ type ListServersResponse struct {
 
 func (x *ListServersResponse) Reset() {
 	*x = ListServersResponse{}
-	mi := &file_nexus_v1_server_proto_msgTypes[6]
+	mi := &file_nexus_v1_server_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -635,7 +746,7 @@ func (x *ListServersResponse) String() string {
 func (*ListServersResponse) ProtoMessage() {}
 
 func (x *ListServersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[6]
+	mi := &file_nexus_v1_server_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -648,7 +759,7 @@ func (x *ListServersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServersResponse.ProtoReflect.Descriptor instead.
 func (*ListServersResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{6}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListServersResponse) GetServers() []*Server {
@@ -685,7 +796,7 @@ type UpdateServerRequest struct {
 
 func (x *UpdateServerRequest) Reset() {
 	*x = UpdateServerRequest{}
-	mi := &file_nexus_v1_server_proto_msgTypes[7]
+	mi := &file_nexus_v1_server_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -697,7 +808,7 @@ func (x *UpdateServerRequest) String() string {
 func (*UpdateServerRequest) ProtoMessage() {}
 
 func (x *UpdateServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[7]
+	mi := &file_nexus_v1_server_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -710,7 +821,7 @@ func (x *UpdateServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateServerRequest.ProtoReflect.Descriptor instead.
 func (*UpdateServerRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{7}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *UpdateServerRequest) GetId() string {
@@ -799,7 +910,7 @@ type UpdateServerResponse struct {
 
 func (x *UpdateServerResponse) Reset() {
 	*x = UpdateServerResponse{}
-	mi := &file_nexus_v1_server_proto_msgTypes[8]
+	mi := &file_nexus_v1_server_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -811,7 +922,7 @@ func (x *UpdateServerResponse) String() string {
 func (*UpdateServerResponse) ProtoMessage() {}
 
 func (x *UpdateServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[8]
+	mi := &file_nexus_v1_server_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -824,7 +935,7 @@ func (x *UpdateServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateServerResponse.ProtoReflect.Descriptor instead.
 func (*UpdateServerResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{8}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *UpdateServerResponse) GetServer() *Server {
@@ -846,7 +957,7 @@ type StartServerRequest struct {
 
 func (x *StartServerRequest) Reset() {
 	*x = StartServerRequest{}
-	mi := &file_nexus_v1_server_proto_msgTypes[9]
+	mi := &file_nexus_v1_server_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -858,7 +969,7 @@ func (x *StartServerRequest) String() string {
 func (*StartServerRequest) ProtoMessage() {}
 
 func (x *StartServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[9]
+	mi := &file_nexus_v1_server_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -871,7 +982,7 @@ func (x *StartServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartServerRequest.ProtoReflect.Descriptor instead.
 func (*StartServerRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{9}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *StartServerRequest) GetId() string {
@@ -904,7 +1015,7 @@ type StartServerResponse struct {
 
 func (x *StartServerResponse) Reset() {
 	*x = StartServerResponse{}
-	mi := &file_nexus_v1_server_proto_msgTypes[10]
+	mi := &file_nexus_v1_server_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -916,7 +1027,7 @@ func (x *StartServerResponse) String() string {
 func (*StartServerResponse) ProtoMessage() {}
 
 func (x *StartServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[10]
+	mi := &file_nexus_v1_server_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -929,7 +1040,7 @@ func (x *StartServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartServerResponse.ProtoReflect.Descriptor instead.
 func (*StartServerResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{10}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *StartServerResponse) GetServer() *Server {
@@ -951,7 +1062,7 @@ type StopServerRequest struct {
 
 func (x *StopServerRequest) Reset() {
 	*x = StopServerRequest{}
-	mi := &file_nexus_v1_server_proto_msgTypes[11]
+	mi := &file_nexus_v1_server_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -963,7 +1074,7 @@ func (x *StopServerRequest) String() string {
 func (*StopServerRequest) ProtoMessage() {}
 
 func (x *StopServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[11]
+	mi := &file_nexus_v1_server_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -976,7 +1087,7 @@ func (x *StopServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopServerRequest.ProtoReflect.Descriptor instead.
 func (*StopServerRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{11}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *StopServerRequest) GetId() string {
@@ -1009,7 +1120,7 @@ type StopServerResponse struct {
 
 func (x *StopServerResponse) Reset() {
 	*x = StopServerResponse{}
-	mi := &file_nexus_v1_server_proto_msgTypes[12]
+	mi := &file_nexus_v1_server_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1021,7 +1132,7 @@ func (x *StopServerResponse) String() string {
 func (*StopServerResponse) ProtoMessage() {}
 
 func (x *StopServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[12]
+	mi := &file_nexus_v1_server_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1034,7 +1145,7 @@ func (x *StopServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopServerResponse.ProtoReflect.Descriptor instead.
 func (*StopServerResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{12}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *StopServerResponse) GetServer() *Server {
@@ -1054,7 +1165,7 @@ type DeleteServerRequest struct {
 
 func (x *DeleteServerRequest) Reset() {
 	*x = DeleteServerRequest{}
-	mi := &file_nexus_v1_server_proto_msgTypes[13]
+	mi := &file_nexus_v1_server_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1066,7 +1177,7 @@ func (x *DeleteServerRequest) String() string {
 func (*DeleteServerRequest) ProtoMessage() {}
 
 func (x *DeleteServerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[13]
+	mi := &file_nexus_v1_server_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1079,7 +1190,7 @@ func (x *DeleteServerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteServerRequest.ProtoReflect.Descriptor instead.
 func (*DeleteServerRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{13}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *DeleteServerRequest) GetId() string {
@@ -1104,7 +1215,7 @@ type DeleteServerResponse struct {
 
 func (x *DeleteServerResponse) Reset() {
 	*x = DeleteServerResponse{}
-	mi := &file_nexus_v1_server_proto_msgTypes[14]
+	mi := &file_nexus_v1_server_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1116,7 +1227,7 @@ func (x *DeleteServerResponse) String() string {
 func (*DeleteServerResponse) ProtoMessage() {}
 
 func (x *DeleteServerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[14]
+	mi := &file_nexus_v1_server_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1129,7 +1240,7 @@ func (x *DeleteServerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteServerResponse.ProtoReflect.Descriptor instead.
 func (*DeleteServerResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{14}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{15}
 }
 
 // Proxy hot path: resolve the hostname a client typed to a server.
@@ -1147,7 +1258,7 @@ type ResolveHostRequest struct {
 
 func (x *ResolveHostRequest) Reset() {
 	*x = ResolveHostRequest{}
-	mi := &file_nexus_v1_server_proto_msgTypes[15]
+	mi := &file_nexus_v1_server_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1159,7 +1270,7 @@ func (x *ResolveHostRequest) String() string {
 func (*ResolveHostRequest) ProtoMessage() {}
 
 func (x *ResolveHostRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[15]
+	mi := &file_nexus_v1_server_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1172,7 +1283,7 @@ func (x *ResolveHostRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveHostRequest.ProtoReflect.Descriptor instead.
 func (*ResolveHostRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{15}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ResolveHostRequest) GetHostname() string {
@@ -1219,7 +1330,7 @@ type ResolveHostResponse struct {
 
 func (x *ResolveHostResponse) Reset() {
 	*x = ResolveHostResponse{}
-	mi := &file_nexus_v1_server_proto_msgTypes[16]
+	mi := &file_nexus_v1_server_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1231,7 +1342,7 @@ func (x *ResolveHostResponse) String() string {
 func (*ResolveHostResponse) ProtoMessage() {}
 
 func (x *ResolveHostResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[16]
+	mi := &file_nexus_v1_server_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1244,7 +1355,7 @@ func (x *ResolveHostResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveHostResponse.ProtoReflect.Descriptor instead.
 func (*ResolveHostResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{16}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ResolveHostResponse) GetServer() *Server {
@@ -1286,7 +1397,7 @@ type AddCustomDomainRequest struct {
 
 func (x *AddCustomDomainRequest) Reset() {
 	*x = AddCustomDomainRequest{}
-	mi := &file_nexus_v1_server_proto_msgTypes[17]
+	mi := &file_nexus_v1_server_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1298,7 +1409,7 @@ func (x *AddCustomDomainRequest) String() string {
 func (*AddCustomDomainRequest) ProtoMessage() {}
 
 func (x *AddCustomDomainRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[17]
+	mi := &file_nexus_v1_server_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1311,7 +1422,7 @@ func (x *AddCustomDomainRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddCustomDomainRequest.ProtoReflect.Descriptor instead.
 func (*AddCustomDomainRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{17}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *AddCustomDomainRequest) GetId() string {
@@ -1340,13 +1451,17 @@ type AddCustomDomainResponse struct {
 	// Owner must create TXT `_nexus-verify.<hostname>` with this value and CNAME to the dedicated host.
 	VerificationToken string `protobuf:"bytes,1,opt,name=verification_token,json=verificationToken,proto3" json:"verification_token,omitempty"`
 	CnameTarget       string `protobuf:"bytes,2,opt,name=cname_target,json=cnameTarget,proto3" json:"cname_target,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// True when another server holds the hostname and this claim was filed as a challenge.
+	Challenge bool `protobuf:"varint,3,opt,name=challenge,proto3" json:"challenge,omitempty"`
+	// When the unverified claim lapses unless renewed. Unset once verified.
+	LeaseExpiresAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *AddCustomDomainResponse) Reset() {
 	*x = AddCustomDomainResponse{}
-	mi := &file_nexus_v1_server_proto_msgTypes[18]
+	mi := &file_nexus_v1_server_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1358,7 +1473,7 @@ func (x *AddCustomDomainResponse) String() string {
 func (*AddCustomDomainResponse) ProtoMessage() {}
 
 func (x *AddCustomDomainResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_server_proto_msgTypes[18]
+	mi := &file_nexus_v1_server_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1371,7 +1486,7 @@ func (x *AddCustomDomainResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddCustomDomainResponse.ProtoReflect.Descriptor instead.
 func (*AddCustomDomainResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_server_proto_rawDescGZIP(), []int{18}
+	return file_nexus_v1_server_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *AddCustomDomainResponse) GetVerificationToken() string {
@@ -1388,11 +1503,25 @@ func (x *AddCustomDomainResponse) GetCnameTarget() string {
 	return ""
 }
 
+func (x *AddCustomDomainResponse) GetChallenge() bool {
+	if x != nil {
+		return x.Challenge
+	}
+	return false
+}
+
+func (x *AddCustomDomainResponse) GetLeaseExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LeaseExpiresAt
+	}
+	return nil
+}
+
 var File_nexus_v1_server_proto protoreflect.FileDescriptor
 
 const file_nexus_v1_server_proto_rawDesc = "" +
 	"\n" +
-	"\x15nexus/v1/server.proto\x12\bnexus.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15nexus/v1/common.proto\"\xf2\a\n" +
+	"\x15nexus/v1/server.proto\x12\bnexus.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15nexus/v1/common.proto\"\xb4\b\n" +
 	"\x06Server\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04slug\x18\x02 \x01(\tR\x04slug\x12!\n" +
@@ -1426,10 +1555,19 @@ const file_nexus_v1_server_proto_rawDesc = "" +
 	"created_at\x18\x16 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12@\n" +
 	"\x0elast_active_at\x18\x17 \x01(\v2\x1a.google.protobuf.TimestampR\flastActiveAt\x12\x14\n" +
 	"\x05fleet\x18\x18 \x01(\tR\x05fleet\x12,\n" +
-	"\x12admin_member_uuids\x18\x19 \x03(\tR\x10adminMemberUuids\x1a;\n" +
+	"\x12admin_member_uuids\x18\x19 \x03(\tR\x10adminMemberUuids\x12@\n" +
+	"\x0fpending_domains\x18\x1a \x03(\v2\x17.nexus.v1.PendingDomainR\x0ependingDomains\x1a;\n" +
 	"\rSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x82\x03\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa0\x02\n" +
+	"\rPendingDomain\x12\x1a\n" +
+	"\bhostname\x18\x01 \x01(\tR\bhostname\x12-\n" +
+	"\x12verification_token\x18\x02 \x01(\tR\x11verificationToken\x12!\n" +
+	"\fcname_target\x18\x03 \x01(\tR\vcnameTarget\x12D\n" +
+	"\x10lease_expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12\x1c\n" +
+	"\tchallenge\x18\x05 \x01(\bR\tchallenge\x12!\n" +
+	"\fplan_blocked\x18\x06 \x01(\bR\vplanBlocked\x12\x1a\n" +
+	"\bverified\x18\a \x01(\bR\bverified\"\x82\x03\n" +
 	"\x13CreateServerRequest\x12\x1f\n" +
 	"\vtemplate_id\x18\x01 \x01(\tR\n" +
 	"templateId\x12!\n" +
@@ -1529,10 +1667,12 @@ const file_nexus_v1_server_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
 	"actor_uuid\x18\x02 \x01(\tR\tactorUuid\x12\x1a\n" +
-	"\bhostname\x18\x03 \x01(\tR\bhostname\"k\n" +
+	"\bhostname\x18\x03 \x01(\tR\bhostname\"\xcf\x01\n" +
 	"\x17AddCustomDomainResponse\x12-\n" +
 	"\x12verification_token\x18\x01 \x01(\tR\x11verificationToken\x12!\n" +
-	"\fcname_target\x18\x02 \x01(\tR\vcnameTarget2\xc7\x05\n" +
+	"\fcname_target\x18\x02 \x01(\tR\vcnameTarget\x12\x1c\n" +
+	"\tchallenge\x18\x03 \x01(\bR\tchallenge\x12D\n" +
+	"\x10lease_expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt2\xc7\x05\n" +
 	"\rServerService\x12M\n" +
 	"\fCreateServer\x12\x1d.nexus.v1.CreateServerRequest\x1a\x1e.nexus.v1.CreateServerResponse\x12D\n" +
 	"\tGetServer\x12\x1a.nexus.v1.GetServerRequest\x1a\x1b.nexus.v1.GetServerResponse\x12J\n" +
@@ -1558,86 +1698,90 @@ func file_nexus_v1_server_proto_rawDescGZIP() []byte {
 	return file_nexus_v1_server_proto_rawDescData
 }
 
-var file_nexus_v1_server_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_nexus_v1_server_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_nexus_v1_server_proto_goTypes = []any{
 	(*Server)(nil),                  // 0: nexus.v1.Server
-	(*CreateServerRequest)(nil),     // 1: nexus.v1.CreateServerRequest
-	(*CreateServerResponse)(nil),    // 2: nexus.v1.CreateServerResponse
-	(*GetServerRequest)(nil),        // 3: nexus.v1.GetServerRequest
-	(*GetServerResponse)(nil),       // 4: nexus.v1.GetServerResponse
-	(*ListServersRequest)(nil),      // 5: nexus.v1.ListServersRequest
-	(*ListServersResponse)(nil),     // 6: nexus.v1.ListServersResponse
-	(*UpdateServerRequest)(nil),     // 7: nexus.v1.UpdateServerRequest
-	(*UpdateServerResponse)(nil),    // 8: nexus.v1.UpdateServerResponse
-	(*StartServerRequest)(nil),      // 9: nexus.v1.StartServerRequest
-	(*StartServerResponse)(nil),     // 10: nexus.v1.StartServerResponse
-	(*StopServerRequest)(nil),       // 11: nexus.v1.StopServerRequest
-	(*StopServerResponse)(nil),      // 12: nexus.v1.StopServerResponse
-	(*DeleteServerRequest)(nil),     // 13: nexus.v1.DeleteServerRequest
-	(*DeleteServerResponse)(nil),    // 14: nexus.v1.DeleteServerResponse
-	(*ResolveHostRequest)(nil),      // 15: nexus.v1.ResolveHostRequest
-	(*ResolveHostResponse)(nil),     // 16: nexus.v1.ResolveHostResponse
-	(*AddCustomDomainRequest)(nil),  // 17: nexus.v1.AddCustomDomainRequest
-	(*AddCustomDomainResponse)(nil), // 18: nexus.v1.AddCustomDomainResponse
-	nil,                             // 19: nexus.v1.Server.SettingsEntry
-	nil,                             // 20: nexus.v1.CreateServerRequest.SettingsEntry
-	nil,                             // 21: nexus.v1.UpdateServerRequest.SettingsEntry
-	(ServerKind)(0),                 // 22: nexus.v1.ServerKind
-	(Visibility)(0),                 // 23: nexus.v1.Visibility
-	(ServerPhase)(0),                // 24: nexus.v1.ServerPhase
-	(GameState)(0),                  // 25: nexus.v1.GameState
-	(*Address)(nil),                 // 26: nexus.v1.Address
-	(*Resources)(nil),               // 27: nexus.v1.Resources
-	(*timestamppb.Timestamp)(nil),   // 28: google.protobuf.Timestamp
-	(*PageRequest)(nil),             // 29: nexus.v1.PageRequest
+	(*PendingDomain)(nil),           // 1: nexus.v1.PendingDomain
+	(*CreateServerRequest)(nil),     // 2: nexus.v1.CreateServerRequest
+	(*CreateServerResponse)(nil),    // 3: nexus.v1.CreateServerResponse
+	(*GetServerRequest)(nil),        // 4: nexus.v1.GetServerRequest
+	(*GetServerResponse)(nil),       // 5: nexus.v1.GetServerResponse
+	(*ListServersRequest)(nil),      // 6: nexus.v1.ListServersRequest
+	(*ListServersResponse)(nil),     // 7: nexus.v1.ListServersResponse
+	(*UpdateServerRequest)(nil),     // 8: nexus.v1.UpdateServerRequest
+	(*UpdateServerResponse)(nil),    // 9: nexus.v1.UpdateServerResponse
+	(*StartServerRequest)(nil),      // 10: nexus.v1.StartServerRequest
+	(*StartServerResponse)(nil),     // 11: nexus.v1.StartServerResponse
+	(*StopServerRequest)(nil),       // 12: nexus.v1.StopServerRequest
+	(*StopServerResponse)(nil),      // 13: nexus.v1.StopServerResponse
+	(*DeleteServerRequest)(nil),     // 14: nexus.v1.DeleteServerRequest
+	(*DeleteServerResponse)(nil),    // 15: nexus.v1.DeleteServerResponse
+	(*ResolveHostRequest)(nil),      // 16: nexus.v1.ResolveHostRequest
+	(*ResolveHostResponse)(nil),     // 17: nexus.v1.ResolveHostResponse
+	(*AddCustomDomainRequest)(nil),  // 18: nexus.v1.AddCustomDomainRequest
+	(*AddCustomDomainResponse)(nil), // 19: nexus.v1.AddCustomDomainResponse
+	nil,                             // 20: nexus.v1.Server.SettingsEntry
+	nil,                             // 21: nexus.v1.CreateServerRequest.SettingsEntry
+	nil,                             // 22: nexus.v1.UpdateServerRequest.SettingsEntry
+	(ServerKind)(0),                 // 23: nexus.v1.ServerKind
+	(Visibility)(0),                 // 24: nexus.v1.Visibility
+	(ServerPhase)(0),                // 25: nexus.v1.ServerPhase
+	(GameState)(0),                  // 26: nexus.v1.GameState
+	(*Address)(nil),                 // 27: nexus.v1.Address
+	(*Resources)(nil),               // 28: nexus.v1.Resources
+	(*timestamppb.Timestamp)(nil),   // 29: google.protobuf.Timestamp
+	(*PageRequest)(nil),             // 30: nexus.v1.PageRequest
 }
 var file_nexus_v1_server_proto_depIdxs = []int32{
-	22, // 0: nexus.v1.Server.kind:type_name -> nexus.v1.ServerKind
-	23, // 1: nexus.v1.Server.visibility:type_name -> nexus.v1.Visibility
-	24, // 2: nexus.v1.Server.phase:type_name -> nexus.v1.ServerPhase
-	25, // 3: nexus.v1.Server.game_state:type_name -> nexus.v1.GameState
-	26, // 4: nexus.v1.Server.address:type_name -> nexus.v1.Address
-	27, // 5: nexus.v1.Server.resources:type_name -> nexus.v1.Resources
-	19, // 6: nexus.v1.Server.settings:type_name -> nexus.v1.Server.SettingsEntry
-	28, // 7: nexus.v1.Server.created_at:type_name -> google.protobuf.Timestamp
-	28, // 8: nexus.v1.Server.last_active_at:type_name -> google.protobuf.Timestamp
-	23, // 9: nexus.v1.CreateServerRequest.visibility:type_name -> nexus.v1.Visibility
-	20, // 10: nexus.v1.CreateServerRequest.settings:type_name -> nexus.v1.CreateServerRequest.SettingsEntry
-	0,  // 11: nexus.v1.CreateServerResponse.server:type_name -> nexus.v1.Server
-	0,  // 12: nexus.v1.GetServerResponse.server:type_name -> nexus.v1.Server
-	22, // 13: nexus.v1.ListServersRequest.kinds:type_name -> nexus.v1.ServerKind
-	24, // 14: nexus.v1.ListServersRequest.phases:type_name -> nexus.v1.ServerPhase
-	29, // 15: nexus.v1.ListServersRequest.page:type_name -> nexus.v1.PageRequest
-	0,  // 16: nexus.v1.ListServersResponse.servers:type_name -> nexus.v1.Server
-	23, // 17: nexus.v1.UpdateServerRequest.visibility:type_name -> nexus.v1.Visibility
-	21, // 18: nexus.v1.UpdateServerRequest.settings:type_name -> nexus.v1.UpdateServerRequest.SettingsEntry
-	0,  // 19: nexus.v1.UpdateServerResponse.server:type_name -> nexus.v1.Server
-	0,  // 20: nexus.v1.StartServerResponse.server:type_name -> nexus.v1.Server
-	0,  // 21: nexus.v1.StopServerResponse.server:type_name -> nexus.v1.Server
-	0,  // 22: nexus.v1.ResolveHostResponse.server:type_name -> nexus.v1.Server
-	1,  // 23: nexus.v1.ServerService.CreateServer:input_type -> nexus.v1.CreateServerRequest
-	3,  // 24: nexus.v1.ServerService.GetServer:input_type -> nexus.v1.GetServerRequest
-	5,  // 25: nexus.v1.ServerService.ListServers:input_type -> nexus.v1.ListServersRequest
-	7,  // 26: nexus.v1.ServerService.UpdateServer:input_type -> nexus.v1.UpdateServerRequest
-	9,  // 27: nexus.v1.ServerService.StartServer:input_type -> nexus.v1.StartServerRequest
-	11, // 28: nexus.v1.ServerService.StopServer:input_type -> nexus.v1.StopServerRequest
-	13, // 29: nexus.v1.ServerService.DeleteServer:input_type -> nexus.v1.DeleteServerRequest
-	15, // 30: nexus.v1.ServerService.ResolveHost:input_type -> nexus.v1.ResolveHostRequest
-	17, // 31: nexus.v1.ServerService.AddCustomDomain:input_type -> nexus.v1.AddCustomDomainRequest
-	2,  // 32: nexus.v1.ServerService.CreateServer:output_type -> nexus.v1.CreateServerResponse
-	4,  // 33: nexus.v1.ServerService.GetServer:output_type -> nexus.v1.GetServerResponse
-	6,  // 34: nexus.v1.ServerService.ListServers:output_type -> nexus.v1.ListServersResponse
-	8,  // 35: nexus.v1.ServerService.UpdateServer:output_type -> nexus.v1.UpdateServerResponse
-	10, // 36: nexus.v1.ServerService.StartServer:output_type -> nexus.v1.StartServerResponse
-	12, // 37: nexus.v1.ServerService.StopServer:output_type -> nexus.v1.StopServerResponse
-	14, // 38: nexus.v1.ServerService.DeleteServer:output_type -> nexus.v1.DeleteServerResponse
-	16, // 39: nexus.v1.ServerService.ResolveHost:output_type -> nexus.v1.ResolveHostResponse
-	18, // 40: nexus.v1.ServerService.AddCustomDomain:output_type -> nexus.v1.AddCustomDomainResponse
-	32, // [32:41] is the sub-list for method output_type
-	23, // [23:32] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	23, // 0: nexus.v1.Server.kind:type_name -> nexus.v1.ServerKind
+	24, // 1: nexus.v1.Server.visibility:type_name -> nexus.v1.Visibility
+	25, // 2: nexus.v1.Server.phase:type_name -> nexus.v1.ServerPhase
+	26, // 3: nexus.v1.Server.game_state:type_name -> nexus.v1.GameState
+	27, // 4: nexus.v1.Server.address:type_name -> nexus.v1.Address
+	28, // 5: nexus.v1.Server.resources:type_name -> nexus.v1.Resources
+	20, // 6: nexus.v1.Server.settings:type_name -> nexus.v1.Server.SettingsEntry
+	29, // 7: nexus.v1.Server.created_at:type_name -> google.protobuf.Timestamp
+	29, // 8: nexus.v1.Server.last_active_at:type_name -> google.protobuf.Timestamp
+	1,  // 9: nexus.v1.Server.pending_domains:type_name -> nexus.v1.PendingDomain
+	29, // 10: nexus.v1.PendingDomain.lease_expires_at:type_name -> google.protobuf.Timestamp
+	24, // 11: nexus.v1.CreateServerRequest.visibility:type_name -> nexus.v1.Visibility
+	21, // 12: nexus.v1.CreateServerRequest.settings:type_name -> nexus.v1.CreateServerRequest.SettingsEntry
+	0,  // 13: nexus.v1.CreateServerResponse.server:type_name -> nexus.v1.Server
+	0,  // 14: nexus.v1.GetServerResponse.server:type_name -> nexus.v1.Server
+	23, // 15: nexus.v1.ListServersRequest.kinds:type_name -> nexus.v1.ServerKind
+	25, // 16: nexus.v1.ListServersRequest.phases:type_name -> nexus.v1.ServerPhase
+	30, // 17: nexus.v1.ListServersRequest.page:type_name -> nexus.v1.PageRequest
+	0,  // 18: nexus.v1.ListServersResponse.servers:type_name -> nexus.v1.Server
+	24, // 19: nexus.v1.UpdateServerRequest.visibility:type_name -> nexus.v1.Visibility
+	22, // 20: nexus.v1.UpdateServerRequest.settings:type_name -> nexus.v1.UpdateServerRequest.SettingsEntry
+	0,  // 21: nexus.v1.UpdateServerResponse.server:type_name -> nexus.v1.Server
+	0,  // 22: nexus.v1.StartServerResponse.server:type_name -> nexus.v1.Server
+	0,  // 23: nexus.v1.StopServerResponse.server:type_name -> nexus.v1.Server
+	0,  // 24: nexus.v1.ResolveHostResponse.server:type_name -> nexus.v1.Server
+	29, // 25: nexus.v1.AddCustomDomainResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
+	2,  // 26: nexus.v1.ServerService.CreateServer:input_type -> nexus.v1.CreateServerRequest
+	4,  // 27: nexus.v1.ServerService.GetServer:input_type -> nexus.v1.GetServerRequest
+	6,  // 28: nexus.v1.ServerService.ListServers:input_type -> nexus.v1.ListServersRequest
+	8,  // 29: nexus.v1.ServerService.UpdateServer:input_type -> nexus.v1.UpdateServerRequest
+	10, // 30: nexus.v1.ServerService.StartServer:input_type -> nexus.v1.StartServerRequest
+	12, // 31: nexus.v1.ServerService.StopServer:input_type -> nexus.v1.StopServerRequest
+	14, // 32: nexus.v1.ServerService.DeleteServer:input_type -> nexus.v1.DeleteServerRequest
+	16, // 33: nexus.v1.ServerService.ResolveHost:input_type -> nexus.v1.ResolveHostRequest
+	18, // 34: nexus.v1.ServerService.AddCustomDomain:input_type -> nexus.v1.AddCustomDomainRequest
+	3,  // 35: nexus.v1.ServerService.CreateServer:output_type -> nexus.v1.CreateServerResponse
+	5,  // 36: nexus.v1.ServerService.GetServer:output_type -> nexus.v1.GetServerResponse
+	7,  // 37: nexus.v1.ServerService.ListServers:output_type -> nexus.v1.ListServersResponse
+	9,  // 38: nexus.v1.ServerService.UpdateServer:output_type -> nexus.v1.UpdateServerResponse
+	11, // 39: nexus.v1.ServerService.StartServer:output_type -> nexus.v1.StartServerResponse
+	13, // 40: nexus.v1.ServerService.StopServer:output_type -> nexus.v1.StopServerResponse
+	15, // 41: nexus.v1.ServerService.DeleteServer:output_type -> nexus.v1.DeleteServerResponse
+	17, // 42: nexus.v1.ServerService.ResolveHost:output_type -> nexus.v1.ResolveHostResponse
+	19, // 43: nexus.v1.ServerService.AddCustomDomain:output_type -> nexus.v1.AddCustomDomainResponse
+	35, // [35:44] is the sub-list for method output_type
+	26, // [26:35] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_server_proto_init() }
@@ -1646,14 +1790,14 @@ func file_nexus_v1_server_proto_init() {
 		return
 	}
 	file_nexus_v1_common_proto_init()
-	file_nexus_v1_server_proto_msgTypes[7].OneofWrappers = []any{}
+	file_nexus_v1_server_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexus_v1_server_proto_rawDesc), len(file_nexus_v1_server_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   22,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

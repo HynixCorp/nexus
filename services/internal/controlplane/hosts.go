@@ -24,6 +24,7 @@ import (
 	"golang.org/x/net/idna"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 var ipNotation = regexp.MustCompile(`^(?:[0-9]+|0x[0-9a-f]+)(?:\.(?:[0-9]+|0x[0-9a-f]+))*$`)
@@ -336,6 +337,8 @@ func (s *Service) AddCustomDomain(ctx context.Context, req *connect.Request[v1.A
 	}
 	administrator := identity(ctx).Role == "admin"
 	var token, target string
+	var lease time.Time
+	challenged := false
 	err = s.store.Write(ctx, func(tx transaction) error {
 		record, err := readServer(tx, req.Msg.Id)
 		if err != nil {
@@ -403,10 +406,12 @@ func (s *Service) AddCustomDomain(ctx context.Context, req *connect.Request[v1.A
 				return err
 			}
 			token, target = domain.Token, domain.Target
+			_, challenged = claimHost(key)
 			if domain.Verified {
 				return nil
 			}
 			domain.LeaseUntil = now.Add(domainLease)
+			lease = domain.LeaseUntil
 			if domain.ClaimedAt.IsZero() {
 				domain.ClaimedAt = now
 			}
@@ -432,6 +437,8 @@ func (s *Service) AddCustomDomain(ctx context.Context, req *connect.Request[v1.A
 		var secret [24]byte
 		rand.Read(secret[:])
 		token = base64.RawURLEncoding.EncodeToString(secret[:])
+		_, challenged = claimHost(key)
+		lease = now.Add(domainLease)
 		return put(tx, hostnames, key, server.Id, hostnameRecord{
 			Token: token, Target: target, ClaimedAt: now, LeaseUntil: now.Add(domainLease), PlanExempt: administrator,
 		})
@@ -439,7 +446,11 @@ func (s *Service) AddCustomDomain(ctx context.Context, req *connect.Request[v1.A
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&v1.AddCustomDomainResponse{VerificationToken: token, CnameTarget: target}), nil
+	response := &v1.AddCustomDomainResponse{VerificationToken: token, CnameTarget: target, Challenge: challenged}
+	if !lease.IsZero() {
+		response.LeaseExpiresAt = timestamppb.New(lease)
+	}
+	return connect.NewResponse(response), nil
 }
 
 // leaseExpired reports whether an unverified claim has outlived its lease.

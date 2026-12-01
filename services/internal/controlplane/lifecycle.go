@@ -275,6 +275,11 @@ func queuePayload(tx transaction, subject string, payload []byte) error {
 }
 
 func (s *Service) queueLifecycle(tx transaction, server *v1.Server, before v1.ServerPhase, change string) error {
+	if len(server.PendingDomains) > 0 {
+		// Broadcast subscribers route traffic; unverified claims are owner data.
+		server = proto.CloneOf(server)
+		server.PendingDomains = nil
+	}
 	return queueEvent(tx, lifecycleSubject, &v1.ServerLifecycleEvent{
 		Server: server, PreviousPhase: before, At: timestamppb.New(s.now()), Change: change,
 	})

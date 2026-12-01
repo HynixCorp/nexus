@@ -44,6 +44,28 @@ message Server {
   string fleet = 24;
   // Members granted server-management permissions by the owner.
   repeated string admin_member_uuids = 25;
+  // Custom-domain claims that do not route yet: unverified claims, challenges
+  // and verified domains paused by the owner's plan. Only for the owner, their
+  // delegated admins and trusted services; public projections omit it.
+  repeated PendingDomain pending_domains = 26;
+}
+
+// A custom hostname reserved by a server that is not currently routable.
+message PendingDomain {
+  string hostname = 1;
+  // Value for the TXT record at `_nexus-verify.<hostname>`.
+  string verification_token = 2;
+  // The server's dedicated hostname the CNAME must name.
+  string cname_target = 3;
+  // When an unverified claim lapses unless DNS proves it or it is requested again.
+  // Unset for verified domains and for claims recorded before leases existed.
+  google.protobuf.Timestamp lease_expires_at = 4;
+  // True when another server currently holds the hostname. DNS proof settles it.
+  bool challenge = 5;
+  // True for a verified domain kept reserved while the owner's plan does not cover it.
+  bool plan_blocked = 6;
+  // True once DNS proved the claim. A verified pending domain is plan-blocked.
+  bool verified = 7;
 }
 
 message CreateServerRequest {
@@ -134,6 +156,10 @@ message AddCustomDomainResponse {
   // Owner must create TXT `_nexus-verify.<hostname>` with this value and CNAME to the dedicated host.
   string verification_token = 1;
   string cname_target = 2;
+  // True when another server holds the hostname and this claim was filed as a challenge.
+  bool challenge = 3;
+  // When the unverified claim lapses unless renewed. Unset once verified.
+  google.protobuf.Timestamp lease_expires_at = 4;
 }
 
 service ServerService {

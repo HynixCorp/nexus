@@ -14,6 +14,7 @@ import (
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
 	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	core "k8s.io/api/core/v1"
 )
 
@@ -232,9 +233,13 @@ func hydrateServer(tx transaction, record serverRecord) (*v1.Server, error) {
 		record.Server.MemberUuids = append(record.Server.MemberUuids, member.value)
 	}
 	record.Server.Hostnames = make([]string, 0, len(domains))
+	record.Server.PendingDomains = nil
 	for _, domain := range domains {
-		if domain.value.routable() {
+		switch {
+		case domain.value.routable():
 			record.Server.Hostnames = append(record.Server.Hostnames, domain.id)
+		case !domain.value.Dedicated:
+			record.Server.PendingDomains = append(record.Server.PendingDomains, pendingDomain(domain.id, domain.value))
 		}
 	}
 	projectOverQuota(record.Server, record.OverQuota)
@@ -267,6 +272,20 @@ func chargesSlot(record serverRecord) bool {
 }
 
 func (r hostnameRecord) routable() bool { return r.Verified && !r.PlanBlocked }
+
+// pendingDomain projects a reserved custom hostname that does not route yet.
+// The row ID of a challenge carries the challenger's server ID after '#'.
+func pendingDomain(id string, record hostnameRecord) *v1.PendingDomain {
+	host, challenge := claimHost(id)
+	domain := &v1.PendingDomain{
+		Hostname: host, VerificationToken: record.Token, CnameTarget: record.Target,
+		Challenge: challenge, PlanBlocked: record.PlanBlocked, Verified: record.Verified,
+	}
+	if !record.Verified && !record.LeaseUntil.IsZero() {
+		domain.LeaseExpiresAt = timestamppb.New(record.LeaseUntil)
+	}
+	return domain
+}
 
 func playerPlan(tx transaction, player string) (string, planRecord, error) {
 	profile, _, err := get[*v1.PlayerProfile](tx, players, player)
@@ -301,12 +320,18 @@ func allowsGuestWake(server *v1.Server, player string) bool {
 		visibility == v1.Visibility_VISIBILITY_UNLISTED) && server.Settings["wakeOnJoin"] != "false"
 }
 
+// publicServer is the directory projection. It keeps only the over-quota tag,
+// which explains why a world is asleep, and never pending domain claims.
 func publicServer(server *v1.Server) *v1.Server {
-	return &v1.Server{
+	public := &v1.Server{
 		Id: server.Id, Slug: server.Slug, DisplayName: server.DisplayName,
 		Description: server.Description, Kind: server.Kind, GameType: server.GameType,
 		Visibility: server.Visibility, Hostnames: server.Hostnames, Phase: server.Phase,
 		GameState: server.GameState, Region: server.Region,
 		OnlinePlayers: server.OnlinePlayers, MaxPlayers: server.MaxPlayers,
 	}
+	if slices.Contains(server.Tags, overQuotaTag) {
+		public.Tags = []string{overQuotaTag}
+	}
+	return public
 }
