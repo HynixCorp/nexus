@@ -149,7 +149,7 @@ func bearer[T any](msg *T, token string) *connect.Request[T] {
 
 func TestOwnedWorldTokenMutations(t *testing.T) {
 	t.Parallel()
-	s, _ := testService(t)
+	s, bus := testService(t)
 	world := create(t, s, ownerID, "World", v1.Visibility_VISIBILITY_PRIVATE)
 	other := create(t, s, friendID, "Another World", v1.Visibility_VISIBILITY_PUBLIC)
 	cr := kubeServer(t, s, world.Id)
@@ -170,18 +170,31 @@ func TestOwnedWorldTokenMutations(t *testing.T) {
 	code(t, err, connect.CodePermissionDenied)
 	_, err = rpc.StartServer(t.Context(), bearer(&v1.StartServerRequest{Id: world.Id, ActorUuid: ownerID}, token))
 	code(t, err, connect.CodePermissionDenied)
+	// The world's own token cannot assert its owner's UUID to change the roster.
+	// Roster changes come from a lobby, proxy or web session that authenticated the player.
+	roster := func(change *v1.UpdateServerRequest) error {
+		change.Id, change.ActorUuid = world.Id, ownerID
+		_, err := s.UpdateServer(lobby(t), connect.NewRequest(change))
+		return err
+	}
 	_, err = rpc.UpdateServer(t.Context(), bearer(&v1.UpdateServerRequest{Id: world.Id, ActorUuid: ownerID, AddMemberUuids: []string{friendID}}, token))
-	must(t, err)
+	code(t, err, connect.CodePermissionDenied)
+	must(t, roster(&v1.UpdateServerRequest{AddMemberUuids: []string{friendID}}))
 	motd := "Owners and co-owners can edit this"
 	update := func(actor string) error {
 		_, err := rpc.UpdateServer(t.Context(), bearer(&v1.UpdateServerRequest{Id: world.Id, ActorUuid: actor, Motd: &motd}, token))
 		return err
 	}
 	code(t, update(friendID), connect.CodePermissionDenied)
-	_, err = rpc.UpdateServer(t.Context(), bearer(&v1.UpdateServerRequest{Id: world.Id, ActorUuid: ownerID, AddAdminMemberUuids: []string{otherID}}, token))
-	code(t, err, connect.CodeFailedPrecondition)
 	_, err = rpc.UpdateServer(t.Context(), bearer(&v1.UpdateServerRequest{Id: world.Id, ActorUuid: ownerID, AddAdminMemberUuids: []string{friendID}}, token))
-	must(t, err)
+	code(t, err, connect.CodePermissionDenied)
+	code(t, roster(&v1.UpdateServerRequest{AddAdminMemberUuids: []string{otherID}}), connect.CodeFailedPrecondition)
+	must(t, roster(&v1.UpdateServerRequest{AddAdminMemberUuids: []string{friendID}}))
+	// The token may act for an owner or administrator only while the proxy reports them on this world.
+	code(t, update(ownerID), connect.CodePermissionDenied)
+	bus.mu.Lock()
+	bus.locations = map[string]string{ownerID: world.Id, friendID: world.Id}
+	bus.mu.Unlock()
 	must(t, update(ownerID))
 	must(t, update(friendID))
 	_, err = rpc.StopServer(t.Context(), bearer(&v1.StopServerRequest{Id: world.Id, ActorUuid: friendID}, token))
@@ -191,7 +204,8 @@ func TestOwnedWorldTokenMutations(t *testing.T) {
 	_, err = rpc.UpdateServer(t.Context(), bearer(&v1.UpdateServerRequest{Id: world.Id, ActorUuid: friendID, RemoveAdminMemberUuids: []string{friendID}}, token))
 	code(t, err, connect.CodePermissionDenied)
 	_, err = rpc.UpdateServer(t.Context(), bearer(&v1.UpdateServerRequest{Id: world.Id, ActorUuid: ownerID, RemoveMemberUuids: []string{friendID}}, token))
-	must(t, err)
+	code(t, err, connect.CodePermissionDenied)
+	must(t, roster(&v1.UpdateServerRequest{RemoveMemberUuids: []string{friendID}}))
 	code(t, update(friendID), connect.CodePermissionDenied)
 	must(t, s.kube.Delete(t.Context(), cr))
 	_, err = rpc.GetServer(t.Context(), bearer(&v1.GetServerRequest{Id: world.Id}, token))
