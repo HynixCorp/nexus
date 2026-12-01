@@ -31,6 +31,9 @@ type localService struct {
 	identity *pb.ServerIdentity
 	address  *pb.Address
 	events   *eventBus
+	// controlPlane relays Paper's control-plane requests when the pod's token
+	// is delivered as a renewable file. It is nil otherwise.
+	controlPlane http.Handler
 
 	latest                        atomic.Pointer[pb.ServerHeartbeatEvent]
 	active                        atomic.Bool
@@ -199,6 +202,9 @@ func startEndpoints(service *localService, m *metrics, logger *slog.Logger) (fun
 	rpcAddress, rpcHandler := nexusv1connect.NewAgentLocalServiceHandler(service, connect.WithReadMaxBytes(1<<20))
 	rpc := http.NewServeMux()
 	rpc.Handle(rpcAddress, rpcHandler)
+	if service.controlPlane != nil {
+		rpc.Handle("/", service.controlPlane)
+	}
 	probes := http.NewServeMux()
 	probes.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintln(w, "ok")
@@ -222,7 +228,7 @@ func startEndpoints(service *localService, m *metrics, logger *slog.Logger) (fun
 		return nil, fmt.Errorf("listen for probes: %w", err)
 	}
 	servers := [2]*http.Server{
-		{Handler: rpc, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second},
+		{Handler: rpc, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second},
 		{Handler: probes, ReadHeaderTimeout: 3 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second},
 	}
 	listeners := [2]net.Listener{locals, public}

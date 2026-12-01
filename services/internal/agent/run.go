@@ -55,6 +55,9 @@ func Run(ctx context.Context, cfg Config, cmd []string, forward <-chan os.Signal
 		return err
 	}
 	service := newLocal(cfg, address, bus)
+	if err := service.relayControlPlane(cfg, logger); err != nil {
+		return err
+	}
 	if bus != nil {
 		defer bus.conn.Close()
 		go bus.serveHeartbeats(workers, service.event)
