@@ -1,0 +1,13 @@
+# Replace the repository owner with team handles when workstream teams are configured.
+*                       @InfinityZ25
+/.github/               @InfinityZ25
+/deploy/                @InfinityZ25
+/proto/                 @InfinityZ25
+/services/              @InfinityZ25
+/services/api/          @InfinityZ25
+/services/gen/          @InfinityZ25
+/platform/              @InfinityZ25
+/proxy/                 @InfinityZ25
+/lobby/                 @InfinityZ25
+/games/                 @InfinityZ25
+/docs/                  @InfinityZ25

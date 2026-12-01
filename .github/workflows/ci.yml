@@ -1,0 +1,107 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main, integration]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  java:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - run: ./gradlew --no-daemon build
+
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: services
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: services/go.mod
+          cache-dependency-path: services/go.sum
+      - run: go build -mod=readonly ./...
+      - run: go vet -mod=readonly ./...
+      - run: go test -mod=readonly ./...
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.14.0
+          working-directory: services
+          args: --config ../.github/golangci.yml
+
+  proto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: bufbuild/buf-setup-action@v1
+        with:
+          version: '1.75.0'
+      - run: buf lint proto
+      - name: Check wire and source compatibility against main
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/heads/main && -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]]; then
+            baseline=$BEFORE
+          else
+            baseline=$(git rev-parse --verify refs/remotes/origin/main)
+          fi
+          buf breaking proto --against ".git#ref=$baseline,subdir=proto"
+
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@v5
+        with:
+          version: v4.0.0
+      - name: Lint and render Helm configurations
+        run: |
+          chart=deploy/helm/nexus
+          helm lint --strict --kube-version 1.35.0 "$chart"
+          helm lint --strict --kube-version 1.35.0 "$chart" -f "$chart/values-dev.yaml"
+          helm lint --strict --kube-version 1.35.0 "$chart" -f "$chart/values-prod.yaml"
+          helm template nexus "$chart" --kube-version 1.35.0 --include-crds \
+            -f "$chart/values-dev.yaml" > "$RUNNER_TEMP/nexus-dev.yaml"
+          helm template nexus "$chart" --kube-version 1.35.0 \
+            -f "$chart/values-prod.yaml" --set postgres.cnpg.enabled=true,autoscaler.enabled=true \
+            --set proxy.hpa.enabled=true,monitoring.enabled=true,nodePools.vultr-ewr.enabled=true \
+            > "$RUNNER_TEMP/nexus-prod.yaml"
+          helm template nexus "$chart" --kube-version 1.35.0 \
+            --set proxy.kind=DaemonSet,proxy.hostPort=true > "$RUNNER_TEMP/nexus-edge.yaml"
+      - name: Lint YAML and validate local Compose and Bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/yaml-lint"
+          "$RUNNER_TEMP/yaml-lint/bin/pip" install yamllint==1.37.1
+          mapfile -d '' -t configs < <(git ls-files -z -- '*.yml' '*.yaml' ':!deploy/helm/nexus/templates/**')
+          "$RUNNER_TEMP/yaml-lint/bin/yamllint" -c .github/yamllint.yml \
+            "${configs[@]}" "$RUNNER_TEMP"/nexus-{dev,prod,edge}.yaml
+          docker compose --profile controlplane -f deploy/local/compose.yaml config --quiet
+          bash -n deploy/local/up.sh
+          bash -n deploy/local/compose-up.sh

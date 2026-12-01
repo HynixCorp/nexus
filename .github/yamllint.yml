@@ -1,0 +1,6 @@
+# Helm source templates are parsed separately with helm lint and helm template.
+# These structural rules also cover rendered manifests and generated CRDs.
+rules:
+  key-duplicates: enable
+  new-line-at-end-of-file: enable
+  trailing-spaces: enable

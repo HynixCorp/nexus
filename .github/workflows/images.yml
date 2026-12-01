@@ -1,0 +1,112 @@
+name: Images
+on:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plugin-jars:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - run: ./gradlew --no-daemon pluginJars
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plugin-jars
+          path: build/plugins/*.jar
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  images:
+    needs: plugin-jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: paper
+            dockerfile: deploy/docker/paper-runtime/Dockerfile
+            plugins: true
+          - name: velocity
+            dockerfile: deploy/docker/velocity/Dockerfile
+            plugins: true
+          - name: controlplane
+            dockerfile: deploy/docker/services/Dockerfile
+            service: controlplane
+          - name: operator
+            dockerfile: deploy/docker/services/Dockerfile
+            service: operator
+          - name: autoscaler
+            dockerfile: deploy/docker/services/Dockerfile
+            service: autoscaler
+          - name: nexusctl
+            dockerfile: deploy/docker/services/Dockerfile
+            service: nexusctl
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        if: matrix.plugins == true
+        with:
+          name: plugin-jars
+          path: build/plugins
+      - uses: docker/setup-qemu-action@v4
+        if: matrix.plugins == true
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: image
+        name: Image tags
+        env:
+          COMPONENT: ${{ matrix.name }}
+        run: |
+          name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nexus-$COMPONENT"
+          if [[ "$COMPONENT" == nexusctl ]]; then name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nexusctl"; fi
+          {
+            printf 'tags<<IMAGE_TAGS\n'
+            printf '%s:%s\n' "$name" "$GITHUB_REF_NAME" "$name" "sha-$GITHUB_SHA"
+            printf 'IMAGE_TAGS\n'
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          build-args: ${{ matrix.service && format('SERVICE={0}', matrix.service) || '' }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.image.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,scope=${{ matrix.name }},mode=max

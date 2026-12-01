@@ -1,0 +1,71 @@
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-release-${{ github.ref }}
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    outputs:
+      chart-version: ${{ steps.version.outputs.chart-version }}
+    steps:
+      - id: version
+        run: |
+          version='(0|[1-9][0-9]*)'
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v$version\.$version\.$version(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Expected vMAJOR.MINOR.PATCH with an optional prerelease suffix"
+            exit 1
+          fi
+          printf 'chart-version=%s\n' "${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: tag
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: checks
+    uses: ./.github/workflows/images.yml
+    permissions:
+      contents: read
+      packages: write
+
+  chart:
+    needs: [tag, images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: azure/setup-helm@v5
+        with:
+          version: v4.0.0
+      - name: Package chart with the published image tag
+        env:
+          VERSION: ${{ needs.tag.outputs.chart-version }}
+        run: |
+          chart=deploy/helm/nexus
+          helm package "$chart" --version "$VERSION" --app-version "$GITHUB_REF_NAME" --destination "$RUNNER_TEMP"
+          (cd "$RUNNER_TEMP" && sha256sum "nexus-$VERSION.tgz" > "nexus-$VERSION.tgz.sha256")
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.tag.outputs.chart-version }}
+        run: |
+          assets=("$RUNNER_TEMP/nexus-$VERSION.tgz" "$RUNNER_TEMP/nexus-$VERSION.tgz.sha256")
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+          else
+            flags=(--verify-tag --generate-notes)
+            if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "$GITHUB_REF_NAME" "${flags[@]}" "${assets[@]}"
+          fi
