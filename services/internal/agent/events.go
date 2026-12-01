@@ -2,13 +2,16 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
-	"sync"
+	"net/url"
 	"time"
 
 	pb "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	"github.com/InfinityZ25/nexus/services/internal/platform/workload"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"google.golang.org/protobuf/proto"
@@ -18,12 +21,10 @@ const (
 	heartbeatSubject = "nexus.server.heartbeat."
 	matchSubject     = "nexus.match.result"
 	serverBucket     = "nexus_servers"
+	matchAckTimeout  = 2 * time.Second
 )
 
-var (
-	errEventsUnavailable = errors.New("NATS events unavailable")
-	errResultQueueFull   = errors.New("match result buffer is full")
-)
+var errEventsUnavailable = errors.New("NATS events unavailable")
 
 type eventBus struct {
 	conn *nats.Conn
@@ -31,20 +32,23 @@ type eventBus struct {
 	log  *slog.Logger
 
 	heartbeats chan struct{}
-	matches    chan *pb.MatchResultEvent
-	matchDone  chan struct{}
-	mu         sync.Mutex
-	closed     bool
+	// ackWait bounds one wait for a JetStream publish acknowledgment.
+	ackWait time.Duration
 }
 
 func connectEvents(ctx context.Context, cfg Config, logger *slog.Logger) (*eventBus, error) {
 	if cfg.Identity.NatsUrl == "" || cfg.Identity.ServerId == "" {
 		return nil, nil
 	}
-	conn, err := nats.Connect(cfg.Identity.NatsUrl,
-		nats.Name("nexus-agent/"+cfg.Identity.ServerId), nats.Timeout(2*time.Second),
+	options := []nats.Option{
+		nats.Name("nexus-agent/" + cfg.Identity.ServerId), nats.Timeout(2 * time.Second),
 		nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1), nats.ReconnectBufSize(-1),
-	)
+	}
+	// A per-server login may only receive replies under its own inbox prefix.
+	if endpoint, err := url.Parse(cfg.Identity.NatsUrl); err == nil && endpoint.User.Username() == workload.NATSUser(cfg.Identity.ServerId) {
+		options = append(options, nats.CustomInboxPrefix(workload.NATSInboxPrefix(cfg.Identity.ServerId)))
+	}
+	conn, err := nats.Connect(cfg.Identity.NatsUrl, options...)
 	if err != nil {
 		return nil, fmt.Errorf("could not initialize NATS connection")
 	}
@@ -58,8 +62,7 @@ func connectEvents(ctx context.Context, cfg Config, logger *slog.Logger) (*event
 		return nil, err
 	}
 	return &eventBus{
-		conn: conn, js: js, log: logger, heartbeats: make(chan struct{}, 1),
-		matches: make(chan *pb.MatchResultEvent, 64), matchDone: make(chan struct{}),
+		conn: conn, js: js, log: logger, heartbeats: make(chan struct{}, 1), ackWait: matchAckTimeout,
 	}, nil
 }
 
@@ -106,84 +109,36 @@ func (b *eventBus) serveHeartbeats(ctx context.Context, latest func() *pb.Server
 	}
 }
 
-func (b *eventBus) enqueue(event *pb.MatchResultEvent) error {
-	if b == nil {
+// publishMatch stores one match result in JetStream and returns only after the
+// stream acknowledged it. A stable result ID becomes the JetStream message ID,
+// so a retried report within the stream's duplicate window is stored once.
+func (b *eventBus) publishMatch(ctx context.Context, event *pb.MatchResultEvent) error {
+	if b == nil || b.conn == nil || !b.conn.IsConnected() {
 		return errEventsUnavailable
 	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.closed {
-		return errEventsUnavailable
+	payload, err := proto.Marshal(event)
+	if err != nil {
+		return err
 	}
-	select {
-	case b.matches <- event:
-		return nil
-	default:
-		return errResultQueueFull
+	// The plugin outbox owns retries; a missing stream is reported at once.
+	options := []jetstream.PublishOpt{jetstream.WithRetryAttempts(0)}
+	if id := event.GetResult().GetResultId(); id != "" {
+		sum := sha256.Sum256([]byte(event.ServerId + "\x00" + id))
+		options = append(options, jetstream.WithMsgID(hex.EncodeToString(sum[:])))
 	}
-}
-
-func (b *eventBus) serveMatches(ctx context.Context) {
-	defer close(b.matchDone)
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case event, ok := <-b.matches:
-			if !ok {
-				return
-			}
-			payload, err := proto.Marshal(event)
-			if err != nil {
-				b.log.Error("could not encode match result", "error", err)
-				continue
-			}
-			if !b.retryMatch(ctx, payload) {
-				return
-			}
-		}
+	publish := func(subject string) error {
+		request, cancel := context.WithTimeout(ctx, b.ackWait)
+		defer cancel()
+		_, err := b.js.Publish(request, subject, payload, options...)
+		return err
 	}
-}
-
-func (b *eventBus) retryMatch(ctx context.Context, payload []byte) bool {
-	delay := 250 * time.Millisecond
-	for ctx.Err() == nil {
-		request, cancel := context.WithTimeout(ctx, 2*time.Second)
-		err := b.conn.Publish(matchSubject, payload)
-		if err == nil {
-			err = b.conn.FlushWithContext(request)
-		}
-		cancel()
-		if err == nil {
-			return true
-		}
-		b.log.Debug("match result pending retry", "error", err)
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-		case <-timer.C:
-			delay = min(2*delay, 5*time.Second)
-		}
+	err = publish(matchSubject + "." + event.ServerId)
+	if errors.Is(err, jetstream.ErrNoStreamResponse) {
+		// A control plane from before server-scoped results captures only the
+		// role-wide subject. Per-server broker credentials reject this publish.
+		err = publish(matchSubject)
 	}
-	return false
-}
-
-func (b *eventBus) finish(ctx context.Context) {
-	if b == nil {
-		return
-	}
-	b.mu.Lock()
-	if !b.closed {
-		b.closed = true
-		close(b.matches)
-	}
-	b.mu.Unlock()
-	select {
-	case <-b.matchDone:
-	case <-ctx.Done():
-		b.log.Warn("timed out flushing buffered match results")
-	}
+	return err
 }
 
 func wake(ch chan<- struct{}) {

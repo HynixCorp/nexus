@@ -58,7 +58,6 @@ func Run(ctx context.Context, cfg Config, cmd []string, forward <-chan os.Signal
 	if bus != nil {
 		defer bus.conn.Close()
 		go bus.serveHeartbeats(workers, service.event)
-		go bus.serveMatches(workers)
 	}
 	metrics := newMetrics(service)
 	closeEndpoints, err := startEndpoints(service, metrics, logger)
@@ -249,7 +248,6 @@ func (r *runtime) supervise(ctx context.Context, paper paperProcess, forward <-c
 			if backup != nil {
 				<-backup
 			}
-			r.finishResults(context.Background())
 			return fmt.Errorf("Paper exited unexpectedly: %w", valueError(paper.err()))
 		case request := <-r.service.requests:
 			r.log.Info("Paper requested shutdown", "reason", request.reason, "delay", request.delay)
@@ -380,11 +378,9 @@ func (r *runtime) shutdown(paper paperProcess, backup <-chan backupResult, recyc
 	}); err != nil {
 		killPaper(paper)
 		r.report.report(ctx, "stopped", nil, nil)
-		r.finishResults(ctx)
 		return fmt.Errorf("Paper did not stop cleanly: %w", err)
 	}
 	r.service.active.Store(false)
-	r.finishResults(ctx)
 	if !r.cfg.Snapshot {
 		r.report.report(ctx, "stopped", extra, nil)
 		return nil
@@ -479,12 +475,6 @@ func (r *runtime) reportFinalSnapshot(ctx context.Context, manifest snapshotMani
 		case <-timer.C:
 		}
 	}
-}
-
-func (r *runtime) finishResults(ctx context.Context) {
-	drain, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	r.service.events.finish(drain)
 }
 
 func (r *runtime) prune(ctx context.Context, key string) {

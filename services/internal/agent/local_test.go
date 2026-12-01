@@ -26,7 +26,7 @@ func TestAgentLocalService(t *testing.T) {
 				ServerId: "test", Kind: kind, GameType: "uhc", TemplateId: "uhc",
 				ControlplaneUrl: "http://controlplane:8080", Settings: map[string]string{"mode": "solo"},
 			}, ControlToken: "scoped-token"}
-			bus := &eventBus{heartbeats: make(chan struct{}, 1), matches: make(chan *pb.MatchResultEvent, 1)}
+			bus := &eventBus{heartbeats: make(chan struct{}, 1)}
 			service := newLocal(cfg, "10.0.0.15", bus)
 			_, handler := nexusv1connect.NewAgentLocalServiceHandler(service)
 			server := httptest.NewServer(handler)
@@ -68,20 +68,13 @@ func TestAgentLocalService(t *testing.T) {
 				t.Fatalf("drained heartbeat = %v, %v, ready=%v", status, err, service.isReady())
 			}
 
+			// Without a broker acknowledgment the plugin must keep the result in its outbox.
 			match := connect.NewRequest(&pb.ReportMatchResultRequest{Result: &pb.MatchResult{Mode: "solo"}})
-			if _, err := client.ReportMatchResult(ctx, match); err != nil {
-				t.Fatal(err)
+			if _, err := client.ReportMatchResult(ctx, match); connect.CodeOf(err) != connect.CodeUnavailable {
+				t.Fatalf("unacknowledged result: %v", err)
 			}
-			if _, err := client.ReportMatchResult(ctx, match); connect.CodeOf(err) != connect.CodeResourceExhausted {
-				t.Fatalf("full result queue: %v", err)
-			}
-			select {
-			case event := <-bus.matches:
-				if event.GetServerId() != "test" || event.GetResult().GetMode() != "solo" || !event.GetAt().IsValid() {
-					t.Fatalf("unexpected match event: %v", event)
-				}
-			default:
-				t.Fatal("match was not enqueued")
+			if _, err := client.ReportMatchResult(ctx, connect.NewRequest(&pb.ReportMatchResultRequest{})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+				t.Fatalf("missing result: %v", err)
 			}
 
 			for _, delay := range []int32{7, 1} {

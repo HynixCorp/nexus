@@ -87,21 +87,17 @@ func (s *localService) Heartbeat(_ context.Context, request *connect.Request[pb.
 	return connect.NewResponse(&pb.HeartbeatResponse{DrainRequested: draining}), nil
 }
 
-func (s *localService) ReportMatchResult(_ context.Context, request *connect.Request[pb.ReportMatchResultRequest]) (*connect.Response[pb.ReportMatchResultResponse], error) {
+func (s *localService) ReportMatchResult(ctx context.Context, request *connect.Request[pb.ReportMatchResultRequest]) (*connect.Response[pb.ReportMatchResultResponse], error) {
 	if request.Msg.GetResult() == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("result is required"))
 	}
-	err := s.events.enqueue(&pb.MatchResultEvent{
+	err := s.events.publishMatch(ctx, &pb.MatchResultEvent{
 		ServerId: s.identity.ServerId, Result: request.Msg.GetResult(), At: timestamppb.Now(),
 	})
-	switch {
-	case errors.Is(err, errResultQueueFull):
-		return nil, connect.NewError(connect.CodeResourceExhausted, err)
-	case err != nil:
-		return nil, connect.NewError(connect.CodeUnavailable, err)
-	default:
-		return connect.NewResponse(&pb.ReportMatchResultResponse{}), nil
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("match result could not be confirmed by JetStream"))
 	}
+	return connect.NewResponse(&pb.ReportMatchResultResponse{}), nil
 }
 
 func (s *localService) RequestShutdown(_ context.Context, request *connect.Request[pb.RequestShutdownRequest]) (*connect.Response[pb.RequestShutdownResponse], error) {
