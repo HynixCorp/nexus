@@ -47,6 +47,9 @@ const (
 
 	// --- Operator/control plane -> agent ---
 
+	// Extra joinable servers requested by the control plane, in addition to the fleet buffer.
+	AnnotationFleetDemand = "nexus.jcedeno.us/demand"
+
 	// "true" asks the agent/game to drain (stop accepting new games / players) before hibernation or scale-down.
 	AnnotationDrainRequested = "nexus.jcedeno.us/drain-requested"
 )

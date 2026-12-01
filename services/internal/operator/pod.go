@@ -1,0 +1,183 @@
+package operator
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/utils/ptr"
+)
+
+const domain = "nexus.jcedeno.us/"
+const podHash = domain + "pod-spec-hash"
+const inputHash = domain + "server-input-hash"
+
+// PodConfig supplies cluster-specific defaults for runtime pods.
+type PodConfig struct {
+	Secret, ControlPlaneURL, NATSURL, S3Endpoint, S3Bucket, S3Region, DataSize string
+}
+
+func digest(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(b))
+}
+func serverHash(s *api.MinecraftServer, c PodConfig) string {
+	spec := s.Spec
+	spec.Lifecycle.DesiredState = ""
+	return digest(struct {
+		Spec   api.MinecraftServerSpec
+		Config PodConfig
+	}{spec, c})
+}
+func agentName(id string) string { return "nexus-agent-" + id }
+
+func labels(s api.MinecraftServerSpec) map[string]string {
+	l := map[string]string{api.LabelServerID: s.ServerID, api.LabelGameType: s.GameType, api.LabelKind: string(s.Kind)}
+	if s.Fleet != "" {
+		l[api.LabelFleet] = s.Fleet
+	}
+	if s.OwnerUUID != "" {
+		l[api.LabelOwner] = s.OwnerUUID
+	}
+	return l
+}
+func podAffinity(kind api.ServerKind) *core.Affinity {
+	a := &core.Affinity{NodeAffinity: &core.NodeAffinity{PreferredDuringSchedulingIgnoredDuringExecution: []core.PreferredSchedulingTerm{{
+		Weight: 100, Preference: core.NodeSelectorTerm{MatchExpressions: []core.NodeSelectorRequirement{{Key: api.LabelNodePool, Operator: core.NodeSelectorOpIn, Values: []string{"dedicated"}}}},
+	}}}}
+	if kind == api.KindLobby {
+		a.PodAntiAffinity = &core.PodAntiAffinity{PreferredDuringSchedulingIgnoredDuringExecution: []core.WeightedPodAffinityTerm{{
+			Weight: 100, PodAffinityTerm: core.PodAffinityTerm{TopologyKey: core.LabelHostname, LabelSelector: &meta.LabelSelector{MatchLabels: map[string]string{api.LabelKind: string(kind)}}},
+		}}}
+	}
+	return a
+}
+
+func probe(path string) *core.Probe {
+	return &core.Probe{ProbeHandler: core.ProbeHandler{HTTPGet: &core.HTTPGetAction{Path: path, Port: intstr.FromInt32(9101)}}, PeriodSeconds: 10, TimeoutSeconds: 3, FailureThreshold: 3}
+}
+func envInt(v int32) string { return strconv.FormatInt(int64(v), 10) }
+func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, limitMi int64) []core.EnvVar {
+	settings, _ := json.Marshal(s.Settings)
+	files, _ := json.Marshal(append([]api.TemplateFile{}, t.Spec.Files...))
+	kind := strings.ToUpper(string(s.Kind))
+	if s.Kind == api.KindCustomGame {
+		kind = "CUSTOM_GAME"
+	}
+	flags := append(slices.Clone(t.Spec.JVMFlags), fmt.Sprintf("-Xmx%dm", max(1, limitMi*8/10)))
+	vals := map[string]string{
+		"JAVA_TOOL_OPTIONS": strings.Join(flags, " "), "NEXUS_SERVER_ID": s.ServerID, "NEXUS_SERVER_KIND": kind, "NEXUS_GAME_TYPE": s.GameType, "NEXUS_TEMPLATE": s.TemplateRef, "NEXUS_REGION": s.Placement.Region, "NEXUS_FLEET": s.Fleet,
+		"NEXUS_DISPLAY_NAME": s.DisplayName, "NEXUS_OWNER_UUID": s.OwnerUUID, "NEXUS_MAX_PLAYERS": envInt(s.MaxPlayers), "NEXUS_MEMORY_MB": strconv.FormatInt(limitMi, 10), "NEXUS_SETTINGS": string(settings), "NEXUS_PLUGINS": strings.Join(t.Spec.Plugins, ","), "NEXUS_TEMPLATE_FILES": string(files),
+		"NEXUS_CONTROLPLANE_URL": c.ControlPlaneURL, "NEXUS_NATS_URL": c.NATSURL, "NEXUS_S3_ENDPOINT": c.S3Endpoint, "NEXUS_S3_BUCKET": c.S3Bucket, "NEXUS_S3_REGION": c.S3Region, "NEXUS_AGENT_URL": "http://127.0.0.1:9100",
+		"NEXUS_PERSISTENCE_MODE": string(s.Persistence.Mode), "NEXUS_SNAPSHOT_PREFIX": s.Persistence.SnapshotPrefix, "NEXUS_BACKUP_INTERVAL_SECONDS": envInt(s.Persistence.BackupIntervalSeconds), "NEXUS_RETAIN_SNAPSHOTS": envInt(s.Persistence.RetainSnapshots),
+		"NEXUS_IDLE_TIMEOUT_SECONDS": envInt(s.Lifecycle.IdleTimeoutSeconds), "NEXUS_MAX_LIFETIME_SECONDS": envInt(s.Lifecycle.MaxLifetimeSeconds),
+	}
+	env := make([]core.EnvVar, 0, len(vals)+4)
+	for k, v := range vals {
+		env = append(env, core.EnvVar{Name: k, Value: strings.ReplaceAll(v, "$", "$$")})
+	}
+	for _, key := range []string{"NEXUS_TOKEN", "NEXUS_VELOCITY_SECRET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"} {
+		optional := strings.HasPrefix(key, "AWS_") && s.Persistence.Mode != api.PersistenceSnapshot
+		env = append(env, core.EnvVar{Name: key, ValueFrom: &core.EnvVarSource{SecretKeyRef: &core.SecretKeySelector{LocalObjectReference: core.LocalObjectReference{Name: c.Secret}, Key: key, Optional: ptr.To(optional)}}})
+	}
+	slices.SortFunc(env, func(a, b core.EnvVar) int { return strings.Compare(a.Name, b.Name) })
+	// Preserve the declaration order of custom variables for Kubernetes $(VAR) expansion.
+	reserved := map[string]bool{}
+	for _, v := range env {
+		reserved[v.Name] = true
+	}
+	offsets := map[string]int{}
+	for _, extra := range [][]core.EnvVar{t.Spec.Env, s.Env} {
+		for _, v := range extra {
+			if reserved[v.Name] {
+				continue
+			}
+			if i, ok := offsets[v.Name]; ok {
+				env[i] = v
+			} else {
+				offsets[v.Name] = len(env)
+				env = append(env, v)
+			}
+		}
+	}
+	return env
+}
+
+func buildPod(server *api.MinecraftServer, t *api.ServerTemplate, c PodConfig) (*core.Pod, error) {
+	if err := validateTemplate(t); err != nil {
+		return nil, err
+	}
+	s := resolve(server, t)
+	if s.ServerID != server.Name || len(validation.IsDNS1123Label(s.ServerID)) != 0 {
+		return nil, fmt.Errorf("serverID must equal metadata.name and be a DNS label")
+	}
+	if s.MemoryMB <= 0 || s.MaxPlayers <= 0 {
+		return nil, fmt.Errorf("memoryMB and maxPlayers must be positive")
+	}
+	if _, ok := s.Resources.Limits[core.ResourceMemory]; !ok {
+		s.Resources.Limits[core.ResourceMemory] = *resource.NewQuantity(int64(s.MemoryMB)<<20, resource.BinarySI)
+	}
+	limit := s.Resources.Limits.Memory()
+	if limit.Value() < 2<<20 {
+		return nil, fmt.Errorf("memory limit too small for heap")
+	}
+	if _, ok := s.Resources.Requests[core.ResourceMemory]; !ok {
+		s.Resources.Requests[core.ResourceMemory] = limit.DeepCopy()
+	}
+	if s.Resources.Requests.Memory().Cmp(*limit) > 0 {
+		return nil, fmt.Errorf("memory request exceeds limit")
+	}
+	size, err := resource.ParseQuantity(c.DataSize)
+	if err != nil || size.Sign() <= 0 {
+		return nil, fmt.Errorf("invalid data size %q", c.DataSize)
+	}
+	grace := int64(30)
+	if s.Persistence.Mode == api.PersistenceSnapshot {
+		grace = 600
+	}
+	p := s.Placement
+	if p.Region != "" {
+		p.NodeSelector[api.LabelRegion] = p.Region
+	}
+	if p.NodePool != "" {
+		p.NodeSelector[api.LabelNodeGroup] = p.NodePool
+	}
+	priority := "nexus-minigame"
+	switch s.Kind {
+	case api.KindLobby, api.KindLimbo:
+		priority = "nexus-lobby"
+	case api.KindPersistent:
+		priority = "nexus-persistent"
+	}
+	nullService := false
+	pod := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: s.ServerID, Namespace: server.Namespace, Labels: labels(s), OwnerReferences: owner(server, "MinecraftServer"), Annotations: map[string]string{inputHash: serverHash(server, c)}}, Spec: core.PodSpec{
+		ServiceAccountName: agentName(s.ServerID), EnableServiceLinks: &nullService, RestartPolicy: core.RestartPolicyNever, TerminationGracePeriodSeconds: &grace,
+		NodeSelector: p.NodeSelector, Affinity: podAffinity(s.Kind), Tolerations: append(p.Tolerations, core.Toleration{Key: api.TaintBurst, Operator: core.TolerationOpEqual, Value: "true", Effect: core.TaintEffectNoSchedule}), PriorityClassName: cmp.Or(p.PriorityClassName, priority),
+		SecurityContext: &core.PodSecurityContext{RunAsNonRoot: ptr.To(true), RunAsUser: ptr.To(int64(1000)), RunAsGroup: ptr.To(int64(1000)), FSGroup: ptr.To(int64(1000)), SeccompProfile: &core.SeccompProfile{Type: core.SeccompProfileTypeRuntimeDefault}},
+		Volumes:         []core.Volume{{Name: "data", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{SizeLimit: &size}}}, {Name: "tmp", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{}}}},
+		Containers: []core.Container{{Name: "server", Image: s.Image, WorkingDir: "/data", Resources: s.Resources, Env: runtimeEnv(s, t, c, limit.Value()>>20),
+			Ports: []core.ContainerPort{{Name: "minecraft", ContainerPort: 25565}, {Name: "agent", ContainerPort: 9101}}, ReadinessProbe: probe("/readyz"), LivenessProbe: probe("/healthz"),
+			SecurityContext: &core.SecurityContext{AllowPrivilegeEscalation: ptr.To(false), ReadOnlyRootFilesystem: ptr.To(true), Capabilities: &core.Capabilities{Drop: []core.Capability{"ALL"}}},
+			VolumeMounts:    []core.VolumeMount{{Name: "data", MountPath: "/data"}, {Name: "tmp", MountPath: "/tmp"}},
+		}},
+	}}
+	pod.Annotations[podHash] = digest(pod.Spec)
+	return pod, nil
+}
+
+func owner(obj meta.Object, kind string) []meta.OwnerReference {
+	return []meta.OwnerReference{{APIVersion: api.GroupVersion.String(), Kind: kind, Name: obj.GetName(), UID: obj.GetUID(), Controller: ptr.To(true)}}
+}
