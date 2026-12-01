@@ -351,9 +351,9 @@ func (s *Service) UpdateServer(ctx context.Context, req *connect.Request[v1.Upda
 		return nil, invalid("too many membership changes")
 	}
 	scoped := scopedPersistent(identity(ctx))
-	membershipChange := len(msg.AddMemberUuids)+len(msg.RemoveMemberUuids) != 0
-	if scoped && (msg.DisplayName != nil || msg.Description != nil || len(msg.Settings) != 0 ||
-		len(msg.AddAdminMemberUuids)+len(msg.RemoveAdminMemberUuids) != 0) {
+	membershipChange := len(msg.AddMemberUuids)+len(msg.RemoveMemberUuids)+
+		len(msg.AddAdminMemberUuids)+len(msg.RemoveAdminMemberUuids) != 0
+	if scoped && (msg.DisplayName != nil || msg.Description != nil || len(msg.Settings) != 0) {
 		return nil, rpcError(connect.CodePermissionDenied, "that field cannot be updated from the server")
 	}
 
