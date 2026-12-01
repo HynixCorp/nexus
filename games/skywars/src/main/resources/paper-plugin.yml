@@ -2,7 +2,7 @@ name: NexusSkyWars
 version: '${version}'
 main: us.jcedeno.nexus.skywars.SkyWarsPlugin
 api-version: '26.3'
-description: SkyWars: island cages, chests, kits, void
+description: 'SkyWars: island cages, chests, kits, void'
 dependencies:
   server:
     NexusCore:

@@ -1,0 +1,50 @@
+package us.jcedeno.nexus.skywars;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+import us.jcedeno.nexus.skywars.SkyWarsSettings.LootMode;
+import us.jcedeno.nexus.skywars.SkyWarsSettings.Mode;
+
+class SkyWarsResourcesTest {
+    @Test
+    void packagedPaperDescriptorLoadsAsYaml() throws Exception {
+        var descriptor = resource("paper-plugin.yml");
+        assertThat(descriptor.getString("name")).isEqualTo("NexusSkyWars");
+        assertThat(descriptor.getString("api-version")).isEqualTo("26.3");
+        assertThat(descriptor.getBoolean("dependencies.server.NexusCore.required")).isTrue();
+    }
+
+    @Test
+    void selectsConfiguredModeLootAndSeedAndAppliesCapacity() throws Exception {
+        var settings = SkyWarsSettings.load(resource("config.yml"), Map.of(
+            "game.mode", "duos", "skywars.seed", "-9223372036854775808", "skywars.loot-mode", "insane"), 14);
+        assertThat(settings.mode()).isEqualTo(Mode.DOUBLES);
+        assertThat(settings.arena().spawnCount()).isEqualTo(8);
+        assertThat(settings.capacity()).isEqualTo(14);
+        assertThat(settings.lootMode()).isEqualTo(LootMode.INSANE);
+        assertThat(settings.seed()).isEqualTo(Long.MIN_VALUE);
+    }
+
+    @Test
+    void rejectsAStartThresholdAboveCapacity() throws Exception {
+        var defaults = resource("config.yml");
+        assertThatThrownBy(() -> SkyWarsSettings.load(defaults, Map.of("skywars.min-players.solo", "7"), 6))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("skywars.min-players.solo");
+    }
+
+    private YamlConfiguration resource(String name) throws Exception {
+        var yaml = new YamlConfiguration();
+        try (var input = getClass().getResourceAsStream("/" + name);
+             var reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+            yaml.load(reader);
+        }
+        return yaml;
+    }
+}

@@ -10,7 +10,7 @@ The owner of a `CUSTOM_GAME` server or a player with `nexus.skywars.host` can us
 
 ## Match rules
 
-- The default layout has 12 solo, 8 doubles, or 6 teams-of-four islands. Each spawn island has a glass cage and three chests. There are four side islands and four stronger chests on the center island by default. A numeric seed reproduces island positions, block palettes, and chest loot across all three stockings when the same configuration is used.
+- The default layout has 12 solo, 8 doubles, or 6 teams-of-four islands. Each spawn island has a glass cage and three chests. There are four side islands and four stronger chests on the center island by default. A fixed seed reproduces island positions, block palettes, and chest loot across all three stockings when the same configuration is used.
 - The event clock starts when cages open. Loot chests refill twice, including unopened chests. Sudden death then shrinks the border or raises the height at which the void eliminates players. If multiple teams remain at the time limit, the match is a draw.
 - Eggs and snowballs knock back opponents. A void elimination credits the last accepted attacker within the configured window, including projectile hits that caused no damage. Eliminated players can spectate while the match continues.
 - A surviving team wins as a group, including teammates eliminated earlier. The session reports `kills`, `deaths`, `wins`, `void_kills`, `arrows_hit`, and `chests_opened`. `chests_opened` counts distinct generated chests opened by each player. Reconnecting players retain their place during the disconnect grace period.
@@ -25,7 +25,7 @@ Set server overrides through `NEXUS_SETTINGS`. The plugin saves `config.yml`, `l
 | `game.max-players` | Island count × team size, capped by server capacity. Optional lower cap. |
 | `game.disconnect-grace-seconds`, `game.kill-credit-seconds`, `game.recycle-seconds` | 30, 10, 15 |
 | `skywars.loot-mode` | `normal` or `insane` |
-| `skywars.seed` | `random` or a signed 64-bit integer |
+| `skywars.seed` | `random` or a signed 64-bit integer. Quote fixed seeds in JSON overrides to preserve precision. |
 | `skywars.spawn-islands.{solo,doubles,teams-4}` | 12, 8, 6 |
 | `skywars.min-players.{solo,doubles,teams-4}` | 2 per mode |
 | `skywars.countdown-seconds` | 10 |
