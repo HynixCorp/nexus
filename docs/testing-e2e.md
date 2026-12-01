@@ -10,7 +10,7 @@ From the repository root, use Java 25, the Gradle wrapper and Python 3.9+ on mac
 python3 tools/bots/local.py fightclub
 ```
 
-The fixture builds the scenario's shaded plugins and the client CLI, and verifies the SHA-256 of Paper 26.3 build 273. It then starts an offline server on loopback with two bots by default. Pass `--bots N` (2–12) for a larger roster. `spectators` and `survival-moderation` always use at least three clients. Add `--built-plugins` to stage previously built shadow jars when another workstream is compiling. The JSON fixture metadata records the staged plugin SHA-256 values. Add `--teleport` to place opponents next to the first bot once combat starts, as a fallback when organic navigation is not the subject of the run.
+The fixture builds the scenario's shaded plugins and the client CLI, and verifies the SHA-256 of Paper 26.3 build 273. It then starts an offline server on loopback with two bots by default. Pass `--bots N` (2–12) for a larger roster. `spectators`, `survival-moderation` and `moderation` always use at least three clients. Add `--built-plugins` to stage previously built shadow jars when another workstream is compiling. The JSON fixture metadata records the staged plugin SHA-256 values. Add `--teleport` to place opponents next to the first bot once combat starts, as a fallback when organic navigation is not the subject of the run.
 
 A file lock (`tools/bots/build/local-e2e.lock`) serializes fixture runs within the checkout, including runs started by other agents. Each run creates a fresh temporary directory for worlds, plugins and configuration, and removes it after the processes exit. When unwinding, the fixture sends `stop` to Paper and `shutdown` to Velocity, and uses SIGTERM, then SIGKILL, only if the console does not answer. Paper bootstrap libraries and server downloads are reused from `tools/bots/build/`.
 
@@ -25,7 +25,7 @@ The script runs one fixture at a time within a shared time budget (default 3600 
 
 ### Proxy prerequisites
 
-For `proxy`, put `nats-server` on PATH or install it in the module's build directory. The fixture starts an isolated JetStream broker, Velocity with NexusProxy and modern forwarding, and one Paper lobby. The registry's control-plane endpoint is deliberately offline to exercise the static fallback lobby.
+For `proxy` and `moderation`, put `nats-server` on PATH or install it in the module's build directory. The fixture starts an isolated JetStream broker, Velocity with NexusProxy and modern forwarding, and one Paper server. For `proxy`, the registry's control-plane endpoint is deliberately offline to exercise the static fallback lobby. `moderation` also needs Go and `javac` (see [Moderation through the proxy](#moderation-through-the-proxy)).
 
 ```sh
 mkdir -p tools/bots/build/bin
@@ -55,7 +55,7 @@ The direct CLI has no server console. It performs no fixture setup (chests, plac
 | `uhc-host` | UHC | Custom game owned by `NexusBot01`, manual start, combat-log bodies, 90 s disconnect grace |
 | `survival`, `equipment`, `survival-moderation` | NexusSurvival | Persistent world owned by `NexusBot01`, standalone (no control plane) |
 | `lobby`, `proxy` | NexusLobby | Standalone lobby, plus Velocity and NATS for `proxy` |
-| `moderation` | — | Skipped with exit 77. See [Moderation through the proxy](#moderation-through-the-proxy). |
+| `moderation` | NexusCore only | Control plane in development mode, Velocity with moderation and a staff permission plugin. See [Moderation through the proxy](#moderation-through-the-proxy). |
 
 All game settings go through `NEXUS_SETTINGS`, with `game.mode=solo` and `game.recycle-seconds=3`. Minimum and maximum players follow `--bots`. Inherited `NEXUS_*` variables are removed so a fixture never reaches a real cluster. In `equipment`, the fixture's console places a chest containing an iron helmet and gives the bot a golden apple, a bow and arrows. For minigames, the fixture requires `Standalone match result for <game> (<N> players)` in the Paper log and a zero exit after recycle. For survival, it sends `stop` on the console and requires exit 0, the `RegionFile I/O tasks` line and no exception after `Stopping server`. Every fixture fails when the Paper log contains a Nexus plugin enable or disable error.
 
@@ -81,6 +81,8 @@ The built-ins are text files in `tools/bots/src/main/resources/scenarios/`. Supp
 | `move DX DY DZ`, `jump`, `look YAW PITCH`, `attack` | Relative movement, a jump arc, rotation, or one melee attack on the nearest player within 3 blocks |
 | `use SLOT`, `click SLOT`, `close` | Use a hotbar slot (0–8), left-click a synchronized menu slot, or close the menu |
 | `slot N TEXT` | Require the open menu's slot N name or lore to contain TEXT |
+| `absent SECONDS CHANNEL REGEX` | Require that the actor sees no match after its cursor for the whole window, for example chat that a mute blocked |
+| `pause SECONDS` | Wait up to 60 s while every expected client stays connected |
 | `submit TEXT` | Submit the open dialog with `value=TEXT` |
 | `fight SECONDS CHANNEL REGEX` | All bots navigate and attack until the winner pattern appears. Requires at least one melee hit from another player. |
 | `fight-to-spectator SECONDS` | All bots fight until one is in spectator mode, then make it the actor |
@@ -108,7 +110,7 @@ Any step fails when a bot that is not expected to be offline has disconnected. T
 | `equipment` | Chest menu, looting, equipping a helmet, eating a golden apple (absorption effect), shooting an arrow |
 | `lobby` | Sidebar, chat echo, `/link` graceful standalone message, play menu and mode queue, template dialog, paged and searchable server browser |
 | `proxy` | Login through Velocity modern forwarding, `/join` usage from NexusProxy, `/nexus info` from NexusCore |
-| `moderation` | Report, mute, kick and ban through Velocity. Skipped until the control plane can run without Kubernetes. |
+| `moderation` (3) | Paper `/report` category menu → `Report submitted`. A moderator's `/ban` of an admin is refused (`the target has equal or higher staff rank`) and the admin stays online. Chat reaches others before the mute; after `/mute`, Paper answers `You are muted` and the witness never receives the line. `/kick` disconnects and the player rejoins. `/ban` disconnects and the next login is refused with the reason. |
 
 ## Results · 2026-12-01
 
@@ -123,7 +125,7 @@ Java 25 on macOS, Paper `26.3-273`, Velocity `4.3.1-45`, MCProtocolLib `26.3-4`.
 | hungergames | FAIL | 204.1 | Bots never left their pedestals (correction loop). Deathmatch's border then eliminated both on the same tick: `[Game] Match drawn.` |
 | lobby | PASS | 46.3 | |
 | meetup | FAIL | 132.8 | Spawns about 125 blocks apart, `tracked=0`. No opponent was within tracking range to steer toward. |
-| moderation | SKIP | 0.2 | Control plane needs Kubernetes |
+| moderation | SKIP | 0.2 | Control plane needed Kubernetes. Runs since the development mode. See [Moderation through the proxy](#moderation-through-the-proxy). |
 | proxy | PASS | 40.7 | |
 | skywars | FAIL | 43.7 | After the cage opened, the client hovered more than 4.5 blocks above the chests |
 | spectators | PASS | 56.6 | |
@@ -142,7 +144,7 @@ Before the fixes, the previous agent's runs and the UHC agent also saw `lobby` a
 | hungergames | PASS | 68.8 | `[Game] Victory for NexusBot02!`, 51 melee hits |
 | lobby | PASS | 31.1 | `/link` → `Dashboard link codes are unavailable on this server.`, queue, 28-entry browser, search |
 | meetup | PASS | 56.7 | `[Game] Victory for NexusBot01!`, 13 melee hits after walking in from about 125 blocks apart |
-| moderation | SKIP | 0.2 | Control plane needs Kubernetes |
+| moderation | SKIP | 0.2 | Control plane needed Kubernetes. Runs since the development mode. |
 | proxy | PASS | 23.9 | Modern forwarding, `/join` usage, `/nexus info` |
 | skywars | PASS | 49.9 | Chest looting, bridging, `[SkyWars] Victory for NexusBot02!`, 38 melee hits |
 | spectators (3) | PASS | 57.9 | `NexusBot03 entered spectator mode`, picker teleport, `[Nexus] Winner: NexusBot02` |
@@ -156,33 +158,26 @@ Total 581 s. Every fixture passed the plugin lifecycle log check. All Paper, Vel
 
 ## Moderation through the proxy
 
-`moderation.scenario` (report, mute, kick and ban through Velocity) needs a running control plane. It cannot run in the isolated fixture today.
+`moderation` runs against the control plane's [development mode without Kubernetes](controlplane.md#development-mode-without-kubernetes). The fixture:
 
-Reproduction, with a JetStream broker on 127.0.0.1:14222 and a PKCS#8 Ed25519 key:
+1. Builds `controlplane`, `nexusctl` and `moderation-token` from `services/` into `tools/bots/build/bin/`, plus NexusCore and NexusProxy.
+2. Starts the JetStream broker, then `controlplane --kube=false --store=memory --static-catalog=deploy/helm/nexus/values.yaml --paper-moderation` on loopback with a fresh Ed25519 seed, and waits for `/readyz`.
+3. Mints the credentials: a `proxy:e2e` token for Velocity, a delegated `moderator:proxy/e2e` staff token, and for Paper a `server:e2e-paper` token bound to `server_uid=dev-e2e-paper`, the moderation-only shape issued to managed Paper workloads. No MinecraftServer has that UID, which the development mode accepts.
+4. Assigns profile roles with an admin token: `nexusctl players roles set NexusBot01 moderator` and `NexusBot03 admin`, by offline UUID.
+5. Starts Paper with NexusCore only (`NEXUS_SERVER_ID=e2e-paper`, `NEXUS_MODERATION_ENABLED=true`). Then it starts Velocity with NexusProxy, moderation enabled, the staff token, and `nexus-e2e-permissions`. That test-only plugin is compiled at fixture time from `tools/bots/fixtures/velocity-permissions/` against the Velocity jar. It grants `nexus.moderation.*` to the players in `E2E_STAFF_PLAYERS` (`NexusBot01`), because the fixture has no permission plugin.
+6. After the scenario, it requires the development-mode warning and no `ERROR` record in `controlplane.log`, which it saves with the other logs.
 
-```sh
-cd services && go build -o /tmp/controlplane ./cmd/controlplane
-env -u KUBECONFIG HOME=/tmp/empty-home /tmp/controlplane --store=memory --jwt-private-key-file=jwt.pem \
-  --nats-url=nats://127.0.0.1:14222 --addr=127.0.0.1:18080 --metrics-addr=127.0.0.1:19090
-# {"level":"ERROR","msg":"control plane stopped","error":"load Kubernetes configuration: invalid configuration:
-#  no configuration has been provided, try setting KUBERNETES_MASTER environment variable"}
-```
+The bots reach Paper through Velocity's static server list, because the chart's catalog has no MinecraftServer.
 
-`--store=memory` replaces only PostgreSQL. `start()` in `services/cmd/controlplane/main.go` always calls `kubernetes(cfg)`, which:
+### Results · 2026-12-01
 
-1. Loads a REST config (the failure above when no kubeconfig or in-cluster environment exists).
-2. Builds an informer cache for `ServerTemplate`, `MinecraftServer` and `ServerFleet` in `--namespace`. Without the CRDs the informers never sync, so `synced` stays false.
-3. Builds a coordination `Lease` for leader election. The catalog reconcile, `service.Run` and the extension workers, including `moderation.RunEvents` (punishment fan-out over NATS), start only under that lease.
+| Run | Result | Seconds | Evidence |
+| --- | --- | ---: | --- |
+| `moderation` (3), harness at `3d67af0` | PASS | 53.4 | `Report submitted.` · `the target has equal or higher staff rank` · `Issued mute for <uuid>` · `[Nexus] You are muted. Reason: release-smoke` with no witness copy in 3 s · `You were kicked. Reason: release-smoke`, rejoin · `You are banned. Reason: release-ban-check Duration: Permanent`, reconnect refused |
+| `proxy`, regression check | PASS | 17.9 | Modern forwarding, `/join` usage, `/nexus info` with the control plane offline |
+| `lobby`, regression check | PASS | 22.5 | Standalone lobby unchanged |
 
-Paper-side enforcement also needs a `server` token whose `server_uid` claim matches a live `MinecraftServer`, and those tokens are minted by the MinecraftServer informer. A loopback fixture therefore needs a Kubernetes API, the CRDs and a CR, even though ModerationService itself only needs the store, the bus and the verification key.
-
-**Proposed minimal dev mode, for the control-plane owners.** No change has been made in `services/`.
-
-- `--kube=false` (or `NEXUS_KUBE=false`), allowed only with `--store=memory`. Skip `kubernetes(cfg)` and leader election. Treat the instance as the only leader, so `synced` is true and `service.Run`, `extensions.start` and `moderation.RunEvents` start immediately.
-- `--static-catalog=<dir>`: load `ServerTemplate` (and optionally `MinecraftServer`) YAML into a controller-runtime fake client (`fake.NewClientBuilder().WithScheme(scheme).WithObjects(...)`). That lets `UseCatalogCache`, `ReconcileCatalog` and the read paths work, while lifecycle writes go to the in-memory client.
-- In that mode, have `controlplane token --role server --subject server:<id>` accept a static server ID without a `server_uid`, or seed the matching `MinecraftServer` from the static catalog so issued tokens verify.
-
-With that mode, the fixture would start NATS, the control plane (`--kube=false --store=memory --paper-moderation`), Velocity with `NEXUS_CONTROLPLANE_URL`, `NEXUS_TOKEN` (role `proxy`) and `NEXUS_MODERATION_STAFF_TOKEN` (role `moderator`), and Paper with a `server` token. The existing `moderation.scenario` would then run unchanged. An interim alternative that needs no `services/` change is to start `envtest`'s kube-apiserver and etcd from the fixture, apply `deploy/helm/nexus/crds/` and a `MinecraftServer`, and pass `--kubeconfig`. That costs about 100 MB of binaries and roughly 10 s of startup.
+The control plane logged only the development-mode warning and the unset `NEXUS_S3_BUCKET` notice at WARN. Every RPC, including `SetPlayerRoles`, `TouchProfile`, `ListServers`, moderation calls and the refused rank check, completed without an `ERROR` record. All processes stopped and the temporary directory was removed. `tools/bots/release-smoke.sh` runs every built-in scenario, so it now runs `moderation` instead of reporting `SKIP`.
 
 ## Findings
 
@@ -196,6 +191,7 @@ With that mode, the fixture would start NATS, the control plane (`--kube=false -
 | 6 | servers/survival | Not reproduced | Console `stop` at survival shutdown was reported to raise an exception, and one run exited 143. Fresh runs: console `stop` with two players online, `stop` within a second of a settings save, SIGTERM with players online, and SIGTERM with an empty server. Every variant shut down cleanly: plugins disabled, players saved, worlds and `RegionFile I/O tasks` completed, no exception. Console stops exited 0 in 1.3–1.4 s. Status 143 is SIGTERM semantics, not an error. The JVM exits with 128+15 after running Paper's shutdown hook, and `local.py` maps its own SIGTERM to 143. An outer timeout (agent tool limit, release budget, Ctrl-C) explains the 143 run. The fixture now unwinds with console `stop` first. |
 | 7 | servers/survival | Open, low risk (code review) | `ConfigWriter.close()` calls `ExecutorService.shutdown()` without `awaitTermination`. A settings write submitted just before shutdown can race JVM exit and be lost or leave a `settings-*.tmp`. A `persist()` after `onDisable` would throw `RejectedExecutionException`. Suggested fix: `shutdown()` followed by `awaitTermination(5, SECONDS)` in `onDisable`, with a warning on timeout. Not observed in runs. |
 | 8 | games/uhc | Resolved | The earlier `IllegalArgumentException: Plugin (NexusUHC) cannot be disabled` from `DefaultSpectatorService.sync` during `UhcMatch.close` no longer reproduces. The `uhc`, `uhc-host` and `spectators` fixtures passed the plugin lifecycle log check. |
-| 9 | servers/survival | Not testable standalone | The managed roster's read-only view (**Members and admins are read-only here** for admins, **Change members and admins** for the owner) is shown only when `api.standalone()` is false, which requires `GetServer` from a control plane. In standalone mode only the owner sees the roster, and it is editable. This depends on the same control-plane dev mode. |
+| 9 | servers/survival | Not testable standalone | The managed roster's read-only view (**Members and admins are read-only here** for admins, **Change members and admins** for the owner) is shown only when `api.standalone()` is false, which requires `GetServer` from a control plane. In standalone mode only the owner sees the roster, and it is editable. Now unblocked: the control plane's development mode can seed a Persistent MinecraftServer and answer `GetServer` for a bound token. No scenario covers it yet. |
 | 10 | games/meetup | Note | `meetup.border-radius` is clamped to 100–150. A test fixture cannot shrink the arena, so Meetup always exercises roughly 60 blocks of walking per bot. |
 | 11 | games/hungergames | Note | With `deathmatch-players` at 4 or more and two tributes, deathmatch starts as soon as grace ends. Players who stay still are eliminated by the border on the same tick, and the documented draw follows. This is expected but makes idle-bot failures look like game results. |
+| 12 | proxy/velocity | Open, cosmetic | Staff confirmations name the target by UUID, for example `Issued mute for 827a9d10-dcdb-3541-b7fb-fc63105384cf.`, even when the command used an online player's name. `ModerationCommands.issue` passes the resolved UUID as `<player>`. The username would be clearer. |
