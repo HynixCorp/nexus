@@ -1,0 +1,7 @@
+name: NexusCore
+version: '${version}'
+main: us.jcedeno.nexus.core.NexusCorePlugin
+api-version: '26.3'
+description: Nexus network core (GUIs, sidebar, commands, i18n, platform bridge)
+authors: [ jcedeno ]
+load: STARTUP

@@ -1,0 +1,144 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "google/protobuf/timestamp.proto";
+import "nexus/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+message Server {
+  // Stable id, DNS-label safe, e.g. "srv-7f3k2m9q". Also the MinecraftServer CR name.
+  string id = 1;
+  // Unique human slug used for the dedicated hostname: <slug>.<play-domain>.
+  string slug = 2;
+  string display_name = 3;
+  string description = 4;
+  ServerKind kind = 5;
+  // "lobby", "uhc", "meetup", "hungergames", "skywars", "fightclub", "survival", ...
+  string game_type = 6;
+  string template_id = 7;
+  Visibility visibility = 8;
+  // Empty for network-owned servers.
+  string owner_uuid = 9;
+  repeated string member_uuids = 10;
+  // All hostnames routed to this server (dedicated + verified custom domains).
+  repeated string hostnames = 11;
+  ServerPhase phase = 12;
+  GameState game_state = 13;
+  // Pod address reachable from proxies. Empty unless phase is READY/DRAINING.
+  Address address = 14;
+  int32 online_players = 15;
+  int32 max_players = 16;
+  string region = 17;
+  string motd = 18;
+  Resources resources = 19;
+  // Free-form game settings (e.g. "uhc.scenarios" = "cutclean,timber", "teams.size" = "2").
+  map<string, string> settings = 20;
+  repeated string tags = 21;
+  google.protobuf.Timestamp created_at = 22;
+  google.protobuf.Timestamp last_active_at = 23;
+  // For fleet-managed servers.
+  string fleet = 24;
+}
+
+message CreateServerRequest {
+  string template_id = 1;
+  string display_name = 2;
+  // Optional; generated from display_name when empty. Must be unique.
+  string slug = 3;
+  Visibility visibility = 4;
+  map<string, string> settings = 5;
+  string region = 6;
+  // Player performing the action (set by lobby on behalf of a player). Empty for admin/system.
+  string actor_uuid = 7;
+  string description = 8;
+}
+message CreateServerResponse { Server server = 1; }
+
+message GetServerRequest { string id = 1; }
+message GetServerResponse { Server server = 1; }
+
+message ListServersRequest {
+  repeated ServerKind kinds = 1;
+  repeated string game_types = 2;
+  // Only servers visible to this player (public + owned + member). Empty = no player filter.
+  string viewer_uuid = 3;
+  // Only servers owned by this player.
+  string owner_uuid = 4;
+  repeated ServerPhase phases = 5;
+  bool public_only = 6;
+  string search = 7;
+  PageRequest page = 8;
+  // "players_desc" (default), "created_desc", "name_asc".
+  string order_by = 9;
+}
+message ListServersResponse {
+  repeated Server servers = 1;
+  string next_page_token = 2;
+}
+
+message UpdateServerRequest {
+  string id = 1;
+  string actor_uuid = 2;
+  optional string display_name = 3;
+  optional string description = 4;
+  optional Visibility visibility = 5;
+  optional string motd = 6;
+  // Merged into existing settings; empty value deletes a key.
+  map<string, string> settings = 7;
+  repeated string add_member_uuids = 8;
+  repeated string remove_member_uuids = 9;
+}
+message UpdateServerResponse { Server server = 1; }
+
+// Wake a hibernated/stopped server (idempotent). Returns immediately; watch lifecycle events.
+message StartServerRequest { string id = 1; string actor_uuid = 2; string reason = 3; }
+message StartServerResponse { Server server = 1; }
+
+// Gracefully stop (persistent: hibernate to S3; ephemeral: terminate).
+message StopServerRequest { string id = 1; string actor_uuid = 2; string reason = 3; }
+message StopServerResponse { Server server = 1; }
+
+message DeleteServerRequest { string id = 1; string actor_uuid = 2; }
+message DeleteServerResponse {}
+
+// Proxy hot path: resolve the hostname a client typed to a server.
+message ResolveHostRequest {
+  string hostname = 1;
+  // True when called for a status ping (may trigger a wake if the server allows wake-on-ping).
+  bool is_ping = 2;
+  // True when called for a login attempt (always wakes a hibernated server the player may access).
+  bool is_login = 3;
+  string player_uuid = 4;
+}
+message ResolveHostResponse {
+  // Unset when the hostname is unknown (proxy falls back to the lobby).
+  Server server = 1;
+  // True when this call triggered (or a previous call already triggered) a wake.
+  bool waking = 2;
+  // Rough boot ETA for UX.
+  int32 estimated_ready_seconds = 3;
+  // When non-empty the proxy must deny the connection with this (MiniMessage) reason.
+  string deny_reason = 4;
+}
+
+message AddCustomDomainRequest { string id = 1; string actor_uuid = 2; string hostname = 3; }
+message AddCustomDomainResponse {
+  // Owner must create TXT `_nexus-verify.<hostname>` with this value and CNAME to the dedicated host.
+  string verification_token = 1;
+  string cname_target = 2;
+}
+
+service ServerService {
+  rpc CreateServer(CreateServerRequest) returns (CreateServerResponse);
+  rpc GetServer(GetServerRequest) returns (GetServerResponse);
+  rpc ListServers(ListServersRequest) returns (ListServersResponse);
+  rpc UpdateServer(UpdateServerRequest) returns (UpdateServerResponse);
+  rpc StartServer(StartServerRequest) returns (StartServerResponse);
+  rpc StopServer(StopServerRequest) returns (StopServerResponse);
+  rpc DeleteServer(DeleteServerRequest) returns (DeleteServerResponse);
+  rpc ResolveHost(ResolveHostRequest) returns (ResolveHostResponse);
+  rpc AddCustomDomain(AddCustomDomainRequest) returns (AddCustomDomainResponse);
+}

@@ -1,0 +1,38 @@
+rootProject.name = "nexus"
+
+pluginManagement {
+    includeBuild("build-logic")
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+    repositories {
+        mavenCentral()
+        maven("https://repo.papermc.io/repository/maven-public/") { name = "papermc" }
+    }
+}
+
+plugins {
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
+// ---- Shared platform libraries -------------------------------------------------
+include(":platform:protocol")   // Generated protobuf messages (contract with Go services)
+include(":platform:client")     // Pure-Java control-plane / agent / NATS clients (no Minecraft deps)
+include(":platform:paper-core") // "nexus-core" Paper plugin: GUIs, sidebar, commands, i18n, agent bridge
+include(":platform:game-api")   // Minigame framework (shaded into each game plugin)
+
+// ---- Edge ----------------------------------------------------------------------
+include(":proxy:velocity")      // Velocity plugin: dynamic registry, host routing, wake-on-join
+
+// ---- Servers -------------------------------------------------------------------
+include(":lobby")
+include(":games:uhc")
+include(":games:meetup")
+include(":games:hungergames")
+include(":games:skywars")
+include(":games:fightclub")

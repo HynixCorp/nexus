@@ -1,0 +1,11 @@
+name: NexusMeetup
+version: '${version}'
+main: us.jcedeno.nexus.meetup.MeetupPlugin
+api-version: '26.3'
+description: UHC Meetup: instant small-border UHC fights with random kits
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true

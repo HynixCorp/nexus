@@ -1,0 +1,11 @@
+name: NexusUHC
+version: '${version}'
+main: us.jcedeno.nexus.uhc.UhcPlugin
+api-version: '26.3'
+description: Ultra Hardcore: teams, scatter, scenarios, border, host tools
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true

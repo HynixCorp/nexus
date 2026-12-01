@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "nexus/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+// A blueprint players/staff can create servers from (mirrors the ServerTemplate CRD + plan rules).
+message Template {
+  string id = 1;              // e.g. "survival-vanilla", "uhc-custom", "skywars-custom"
+  string display_name = 2;
+  string description = 3;
+  ServerKind kind = 4;
+  string game_type = 5;
+  // Bukkit Material name used as the lobby GUI icon, e.g. "GOLDEN_APPLE".
+  string icon = 6;
+  Resources default_resources = 7;
+  int32 default_max_players = 8;
+  repeated TemplateOption options = 9;
+  // Minimum plan id required ("free", "plus", "pro").
+  string required_plan = 10;
+  bool player_creatable = 11;
+}
+
+message TemplateOption {
+  string key = 1;             // settings key, e.g. "uhc.scenarios"
+  string display_name = 2;
+  string description = 3;
+  // "bool" | "int" | "string" | "enum" | "multi_enum"
+  string type = 4;
+  string default_value = 5;
+  repeated string choices = 6;
+  int32 min = 7;
+  int32 max = 8;
+}
+
+message ListTemplatesRequest { string viewer_uuid = 1; bool player_creatable_only = 2; }
+message ListTemplatesResponse { repeated Template templates = 1; }
+
+service TemplateService {
+  rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse);
+}

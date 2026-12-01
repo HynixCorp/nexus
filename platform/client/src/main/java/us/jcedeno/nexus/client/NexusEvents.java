@@ -1,0 +1,42 @@
+package us.jcedeno.nexus.client;
+
+import com.google.protobuf.Message;
+import com.google.protobuf.Parser;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import us.jcedeno.nexus.proto.v1.PlayerLocation;
+import us.jcedeno.nexus.proto.v1.ServerHeartbeatEvent;
+
+/** NATS event bus for the subjects/buckets documented in events.proto. Handlers run on NATS threads. */
+public interface NexusEvents extends AutoCloseable {
+    String SUBJECT_SERVER_LIFECYCLE = "nexus.server.lifecycle";
+    String SUBJECT_SERVER_HEARTBEAT_PREFIX = "nexus.server.heartbeat.";
+    String SUBJECT_PLAYER_ASSIGN = "nexus.player.assign";
+    String SUBJECT_PLAYER_MESSAGE = "nexus.player.message";
+    String SUBJECT_BROADCAST = "nexus.broadcast";
+    String SUBJECT_PARTY_PREFIX = "nexus.party.";
+    String KV_SERVERS = "nexus_servers";
+    String KV_PLAYERS = "nexus_players";
+
+    void publish(String subject, Message message);
+
+    <M extends Message> Subscription subscribe(String subject, Parser<M> parser, Consumer<M> handler);
+
+    Optional<ServerHeartbeatEvent> serverStatus(String serverId);
+
+    /** Snapshot of all live servers from the nexus_servers KV bucket. */
+    CompletableFuture<java.util.List<ServerHeartbeatEvent>> allServerStatuses();
+
+    void putPlayerLocation(PlayerLocation location);
+
+    Optional<PlayerLocation> playerLocation(String uuid);
+
+    @Override
+    void close();
+
+    interface Subscription extends AutoCloseable {
+        @Override
+        void close();
+    }
+}

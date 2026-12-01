@@ -1,0 +1,11 @@
+name: NexusLobby
+version: '${version}'
+main: us.jcedeno.nexus.lobby.LobbyPlugin
+api-version: '26.3'
+description: Nexus lobby (server browser, server creation, minigame selector)
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true

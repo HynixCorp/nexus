@@ -1,0 +1,11 @@
+name: NexusFightClub
+version: '${version}'
+main: us.jcedeno.nexus.fightclub.FightClubPlugin
+api-version: '26.3'
+description: FightClub: round-based arena PvP inspired by Epicube
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true

@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "google/protobuf/timestamp.proto";
+import "nexus/v1/agent.proto";
+import "nexus/v1/common.proto";
+import "nexus/v1/server.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+// ---------------------------------------------------------------------------
+// NATS event contract. Payloads are binary protobuf. Subjects:
+//
+//   nexus.server.lifecycle            ServerLifecycleEvent   (control plane -> all)
+//   nexus.server.heartbeat.<id>       ServerHeartbeatEvent   (agent -> all, every 5s)
+//   nexus.player.assign               PlayerAssignmentEvent  (matchmaker/lobby -> proxies)
+//   nexus.player.message              PlayerMessageEvent     (any -> proxies)
+//   nexus.broadcast                   BroadcastEvent         (any -> proxies)
+//   nexus.party.<party_id>            PartyEvent             (control plane -> proxies)
+//
+// JetStream KV buckets:
+//   nexus_servers   key=<server id>     value=ServerHeartbeatEvent (TTL 30s)
+//   nexus_players   key=<player uuid>   value=PlayerLocation       (TTL 60s, refreshed by proxy)
+// ---------------------------------------------------------------------------
+
+message ServerLifecycleEvent {
+  Server server = 1;
+  ServerPhase previous_phase = 2;
+  google.protobuf.Timestamp at = 3;
+  // "created" | "phase_changed" | "updated" | "deleted"
+  string change = 4;
+}
+
+message ServerHeartbeatEvent {
+  string server_id = 1;
+  InstanceHeartbeat heartbeat = 2;
+  Address address = 3;
+  google.protobuf.Timestamp at = 4;
+  ServerKind kind = 5;
+  string game_type = 6;
+  string fleet = 7;
+  string region = 8;
+}
+
+message PlayerAssignmentEvent {
+  repeated PlayerRef players = 1;
+  string server_id = 2;
+  Address address = 3;
+  string ticket_id = 4;
+  // Optional chat line shown before sending (MiniMessage).
+  string message = 5;
+}
+
+message PlayerMessageEvent {
+  repeated string player_uuids = 1;
+  string minimessage = 2;
+}
+
+message BroadcastEvent {
+  string minimessage = 1;
+  // Empty = network wide.
+  repeated string server_ids = 2;
+}
+
+message PartyEvent {
+  string party_id = 1;
+  string type = 2; // "invite" | "join" | "leave" | "disband" | "warp"
+  PlayerRef actor = 3;
+  repeated string member_uuids = 4;
+  string target_server_id = 5;
+}
+
+message PlayerLocation {
+  PlayerRef player = 1;
+  string proxy_id = 2;
+  string server_id = 3;
+  google.protobuf.Timestamp at = 4;
+}

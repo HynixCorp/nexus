@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "google/protobuf/timestamp.proto";
+import "nexus/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+message PlayerProfile {
+  string uuid = 1;
+  string name = 2;
+  string plan = 3; // "free" | "plus" | "pro"
+  repeated string roles = 4; // "admin", "moderator", "host", ...
+  string locale = 5;
+  google.protobuf.Timestamp first_seen = 6;
+  google.protobuf.Timestamp last_seen = 7;
+  int32 owned_servers = 8;
+  int32 max_owned_servers = 9;
+}
+
+message GetProfileRequest { string uuid = 1; }
+message GetProfileResponse { PlayerProfile profile = 1; }
+
+// Called by the proxy on login (upsert name/last_seen).
+message TouchProfileRequest { PlayerRef player = 1; string proxy_id = 2; string locale = 3; }
+message TouchProfileResponse { PlayerProfile profile = 1; }
+
+message StatEntry { string key = 1; int64 value = 2; }
+message PlayerStats { string uuid = 1; string game_type = 2; repeated StatEntry stats = 3; }
+
+message GetStatsRequest { string uuid = 1; string game_type = 2; }
+message GetStatsResponse { PlayerStats stats = 1; }
+
+message LeaderboardRequest { string game_type = 1; string stat_key = 2; int32 limit = 3; }
+message LeaderboardEntry { PlayerRef player = 1; int64 value = 2; int32 rank = 3; }
+message LeaderboardResponse { repeated LeaderboardEntry entries = 1; }
+
+message Party { string id = 1; PlayerRef leader = 2; repeated PlayerRef members = 3; }
+message GetPartyRequest { string player_uuid = 1; }
+message GetPartyResponse { Party party = 1; }
+message InviteToPartyRequest { string leader_uuid = 1; PlayerRef invitee = 2; }
+message InviteToPartyResponse { Party party = 1; }
+message AcceptPartyInviteRequest { string player_uuid = 1; string party_id = 2; }
+message AcceptPartyInviteResponse { Party party = 1; }
+message LeavePartyRequest { string player_uuid = 1; }
+message LeavePartyResponse {}
+
+service PlayerService {
+  rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
+  rpc TouchProfile(TouchProfileRequest) returns (TouchProfileResponse);
+  rpc GetStats(GetStatsRequest) returns (GetStatsResponse);
+  rpc Leaderboard(LeaderboardRequest) returns (LeaderboardResponse);
+  rpc GetParty(GetPartyRequest) returns (GetPartyResponse);
+  rpc InviteToParty(InviteToPartyRequest) returns (InviteToPartyResponse);
+  rpc AcceptPartyInvite(AcceptPartyInviteRequest) returns (AcceptPartyInviteResponse);
+  rpc LeaveParty(LeavePartyRequest) returns (LeavePartyResponse);
+}

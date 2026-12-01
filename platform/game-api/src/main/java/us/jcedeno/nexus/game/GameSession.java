@@ -1,0 +1,52 @@
+package us.jcedeno.nexus.game;
+
+import java.time.Duration;
+import java.util.Collection;
+import java.util.Optional;
+import java.util.UUID;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+import us.jcedeno.nexus.game.participant.Participant;
+import us.jcedeno.nexus.game.phase.Phase;
+import us.jcedeno.nexus.game.spectator.SpectatorService;
+import us.jcedeno.nexus.game.team.TeamService;
+import us.jcedeno.nexus.proto.v1.GameState;
+
+/**
+ * One match running on this server. Created by {@link GameBootstrap}; owns the phase state machine,
+ * participants, teams and spectators, and keeps the platform informed (GameState, open slots,
+ * match result, shutdown request) through nexus-core's {@code ServerStatus}.
+ */
+public interface GameSession {
+    Plugin plugin();
+    GameDefinition definition();
+    /** Active queue mode ("solo", "duos", ...) resolved from server settings key "game.mode". */
+    String mode();
+
+    GameState state();
+    Phase currentPhase();
+    /** Exit the current phase and enter {@code next} (main thread only). */
+    void transition(Phase next);
+    /** Ticks since the current phase started (20/s). */
+    long phaseTicks();
+
+    Collection<Participant> participants();
+    Collection<Participant> alive();
+    Optional<Participant> participant(UUID uuid);
+    /** Adds a joining player as participant (WAITING/STARTING) or spectator (IN_GAME). */
+    Participant join(Player player);
+    void eliminate(Participant participant, EliminationCause cause);
+
+    TeamService teams();
+    SpectatorService spectators();
+
+    /** Declare winners, report the match result + stats, fire GameEndEvent and enter ENDING. */
+    void end(Collection<Participant> winners);
+    /** Ask the platform to recycle this server after {@code delay} (sends remaining players to lobby). */
+    void recycle(Duration delay);
+
+    /** Per-player stat delta accumulated into the MatchResult ("kills", "wins", "deaths", ...). */
+    void stat(UUID player, String key, long delta);
+
+    enum EliminationCause { KILLED, ENVIRONMENT, DISCONNECTED, DISQUALIFIED, FORFEIT }
+}

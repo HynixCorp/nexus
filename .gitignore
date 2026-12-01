@@ -1,0 +1,33 @@
+# Gradle / Java
+.gradle/
+build/
+!**/src/**/build/
+out/
+*.class
+.kotlin/
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+.DS_Store
+# Paper/Velocity dev runs
+run/
+**/run/
+# Go
+services/bin/
+*.test
+coverage.out
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.example.tfvars
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig*

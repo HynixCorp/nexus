@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "nexus/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+// ---------------------------------------------------------------------------
+// AgentLocalService is served by `nexus-agent` on 127.0.0.1:9100 inside every
+// game pod (Connect protocol). The nexus-core Paper plugin is its only client.
+// When NEXUS_SERVER_ID is unset (local dev) nexus-core runs in standalone mode.
+// ---------------------------------------------------------------------------
+
+message ServerIdentity {
+  string server_id = 1;
+  ServerKind kind = 2;
+  string game_type = 3;
+  string template_id = 4;
+  string region = 5;
+  int32 max_players = 6;
+  map<string, string> settings = 7;
+  string owner_uuid = 8;
+  string display_name = 9;
+  // Control plane base URL + scoped token for plugins that call the API directly (lobby).
+  string controlplane_url = 10;
+  string controlplane_token = 11;
+  string nats_url = 12;
+  string fleet = 13;
+}
+
+message IdentifyRequest {}
+message IdentifyResponse { ServerIdentity identity = 1; }
+
+message InstanceHeartbeat {
+  repeated PlayerRef players = 1;
+  int32 max_players = 2;
+  GameState game_state = 3;
+  double tps = 4;
+  double mspt = 5;
+  // Players allowed to join right now (0 when IN_GAME and spectators disabled).
+  int32 open_slots = 6;
+  // Free-form, shown in lobby browser (e.g. "map" = "Classic", "mode" = "duos").
+  map<string, string> metadata = 7;
+}
+message HeartbeatRequest { InstanceHeartbeat heartbeat = 1; }
+message HeartbeatResponse {
+  // Set when the platform asks the server to drain (e.g. hibernation or scale-down).
+  bool drain_requested = 1;
+}
+
+message MatchResult {
+  string game_type = 1;
+  string mode = 2;
+  repeated PlayerRef winners = 3;
+  repeated PlayerRef participants = 4;
+  int64 duration_seconds = 5;
+  // Per-player stat deltas, keyed by player uuid.
+  map<string, StatDeltas> stats = 6;
+}
+message StatDeltas { map<string, int64> deltas = 1; }
+
+message ReportMatchResultRequest { MatchResult result = 1; }
+message ReportMatchResultResponse {}
+
+// Game finished / server wants to be recycled. Agent stops the JVM after `delay_seconds`.
+message RequestShutdownRequest { string reason = 1; int32 delay_seconds = 2; }
+message RequestShutdownResponse {}
+
+service AgentLocalService {
+  rpc Identify(IdentifyRequest) returns (IdentifyResponse);
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  rpc ReportMatchResult(ReportMatchResultRequest) returns (ReportMatchResultResponse);
+  rpc RequestShutdown(RequestShutdownRequest) returns (RequestShutdownResponse);
+}
