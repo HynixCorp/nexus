@@ -1,6 +1,6 @@
 # NexusSurvival
 
-Open **/server** or **/srv** inside a persistent world. The home screen shows the join address, player count, JVM uptime, TPS, average tick time, heap usage, hosting plan and idle policy. Click the invite tile, then the chat link to copy the address into Minecraft. The dashboard tile opens a configured HTTPS account or upgrade page.
+Open **/server** or **/srv** inside a persistent world. The home screen shows the join address, player count, JVM uptime, TPS, average tick time, heap usage and idle policy. Click the invite tile, then the chat link to copy the address into Minecraft. The hosting plan tile displays a plan when projected in the server or runtime settings and opens the configured HTTPS dashboard.
 
 ## Access
 
@@ -24,7 +24,7 @@ Owners and admins receive Paper permission attachments for `minecraft.command.ga
 - **Chat filter hook** consults a Bukkit `ServicesManager` provider implementing `us.jcedeno.nexus.survival.ChatFilter`. Providers must support async invocations. With no provider, normal Paper chat continues.
 - **Visibility**, **MOTD**, membership and admin delegation call `UpdateServer` with the acting player's UUID. Owners control the roster. The plugin applies access changes from the confirmed server response. If the control plane restricts admin delegation to lobby credentials, use **My Servers → Members & whitelist** in the lobby.
 - On managed startup, the plugin attempts to migrate legacy UUIDs in `roles.admins` that are still members. It clears entries confirmed in the directory and entries whose membership has ended. If the world credential lacks permission to migrate them, the pending UUIDs remain in `roles.admins` and the server logs where to promote them. Standalone worlds keep local member and admin lists and use them for private admission.
-- The plugin configuration lives at `/data/plugins/NexusSurvival/config.yml` in a pod. Set `play-domain` (e.g. `play.example.com`) and `dashboard-url`. `slug` and `plan` provide optional fallbacks when platform data is unavailable. The agent snapshots these files with the world. Text overrides belong in `plugins/NexusSurvival/lang/en_US.yml`. Run `/link` in the lobby to sign in to the website with a Minecraft link code.
+- The plugin configuration lives at `/data/plugins/NexusSurvival/config.yml` in a pod. Set `play-domain` (e.g. `play.example.com`) and `dashboard-url`. Set `slug` for a fallback join address or `plan` to label a standalone world's plan. Managed worlds use the projected `plan` setting when available. The agent snapshots these files with the world. Text overrides belong in `plugins/NexusSurvival/lang/en_US.yml`. Run `/link` in the lobby to sign in to the website with a Minecraft link code.
 
 ## Sleep, restore and backups
 
@@ -38,7 +38,6 @@ Use Java 25 and run `./gradlew :servers:survival:build`, then `./gradlew :server
 
 ## Promotion candidates / platform requests
 
-1. Permit the existing admin membership fields in `ServerService.UpdateServer` when a persistent server's scoped credential targets its own server and the actor matches the stored owner. This enables in-world delegation and automatic migration of legacy co-owners.
-2. Include `nexus-survival.jar` alongside `nexus-core.jar` in the runtime image and the persistent survival template's plugin list.
-3. Add `AgentLocalService.RequestBackup(RequestBackupRequest{request_id}) -> RequestBackupResponse{operation_id}` behind an owner-authorized platform action. Have the agent deduplicate and serialize requests with periodic and shutdown snapshots and own the flush. This would support **Back up now**. A standalone Paper flush cannot produce an S3 snapshot, so the current menu omits this action.
-4. Expose the latest snapshot reference (key, size and creation time) and an optional boot restore duration on `ServerIdentity` or a read-only agent status RPC. The existing CR annotation is not normally projected into the JVM.
+1. Include `nexus-survival.jar` alongside `nexus-core.jar` in the runtime image and the persistent survival template's plugin list.
+2. Add `AgentLocalService.RequestBackup(RequestBackupRequest{request_id}) -> RequestBackupResponse{operation_id}` behind an owner-authorized platform action. Have the agent deduplicate and serialize requests with periodic and shutdown snapshots and own the flush. This would support **Back up now**. A standalone Paper flush cannot produce an S3 snapshot, so the current menu omits this action.
+3. Expose the latest snapshot reference (key, size and creation time) and an optional boot restore duration on `ServerIdentity` or a read-only agent status RPC. The existing CR annotation is not normally projected into the JVM.

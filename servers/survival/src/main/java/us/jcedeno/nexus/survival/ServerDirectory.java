@@ -27,8 +27,6 @@ final class ServerDirectory {
     private boolean migrating;
     private boolean migrationBlocked;
     private volatile Roles roles;
-    private String plan;
-    private UUID planOwner;
 
     ServerDirectory(SurvivalPlugin plugin) {
         this.plugin = plugin;
@@ -46,7 +44,6 @@ final class ServerDirectory {
             initial.addAllAdminMemberUuids(savedAdmins.stream().map(UUID::toString).toList());
         }
         confirmed = initial.addAllMemberUuids(members.stream().map(UUID::toString).toList()).build();
-        plan = config.getString("plan", "");
         refreshRoles();
     }
 
@@ -62,7 +59,13 @@ final class ServerDirectory {
     Roles roles() { return roles; }
     Server confirmed() { return confirmed; }
     Server display() { return preview == null ? confirmed : preview; }
-    String plan() { return plan; }
+
+    String plan() {
+        String projected = confirmed.getSettingsOrDefault("plan", "");
+        if (!projected.isBlank()) return projected;
+        return plugin.api.context().setting("plan").filter(value -> !value.isBlank()).orElseGet(() ->
+            plugin.api.standalone() ? plugin.getConfig().getString("plan", "") : "");
+    }
 
     String hostname() {
         Server server = display();
@@ -127,15 +130,6 @@ final class ServerDirectory {
             if (started != revision || failure != null || !sameServer(record)) return;
             accept(record);
             migrateAdmins(record);
-            UUID owner = roles.owner();
-            if (owner != null && !owner.equals(planOwner)) {
-                planOwner = owner;
-                Schedulers.onMain(plugin, call(() -> plugin.api.controlPlane().getProfile(owner.toString())), (profile, error) -> {
-                    if (!owner.equals(planOwner)) return;
-                    if (error == null) plan = profile.getPlan();
-                    else planOwner = null;
-                });
-            }
         });
     }
 

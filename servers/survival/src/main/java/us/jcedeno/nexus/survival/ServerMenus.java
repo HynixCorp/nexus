@@ -70,8 +70,13 @@ final class ServerMenus {
             }, value(p, directory.hostname()));
             tile(v, 14, Material.ENDER_CHEST, "backups", null, snapshot(p),
                 plugin.msg(p, plugin.api.standalone() ? "local-world" : "backup-policy"));
-            tile(v, 16, Material.EMERALD, "plan", () -> dashboard(p), value(p, directory.plan()),
-                plugin.msg(p, dashboardUrl().isPresent() ? "upgrade" : "no-dashboard"));
+            String plan = directory.plan();
+            boolean dashboardConfigured = dashboardUrl().isPresent();
+            var planLore = new ArrayList<Component>();
+            if (!plan.isBlank()) planLore.add(value(p, plan));
+            planLore.add(plugin.msg(p, dashboardConfigured ? "upgrade" : "no-dashboard"));
+            tile(v, 16, Material.EMERALD, "plan", dashboardConfigured ? () -> dashboard(p) : null,
+                planLore.toArray(Component[]::new));
             if (plugin.admin(p)) {
                 tile(v, 20, Material.COMPARATOR, "settings", () -> settings(p));
                 tile(v, 24, Material.IRON_BARS, "bans", () -> roster(p, true, 0));

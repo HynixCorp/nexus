@@ -17,7 +17,7 @@ survival:
   backup-policy: "<gray>The agent saves a snapshot at hibernation."
   local-world: "<gray>Standalone worlds are stored on disk."
   plan: "<primary>Hosting plan"
-  upgrade: "<green>Open your hosting dashboard"
+  upgrade: "<green>Manage your plan on the web dashboard"
   no-dashboard: "<gray>Dashboard link unavailable"
   settings: "<primary>World settings"
   members: "<primary>Members and admins"

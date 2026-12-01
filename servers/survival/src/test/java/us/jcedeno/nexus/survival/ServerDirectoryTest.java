@@ -48,7 +48,6 @@ class ServerDirectoryTest {
         when(plugin.admin(actor)).thenReturn(true);
         when(plugin.getLogger()).thenReturn(mock(Logger.class));
         when(actor.getUniqueId()).thenReturn(owner);
-        when(client.getProfile(owner.toString())).thenReturn(new CompletableFuture<>());
         directory = new ServerDirectory(plugin);
     }
 
@@ -176,5 +175,19 @@ class ServerDirectoryTest {
         assertThat(RestoreNotice.seconds(prefix + "\"backup\"} 2.1")).isEmpty();
         assertThat(RestoreNotice.seconds(prefix + "\"restore\"} 3.8\n")).hasValue(4);
         assertThat(RestoreNotice.seconds(prefix + "\"restore\"} NaN")).isEmpty();
+    }
+
+    @Test void readsPlanWhenProjectedAndSkipsTheUnavailableProfileRpc() {
+        config.set("plan", "standalone");
+        when(client.getServer("alpha")).thenReturn(CompletableFuture.completedFuture(record));
+        directory.refresh();
+        assertThat(directory.plan()).isEmpty();
+        when(plugin.api.context().setting("plan")).thenReturn(Optional.of("plus"));
+        assertThat(directory.plan()).isEqualTo("plus");
+        when(client.getServer("alpha")).thenReturn(CompletableFuture.completedFuture(record.toBuilder()
+            .putSettings("plan", "pro").build()));
+        directory.refresh();
+        assertThat(directory.plan()).isEqualTo("pro");
+        verify(client, never()).getProfile(anyString());
     }
 }

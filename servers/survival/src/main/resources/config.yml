@@ -4,6 +4,7 @@ play-domain: play.example.com
 slug: ""
 # HTTPS account or plans page. Empty hides the upgrade link.
 dashboard-url: ""
+# Optional plan label for standalone development.
 plan: ""
 refresh-seconds: 30
 # Managed pods override this value with NEXUS_IDLE_TIMEOUT_SECONDS. Zero disables notices.
