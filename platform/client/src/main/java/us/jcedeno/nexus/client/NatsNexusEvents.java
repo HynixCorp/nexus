@@ -15,6 +15,7 @@ import io.nats.client.api.KeyValueOperation;
 import io.nats.client.api.KeyValueWatcher;
 import io.nats.client.impl.NatsKeyValueWatchSubscription;
 import java.io.IOException;
+import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -33,11 +34,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 import us.jcedeno.nexus.proto.v1.PlayerLocation;
 import us.jcedeno.nexus.proto.v1.ServerHeartbeatEvent;
 
 /** Protobuf NATS transport with a local JetStream server status cache. */
 public final class NatsNexusEvents implements NexusEvents {
+    /** Broker login the control plane issues to one managed server. */
+    private static final Pattern PER_SERVER_USER = Pattern.compile("nexus-server-[a-z0-9]([a-z0-9-]*[a-z0-9])?");
     private static final Duration SERVER_TTL = Duration.ofSeconds(30);
     private static final Logger LOGGER = Logger.getLogger(NatsNexusEvents.class.getName());
     private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1,
@@ -73,11 +77,34 @@ public final class NatsNexusEvents implements NexusEvents {
         worker.scheduleWithFixedDelay(this::maintain, 0, 3, TimeUnit.SECONDS);
     }
 
-    private static Options.Builder optionsForUrls(String urls) {
+    static Options.Builder optionsForUrls(String urls) {
         String[] servers = Arrays.stream(urls.split(",")).map(String::strip).filter(url -> !url.isEmpty())
             .toArray(String[]::new);
         if (servers.length == 0) throw new IllegalArgumentException("At least one NATS URL is required");
-        return new Options.Builder().servers(servers).maxReconnects(-1).connectionTimeout(Duration.ofSeconds(1));
+        var options = new Options.Builder().servers(servers).maxReconnects(-1).connectionTimeout(Duration.ofSeconds(1));
+        String inboxPrefix = perServerInboxPrefix(servers);
+        if (inboxPrefix != null) options.inboxPrefix(inboxPrefix);
+        return options;
+    }
+
+    /**
+     * Returns the reply inbox prefix for a per-server broker login, or {@code null} for any other
+     * credentials. The broker lets a {@code nexus-server-<id>} login subscribe to replies only
+     * under {@code _INBOX.nexus-server-<id>.}, so requests and key-value watches must use it.
+     */
+    static String perServerInboxPrefix(String... servers) {
+        for (String server : servers) {
+            String credentials;
+            try {
+                credentials = URI.create(server).getUserInfo();
+            } catch (IllegalArgumentException malformed) {
+                continue;
+            }
+            if (credentials == null) continue;
+            String user = credentials.split(":", 2)[0];
+            if (PER_SERVER_USER.matcher(user).matches()) return "_INBOX." + user + ".";
+        }
+        return null;
     }
 
     @Override
