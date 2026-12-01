@@ -99,7 +99,7 @@ final class DefaultGameSession implements GameSession, Listener {
         return p.state() == State.ALIVE || p.state() == State.DISCONNECTED;
     }
 
-    private void tick() {
+    void tick() {
         tick++;
         for (var p : List.copyOf(roster.values())) {
             if (p.state != State.DISCONNECTED || p.deadline > tick || ended) continue;
