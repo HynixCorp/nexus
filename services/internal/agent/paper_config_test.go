@@ -51,6 +51,38 @@ func TestRenderPaperGolden(t *testing.T) {
 	}
 }
 
+func TestRenderPaperWhitelistDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		kind     pb.ServerKind
+		existing string
+		want     string
+	}{
+		{"lobby forced off", pb.ServerKind_SERVER_KIND_LOBBY, "white-list=true\nenforce-whitelist=true\n", "false"},
+		{"minigame forced off", pb.ServerKind_SERVER_KIND_MINIGAME, "white-list=true\n", "false"},
+		{"persistent first boot off", pb.ServerKind_SERVER_KIND_PERSISTENT, "", "false"},
+		{"persistent keeps owner choice", pb.ServerKind_SERVER_KIND_PERSISTENT, "white-list=true\n", "true"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := testRoot(t)
+			if tc.existing != "" {
+				testWrite(t, dir, "server.properties", tc.existing)
+			}
+			cfg := Config{Identity: &pb.ServerIdentity{ServerId: "test", Kind: tc.kind, MaxPlayers: 8}, VelocitySecret: "012345"}
+			if err := renderPaper(dir, cfg); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(filepath.Join(dir.Name(), "server.properties"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(raw), "white-list="+tc.want+"\n") {
+				t.Fatalf("white-list want %s in:\n%s", tc.want, raw)
+			}
+		})
+	}
+}
+
 func TestRenderPaperRejectsInvalidForwardingSecret(t *testing.T) {
 	for _, secret := range []string{"", " padded", "padded ", "two\nlines", "two\rlines"} {
 		cfg := Config{Identity: &pb.ServerIdentity{ServerId: "test"}, VelocitySecret: secret}
@@ -125,7 +157,7 @@ func TestJVMArguments(t *testing.T) {
 	cfg := Config{MemoryMB: 1024, Identity: &pb.ServerIdentity{Settings: map[string]string{}}}
 	cmd := []string{"java", "-jar", "/opt/nexus/paper.jar", "--nogui"}
 	args := javaArguments(cfg, cmd)
-	if !slices.Contains(args, "-Xmx819m") || !slices.Contains(args, "-XX:+UseG1GC") || !slices.Equal(args[len(args)-3:], cmd[1:]) {
+	if !slices.Contains(args, "-Xmx768m") || !slices.Contains(args, "-XX:+UseG1GC") || !slices.Equal(args[len(args)-3:], cmd[1:]) {
 		t.Fatalf("unexpected default args %v", args)
 	}
 	cfg.Identity.Settings["gc"] = "ZGC"

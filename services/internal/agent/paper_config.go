@@ -118,6 +118,11 @@ func renderProperties(data *os.Root, cfg Config, profile paperProfile, managed, 
 		{"simulation-distance", strconv.Itoa(profile.simulation), !persistent},
 		{"spawn-protection", "0", false},
 		{"enable-rcon", "false", false},
+		// Paper generates white-list=true with an empty whitelist, which refuses every proxied player.
+		// Ephemeral managed servers never whitelist; persistent worlds default to off but keep the owner's
+		// choice (the survival plugin toggles it at runtime and Paper persists it here).
+		{"white-list", "false", managed && !persistent},
+		{"enforce-whitelist", "false", managed && !persistent},
 	} {
 		if _, exists := props.Get(entry.key); !exists || entry.force {
 			if _, _, err := props.Set(entry.key, entry.value); err != nil {
