@@ -16,6 +16,7 @@ import (
 type ChallengeStore interface {
 	Put(ctx context.Context, key string, value []byte, now, expires time.Time) (bool, error)
 	Take(ctx context.Context, key string, now time.Time) ([]byte, error)
+	AllowToken(ctx context.Context, key string, now time.Time, interval time.Duration, burst int) (bool, error)
 	Allow(ctx context.Context, key string, now time.Time, window time.Duration, limit int) (bool, error)
 }
 
@@ -73,6 +74,23 @@ func (s *MemoryStore) Allow(_ context.Context, key string, now time.Time, window
 	}
 	record.count++
 	s.values[key] = record
+	return true, nil
+}
+
+// AllowToken advances the time at which a client bucket will be full by one token interval.
+func (s *MemoryStore) AllowToken(_ context.Context, key string, now time.Time, interval time.Duration, burst int) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prune(now)
+	full := s.values[key].expires
+	if full.Before(now) {
+		full = now
+	}
+	full = full.Add(interval)
+	if full.After(now.Add(time.Duration(burst) * interval)) {
+		return false, nil
+	}
+	s.values[key] = challenge{expires: full}
 	return true, nil
 }
 
@@ -138,6 +156,14 @@ func (s *PostgresStore) Allow(ctx context.Context, key string, now time.Time, wi
 		count = CASE WHEN web_auth_challenges.expires_at <= $3 THEN 1 ELSE web_auth_challenges.count + 1 END,
 		expires_at = CASE WHEN web_auth_challenges.expires_at <= $3 THEN $2 ELSE web_auth_challenges.expires_at END
 		WHERE web_auth_challenges.expires_at <= $3 OR web_auth_challenges.count < $4`, key, now.Add(window), now, limit)
+	return tag.RowsAffected() > 0, err
+}
+
+// AllowToken serializes token consumption across replicas with a single conditional upsert.
+func (s *PostgresStore) AllowToken(ctx context.Context, key string, now time.Time, interval time.Duration, burst int) (bool, error) {
+	tag, err := s.db.Exec(ctx, `INSERT INTO web_auth_challenges(key, expires_at) VALUES($1, $2)
+        ON CONFLICT(key) DO UPDATE SET expires_at = greatest($3, web_auth_challenges.expires_at) + $4::bigint * interval '1 microsecond'
+        WHERE web_auth_challenges.expires_at <= $5`, key, now.Add(interval), now, interval.Microseconds(), now.Add(time.Duration(burst-1)*interval))
 	return tag.RowsAffected() > 0, err
 }
 

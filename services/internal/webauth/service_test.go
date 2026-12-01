@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -269,5 +271,50 @@ func TestLinkCodeAndSession(t *testing.T) {
 				t.Fatalf("session survived logout: %v", err)
 			}
 		})
+	}
+}
+
+func TestAnonymousClientIsolation(t *testing.T) {
+	s, _ := testService(t, "http://unused.invalid")
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	s.trustedProxies = []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
+	client := authClient(t, s)
+	start := func(ip, agent string) error {
+		req := connect.NewRequest(&v1.BeginMicrosoftLoginRequest{})
+		req.Header().Set("X-Forwarded-For", ip)
+		req.Header().Set("User-Agent", agent)
+		_, err := client.BeginMicrosoftLogin(t.Context(), req)
+		return err
+	}
+	redeem := func(ip, code string) error {
+		req := connect.NewRequest(&v1.RedeemLinkCodeRequest{Code: code})
+		req.Header().Set("X-Forwarded-For", ip)
+		_, err := client.RedeemLinkCode(t.Context(), req)
+		return err
+	}
+	for i := range 130 {
+		err := start("192.0.2.1", strconv.Itoa(i))
+		if (i < 12 && err != nil) || (i >= 12 && connect.CodeOf(err) != connect.CodeResourceExhausted) {
+			t.Fatalf("start %d: %v", i, err)
+		}
+		err = redeem("192.0.2.1", "bad")
+		if (i < 8 && connect.CodeOf(err) != connect.CodeInvalidArgument) || (i >= 8 && connect.CodeOf(err) != connect.CodeResourceExhausted) {
+			t.Fatalf("redeem %d: %v", i, err)
+		}
+	}
+	if err := start("192.0.2.2", "browser"); err != nil {
+		t.Fatal(err)
+	}
+	if err := redeem("192.0.2.2", "AAAAAA"); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatal(err)
+	}
+	now = now.Add(8 * time.Second)
+	if err := start("192.0.2.1", "browser"); err != nil {
+		t.Fatal(err)
+	}
+	header := http.Header{"X-Forwarded-For": []string{"192.0.2.2"}}
+	if ip := s.clientIP("192.0.2.1:9999", header); ip != "192.0.2.1" {
+		t.Fatalf("untrusted forwarding accepted: %s", ip)
 	}
 }

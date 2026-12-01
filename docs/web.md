@@ -32,6 +32,7 @@ Set `NEXUS_WEB_ORIGIN=http://localhost:5173` on the API. The browser always send
 | `VITE_NEXUS_MOCK` | Vite dev server | Defaults to seeded data. Set `false` for the real API. Production builds always use the real API. |
 | `NEXUS_DEV_CONTROLPLANE_URL` | Vite dev server | Proxy target. Defaults to `http://localhost:8080`. |
 | `NEXUS_WEB_ORIGIN` | Go | Exact browser origin without a trailing slash. Production requires HTTPS. |
+| `NEXUS_WEB_TRUSTED_PROXY_CIDRS` | Go | Comma-separated CIDRs of trusted reverse proxies that append or replace X-Forwarded-For. Defaults to the TCP peer. Configure every trusted hop to distinguish clients behind an ingress. |
 | `NEXUS_WEB_JWT_PRIVATE_KEY_FILE` | Go startup wiring | Suggested variable for the web Ed25519 signing key. Use a separate key from service credentials and share it across serving instances. The auth constructor receives this key explicitly. |
 | `NEXUS_MICROSOFT_CLIENT_ID`, `NEXUS_MICROSOFT_CLIENT_SECRET` | Go | Both enable Microsoft sign-in. Leave both empty for link-code-only sign-in. |
 | `NEXUS_STRIPE_ENABLED` | Go | Boolean flag, defaults to false. |
@@ -42,7 +43,8 @@ Set `NEXUS_WEB_ORIGIN=http://localhost:5173` on the API. The browser always send
 
 - Register a personal Microsoft accounts app as a **Web** application. The redirect URI is exactly `<NEXUS_WEB_ORIGIN>/auth/microsoft/callback`. The Go service requests Xbox sign-in scope, binds OAuth state to the browser's short-lived cookie, and uses S256 PKCE and the server-side client secret. It exchanges the Microsoft token for an Xbox user token, an XSTS token and a Minecraft access token, then reads the Minecraft Java profile. Nexus keeps the Minecraft UUID and name in the session and discards all provider tokens. The Microsoft/Xbox sequence follows [Microsoft's Xbox site sign-in documentation](https://learn.microsoft.com/en-us/gaming/gdk/docs/services/fundamentals/s2s-auth-calls/service-authentication/live-website-authentication).
 - New third-party Java game-service integrations may require Mojang approval for their client ID. Check the [Java Edition Game Service API Review process](https://help.minecraft.net/hc/es-es/articles/16254801392141-New-Java-Edition-Game-Service-API-Review-or-Application-Process).
-- The future lobby `/link` command calls `CreateLinkCode` with the connected player's verified UUID and name and a lobby bearer credential. Show the code privately to that player. Codes are six unambiguous characters and expire after five minutes. Redemption is atomic and limited across the API. The package also permits a trusted proxy to issue a code for its own connected player. Production needs the lobby command or equivalent proxy wiring to issue codes.
+- Run `/link` in the lobby to get a private, six-character code for the connected Minecraft account. Enter it on the dashboard within five minutes. Redemption atomically consumes the code. A trusted proxy can also issue codes for connected players.
+- Microsoft login starts and link-code redemptions each have a token bucket per client IP (burst 12, one token every five seconds). Requests with a User-Agent also share a narrower per-IP/browser bucket (burst eight, one token every 7.5 seconds). Malformed and expired code attempts use client tokens. The global ceilings are 120 starts and 60 valid-format redemption attempts per minute. PostgreSQL shares the counters across replicas.
 - The browser receives a 30-minute Ed25519 JWT with `sub=player:<uuid>`, `role=player`, `iat` and `exp` in an HTTP-only, host-only, SameSite=Lax cookie. In HTTPS the cookie also has Secure and the `__Host-` prefix. Connect mutations use same-origin POSTs. Logout clears the browser cookie. A copied session token expires on its original schedule.
 - Configure recurring Plus and Pro prices and enable subscription updates and cancellation in the Stripe customer portal. Existing subscribers use that portal for billing and plan changes. Register an HTTPS **snapshot event** webhook at `/webhooks/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and `customer.subscription.{created,updated,deleted,paused,resumed}`. The handler verifies the raw body signature and reconciles current Stripe subscription state for the bound player and customer. An active or trialing subscription with a configured price grants its plan. If no eligible subscription remains, the Stripe-managed entitlement returns to Free. Checkout redirects display status. The webhook writes the entitlement. See [Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create) and [webhook signature handling](https://docs.stripe.com/events/manage-webhook-endpoints#signature-errors).
 
@@ -129,6 +131,7 @@ server {
   location ^~ /nexus.v1. {
     proxy_pass http://nexus-controlplane:8080;
     proxy_http_version 1.1;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   }
 
   location = /webhooks/stripe {
