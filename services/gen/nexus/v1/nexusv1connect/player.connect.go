@@ -55,6 +55,11 @@ const (
 	// PlayerServiceLeavePartyProcedure is the fully-qualified name of the PlayerService's LeaveParty
 	// RPC.
 	PlayerServiceLeavePartyProcedure = "/nexus.v1.PlayerService/LeaveParty"
+	// PlayerServiceSetPlayerRolesProcedure is the fully-qualified name of the PlayerService's
+	// SetPlayerRoles RPC.
+	PlayerServiceSetPlayerRolesProcedure = "/nexus.v1.PlayerService/SetPlayerRoles"
+	// PlayerServiceListStaffProcedure is the fully-qualified name of the PlayerService's ListStaff RPC.
+	PlayerServiceListStaffProcedure = "/nexus.v1.PlayerService/ListStaff"
 )
 
 // PlayerServiceClient is a client for the nexus.v1.PlayerService service.
@@ -67,6 +72,8 @@ type PlayerServiceClient interface {
 	InviteToParty(context.Context, *connect.Request[v1.InviteToPartyRequest]) (*connect.Response[v1.InviteToPartyResponse], error)
 	AcceptPartyInvite(context.Context, *connect.Request[v1.AcceptPartyInviteRequest]) (*connect.Response[v1.AcceptPartyInviteResponse], error)
 	LeaveParty(context.Context, *connect.Request[v1.LeavePartyRequest]) (*connect.Response[v1.LeavePartyResponse], error)
+	SetPlayerRoles(context.Context, *connect.Request[v1.SetPlayerRolesRequest]) (*connect.Response[v1.SetPlayerRolesResponse], error)
+	ListStaff(context.Context, *connect.Request[v1.ListStaffRequest]) (*connect.Response[v1.ListStaffResponse], error)
 }
 
 // NewPlayerServiceClient constructs a client for the nexus.v1.PlayerService service. By default, it
@@ -128,6 +135,18 @@ func NewPlayerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(playerServiceMethods.ByName("LeaveParty")),
 			connect.WithClientOptions(opts...),
 		),
+		setPlayerRoles: connect.NewClient[v1.SetPlayerRolesRequest, v1.SetPlayerRolesResponse](
+			httpClient,
+			baseURL+PlayerServiceSetPlayerRolesProcedure,
+			connect.WithSchema(playerServiceMethods.ByName("SetPlayerRoles")),
+			connect.WithClientOptions(opts...),
+		),
+		listStaff: connect.NewClient[v1.ListStaffRequest, v1.ListStaffResponse](
+			httpClient,
+			baseURL+PlayerServiceListStaffProcedure,
+			connect.WithSchema(playerServiceMethods.ByName("ListStaff")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -141,6 +160,8 @@ type playerServiceClient struct {
 	inviteToParty     *connect.Client[v1.InviteToPartyRequest, v1.InviteToPartyResponse]
 	acceptPartyInvite *connect.Client[v1.AcceptPartyInviteRequest, v1.AcceptPartyInviteResponse]
 	leaveParty        *connect.Client[v1.LeavePartyRequest, v1.LeavePartyResponse]
+	setPlayerRoles    *connect.Client[v1.SetPlayerRolesRequest, v1.SetPlayerRolesResponse]
+	listStaff         *connect.Client[v1.ListStaffRequest, v1.ListStaffResponse]
 }
 
 // GetProfile calls nexus.v1.PlayerService.GetProfile.
@@ -183,6 +204,16 @@ func (c *playerServiceClient) LeaveParty(ctx context.Context, req *connect.Reque
 	return c.leaveParty.CallUnary(ctx, req)
 }
 
+// SetPlayerRoles calls nexus.v1.PlayerService.SetPlayerRoles.
+func (c *playerServiceClient) SetPlayerRoles(ctx context.Context, req *connect.Request[v1.SetPlayerRolesRequest]) (*connect.Response[v1.SetPlayerRolesResponse], error) {
+	return c.setPlayerRoles.CallUnary(ctx, req)
+}
+
+// ListStaff calls nexus.v1.PlayerService.ListStaff.
+func (c *playerServiceClient) ListStaff(ctx context.Context, req *connect.Request[v1.ListStaffRequest]) (*connect.Response[v1.ListStaffResponse], error) {
+	return c.listStaff.CallUnary(ctx, req)
+}
+
 // PlayerServiceHandler is an implementation of the nexus.v1.PlayerService service.
 type PlayerServiceHandler interface {
 	GetProfile(context.Context, *connect.Request[v1.GetProfileRequest]) (*connect.Response[v1.GetProfileResponse], error)
@@ -193,6 +224,8 @@ type PlayerServiceHandler interface {
 	InviteToParty(context.Context, *connect.Request[v1.InviteToPartyRequest]) (*connect.Response[v1.InviteToPartyResponse], error)
 	AcceptPartyInvite(context.Context, *connect.Request[v1.AcceptPartyInviteRequest]) (*connect.Response[v1.AcceptPartyInviteResponse], error)
 	LeaveParty(context.Context, *connect.Request[v1.LeavePartyRequest]) (*connect.Response[v1.LeavePartyResponse], error)
+	SetPlayerRoles(context.Context, *connect.Request[v1.SetPlayerRolesRequest]) (*connect.Response[v1.SetPlayerRolesResponse], error)
+	ListStaff(context.Context, *connect.Request[v1.ListStaffRequest]) (*connect.Response[v1.ListStaffResponse], error)
 }
 
 // NewPlayerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -250,6 +283,18 @@ func NewPlayerServiceHandler(svc PlayerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(playerServiceMethods.ByName("LeaveParty")),
 		connect.WithHandlerOptions(opts...),
 	)
+	playerServiceSetPlayerRolesHandler := connect.NewUnaryHandler(
+		PlayerServiceSetPlayerRolesProcedure,
+		svc.SetPlayerRoles,
+		connect.WithSchema(playerServiceMethods.ByName("SetPlayerRoles")),
+		connect.WithHandlerOptions(opts...),
+	)
+	playerServiceListStaffHandler := connect.NewUnaryHandler(
+		PlayerServiceListStaffProcedure,
+		svc.ListStaff,
+		connect.WithSchema(playerServiceMethods.ByName("ListStaff")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/nexus.v1.PlayerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PlayerServiceGetProfileProcedure:
@@ -268,6 +313,10 @@ func NewPlayerServiceHandler(svc PlayerServiceHandler, opts ...connect.HandlerOp
 			playerServiceAcceptPartyInviteHandler.ServeHTTP(w, r)
 		case PlayerServiceLeavePartyProcedure:
 			playerServiceLeavePartyHandler.ServeHTTP(w, r)
+		case PlayerServiceSetPlayerRolesProcedure:
+			playerServiceSetPlayerRolesHandler.ServeHTTP(w, r)
+		case PlayerServiceListStaffProcedure:
+			playerServiceListStaffHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -307,4 +356,12 @@ func (UnimplementedPlayerServiceHandler) AcceptPartyInvite(context.Context, *con
 
 func (UnimplementedPlayerServiceHandler) LeaveParty(context.Context, *connect.Request[v1.LeavePartyRequest]) (*connect.Response[v1.LeavePartyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.PlayerService.LeaveParty is not implemented"))
+}
+
+func (UnimplementedPlayerServiceHandler) SetPlayerRoles(context.Context, *connect.Request[v1.SetPlayerRolesRequest]) (*connect.Response[v1.SetPlayerRolesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.PlayerService.SetPlayerRoles is not implemented"))
+}
+
+func (UnimplementedPlayerServiceHandler) ListStaff(context.Context, *connect.Request[v1.ListStaffRequest]) (*connect.Response[v1.ListStaffResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.PlayerService.ListStaff is not implemented"))
 }

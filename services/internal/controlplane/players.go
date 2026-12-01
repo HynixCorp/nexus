@@ -66,7 +66,11 @@ func (s *Service) TouchProfile(ctx context.Context, req *connect.Request[v1.Touc
 		}
 		now := timestamppb.New(s.now())
 		if !found {
-			current = &v1.PlayerProfile{Uuid: player.Uuid, Plan: "free", Locale: "en_US", FirstSeen: now}
+			current = &v1.PlayerProfile{Uuid: player.Uuid, Plan: "free", Locale: "en_US"}
+		}
+		if current.FirstSeen == nil {
+			// Also covers a profile created ahead of the first login, by a role or plan grant.
+			current.FirstSeen = now
 		}
 		current.Name = cmp.Or(player.Name, current.Name)
 		current.Locale = cmp.Or(locale, current.Locale)

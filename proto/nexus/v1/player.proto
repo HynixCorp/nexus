@@ -47,6 +47,39 @@ message AcceptPartyInviteResponse { Party party = 1; }
 message LeavePartyRequest { string player_uuid = 1; }
 message LeavePartyResponse {}
 
+// Replaces the network roles on a player's profile. The caller is an operator
+// credential (`admin:<name>`) or a signed-in player whose profile has the
+// "admin" role. Only an operator credential may grant or remove "admin", or
+// change a player who currently holds it.
+message SetPlayerRolesRequest {
+  string uuid = 1;
+  // The complete new role set: "admin", "moderator", "host". Empty removes every role.
+  repeated string roles = 2;
+  // Optional note kept in the audit log. Never published.
+  string reason = 3;
+}
+message SetPlayerRolesResponse { PlayerProfile profile = 1; }
+
+message StaffMember {
+  string uuid = 1;
+  // Last known Minecraft name. Empty until the player first joins.
+  string name = 2;
+  // Highest role first: "admin", "moderator", then the remaining roles.
+  repeated string roles = 3;
+  google.protobuf.Timestamp last_seen = 4;
+  // When and by whom the roles were last changed. `updated_by` is the signed
+  // principal ("admin:<name>" or "player:<uuid>"). Unset for roles that predate the audit log.
+  google.protobuf.Timestamp updated_at = 5;
+  string updated_by = 6;
+}
+
+// Lists every player holding at least one role. Same callers as SetPlayerRoles.
+message ListStaffRequest {
+  // Optional: only players holding this role.
+  string role = 1;
+}
+message ListStaffResponse { repeated StaffMember staff = 1; }
+
 service PlayerService {
   rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
   rpc TouchProfile(TouchProfileRequest) returns (TouchProfileResponse);
@@ -56,4 +89,6 @@ service PlayerService {
   rpc InviteToParty(InviteToPartyRequest) returns (InviteToPartyResponse);
   rpc AcceptPartyInvite(AcceptPartyInviteRequest) returns (AcceptPartyInviteResponse);
   rpc LeaveParty(LeavePartyRequest) returns (LeavePartyResponse);
+  rpc SetPlayerRoles(SetPlayerRolesRequest) returns (SetPlayerRolesResponse);
+  rpc ListStaff(ListStaffRequest) returns (ListStaffResponse);
 }

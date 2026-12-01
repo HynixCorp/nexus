@@ -1115,6 +1115,294 @@ func (*LeavePartyResponse) Descriptor() ([]byte, []int) {
 	return file_nexus_v1_player_proto_rawDescGZIP(), []int{20}
 }
 
+// Replaces the network roles on a player's profile. The caller is an operator
+// credential (`admin:<name>`) or a signed-in player whose profile has the
+// "admin" role. Only an operator credential may grant or remove "admin", or
+// change a player who currently holds it.
+type SetPlayerRolesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Uuid  string                 `protobuf:"bytes,1,opt,name=uuid,proto3" json:"uuid,omitempty"`
+	// The complete new role set: "admin", "moderator", "host". Empty removes every role.
+	Roles []string `protobuf:"bytes,2,rep,name=roles,proto3" json:"roles,omitempty"`
+	// Optional note kept in the audit log. Never published.
+	Reason        string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPlayerRolesRequest) Reset() {
+	*x = SetPlayerRolesRequest{}
+	mi := &file_nexus_v1_player_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPlayerRolesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPlayerRolesRequest) ProtoMessage() {}
+
+func (x *SetPlayerRolesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_player_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPlayerRolesRequest.ProtoReflect.Descriptor instead.
+func (*SetPlayerRolesRequest) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_player_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *SetPlayerRolesRequest) GetUuid() string {
+	if x != nil {
+		return x.Uuid
+	}
+	return ""
+}
+
+func (x *SetPlayerRolesRequest) GetRoles() []string {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
+}
+
+func (x *SetPlayerRolesRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type SetPlayerRolesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Profile       *PlayerProfile         `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPlayerRolesResponse) Reset() {
+	*x = SetPlayerRolesResponse{}
+	mi := &file_nexus_v1_player_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPlayerRolesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPlayerRolesResponse) ProtoMessage() {}
+
+func (x *SetPlayerRolesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_player_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPlayerRolesResponse.ProtoReflect.Descriptor instead.
+func (*SetPlayerRolesResponse) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_player_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *SetPlayerRolesResponse) GetProfile() *PlayerProfile {
+	if x != nil {
+		return x.Profile
+	}
+	return nil
+}
+
+type StaffMember struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Uuid  string                 `protobuf:"bytes,1,opt,name=uuid,proto3" json:"uuid,omitempty"`
+	// Last known Minecraft name. Empty until the player first joins.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Highest role first: "admin", "moderator", then the remaining roles.
+	Roles    []string               `protobuf:"bytes,3,rep,name=roles,proto3" json:"roles,omitempty"`
+	LastSeen *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=last_seen,json=lastSeen,proto3" json:"last_seen,omitempty"`
+	// When and by whom the roles were last changed. `updated_by` is the signed
+	// principal ("admin:<name>" or "player:<uuid>"). Unset for roles that predate the audit log.
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	UpdatedBy     string                 `protobuf:"bytes,6,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StaffMember) Reset() {
+	*x = StaffMember{}
+	mi := &file_nexus_v1_player_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StaffMember) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StaffMember) ProtoMessage() {}
+
+func (x *StaffMember) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_player_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StaffMember.ProtoReflect.Descriptor instead.
+func (*StaffMember) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_player_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *StaffMember) GetUuid() string {
+	if x != nil {
+		return x.Uuid
+	}
+	return ""
+}
+
+func (x *StaffMember) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *StaffMember) GetRoles() []string {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
+}
+
+func (x *StaffMember) GetLastSeen() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastSeen
+	}
+	return nil
+}
+
+func (x *StaffMember) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+func (x *StaffMember) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+// Lists every player holding at least one role. Same callers as SetPlayerRoles.
+type ListStaffRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Optional: only players holding this role.
+	Role          string `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListStaffRequest) Reset() {
+	*x = ListStaffRequest{}
+	mi := &file_nexus_v1_player_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListStaffRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListStaffRequest) ProtoMessage() {}
+
+func (x *ListStaffRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_player_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListStaffRequest.ProtoReflect.Descriptor instead.
+func (*ListStaffRequest) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_player_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ListStaffRequest) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+type ListStaffResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Staff         []*StaffMember         `protobuf:"bytes,1,rep,name=staff,proto3" json:"staff,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListStaffResponse) Reset() {
+	*x = ListStaffResponse{}
+	mi := &file_nexus_v1_player_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListStaffResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListStaffResponse) ProtoMessage() {}
+
+func (x *ListStaffResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_player_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListStaffResponse.ProtoReflect.Descriptor instead.
+func (*ListStaffResponse) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_player_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *ListStaffResponse) GetStaff() []*StaffMember {
+	if x != nil {
+		return x.Staff
+	}
+	return nil
+}
+
 var File_nexus_v1_player_proto protoreflect.FileDescriptor
 
 const file_nexus_v1_player_proto_rawDesc = "" +
@@ -1187,7 +1475,26 @@ const file_nexus_v1_player_proto_rawDesc = "" +
 	"\x11LeavePartyRequest\x12\x1f\n" +
 	"\vplayer_uuid\x18\x01 \x01(\tR\n" +
 	"playerUuid\"\x14\n" +
-	"\x12LeavePartyResponse2\xf2\x04\n" +
+	"\x12LeavePartyResponse\"Y\n" +
+	"\x15SetPlayerRolesRequest\x12\x12\n" +
+	"\x04uuid\x18\x01 \x01(\tR\x04uuid\x12\x14\n" +
+	"\x05roles\x18\x02 \x03(\tR\x05roles\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"K\n" +
+	"\x16SetPlayerRolesResponse\x121\n" +
+	"\aprofile\x18\x01 \x01(\v2\x17.nexus.v1.PlayerProfileR\aprofile\"\xde\x01\n" +
+	"\vStaffMember\x12\x12\n" +
+	"\x04uuid\x18\x01 \x01(\tR\x04uuid\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
+	"\x05roles\x18\x03 \x03(\tR\x05roles\x127\n" +
+	"\tlast_seen\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\blastSeen\x129\n" +
+	"\n" +
+	"updated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\x06 \x01(\tR\tupdatedBy\"&\n" +
+	"\x10ListStaffRequest\x12\x12\n" +
+	"\x04role\x18\x01 \x01(\tR\x04role\"@\n" +
+	"\x11ListStaffResponse\x12+\n" +
+	"\x05staff\x18\x01 \x03(\v2\x15.nexus.v1.StaffMemberR\x05staff2\x8d\x06\n" +
 	"\rPlayerService\x12G\n" +
 	"\n" +
 	"GetProfile\x12\x1b.nexus.v1.GetProfileRequest\x1a\x1c.nexus.v1.GetProfileResponse\x12M\n" +
@@ -1198,7 +1505,9 @@ const file_nexus_v1_player_proto_rawDesc = "" +
 	"\rInviteToParty\x12\x1e.nexus.v1.InviteToPartyRequest\x1a\x1f.nexus.v1.InviteToPartyResponse\x12\\\n" +
 	"\x11AcceptPartyInvite\x12\".nexus.v1.AcceptPartyInviteRequest\x1a#.nexus.v1.AcceptPartyInviteResponse\x12G\n" +
 	"\n" +
-	"LeaveParty\x12\x1b.nexus.v1.LeavePartyRequest\x1a\x1c.nexus.v1.LeavePartyResponseB\x98\x01\n" +
+	"LeaveParty\x12\x1b.nexus.v1.LeavePartyRequest\x1a\x1c.nexus.v1.LeavePartyResponse\x12S\n" +
+	"\x0eSetPlayerRoles\x12\x1f.nexus.v1.SetPlayerRolesRequest\x1a .nexus.v1.SetPlayerRolesResponse\x12D\n" +
+	"\tListStaff\x12\x1a.nexus.v1.ListStaffRequest\x1a\x1b.nexus.v1.ListStaffResponseB\x98\x01\n" +
 	"\fcom.nexus.v1B\vPlayerProtoP\x01Z:github.com/InfinityZ25/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
 
 var (
@@ -1213,7 +1522,7 @@ func file_nexus_v1_player_proto_rawDescGZIP() []byte {
 	return file_nexus_v1_player_proto_rawDescData
 }
 
-var file_nexus_v1_player_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_nexus_v1_player_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_nexus_v1_player_proto_goTypes = []any{
 	(*PlayerProfile)(nil),             // 0: nexus.v1.PlayerProfile
 	(*GetProfileRequest)(nil),         // 1: nexus.v1.GetProfileRequest
@@ -1236,46 +1545,59 @@ var file_nexus_v1_player_proto_goTypes = []any{
 	(*AcceptPartyInviteResponse)(nil), // 18: nexus.v1.AcceptPartyInviteResponse
 	(*LeavePartyRequest)(nil),         // 19: nexus.v1.LeavePartyRequest
 	(*LeavePartyResponse)(nil),        // 20: nexus.v1.LeavePartyResponse
-	(*timestamppb.Timestamp)(nil),     // 21: google.protobuf.Timestamp
-	(*PlayerRef)(nil),                 // 22: nexus.v1.PlayerRef
+	(*SetPlayerRolesRequest)(nil),     // 21: nexus.v1.SetPlayerRolesRequest
+	(*SetPlayerRolesResponse)(nil),    // 22: nexus.v1.SetPlayerRolesResponse
+	(*StaffMember)(nil),               // 23: nexus.v1.StaffMember
+	(*ListStaffRequest)(nil),          // 24: nexus.v1.ListStaffRequest
+	(*ListStaffResponse)(nil),         // 25: nexus.v1.ListStaffResponse
+	(*timestamppb.Timestamp)(nil),     // 26: google.protobuf.Timestamp
+	(*PlayerRef)(nil),                 // 27: nexus.v1.PlayerRef
 }
 var file_nexus_v1_player_proto_depIdxs = []int32{
-	21, // 0: nexus.v1.PlayerProfile.first_seen:type_name -> google.protobuf.Timestamp
-	21, // 1: nexus.v1.PlayerProfile.last_seen:type_name -> google.protobuf.Timestamp
+	26, // 0: nexus.v1.PlayerProfile.first_seen:type_name -> google.protobuf.Timestamp
+	26, // 1: nexus.v1.PlayerProfile.last_seen:type_name -> google.protobuf.Timestamp
 	0,  // 2: nexus.v1.GetProfileResponse.profile:type_name -> nexus.v1.PlayerProfile
-	22, // 3: nexus.v1.TouchProfileRequest.player:type_name -> nexus.v1.PlayerRef
+	27, // 3: nexus.v1.TouchProfileRequest.player:type_name -> nexus.v1.PlayerRef
 	0,  // 4: nexus.v1.TouchProfileResponse.profile:type_name -> nexus.v1.PlayerProfile
 	5,  // 5: nexus.v1.PlayerStats.stats:type_name -> nexus.v1.StatEntry
 	6,  // 6: nexus.v1.GetStatsResponse.stats:type_name -> nexus.v1.PlayerStats
-	22, // 7: nexus.v1.LeaderboardEntry.player:type_name -> nexus.v1.PlayerRef
+	27, // 7: nexus.v1.LeaderboardEntry.player:type_name -> nexus.v1.PlayerRef
 	10, // 8: nexus.v1.LeaderboardResponse.entries:type_name -> nexus.v1.LeaderboardEntry
-	22, // 9: nexus.v1.Party.leader:type_name -> nexus.v1.PlayerRef
-	22, // 10: nexus.v1.Party.members:type_name -> nexus.v1.PlayerRef
+	27, // 9: nexus.v1.Party.leader:type_name -> nexus.v1.PlayerRef
+	27, // 10: nexus.v1.Party.members:type_name -> nexus.v1.PlayerRef
 	12, // 11: nexus.v1.GetPartyResponse.party:type_name -> nexus.v1.Party
-	22, // 12: nexus.v1.InviteToPartyRequest.invitee:type_name -> nexus.v1.PlayerRef
+	27, // 12: nexus.v1.InviteToPartyRequest.invitee:type_name -> nexus.v1.PlayerRef
 	12, // 13: nexus.v1.InviteToPartyResponse.party:type_name -> nexus.v1.Party
 	12, // 14: nexus.v1.AcceptPartyInviteResponse.party:type_name -> nexus.v1.Party
-	1,  // 15: nexus.v1.PlayerService.GetProfile:input_type -> nexus.v1.GetProfileRequest
-	3,  // 16: nexus.v1.PlayerService.TouchProfile:input_type -> nexus.v1.TouchProfileRequest
-	7,  // 17: nexus.v1.PlayerService.GetStats:input_type -> nexus.v1.GetStatsRequest
-	9,  // 18: nexus.v1.PlayerService.Leaderboard:input_type -> nexus.v1.LeaderboardRequest
-	13, // 19: nexus.v1.PlayerService.GetParty:input_type -> nexus.v1.GetPartyRequest
-	15, // 20: nexus.v1.PlayerService.InviteToParty:input_type -> nexus.v1.InviteToPartyRequest
-	17, // 21: nexus.v1.PlayerService.AcceptPartyInvite:input_type -> nexus.v1.AcceptPartyInviteRequest
-	19, // 22: nexus.v1.PlayerService.LeaveParty:input_type -> nexus.v1.LeavePartyRequest
-	2,  // 23: nexus.v1.PlayerService.GetProfile:output_type -> nexus.v1.GetProfileResponse
-	4,  // 24: nexus.v1.PlayerService.TouchProfile:output_type -> nexus.v1.TouchProfileResponse
-	8,  // 25: nexus.v1.PlayerService.GetStats:output_type -> nexus.v1.GetStatsResponse
-	11, // 26: nexus.v1.PlayerService.Leaderboard:output_type -> nexus.v1.LeaderboardResponse
-	14, // 27: nexus.v1.PlayerService.GetParty:output_type -> nexus.v1.GetPartyResponse
-	16, // 28: nexus.v1.PlayerService.InviteToParty:output_type -> nexus.v1.InviteToPartyResponse
-	18, // 29: nexus.v1.PlayerService.AcceptPartyInvite:output_type -> nexus.v1.AcceptPartyInviteResponse
-	20, // 30: nexus.v1.PlayerService.LeaveParty:output_type -> nexus.v1.LeavePartyResponse
-	23, // [23:31] is the sub-list for method output_type
-	15, // [15:23] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	0,  // 15: nexus.v1.SetPlayerRolesResponse.profile:type_name -> nexus.v1.PlayerProfile
+	26, // 16: nexus.v1.StaffMember.last_seen:type_name -> google.protobuf.Timestamp
+	26, // 17: nexus.v1.StaffMember.updated_at:type_name -> google.protobuf.Timestamp
+	23, // 18: nexus.v1.ListStaffResponse.staff:type_name -> nexus.v1.StaffMember
+	1,  // 19: nexus.v1.PlayerService.GetProfile:input_type -> nexus.v1.GetProfileRequest
+	3,  // 20: nexus.v1.PlayerService.TouchProfile:input_type -> nexus.v1.TouchProfileRequest
+	7,  // 21: nexus.v1.PlayerService.GetStats:input_type -> nexus.v1.GetStatsRequest
+	9,  // 22: nexus.v1.PlayerService.Leaderboard:input_type -> nexus.v1.LeaderboardRequest
+	13, // 23: nexus.v1.PlayerService.GetParty:input_type -> nexus.v1.GetPartyRequest
+	15, // 24: nexus.v1.PlayerService.InviteToParty:input_type -> nexus.v1.InviteToPartyRequest
+	17, // 25: nexus.v1.PlayerService.AcceptPartyInvite:input_type -> nexus.v1.AcceptPartyInviteRequest
+	19, // 26: nexus.v1.PlayerService.LeaveParty:input_type -> nexus.v1.LeavePartyRequest
+	21, // 27: nexus.v1.PlayerService.SetPlayerRoles:input_type -> nexus.v1.SetPlayerRolesRequest
+	24, // 28: nexus.v1.PlayerService.ListStaff:input_type -> nexus.v1.ListStaffRequest
+	2,  // 29: nexus.v1.PlayerService.GetProfile:output_type -> nexus.v1.GetProfileResponse
+	4,  // 30: nexus.v1.PlayerService.TouchProfile:output_type -> nexus.v1.TouchProfileResponse
+	8,  // 31: nexus.v1.PlayerService.GetStats:output_type -> nexus.v1.GetStatsResponse
+	11, // 32: nexus.v1.PlayerService.Leaderboard:output_type -> nexus.v1.LeaderboardResponse
+	14, // 33: nexus.v1.PlayerService.GetParty:output_type -> nexus.v1.GetPartyResponse
+	16, // 34: nexus.v1.PlayerService.InviteToParty:output_type -> nexus.v1.InviteToPartyResponse
+	18, // 35: nexus.v1.PlayerService.AcceptPartyInvite:output_type -> nexus.v1.AcceptPartyInviteResponse
+	20, // 36: nexus.v1.PlayerService.LeaveParty:output_type -> nexus.v1.LeavePartyResponse
+	22, // 37: nexus.v1.PlayerService.SetPlayerRoles:output_type -> nexus.v1.SetPlayerRolesResponse
+	25, // 38: nexus.v1.PlayerService.ListStaff:output_type -> nexus.v1.ListStaffResponse
+	29, // [29:39] is the sub-list for method output_type
+	19, // [19:29] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_player_proto_init() }
@@ -1290,7 +1612,7 @@ func file_nexus_v1_player_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexus_v1_player_proto_rawDesc), len(file_nexus_v1_player_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
