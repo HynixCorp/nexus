@@ -42,7 +42,7 @@ class DrainAdmissionsTest {
         var agent = mock(AgentClient.class);
         var drain = CompletableFuture.completedFuture(HeartbeatResponse.newBuilder().setDrainRequested(true).build());
         var clear = CompletableFuture.completedFuture(HeartbeatResponse.getDefaultInstance());
-        when(agent.heartbeat(any())).thenReturn(drain).thenReturn(drain).thenReturn(clear);
+        when(agent.heartbeat(any())).thenReturn(drain).thenReturn(drain).thenReturn(drain).thenReturn(clear);
         var server = mock(Server.class);
         var plugin = mock(Plugin.class);
         var manager = mock(PluginManager.class);
@@ -81,6 +81,7 @@ class DrainAdmissionsTest {
         when(player.getName()).thenReturn("Player");
         when(server.getOnlinePlayers()).thenAnswer(ignored -> List.of(player));
         admissions.onJoin(join);
+        heartbeat.heartbeat(server);
         when(disconnected.getConnection().isConnected()).thenReturn(false);
         heartbeat.heartbeat(server);
 
@@ -89,14 +90,15 @@ class DrainAdmissionsTest {
         verify(reopened, never()).disallow(any(AsyncPlayerPreLoginEvent.Result.class), any(Component.class));
         heartbeat.heartbeat(server);
         var capturedHeartbeats = ArgumentCaptor.forClass(InstanceHeartbeat.class);
-        verify(agent, times(4)).heartbeat(capturedHeartbeats.capture());
+        verify(agent, times(5)).heartbeat(capturedHeartbeats.capture());
         var snapshots = capturedHeartbeats.getAllValues();
-        assertThat(snapshots).extracting(InstanceHeartbeat::getOpenSlots).containsExactly(8, 0, 0, 7);
+        assertThat(snapshots).extracting(InstanceHeartbeat::getOpenSlots).containsExactly(8, 0, 0, 0, 7);
         assertThat(snapshots.get(0).getMetadataMap()).doesNotContainKey("nexus.drainClosed");
         assertThat(snapshots.get(1).getMetadataMap()).doesNotContainKey("nexus.drainClosed");
-        assertThat(snapshots.get(2).getMetadataMap()).containsEntry("nexus.drainClosed", "true");
-        assertThat(snapshots.get(2).getPlayersCount()).isEqualTo(1);
-        assertThat(snapshots.get(3).getMetadataMap()).doesNotContainKey("nexus.drainClosed");
+        assertThat(snapshots.get(2).getMetadataMap()).doesNotContainKey("nexus.drainClosed");
+        assertThat(snapshots.get(3).getMetadataMap()).containsEntry("nexus.drainClosed", "true");
+        assertThat(snapshots.get(3).getPlayersCount()).isEqualTo(1);
+        assertThat(snapshots.get(4).getMetadataMap()).doesNotContainKey("nexus.drainClosed");
     }
 
     private static AsyncPlayerPreLoginEvent preLogin(InetSocketAddress address) {

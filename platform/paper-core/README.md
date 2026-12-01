@@ -46,7 +46,7 @@ if (nexus.status().drainRequested()) {
 }
 ```
 
-The bridge samples Paper's online players and tick metrics on the server thread and sends a heartbeat asynchronously every five seconds. A drain remains visible through `drainRequested()` and forces advertised slots to zero. Match plugins can check the flag before starting new games. Managed `reportMatchResult` and `requestShutdown` return futures from the agent and log successful no-ops in standalone.
+The bridge samples Paper's online players and tick metrics on the server thread and sends a heartbeat asynchronously every five seconds. During a drain, Paper denies new logins, `drainRequested()` returns true, and the bridge advertises zero open slots. The heartbeat includes `nexus.drainClosed=true` once every connection that passed pre-login has joined or disconnected. A heartbeat response clearing the drain reopens logins, restores the available slots, and removes the acknowledgment from subsequent heartbeats. Match plugins can check the flag before starting new games. Managed `reportMatchResult` and `requestShutdown` return futures from the agent and log successful no-ops in standalone.
 
 ## Chest menus and sidebars
 
@@ -94,7 +94,9 @@ A Cancel button handles dismissal explicitly. Replacing a Nexus dialog, quitting
 
 Bundle UTF-8 `lang/en_US.yml` plus any locales you support, such as `lang/es_EC.yml`. A file with the same name under the plugin's data folder can override individual keys. Player translation checks the full locale, the language, and then `en_US`. A key such as `NexusLobby:lobby.play` explicitly chooses a plugin bundle. Use MiniMessage `<brand>`, `<prefix>`, `<primary>`, `<accent>`, `<success>`, and `<error>` tags, and use `Placeholder.unparsed` for player-supplied text.
 
-Register Brigadier commands through `LifecycleEvents.COMMANDS`. `CommandSupport` provides permissions, the single online player argument, and async replies. `Schedulers.async` runs a supplier on a worker thread, `Schedulers.sync` runs on the Paper thread, and `Schedulers.onMain` handles future completion on the Paper thread. Call platform futures without blocking the tick thread. Direct NATS player-location KV operations perform I/O and belong on a worker thread.
+Register Brigadier commands through `LifecycleEvents.COMMANDS`. `CommandSupport` provides permissions, the single online player argument, and async replies. `Schedulers.async` runs a supplier on a worker thread, `Schedulers.sync` runs on the Paper thread, and `Schedulers.onMain` handles future completion on the Paper thread. Pending scheduler futures complete with `CancellationException` if Bukkit cancels their task or their owning plugin disables. An async action that has already started may finish running. Call platform futures without blocking the tick thread. Direct NATS player-location KV operations perform I/O and belong on a worker thread.
+
+Use `NexusEvents.Subscription.ready()` to wait asynchronously for initial NATS subscription registration. The NATS client automatically resubscribes after a reconnect, and the readiness future stays completed. Core NATS messages sent while the subscription is disconnected can be lost. Connect RPC responses are limited to 8 MiB by default. The HTTP client constructors accept a custom byte limit.
 
 ```java
 record LobbySettings(int refreshSeconds, int defaultPageSize) {}

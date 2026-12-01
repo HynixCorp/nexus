@@ -61,6 +61,7 @@ public final class NexusCorePlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        Schedulers.initialize(this);
         saveDefaultConfig();
         api = new RuntimeApi(identify.getNow(ServerIdentity.getDefaultInstance()));
         getServer().getServicesManager().register(NexusApi.class, api, this, ServicePriority.Normal);
@@ -69,6 +70,7 @@ public final class NexusCorePlugin extends JavaPlugin {
         registerCommands();
         moderation = PaperModeration.start(this, api, environment);
         if (!standalone) {
+            runtime.status.installAdmissionGate(this, runtime.messages.translate(getServer().getConsoleSender(), "nexus.draining"));
             heartbeat = getServer().getAsyncScheduler().runAtFixedRate(this, ignored ->
                 Schedulers.sync(this, () -> runtime.status.heartbeat(getServer())), 50, 5000, TimeUnit.MILLISECONDS);
         }
@@ -76,13 +78,26 @@ public final class NexusCorePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (heartbeat != null) heartbeat.cancel();
-        if (moderation != null) moderation.close();
-        getServer().getServicesManager().unregisterAll(this);
-        try {
+        stop("heartbeat", () -> {
+            if (heartbeat != null) heartbeat.cancel();
+        });
+        stop("moderation", () -> {
+            if (moderation != null) moderation.close();
+        });
+        stop("service registration", () -> getServer().getServicesManager().unregisterAll(this));
+        stop("runtime services", () -> {
             if (api != null) api.close();
-        } finally {
+        });
+        stop("agent connection", () -> {
             if (agent != null) agent.close();
+        });
+    }
+
+    private void stop(String resource, Runnable cleanup) {
+        try {
+            cleanup.run();
+        } catch (Throwable failure) {
+            getLogger().log(Level.WARNING, "Could not close Nexus " + resource, failure);
         }
     }
 

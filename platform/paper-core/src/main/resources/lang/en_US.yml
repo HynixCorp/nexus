@@ -1,4 +1,5 @@
 nexus:
+  draining: "<prefix><error>This server is draining. Try another server.</error>"
   command:
     info: "<prefix><primary><name></primary> <gray>(<id>, <game>, <region>) · <mode></gray>"
     standalone: "Standalone"
