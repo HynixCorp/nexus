@@ -32,6 +32,12 @@ cluster_exists() {
   k3d cluster list --no-headers | awk -v name="$cluster" '$1 == name {found=1} END {exit !found}'
 }
 
+require_cluster_owner() {
+  local owner
+  owner=$(docker inspect --format '{{index .Config.Labels "nexus.e2e.owner"}}' "k3d-$cluster-server-0")
+  [[ "$owner" == "$tag" ]] || die "Cluster $cluster is owned by a different run."
+}
+
 load_state() {
   [[ -s "$state/tag" ]] || die "No E2E stack is recorded in $state."
   tag=$(cat "$state/tag")

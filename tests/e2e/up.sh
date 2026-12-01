@@ -4,6 +4,7 @@ umask 077
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 
 require docker k3d kubectl helm go openssl java
+[[ $# == 0 || ($# == 1 && "$1" == --reuse-images) ]] || die "Usage: up.sh [--reuse-images]"
 cd "$root"
 docker info >/dev/null
 check_disk
@@ -17,17 +18,24 @@ if [[ ! -s "$state/tag" ]]; then
 fi
 load_state
 started=$SECONDS
+cluster_args=()
+if [[ -n "${NEXUS_E2E_SUBNET:-}" ]]; then
+  cluster_args+=(--subnet "$NEXUS_E2E_SUBNET")
+fi
+if cluster_exists; then require_cluster_owner; fi
 
 exec > >(tee "$artifacts/up.log") 2>&1
 trap 'result=$?; if (( result != 0 )); then diagnostics; fi' EXIT
 
 check_disk
 (cd services && go build -o "$state/nexusctl" ./cmd/nexusctl)
-./gradlew --no-daemon --no-configuration-cache --max-workers=2 --console=plain pluginJars
+if [[ $# == 0 ]]; then
+  ./gradlew --no-daemon --no-configuration-cache --max-workers=2 --console=plain pluginJars
 
-# Scope the BuildKit container and its cache to this run.
-if ! docker buildx inspect "nexus-$tag" >/dev/null 2>&1; then
-  docker buildx create --name "nexus-$tag" --driver docker-container >/dev/null
+  # Scope the BuildKit container and its cache to this run.
+  if ! docker buildx inspect "nexus-$tag" >/dev/null 2>&1; then
+    docker buildx create --name "nexus-$tag" --driver docker-container >/dev/null
+  fi
 fi
 build_image() {
   check_disk
@@ -36,22 +44,27 @@ build_image() {
 images=()
 for component in "${components[@]}"; do
   image="nexus.local/nexus-$component:$tag"
-  case "$component" in
-    controlplane|operator)
-      build_image -t "$image" -f deploy/docker/services/Dockerfile --build-arg "SERVICE=$component" . ;;
-    paper)
-      build_image -t "$image" -f deploy/docker/paper-runtime/Dockerfile . ;;
-    velocity)
-      build_image -t "$image" -f deploy/docker/velocity/Dockerfile . ;;
-    minio)
-      build_image -t "$image" deploy/local/minio ;;
-  esac
+  if [[ $# == 0 ]]; then
+    case "$component" in
+      controlplane|operator)
+        build_image -t "$image" -f deploy/docker/services/Dockerfile --build-arg "SERVICE=$component" . ;;
+      paper)
+        build_image -t "$image" -f deploy/docker/paper-runtime/Dockerfile . ;;
+      velocity)
+        build_image -t "$image" -f deploy/docker/velocity/Dockerfile . ;;
+      minio)
+        build_image -t "$image" deploy/local/minio ;;
+    esac
+  fi
+  [[ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" == linux/arm64 ]] ||
+    die "Missing linux/arm64 image $image. Run up.sh without --reuse-images."
   images+=("$image")
 done
 
 check_disk
 if ! cluster_exists; then
-  k3d cluster create --config "$e2e/k3d.yaml" --wait --timeout 3m
+  k3d cluster create --config "$e2e/k3d.yaml" --runtime-label "nexus.e2e.owner=$tag@server:0" \
+    ${cluster_args[@]+"${cluster_args[@]}"} --wait --timeout 3m
 fi
 k3d kubeconfig get "$cluster" >"$KUBECONFIG"
 kubectl wait --for=condition=Ready node --all --timeout=120s
@@ -100,5 +113,10 @@ k rollout status statefulset/nexus-local-postgres --timeout=180s
 helm upgrade --install nexus deploy/helm/nexus --namespace "$namespace" --skip-crds \
   --wait --wait-for-jobs --timeout 6m -f deploy/helm/nexus/values-dev.yaml -f "$e2e/values-e2e.yaml" \
   --set-string "global.imageTag=$tag" --set-string "minio.image=nexus.local/nexus-minio:$tag"
-printf 'PASS cluster and Helm workloads ready in %ss. Run %s/run.sh for lifecycle assertions.\n' \
+for fleet in lobby fightclub-solo; do
+  selector="nexus.jcedeno.us/fleet=$fleet"
+  k wait --for=create pod -l "$selector" --timeout=120s
+  k wait --for=condition=Ready pod -l "$selector" --timeout=300s
+done
+printf 'PASS cluster, Helm workloads and warm game pods ready in %ss. Run %s/run.sh for lifecycle assertions.\n' \
   "$((SECONDS - started))" "$e2e"

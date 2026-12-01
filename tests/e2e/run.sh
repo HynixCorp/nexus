@@ -17,7 +17,7 @@ exec > >(tee "$artifacts/run.log") 2>&1
 
 cleanup() {
   local result=$?
-  for pid in "${pids[@]}"; do
+  for pid in ${pids[@]+"${pids[@]}"}; do
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
   done
@@ -131,6 +131,13 @@ ready_motd() {
   [[ "$actual" == "$display_name"$'\n'"$motd" ]]
 }
 
+ready_route() {
+  cli servers resolve -ping "$hostname" >"$artifacts/resolve.json" || return
+  jq -e --arg id "$server" --arg motd "$motd" \
+    '.server.id == $id and .server.phase == "SERVER_PHASE_READY" and .server.motd == $motd and (.denyReason // "") == ""' \
+    "$artifacts/resolve.json" >/dev/null
+}
+
 server_ready() {
   local object pod
   object=$(k get minecraftserver "$server" -o json) || return
@@ -174,10 +181,7 @@ create_survival() {
   # Prove this file is restored from a different pod's emptyDir.
   k exec "$server" -- sh -c 'printf "%s\n" "$1" > /data/e2e-marker' sh "$marker" || return
   survival_seeded=1
-  cli servers resolve -ping "$hostname" >"$artifacts/resolve.json" || return
-  jq -e --arg id "$server" --arg motd "$motd" \
-    '.server.id == $id and .server.phase == "SERVER_PHASE_READY" and .server.motd == $motd and (.denyReason // "") == ""' \
-    "$artifacts/resolve.json" >/dev/null || return
+  wait_until 30 'ResolveHost projects the Ready survival world and its MOTD' ready_route || return
   wait_until 30 'dedicated Velocity status MOTD' ready_motd || return
   resources survival-ready
 }
@@ -262,7 +266,7 @@ fleet() {
   start=$SECONDS
   k delete minecraftserver "$first" --wait=false || return
   k wait --for=delete "pod/$first" --timeout=180s || return
-  wait_until 300 'lobby backfilled' fleet_status lobby 1 || return
+  wait_until 300 'lobby backfilled' lobby_backfilled "$first" || return
   backfill=$(check_fleet_member lobby) || return
   new_uid=$(k get pod "$backfill" -o jsonpath='{.metadata.uid}') || return
   [[ "$backfill" != "$first" && "$new_uid" != "$old_uid" ]] || return
@@ -279,6 +283,13 @@ fleet() {
   fleet_status fightclub-solo 1 || return
   resources fleet-scaled-down
   return "$scale_result"
+}
+
+lobby_backfilled() {
+  local current
+  fleet_status lobby 1 || return
+  current=$(check_fleet_member lobby) || return
+  [[ "$current" != "$1" ]]
 }
 
 scenario() {

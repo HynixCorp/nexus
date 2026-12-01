@@ -10,6 +10,7 @@ require docker k3d
 load_state
 docker info >/dev/null
 if cluster_exists; then
+  require_cluster_owner
   k3d cluster delete "$cluster"
 fi
 if docker buildx inspect "nexus-$tag" >/dev/null 2>&1; then
