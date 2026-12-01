@@ -4,13 +4,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.bukkit.Material;
-import org.bukkit.block.data.type.TNT;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.Player;
 import org.bukkit.entity.TNTPrimed;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.entity.EntityRemoveEvent;
-import org.bukkit.event.entity.PlayerDeathEvent;
+import us.jcedeno.nexus.uhc.combat.UhcDeathLootEvent;
 
 /** Player kills prime TNT at the victim’s feet. */
 final class Bomberman extends Rule {
@@ -21,12 +19,12 @@ final class Bomberman extends Rule {
     private final Set<TNTPrimed> explosives = new HashSet<>();
 
     @EventHandler(ignoreCancelled = true)
-    public void kill(PlayerDeathEvent event) {
-        Player victim = event.getEntity();
-        Player killer = victim.getKiller();
-        if (!playing(victim) || !playing(killer) || killer.equals(victim)) return;
-        TNTPrimed tnt = victim.getWorld().spawn(victim.getLocation(), TNTPrimed.class, entity -> {
-            entity.setSource(killer);
+    public void kill(UhcDeathLootEvent event) {
+        if (!deathInMatch(event) || event.killer().isEmpty()) return;
+        var location = event.location();
+        var killer = event.killer().orElseThrow().player().filter(this::playing);
+        TNTPrimed tnt = location.getWorld().spawn(location, TNTPrimed.class, entity -> {
+            killer.ifPresent(entity::setSource);
             entity.setPersistent(false);
             entity.setFuseTicks(20 * integer("fuse-seconds", 4, 1, 60));
             entity.setYield((float) number("power", 4, 0.5, 10));

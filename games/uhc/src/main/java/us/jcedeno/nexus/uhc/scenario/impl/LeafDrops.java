@@ -23,7 +23,8 @@ abstract class LeafDrops extends Rule {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void decay(LeavesDecayEvent event) {
-        if (context.started()) roll(event.getBlock());
+        Block block = event.getBlock();
+        if (inMatch(block.getWorld()) && block.getBlockData() instanceof Leaves leaves && !leaves.isPersistent()) roll(block);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

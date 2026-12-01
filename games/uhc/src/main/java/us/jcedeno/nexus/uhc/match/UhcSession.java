@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -54,6 +55,7 @@ public final class UhcSession implements GameSession {
     private boolean started;
     private boolean ended;
     private boolean recycleRequested;
+    private CompletableFuture<Void> reporting = CompletableFuture.completedFuture(null);
     private int publishedSlots = -1;
 
     /** Creates a session with no admitted players or active phase. */
@@ -199,6 +201,19 @@ public final class UhcSession implements GameSession {
         }
     }
 
+    /** Current UHC kill credit, shared with the loot event before elimination clears damage history. */
+    public Optional<Participant> creditedKiller(UUID victim) {
+        Entrant entrant = roster.get(victim);
+        if (entrant == null) return Optional.empty();
+        return recentAttackers(entrant).stream().findFirst().flatMap(this::participant);
+    }
+
+    private List<UUID> recentAttackers(Entrant entrant) {
+        return entrant.hits.reversed().entrySet().stream()
+                .filter(entry -> ticks - entry.getValue() <= KILL_CREDIT_TICKS)
+                .map(Map.Entry::getKey).toList();
+    }
+
     @Override
     public void eliminate(Participant participant, EliminationCause cause) {
         Entrant entrant = roster.get(participant.uuid());
@@ -208,9 +223,7 @@ public final class UhcSession implements GameSession {
         stat(entrant.uuid, "deaths", 1);
         Optional<Participant> killer = Optional.empty();
         if (cause != EliminationCause.DISQUALIFIED && cause != EliminationCause.DISCONNECTED) {
-            List<UUID> attackers = entrant.hits.reversed().entrySet().stream()
-                    .filter(entry -> ticks - entry.getValue() <= KILL_CREDIT_TICKS)
-                    .map(Map.Entry::getKey).toList();
+            List<UUID> attackers = recentAttackers(entrant);
             if (!attackers.isEmpty()) {
                 killer = participant(attackers.getFirst());
                 stat(attackers.getFirst(), "kills", 1);
@@ -253,7 +266,8 @@ public final class UhcSession implements GameSession {
         awarded.forEach(p -> result.addWinners(roster.get(p.uuid()).ref()));
         MatchResult report = result.build();
         if (started) {
-            api.status().reportMatchResult(report).whenComplete((ignored, error) -> {
+            reporting = api.status().reportMatchResult(report);
+            reporting.whenComplete((ignored, error) -> {
                 if (error != null) plugin.getLogger().warning("Could not report UHC result: " + error.getMessage());
             });
         }
@@ -266,10 +280,17 @@ public final class UhcSession implements GameSession {
         if (recycleRequested) return;
         recycleRequested = true;
         if (api.standalone()) {
+            Bukkit.getScheduler().runTaskLater(plugin, (Runnable) Bukkit::shutdown, Math.ceilDiv(delay.toMillis(), 50L));
             return;
         }
+        reporting.handle((ignored, error) -> null).thenRun(() -> requestShutdown(delay));
+    }
+
+    private void requestShutdown(Duration delay) {
         api.status().requestShutdown("UHC match ended", delay).whenComplete((ignored, error) -> {
-            if (error != null) plugin.getLogger().warning("Could not recycle UHC server: " + error.getMessage());
+            if (error == null) return;
+            plugin.getLogger().warning("Could not recycle UHC server: " + error.getMessage());
+            if (plugin.isEnabled()) Bukkit.getScheduler().runTaskLater(plugin, () -> requestShutdown(delay), 100L);
         });
     }
 

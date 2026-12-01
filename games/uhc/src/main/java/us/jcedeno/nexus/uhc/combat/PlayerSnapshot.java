@@ -2,6 +2,8 @@ package us.jcedeno.nexus.uhc.combat;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
+import com.destroystokyo.paper.profile.PlayerProfile;
 import org.bukkit.Location;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
@@ -12,10 +14,12 @@ import org.bukkit.potion.PotionEffect;
 public final class PlayerSnapshot {
     private final ItemStack[] inventory;
     private final Location location;
+    private final PlayerProfile profile;
     private final int experience;
     private final int food;
     private final float saturation;
     private final double health;
+    private final double maxHealth;
     private final double absorption;
     private final Collection<PotionEffect> effects;
 
@@ -23,10 +27,12 @@ public final class PlayerSnapshot {
     public PlayerSnapshot(Player player) {
         inventory = cloneItems(player.getInventory().getContents());
         location = player.getLocation();
+        profile = player.getPlayerProfile();
         experience = player.calculateTotalExperiencePoints();
         food = player.getFoodLevel();
         saturation = player.getSaturation();
         health = player.getHealth();
+        maxHealth = maxHealth(player);
         absorption = player.getAbsorptionAmount();
         effects = java.util.List.copyOf(player.getActivePotionEffects());
     }
@@ -48,21 +54,22 @@ public final class PlayerSnapshot {
         player.setSaturation(saturation);
     }
 
-    /** Drops one copy of the saved items at the specified position. */
-    public void drop(Location where) {
-        var world = where.getWorld();
-        for (ItemStack item : cloneItems(inventory)) {
-            if (item != null && !item.isEmpty()) {
-                world.dropItemNaturally(where, item);
-            }
-        }
+    /** Returns copies of the saved armor, off-hand and storage items. */
+    public List<ItemStack> drops() {
+        return Arrays.stream(cloneItems(inventory)).filter(item -> item != null && !item.isEmpty()).toList();
     }
+
+    /** The saved skin and identity for an offline victim's head. */
+    public PlayerProfile profile() { return profile.clone(); }
 
     /** Original player position. */
     public Location location() { return location.clone(); }
 
     /** Original player health. */
     public double health() { return health; }
+
+    /** Original maximum health, including scenario modifiers. */
+    public double maxHealth() { return maxHealth; }
 
     /** Current maximum health, including modifiers. */
     public static double maxHealth(Player player) {

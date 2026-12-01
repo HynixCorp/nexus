@@ -16,7 +16,7 @@ public record MatchPlayers(UhcMatch match, MatchHud hud, MatchChat chat) impleme
         if (match.join(event.getPlayer())) hud.show(event.getPlayer());
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.HIGH)
     public void quit(PlayerQuitEvent event) {
         chat.quit(event.getPlayer());
         hud.hide(event.getPlayer());

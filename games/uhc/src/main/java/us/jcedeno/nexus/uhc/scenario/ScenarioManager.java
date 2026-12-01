@@ -39,6 +39,9 @@ public final class ScenarioManager implements AutoCloseable {
     /** Whether a scenario is active. */
     public boolean enabled(String id) { return enabled.containsKey(id); }
 
+    /** Number of scenarios currently enabled. */
+    public int enabledCount() { return enabled.size(); }
+
     /** The enabled IDs in activation order, for the settings editor. */
     public String selection() { return String.join(",", enabled.keySet()); }
 

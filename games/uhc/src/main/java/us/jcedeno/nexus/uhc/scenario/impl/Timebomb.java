@@ -16,7 +16,7 @@ import org.bukkit.entity.Display;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
-import org.bukkit.event.entity.PlayerDeathEvent;
+import us.jcedeno.nexus.uhc.combat.UhcDeathLootEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -38,22 +38,22 @@ final class Timebomb extends Rule {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void death(PlayerDeathEvent event) {
-        if (!playing(event.getEntity()) || event.getKeepInventory() || event.getDrops().isEmpty()) return;
-        Block center = event.getEntity().getLocation().getBlock();
+    public void death(UhcDeathLootEvent event) {
+        if (!deathInMatch(event) || event.drops().isEmpty()) return;
+        Block center = event.location().getBlock();
         List<Block> chests = new ArrayList<>();
         String token = UUID.randomUUID().toString();
         // Work within one already-loaded chunk. Leave excess loot in the normal death drops.
-        storeIfRoom(center, token, event.getDrops(), chests);
-        for (int dy = 0; dy <= 2 && !event.getDrops().isEmpty(); dy++) {
-            for (int dx = -1; dx <= 1 && !event.getDrops().isEmpty(); dx++) {
-                for (int dz = -1; dz <= 1 && !event.getDrops().isEmpty(); dz++) {
+        storeIfRoom(center, token, event.drops(), chests);
+        for (int dy = 0; dy <= 2 && !event.drops().isEmpty(); dy++) {
+            for (int dx = -1; dx <= 1 && !event.drops().isEmpty(); dx++) {
+                for (int dz = -1; dz <= 1 && !event.drops().isEmpty(); dz++) {
                     int y = center.getY() + dy;
                     if (y < center.getWorld().getMinHeight() || y >= center.getWorld().getMaxHeight() - 1
                             || ((center.getX() + dx) >> 4) != (center.getX() >> 4)
                             || ((center.getZ() + dz) >> 4) != (center.getZ() >> 4)) continue;
                     Block block = center.getRelative(dx, dy, dz);
-                    storeIfRoom(block, token, event.getDrops(), chests);
+                    storeIfRoom(block, token, event.drops(), chests);
                 }
             }
         }

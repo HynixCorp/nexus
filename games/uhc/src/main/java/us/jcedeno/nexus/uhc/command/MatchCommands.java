@@ -14,6 +14,11 @@ import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.command.RemoteConsoleCommandSender;
+import us.jcedeno.nexus.core.scheduler.Schedulers;
+import us.jcedeno.nexus.proto.v1.StatEntry;
+import us.jcedeno.nexus.uhc.config.HostPresets;
 import org.bukkit.entity.Player;
 import us.jcedeno.nexus.game.participant.Participant;
 import us.jcedeno.nexus.game.team.Team;
@@ -43,8 +48,8 @@ public final class MatchCommands {
     /** Registers all public UHC commands and aliases. */
     public void register(Commands commands) {
         register(commands, "host", "Open UHC host controls", (player, args) -> { requireHost(player); menus.host(player); });
-        register(commands, "uhc", "View match rules", this::uhc);
-        register(commands, "scenarios", "View or toggle UHC scenarios", this::scenarios);
+        registerSender(commands, "uhc", "View rules and manage the match", List.of(), this::uhc);
+        registerSender(commands, "scenarios", "View or toggle UHC scenarios", List.of(), this::scenarios);
         register(commands, "team", "Create or join a UHC team", this::team);
         register(commands, "tc", "Send or toggle team chat", this::teamChat);
         register(commands, "tl", "Share coordinates with your team", this::coordinates);
@@ -54,7 +59,15 @@ public final class MatchCommands {
             if (!match.session().spectators().isSpectator(player)) throw unavailable();
             menus.spectators(player);
         });
-        register(commands, "wl", "Manage the match whitelist", this::whitelist);
+        registerSender(commands, "wl", "Manage the match whitelist", List.of(), this::whitelist);
+        register(commands, "uhcstats", "View recorded UHC stats", this::stats);
+        register(commands, "inspect", "Inspect a live participant's inventory", (player, args) -> {
+            requireStaff(player);
+            if (!match.moderator(player)) throw new IllegalArgumentException("Enable /mod before inspecting a player");
+            Player target = target(args, 0);
+            if (!match.playing(target)) throw unavailable();
+            menus.inspect(player, target);
+        });
         register(commands, "mod", "Toggle moderation mode", (player, args) -> {
             requireStaff(player);
             state(player, "command.mod", match.toggleModerator(player));
@@ -81,48 +94,137 @@ public final class MatchCommands {
         register(commands, "respawn", "Return an eliminated player with empty inventory", (player, args) -> revive(player, args, false));
     }
 
-    private void uhc(Player player, String[] args) {
+    private void uhc(CommandSender sender, String[] args) {
         switch (sub(args, "rules")) {
-            case "rules" -> menus.rules(player, false);
+            case "rules" -> {
+                if (sender instanceof Player player) menus.rules(player, false);
+                else match.text().send(sender, "command.players-only");
+            }
             case "start" -> {
-                requireHost(player);
-                if (!match.requestStart()) match.text().send(player, "command.start-denied");
+                requireHost(sender);
+                if (sender instanceof Player player) menus.confirmStart(player);
+                else if (!match.requestStart()) match.text().send(sender, match.startBlocker().orElse("command.start-denied"));
+            }
+            case "cancel" -> {
+                requireHost(sender);
+                if (!match.cancelStart()) throw unavailable();
+            }
+            case "status" -> {
+                requireHost(sender);
+                match.text().send(sender, "host.status", "stage", match.text().get(sender, "stage." + match.stage().id()),
+                        "players", match.session().alive().size(), "max", match.rules().maxPlayers(),
+                        "pvp", status(sender, match.pvpEnabled()));
+            }
+            case "pvp" -> {
+                requireHost(sender);
+                switch (sub(Arrays.copyOfRange(args, 1, args.length), "")) {
+                    case "on" -> match.setPvp(true);
+                    case "off" -> match.setPvp(false);
+                    default -> match.text().send(sender, "usage.pvp");
+                }
+            }
+            case "heal" -> {
+                requireHost(sender);
+                match.heal();
+            }
+            case "preset" -> {
+                requireHost(sender);
+                preset(sender, args);
             }
             case "set" -> {
-                requireHost(player);
+                requireHost(sender);
                 String key = arg(args, 1).toLowerCase(Locale.ROOT);
                 Rule rule = Arrays.stream(Rule.values()).filter(value -> value.key().equals(key)).findFirst()
                         .orElseThrow(() -> new IllegalArgumentException("Unknown rule " + key));
                 match.edit(rule, join(args, 2));
-                match.text().send(player, "command.rule-saved", "rule", match.text().get(player, "rule." + key));
+                match.text().send(sender, "command.rule-saved", "rule", match.text().get(sender, "rule." + key));
             }
-            default -> match.text().send(player, "usage.uhc");
+            default -> match.text().send(sender, "usage.uhc");
         }
     }
 
-    private void scenarios(Player player, String[] args) {
-        switch (sub(args, "menu")) {
-            case "menu" -> menus.scenarios(player, match.host(player));
+    private void preset(CommandSender sender, String[] args) {
+        String operation = arg(args, 1).toLowerCase(Locale.ROOT);
+        if (operation.equals("list")) {
+            Schedulers.onMain(match.plugin(), Schedulers.async(match.plugin(), () -> match.presets().names()), (names, failure) -> {
+                if (!canHost(sender)) return;
+                if (failure != null) presetFailure(sender, failure);
+                else match.text().send(sender, "host.presets", "names", String.join(", ", names));
+            });
+            return;
+        }
+        if (!operation.equals("save") && !operation.equals("load")) {
+            match.text().send(sender, "usage.preset");
+            return;
+        }
+        if (match.stage() != UhcStage.LOBBY) throw unavailable();
+        String name = HostPresets.name(arg(args, 2));
+        if (operation.equals("save")) {
+            var snapshot = match.presetSnapshot();
+            Schedulers.onMain(match.plugin(), Schedulers.async(match.plugin(), () -> {
+                match.presets().save(name, snapshot);
+                return name;
+            }), (saved, failure) -> {
+                if (!canHost(sender)) return;
+                if (failure != null) presetFailure(sender, failure);
+                else match.text().send(sender, "host.preset-saved", "name", saved);
+            });
+        } else {
+            Schedulers.onMain(match.plugin(), Schedulers.async(match.plugin(), () -> match.presets().load(name)), (preset, failure) -> {
+                if (!canHost(sender)) return;
+                if (failure != null) {
+                    presetFailure(sender, failure);
+                    return;
+                }
+                try {
+                    match.applyPreset(preset);
+                    match.text().send(sender, "host.preset-loaded", "name", name);
+                } catch (IllegalArgumentException invalid) {
+                    presetFailure(sender, invalid);
+                }
+            });
+        }
+    }
+
+    private void presetFailure(CommandSender sender, Throwable failure) {
+        if (failure instanceof IllegalArgumentException invalid) {
+            match.text().send(sender, "command.error", "reason", invalid.getMessage());
+        } else {
+            match.plugin().getLogger().log(java.util.logging.Level.WARNING, "UHC preset operation failed", failure);
+            match.text().send(sender, "host.preset-failed");
+        }
+    }
+
+    private void scenarios(CommandSender sender, String[] args) {
+        switch (sub(args, sender instanceof Player ? "menu" : "list")) {
+            case "menu" -> {
+                if (sender instanceof Player player) menus.scenarios(player, match.host(player));
+                else match.text().send(sender, "command.players-only");
+            }
             case "list" -> {
                 String enabled = match.scenarios().selection();
-                match.text().send(player, "command.scenario-list", "enabled", enabled.isBlank() ? "—" : enabled,
+                match.text().send(sender, "command.scenario-list", "enabled", enabled.isBlank() ? "—" : enabled,
                         "all", match.scenarios().all().stream().map(s -> s.id()).collect(Collectors.joining(", ")));
             }
             case "explain" -> {
                 String id = arg(args, 1);
                 var scenario = match.scenarios().find(id).orElseThrow(() -> new IllegalArgumentException("Unknown scenario " + id));
-                match.text().send(player, "command.scenario-explain", "scenario", scenario.displayName(),
-                        "status", status(player, match.scenarios().enabled(scenario.id())));
-                scenario.description().forEach(line -> player.sendMessage(match.text().parse(line)));
+                match.text().send(sender, "command.scenario-explain", "scenario", scenario.displayName(),
+                        "status", status(sender, match.scenarios().enabled(scenario.id())));
+                scenario.description().forEach(line -> sender.sendMessage(match.text().parse(line)));
             }
             case "toggle" -> {
-                requireHost(player);
+                requireHost(sender);
                 if (match.stage() == UhcStage.ENDING) throw unavailable();
-                String id = arg(args, 1);
-                boolean enabled = match.scenarios().toggle(id);
-                match.text().broadcast("command.scenario-toggled", "scenario", id, "status", status(player, enabled));
+                var scenario = match.scenarios().find(arg(args, 1))
+                        .orElseThrow(() -> new IllegalArgumentException("Unknown scenario " + args[1]));
+                boolean enabled = match.scenarios().toggle(scenario.id());
+                var status = status(sender, enabled);
+                match.text().broadcast("command.scenario-toggled", "scenario", scenario.displayName(), "status", status);
+                if (!(sender instanceof Player)) match.text().send(sender, "command.scenario-toggled",
+                        "scenario", scenario.displayName(), "status", status);
             }
-            default -> match.text().send(player, "usage.scenarios");
+            default -> match.text().send(sender, "usage.scenarios");
         }
     }
 
@@ -212,34 +314,39 @@ public final class MatchCommands {
         player.openInventory(match.backpacks().inventory(team, match.text().get(player, "menu.backpack")));
     }
 
-    private void whitelist(Player player, String[] args) {
-        requireHost(player);
+    private void whitelist(CommandSender sender, String[] args) {
+        requireHost(sender);
         switch (sub(args, "status")) {
             case "on" -> match.whitelistOn(true);
             case "off" -> match.whitelistOn(false);
-            case "add", "remove" -> {
-                String id = arg(args, 1).toLowerCase(Locale.ROOT);
-                if (!id.matches("[a-z0-9_]{1,16}")) {
-                    try { id = UUID.fromString(id).toString(); }
-                    catch (IllegalArgumentException invalid) { throw new IllegalArgumentException("Enter a Minecraft name or UUID"); }
-                }
-                if (args[0].equalsIgnoreCase("add")) {
-                    match.whitelist().add(id);
-                } else {
-                    match.whitelist().remove(id);
-                    Player online = Bukkit.getPlayerExact(id);
-                    if (online != null) match.whitelist().remove(online.getUniqueId().toString());
-                }
-            }
-            case "all" -> Bukkit.getOnlinePlayers().forEach(p -> match.whitelist().add(p.getUniqueId().toString()));
-            case "clear" -> match.whitelist().clear();
+            case "add", "remove" -> match.allow(arg(args, 1), args[0].equalsIgnoreCase("add"));
+            case "all" -> match.allowOnline(true);
+            case "clear" -> match.allowOnline(false);
+            case "list" -> match.text().send(sender, "whitelist.entries", "entries",
+                    String.join(", ", match.whitelist().stream().sorted().toList()));
             case "status" -> { }
             default -> {
-                match.text().send(player, "usage.whitelist");
+                match.text().send(sender, "usage.whitelist");
                 return;
             }
         }
-        match.text().send(player, "whitelist.status", "status", status(player, match.whitelistOn()), "count", match.whitelist().size());
+        match.text().send(sender, "whitelist.status", "status", status(sender, match.whitelistOn()), "count", match.whitelist().size());
+    }
+
+    private void stats(Player player, String[] args) {
+        Player target = args.length == 0 ? player : target(args, 0);
+        var result = match.api().controlPlane().getStats(target.getUniqueId().toString(), "uhc");
+        Schedulers.onMain(match.plugin(), result, (stats, failure) -> {
+            if (!player.isOnline()) return;
+            if (failure != null) {
+                match.text().send(player, "stats.unavailable");
+                return;
+            }
+            match.text().send(player, "stats.title", "player", target.getName());
+            if (stats.getStatsCount() == 0) match.text().send(player, "stats.empty");
+            stats.getStatsList().stream().sorted(Comparator.comparing(StatEntry::getKey)).forEach(entry ->
+                    match.text().send(player, "stats.entry", "stat", entry.getKey().replace('_', ' '), "value", entry.getValue()));
+        });
     }
 
     private void helpop(Player player, String[] args) {
@@ -286,8 +393,13 @@ public final class MatchCommands {
         else match.text().send(sender, "scatter.unavailable");
     }
 
-    private void requireHost(Player player) {
-        if (!match.host(player)) throw new IllegalArgumentException("This command requires host access");
+    private boolean canHost(CommandSender sender) {
+        if (sender instanceof Player player) return player.isOnline() && match.host(player);
+        return sender instanceof ConsoleCommandSender || sender instanceof RemoteConsoleCommandSender;
+    }
+
+    private void requireHost(CommandSender sender) {
+        if (!canHost(sender)) throw new IllegalArgumentException("This command requires host access");
     }
 
     private void requireStaff(Player player) {
@@ -295,7 +407,7 @@ public final class MatchCommands {
     }
 
     private void state(Player player, String key, boolean active) { match.text().send(player, key, "status", status(player, active)); }
-    private Component status(Player player, boolean active) { return match.text().get(player, active ? "value.enabled" : "value.disabled"); }
+    private Component status(CommandSender sender, boolean active) { return match.text().get(sender, active ? "value.enabled" : "value.disabled"); }
 
     private static IllegalArgumentException unavailable() { return new IllegalArgumentException("That action is unavailable in the current match"); }
 
@@ -332,16 +444,20 @@ public final class MatchCommands {
 
     private void register(Commands commands, String name, String description, List<String> aliases,
                           BiConsumer<Player, String[]> action) {
+        registerSender(commands, name, description, aliases, (sender, args) -> {
+            if (sender instanceof Player player) action.accept(player, args);
+            else match.text().send(sender, "command.players-only");
+        });
+    }
+
+    private void registerSender(Commands commands, String name, String description, List<String> aliases,
+                                BiConsumer<CommandSender, String[]> action) {
         BasicCommand command = (source, args) -> {
             CommandSender sender = source.getSender();
-            if (!(sender instanceof Player player)) {
-                match.text().send(sender, "command.players-only");
-                return;
-            }
             try {
-                action.accept(player, args);
+                action.accept(sender, args);
             } catch (IllegalArgumentException failure) {
-                match.text().send(player, "command.error", "reason", failure.getMessage());
+                match.text().send(sender, "command.error", "reason", failure.getMessage());
             }
         };
         commands.register(name, description, aliases, command);

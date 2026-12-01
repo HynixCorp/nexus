@@ -3,6 +3,8 @@ team-size: 2
 max-players: 100
 min-players: 4
 countdown-seconds: 30
+# auto-start defaults to true on managed public minigames and false on hosted/standalone servers.
+# auto-start: false
 friendly-fire: false
 practice: false
 

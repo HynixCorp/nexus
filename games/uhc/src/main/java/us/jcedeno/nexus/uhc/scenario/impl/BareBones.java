@@ -6,7 +6,7 @@ import org.bukkit.Tag;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.entity.PlayerDeathEvent;
+import us.jcedeno.nexus.uhc.combat.UhcDeathLootEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.inventory.ItemStack;
 
@@ -35,8 +35,8 @@ final class BareBones extends EnchantRestriction {
     }
 
     @EventHandler(ignoreCancelled = true)
-    public void death(PlayerDeathEvent event) {
-        if (!playing(event.getEntity())) return;
+    public void death(UhcDeathLootEvent event) {
+        if (!deathInMatch(event)) return;
         DeathLoot.head(this, event);
         DeathLoot.add(this, event, Material.DIAMOND, "diamonds", 1);
         DeathLoot.add(this, event, Material.STRING, "string", 2);

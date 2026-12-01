@@ -59,6 +59,13 @@ public final class MatchHud implements AutoCloseable {
         var text = match.text();
         List<Component> lines = new ArrayList<>();
         lines.add(text.get(player, "stage." + match.stage().id()));
+        if (!match.stage().locked()) {
+            lines.add(text.get(player, "hud.roster", "players", match.session().alive().size(),
+                    "minimum", match.rules().number(MIN_PLAYERS)));
+            lines.add(text.get(player, "hud.mode", "mode", match.rules().modeId()));
+            lines.add(text.get(player, "hud.scenarios", "count", match.scenarios().enabledCount()));
+            return List.copyOf(lines);
+        }
         lines.add(text.get(player, "hud.timer", "time", UhcMatch.formatTime(match.elapsedSeconds())));
         match.nextMilestone().ifPresent(next -> lines.add(text.get(player, "hud.next",
                 "milestone", text.get(player, UhcMatch.milestoneKey(next)),

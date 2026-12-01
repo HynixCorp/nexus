@@ -63,12 +63,10 @@ public final class CombatBodies implements AutoCloseable {
         return new Recovery(entry.snapshot(), health);
     }
 
-    /** Destroys the body and drops the saved inventory exactly once. */
-    public PlayerSnapshot eliminate(UUID player, Location destination) {
+    /** Removes a body and takes ownership of its inventory for death-loot processing. */
+    public PlayerSnapshot eliminate(UUID player) {
         Offline entry = remove(player);
-        if (entry == null) return null;
-        if (destination != null) entry.snapshot().drop(destination);
-        return entry.snapshot();
+        return entry == null ? null : entry.snapshot();
     }
 
     /** Returns where the player logged out, without loading a chunk. */

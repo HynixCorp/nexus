@@ -34,7 +34,6 @@ import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffectType;
-import us.jcedeno.nexus.game.GameSession.EliminationCause;
 import us.jcedeno.nexus.uhc.match.UhcMatch;
 import us.jcedeno.nexus.uhc.match.UhcStage;
 import java.util.UUID;
@@ -92,7 +91,8 @@ public final class MatchRules implements Listener {
         }
     }
 
-    private static Player attacker(EntityDamageEvent event) {
+    /** Resolves direct and indirect player damage consistently for scenarios and match credit. */
+    public static Player attacker(EntityDamageEvent event) {
         Entity source = event.getDamageSource().getCausingEntity();
         if (source instanceof Player player) return player;
         if (source instanceof Tameable pet && pet.getOwner() instanceof Player player) return player;
@@ -100,20 +100,26 @@ public final class MatchRules implements Listener {
         return null;
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void death(PlayerDeathEvent event) {
         Player player = event.getEntity();
         event.deathMessage(null);
         event.setShowDeathMessages(false);
         if (match.playing(player)) {
-            match.death(player, player.getKiller() == null ? EliminationCause.ENVIRONMENT : EliminationCause.KILLED);
+            if (event.getKeepInventory()) {
+                var newDrops = new java.util.ArrayList<ItemStack>();
+                match.death(player, newDrops, true);
+                event.getDrops().addAll(newDrops);
+            } else {
+                match.death(player, event.getDrops(), false);
+            }
         } else {
             event.getDrops().clear();
             event.setDroppedExp(0);
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void bodyDeath(EntityDeathEvent event) {
         UUID owner = match.bodies().owner(event.getEntity().getUniqueId());
         if (owner == null) return;
@@ -174,7 +180,7 @@ public final class MatchRules implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void dropItems(BlockDropItemEvent event) {
-        if (!match.playing(event.getPlayer())) return;
+        if (!match.playing(event.getPlayer()) || !match.matchWorld(event.getBlock().getWorld())) return;
         Material block = event.getBlockState().getType();
         if (Tag.LEAVES.isTagged(block)) {
             event.getItems().removeIf(item -> item.getItemStack().getType() == Material.APPLE);

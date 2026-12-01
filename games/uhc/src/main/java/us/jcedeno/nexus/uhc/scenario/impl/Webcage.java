@@ -8,7 +8,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
-import org.bukkit.event.entity.PlayerDeathEvent;
+import us.jcedeno.nexus.uhc.combat.UhcDeathLootEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 
 /** Cobweb walls surround the site of a player death. */
@@ -20,9 +20,9 @@ final class Webcage extends Rule {
     private final Set<Block> placed = new HashSet<>();
 
     @EventHandler(ignoreCancelled = true)
-    public void death(PlayerDeathEvent event) {
-        if (!playing(event.getEntity())) return;
-        Block center = event.getEntity().getLocation().getBlock();
+    public void death(UhcDeathLootEvent event) {
+        if (!deathInMatch(event)) return;
+        Block center = event.location().getBlock();
         int radius = integer("radius", 1, 1, 3);
         for (int x = -radius; x <= radius; x++) {
             for (int z = -radius; z <= radius; z++) {

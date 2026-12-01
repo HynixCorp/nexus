@@ -1,7 +1,6 @@
 package us.jcedeno.nexus.uhc.scenario.impl;
 
 import org.bukkit.Material;
-import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.entity.EntityDamageEvent;
 
@@ -14,6 +13,6 @@ final class NoFall extends Rule {
     @EventHandler(ignoreCancelled = true)
     public void fall(EntityDamageEvent event) {
         if (event.getCause() == EntityDamageEvent.DamageCause.FALL
-                && event.getEntity() instanceof Player player && playing(player)) event.setCancelled(true);
+                && damageTarget(event.getEntity()) != null) event.setCancelled(true);
     }
 }

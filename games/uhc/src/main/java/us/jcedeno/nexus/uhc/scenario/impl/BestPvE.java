@@ -46,9 +46,8 @@ final class BestPvE extends PlayerBonuses {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void hit(EntityDamageEvent event) {
-        if (event.getEntity() instanceof Player player && playing(player) && event.getFinalDamage() > 0) {
-            disqualified.add(player.getUniqueId());
-        }
+        UUID target = damageTarget(event.getEntity());
+        if (target != null && event.getFinalDamage() > 0) disqualified.add(target);
     }
 
     @EventHandler public void kill(ParticipantEliminatedEvent event) {

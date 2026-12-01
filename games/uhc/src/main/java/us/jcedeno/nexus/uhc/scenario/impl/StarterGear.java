@@ -5,6 +5,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import us.jcedeno.nexus.uhc.scenario.UhcPlayerReadyEvent;
 
 /** Issues equipment once to each online participant, including late joiners. */
 abstract class StarterGear extends Rule {
@@ -13,10 +15,16 @@ abstract class StarterGear extends Rule {
         super(id, name, icon, summary, conflicts);
     }
     @Override void start() {
-        repeat(20, () -> online(player -> {
-            if (issued.add(player.getUniqueId())) equip(player);
-            replenish(player);
-        }));
+        repeat(20, () -> online(this::apply));
+    }
+
+    @EventHandler public void ready(UhcPlayerReadyEvent event) {
+        if (event.match() == context && playing(event.player())) apply(event.player());
+    }
+
+    private void apply(Player player) {
+        if (issued.add(player.getUniqueId())) equip(player);
+        replenish(player);
     }
     abstract void equip(Player player);
     void replenish(Player player) {}

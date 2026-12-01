@@ -9,6 +9,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import us.jcedeno.nexus.uhc.scenario.UhcPlayerReadyEvent;
+import us.jcedeno.nexus.uhc.combat.UhcDeathLootEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -58,24 +60,38 @@ final class NineSlots extends Rule {
         if (marked(player.getItemOnCursor())) player.setItemOnCursor(null);
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void ready(UhcPlayerReadyEvent event) {
+        if (event.match() == context && playing(event.player())) lock(event.player());
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void click(InventoryClickEvent event) {
-        if (marked(event.getCurrentItem()) || marked(event.getCursor())) event.setCancelled(true);
+        if (event.getWhoClicked() instanceof Player player && playing(player)
+                && (marked(event.getCurrentItem()) || marked(event.getCursor()))) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void drag(InventoryDragEvent event) {
-        if (marked(event.getOldCursor())) event.setCancelled(true);
+        if (event.getWhoClicked() instanceof Player player && playing(player) && marked(event.getOldCursor())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void death(PlayerDeathEvent event) {
+        if (!playing(event.getEntity())) return;
         event.getDrops().removeIf(this::marked);
         event.getItemsToKeep().removeIf(this::marked);
         unlock(event.getEntity());
     }
 
-    @EventHandler(priority = EventPriority.LOWEST) public void quit(PlayerQuitEvent event) { unlock(event.getPlayer()); }
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void loot(UhcDeathLootEvent event) {
+        if (deathInMatch(event)) event.drops().removeIf(this::marked);
+    }
+
+    @EventHandler public void quit(PlayerQuitEvent event) {
+        if (inMatch(event.getPlayer().getWorld())) unlock(event.getPlayer());
+    }
     @Override void stop() { Bukkit.getOnlinePlayers().forEach(this::unlock); }
 
 }

@@ -52,11 +52,18 @@ public final class UhcSettings {
     /** Applies bundled/file defaults, the queue mode and then platform settings as a validated batch. */
     public static UhcSettings load(Configuration config, Map<String, String> overrides, int serverCapacity,
                                    Consumer<String> warn) {
+        return load(config, overrides, serverCapacity, false, warn);
+    }
+
+    /** Loads event rules with public autostart as the default for managed official servers. */
+    public static UhcSettings load(Configuration config, Map<String, String> overrides, int serverCapacity,
+                                   boolean official, Consumer<String> warn) {
         int capacity = serverCapacity > 0 ? Math.max(2, serverCapacity) : 300;
         var defaults = new EnumMap<Rule, String>(Rule.class);
         for (Rule rule : Rule.values()) {
             String bundled = config.getDefaults() == null ? null : config.getDefaults().getString(rule.key());
             String raw = config.getString(rule.key(), bundled);
+            if (rule == AUTO_START && raw == null) raw = Boolean.toString(official);
             try {
                 defaults.put(rule, rule.parse(raw == null ? "" : raw));
             } catch (IllegalArgumentException invalid) {
@@ -121,9 +128,14 @@ public final class UhcSettings {
 
     /** Returns the edited snapshot or throws with the violated rule. */
     public UhcSettings edit(Rule rule, String value) {
+        return edit(Map.of(rule, value));
+    }
+
+    /** Applies interdependent rule values together before validating the resulting schedule. */
+    public UhcSettings edit(Map<Rule, String> changes) {
         var edited = new EnumMap<Rule, String>(Rule.class);
         edited.putAll(values);
-        edited.put(rule, rule.parse(value));
+        changes.forEach((rule, value) -> edited.put(rule, rule.parse(value)));
         return new UhcSettings(edited, capacity);
     }
 

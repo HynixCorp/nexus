@@ -21,7 +21,10 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
 import us.jcedeno.nexus.game.participant.Participant;
-import us.jcedeno.nexus.uhc.match.UhcMatch;
+import org.bukkit.World;
+import org.bukkit.entity.Entity;
+import us.jcedeno.nexus.uhc.combat.MatchRules;
+import us.jcedeno.nexus.uhc.combat.UhcDeathLootEvent;
 import us.jcedeno.nexus.uhc.scenario.Scenario;
 import us.jcedeno.nexus.uhc.scenario.ScenarioContext;
 
@@ -78,10 +81,22 @@ abstract class Rule implements Scenario, Listener {
     void start() {}
     void stop() {}
     boolean playing(Player player) {
-        if (player == null || context == null || player.getGameMode() == GameMode.SPECTATOR) return false;
-        if (context instanceof UhcMatch match) return match.playing(player);
-        return context.started() && context.session().participant(player.getUniqueId())
-                        .filter(member -> member.state() == Participant.State.ALIVE).isPresent();
+        return player != null && context != null && player.getGameMode() != GameMode.SPECTATOR && context.playing(player);
+    }
+
+    boolean inMatch(World world) {
+        return context != null && context.started() && context.matchWorld(world);
+    }
+
+    boolean deathInMatch(UhcDeathLootEvent event) {
+        return event.match() == context && inMatch(event.location().getWorld());
+    }
+
+    java.util.UUID damageTarget(Entity entity) {
+        if (!inMatch(entity.getWorld())) return null;
+        if (entity instanceof Player player) return playing(player) ? player.getUniqueId() : null;
+        return context.combatBodyOwner(entity.getUniqueId());
+
     }
 
     void online(Consumer<Player> action) {
@@ -127,7 +142,7 @@ abstract class Rule implements Scenario, Listener {
     }
 
     static Player attacker(EntityDamageByEntityEvent event) {
-        return event.getDamageSource().getCausingEntity() instanceof Player player ? player : null;
+        return MatchRules.attacker(event);
     }
 
     static void give(Player player, ItemStack item) {

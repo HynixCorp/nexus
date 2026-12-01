@@ -15,7 +15,7 @@ final class GoldenFleece extends Rule {
 
     @EventHandler(ignoreCancelled = true)
     public void fleece(EntityDeathEvent event) {
-        if (!(event.getEntity() instanceof Sheep) || !playing(event.getEntity().getKiller())
+        if (!(event.getEntity() instanceof Sheep) || !inMatch(event.getEntity().getWorld()) || !playing(event.getEntity().getKiller())
                 || ThreadLocalRandom.current().nextDouble() >= number("chance", 0.25, 0, 1)) return;
         Material reward = switch (ThreadLocalRandom.current().nextInt(3)) {
             case 0 -> Material.IRON_INGOT;

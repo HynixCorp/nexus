@@ -2,7 +2,7 @@ package us.jcedeno.nexus.uhc.scenario.impl;
 
 import org.bukkit.Material;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.entity.PlayerDeathEvent;
+import us.jcedeno.nexus.uhc.combat.UhcDeathLootEvent;
 
 /** Fallen players drop extra diamonds, gold, books, string and arrows. */
 final class BleedingSweets extends Rule {
@@ -11,8 +11,8 @@ final class BleedingSweets extends Rule {
     }
 
     @EventHandler(ignoreCancelled = true)
-    public void death(PlayerDeathEvent event) {
-        if (!playing(event.getEntity())) return;
+    public void death(UhcDeathLootEvent event) {
+        if (!deathInMatch(event)) return;
         DeathLoot.add(this, event, Material.DIAMOND, "diamonds", 1);
         DeathLoot.add(this, event, Material.GOLD_INGOT, "gold", 5);
         DeathLoot.add(this, event, Material.BOOK, "books", 1);

@@ -16,7 +16,8 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
-import org.bukkit.event.entity.PlayerDeathEvent;
+import com.destroystokyo.paper.profile.PlayerProfile;
+import us.jcedeno.nexus.game.participant.Participant;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.ShapedRecipe;
@@ -42,15 +43,8 @@ public final class GoldenHeads implements Listener, AutoCloseable {
         Bukkit.addRecipe(recipe);
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void death(PlayerDeathEvent event) {
-        Player victim = event.getEntity();
-        if (match.playing(victim) && !event.getKeepInventory()) {
-            drop(victim, victim.getLocation(), event.getDrops());
-        }
-    }
-
-    private void drop(Player victim, Location location, java.util.List<ItemStack> drops) {
+    /** Adds a player head before scenario rewards and containers process the drops. */
+    public void drop(Participant victim, PlayerProfile profile, Location location, java.util.List<ItemStack> drops) {
         if (!match.rules().enabled(HEADS) || match.scenarios().enabled("goldenretriever")
                 || match.scenarios().enabled("barebones")) return;
         var base = location.getBlock();
@@ -62,24 +56,25 @@ public final class GoldenHeads implements Listener, AutoCloseable {
             base.setType(Material.OAK_FENCE, false);
             above.setType(Material.PLAYER_HEAD, false);
             if (above.getState() instanceof Skull skull) {
-                skull.setProfile(io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile(victim.getPlayerProfile()));
+                skull.setProfile(io.papermc.paper.datacomponent.item.ResolvableProfile.resolvableProfile(profile));
                 skull.update();
             }
             return;
         }
-        drops.add(skull(victim));
+        drops.add(skull(victim, profile));
     }
 
-    private ItemStack skull(Player victim) {
+    private ItemStack skull(Participant victim, PlayerProfile profile) {
         var head = ItemStack.of(Material.PLAYER_HEAD);
         head.editMeta(SkullMeta.class, meta -> {
-            meta.setPlayerProfile(victim.getPlayerProfile());
-            meta.customName(match.text().get(victim, "combat.player-head", "player", victim.getName()));
+            meta.setPlayerProfile(profile);
+            meta.customName(match.text().get(Bukkit.getConsoleSender(), "combat.player-head", "player", victim.name()));
         });
         return head;
     }
 
-    private ItemStack goldenHead() {
+    /** Creates a fresh head with the same metadata as the recipe result. */
+    public ItemStack goldenHead() {
         var item = ItemStack.of(Material.GOLDEN_APPLE);
         item.editMeta(meta -> {
             meta.customName(match.text().get(Bukkit.getConsoleSender(), "combat.golden-head"));

@@ -8,7 +8,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.entity.PlayerDeathEvent;
+import us.jcedeno.nexus.uhc.combat.UhcDeathLootEvent;
 import org.bukkit.potion.PotionEffectType;
 import us.jcedeno.nexus.game.participant.Participant;
 
@@ -22,12 +22,16 @@ final class Kings extends PlayerBonuses {
 
     @Override void refresh(Player player) {
         var team = context.session().teams().teamOf(player.getUniqueId());
-        UUID king = team.map(group -> kings.computeIfAbsent(group.id(), ignored -> {
-            var members = group.members().stream().filter(id -> context.session().participant(id)
-                    .filter(member -> member.state() == Participant.State.ALIVE).isPresent()).sorted().toList();
+        UUID king = team.map(group -> kings.compute(group.id(), (ignored, previous) -> {
+            if (previous != null && group.members().contains(previous)) return previous;
+            var members = context.session().alive().stream().map(Participant::uuid)
+                    .filter(group.members()::contains).toList();
             return members.isEmpty() ? player.getUniqueId() : members.get(ThreadLocalRandom.current().nextInt(members.size()));
         })).orElse(player.getUniqueId());
-        if (!king.equals(player.getUniqueId())) return;
+        if (!king.equals(player.getUniqueId())) {
+            clearLeadership(player);
+            return;
+        }
         health(player, number("extra-health", 20, 1, 100));
         effect(player, PotionEffectType.STRENGTH, 0, 60);
         effect(player, PotionEffectType.RESISTANCE, 0, 60);
@@ -35,9 +39,9 @@ final class Kings extends PlayerBonuses {
     }
 
     @EventHandler(ignoreCancelled = true)
-    public void death(PlayerDeathEvent event) {
-        UUID victim = event.getEntity().getUniqueId();
-        if (!context.started()) return;
+    public void death(UhcDeathLootEvent event) {
+        if (!deathInMatch(event)) return;
+        UUID victim = event.victim().uuid();
         context.session().teams().teamOf(victim).filter(team -> victim.equals(kings.get(team.id())))
                 .ifPresent(team -> team.members().stream().filter(id -> !id.equals(victim)).map(Bukkit::getPlayer)
                         .filter(this::playing).forEach(player -> {

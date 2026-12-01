@@ -35,7 +35,8 @@ final class CutClean extends Rule {
 
     @EventHandler(ignoreCancelled = true)
     public void cook(EntityDeathEvent event) {
-        if (event.getEntity() instanceof Player || !playing(event.getEntity().getKiller()) || !flag("cook-food", true)) return;
+        if (event.getEntity() instanceof Player || !inMatch(event.getEntity().getWorld())
+                || !playing(event.getEntity().getKiller()) || !flag("cook-food", true)) return;
         event.getDrops().replaceAll(stack -> switch (stack.getType()) {
             case BEEF, CHICKEN, COD, MUTTON, PORKCHOP, RABBIT, SALMON ->
                     new ItemStack(Material.valueOf("COOKED_" + stack.getType().name()), stack.getAmount());

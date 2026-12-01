@@ -2,7 +2,7 @@ package us.jcedeno.nexus.uhc.scenario.impl;
 
 import org.bukkit.Material;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.entity.PlayerDeathEvent;
+import us.jcedeno.nexus.uhc.combat.UhcDeathLootEvent;
 
 /** Each fallen player drops a golden head. */
 final class GoldenRetriever extends Rule {
@@ -11,7 +11,7 @@ final class GoldenRetriever extends Rule {
     }
 
     @EventHandler(ignoreCancelled = true)
-    public void death(PlayerDeathEvent event) {
-        if (playing(event.getEntity())) DeathLoot.head(this, event);
+    public void death(UhcDeathLootEvent event) {
+        if (deathInMatch(event)) DeathLoot.head(this, event);
     }
 }

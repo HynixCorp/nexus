@@ -2,7 +2,7 @@ package us.jcedeno.nexus.uhc.scenario.impl;
 
 import org.bukkit.Material;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.entity.PlayerDeathEvent;
+import us.jcedeno.nexus.uhc.combat.UhcDeathLootEvent;
 
 /** Each player death is marked with a harmless lightning strike. */
 final class ThunderKill extends Rule {
@@ -11,7 +11,7 @@ final class ThunderKill extends Rule {
     }
 
     @EventHandler(ignoreCancelled = true)
-    public void death(PlayerDeathEvent event) {
-        if (playing(event.getEntity())) event.getEntity().getWorld().strikeLightningEffect(event.getEntity().getLocation());
+    public void death(UhcDeathLootEvent event) {
+        if (deathInMatch(event)) event.location().getWorld().strikeLightningEffect(event.location());
     }
 }
