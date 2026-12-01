@@ -17,7 +17,7 @@ import sys
 import time
 import urllib.request
 import uuid
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 MODULE = Path(__file__).resolve().parent
 ROOT = MODULE.parents[1]
@@ -35,7 +35,7 @@ SETTINGS = {
     "hungergames": {"min-players": 2, "radius": 64, "pedestals": 2, "lobby-countdown": 5,
                     "pedestal-countdown": 3, "grace-seconds": 2, "recycle-seconds": 3, "seed": "17"},
     "meetup": {"min-players": 2, "countdown-seconds": 5, "freeze-seconds": 3, "border-radius": 32},
-    "uhc": {"min-players": 2, "countdown-seconds": 5, "pvp-seconds": 3, "seed": "17", "pregen": False,
+    "uhc": {"auto-start": True, "min-players": 2, "countdown-seconds": 5, "pvp-seconds": 3, "seed": "17", "pregen": False,
             "nether": False, "border-start-size": 100, "border-final-size": 20, "border-schedule": "",
             "scatter-min-distance": 8, "final-heal-seconds": -1, "end-delay-seconds": 3},
 }
@@ -95,12 +95,29 @@ def wait_for(proc, log, needle, timeout):
 
 
 def plugin(src, dest, fixture):
-    (jar,) = (ROOT / src / "build/libs").glob("*-all.jar")
-    staged = Path(shutil.copy(jar, dest))
-    fixture["plugins"][jar.name] = hashlib.sha256(staged.read_bytes()).hexdigest()
+    directory = ROOT / src / "build/libs"
+    for attempt in range(6):
+        try:
+            jars = list(directory.glob("*-all.jar"))
+            if not jars:
+                raise FileNotFoundError(f"No shadow jar in {directory}")
+            (jar,) = jars
+            staged = Path(shutil.copy(jar, dest))
+            # A concurrent Gradle invocation may be rewriting the shared shadow jar.
+            with ZipFile(staged) as archive:
+                damaged = archive.testzip()
+                if damaged:
+                    raise BadZipFile(f"Invalid CRC for {damaged} in {jar}")
+            fixture["plugins"][jar.name] = hashlib.sha256(staged.read_bytes()).hexdigest()
+            return
+        except (FileNotFoundError, BadZipFile):
+            if attempt == 5:
+                raise
+            time.sleep(2)
 
 
-def run(name, built_plugins, fixture):
+
+def run(name, count, reports, built_plugins, fixture):
     game = "lobby" if name == "proxy" else name
     module = "lobby" if game == "lobby" else f"games/{game}"
     tasks = [":tools:bots:installDist", ":platform:paper-core:shadowJar", ":" + module.replace("/", ":") + ":shadowJar"]
@@ -109,8 +126,6 @@ def run(name, built_plugins, fixture):
     if built_plugins:
         tasks = [":tools:bots:installDist"]
     subprocess.run([ROOT / "gradlew", "--console=plain", *tasks], cwd=ROOT, check=True)
-    reports = BUILD / "reports/e2e" / name
-    reports.mkdir(parents=True, exist_ok=True)
     report = reports / "report.json"
     with tempfile.TemporaryDirectory(prefix="nexus-e2e-") as temp, ExitStack() as stack:
         work = Path(temp)
@@ -122,7 +137,8 @@ def run(name, built_plugins, fixture):
         backend = port()
         (paper / "eula.txt").write_text("eula=true\n")
         whitelist = []
-        for player in ("NexusBot01", "NexusBot02"):
+        players = [f"NexusBot{i:02}" for i in range(1, count + 1)]
+        for player in players:
             digest = hashlib.md5(f"OfflinePlayer:{player}".encode()).digest()
             whitelist.append({"name": player, "uuid": str(uuid.UUID(bytes=digest, version=3))})
         (paper / "whitelist.json").write_text(json.dumps(whitelist))
@@ -133,6 +149,12 @@ def run(name, built_plugins, fixture):
         env = {k: v for k, v in os.environ.items() if not k.startswith("NEXUS_")}
         overrides = {f"{game}.{k}": str(v).lower() for k, v in SETTINGS[name].items()}
         overrides.update({"game.mode": "solo", "game.recycle-seconds": "3"})
+        if game in ("fightclub", "uhc", "hungergames", "meetup"):
+            overrides[f"{game}.min-players"] = str(count)
+        if game == "hungergames":
+            overrides["hungergames.pedestals"] = str(count)
+        if game == "skywars":
+            overrides.update({"skywars.spawn-islands.solo": str(count), "skywars.min-players.solo": str(count)})
         fixture["settings"] = overrides
         env.update(NEXUS_GAME_TYPE=game, NEXUS_SETTINGS=json.dumps(overrides))
         secret = secrets.token_hex(24)
@@ -173,7 +195,7 @@ def run(name, built_plugins, fixture):
             wait_for(velocity, velocity_log, "Done (", 75)
         cli = BUILD / "install/bots/bin/bots"
         client_log = reports / "client.log"
-        clients = start(stack, [cli, "scenario", name, "--port", str(endpoint), "--bots", "2", "--report", report],
+        clients = start(stack, [cli, "scenario", name, "--port", str(endpoint), "--bots", str(count), "--report", report],
                         work, client_log, env)
         deadline = time.monotonic() + 410
         # Keep arena generation, cages, scatter, PvP protection, damage and elimination real.
@@ -183,7 +205,8 @@ def run(name, built_plugins, fixture):
             if time.monotonic() >= deadline:
                 raise RuntimeError("Client deadline expired")
             if not staged and name in ("uhc", "meetup", "skywars", "hungergames") and "E2E combat started" in client_log.read_text():
-                proc.stdin.write("minecraft:execute at NexusBot01 run minecraft:tp NexusBot02 ~1 ~ ~\n")
+                for player in players[1:]:
+                    proc.stdin.write(f"minecraft:execute at NexusBot01 run minecraft:tp {player} ~1 ~ ~\n")
                 proc.stdin.flush()
                 staged = True
             time.sleep(.1)
@@ -191,8 +214,17 @@ def run(name, built_plugins, fixture):
         if clients.returncode:
             raise RuntimeError(f"{name} failed; logs in {reports}")
         if game != "lobby":
+            started = time.monotonic()
             if proc.wait(timeout=30) != 0:
                 raise RuntimeError("Paper exited abnormally after the match")
+            expected = f"Standalone match result for {game} ({count} players)"
+            if expected not in paper_log.read_text(errors="replace"):
+                raise RuntimeError(f"Missing roster confirmation in Paper log: {expected}")
+            result = json.loads(report.read_text())
+            result["tests"].append({"action": "standalone result and process exit", "status": "PASS",
+                                    "millis": round((time.monotonic() - started) * 1000), "evidence": expected})
+            report.write_text(json.dumps(result, indent=2))
+            print(f"PASS {expected} · Paper exited with status 0")
 
 
 if __name__ == "__main__":
@@ -200,9 +232,11 @@ if __name__ == "__main__":
     parser.add_argument("scenario", choices=SETTINGS)
     parser.add_argument("--built-plugins", action="store_true",
                         help="use the existing module shadow jars without rebuilding them")
+    parser.add_argument("--bots", type=int, choices=range(2, 13), default=2)
     args = parser.parse_args()
-    signal.signal(signal.SIGTERM, lambda *_: exit(143))
-    reports = BUILD / "reports/e2e" / args.scenario
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    label = args.scenario if args.bots == 2 else f"{args.scenario}-{args.bots}"
+    reports = BUILD / "reports/e2e" / label
     reports.mkdir(parents=True, exist_ok=True)
     with (BUILD / "local-e2e.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -213,11 +247,11 @@ if __name__ == "__main__":
         if args.scenario == "proxy":
             fixture["velocity"] = "4.3.1-45"
         try:
-            run(args.scenario, args.built_plugins, fixture)
+            run(args.scenario, args.bots, reports, args.built_plugins, fixture)
         except Exception as error:
             # Preserve client cases when startup or post-match process verification fails.
             result = json.loads(report.read_text()) if report.exists() else {
-                "scenario": args.scenario, "protocol": 777, "bots": 2, "tests": []}
+                "scenario": args.scenario, "protocol": 777, "bots": args.bots, "tests": []}
             if result.get("status") != "FAIL":
                 result["status"] = "FAIL"
                 result["tests"].append({"action": "local fixture", "status": "FAIL", "evidence": str(error)})

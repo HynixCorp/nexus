@@ -37,7 +37,7 @@ final class Bot extends SessionAdapter implements AutoCloseable {
     private Vector3d position = Vector3d.ZERO;
     private float yaw, pitch;
     private long nextSwing;
-    private boolean moved, turned, onGround;
+    private boolean moved, turned, onGround, spectating;
     private int container, stateId, sequence, ownId;
     volatile boolean ready;
     volatile String disconnect;
@@ -58,8 +58,19 @@ final class Bot extends SessionAdapter implements AutoCloseable {
 
     @Override public synchronized void packetReceived(Session source, Packet packet) {
         switch (packet) {
-            case ClientboundLoginPacket p -> ownId = p.getEntityId();
-            case ClientboundRespawnPacket p -> { ready = false; players.clear(); container = 0; }
+            case ClientboundLoginPacket p -> {
+                ownId = p.getEntityId();
+                spectating = p.getCommonPlayerSpawnInfo().getGameMode() == GameMode.SPECTATOR;
+            }
+            case ClientboundRespawnPacket p -> {
+                ready = false;
+                players.clear();
+                container = 0;
+                spectating = p.getCommonPlayerSpawnInfo().getGameMode() == GameMode.SPECTATOR;
+            }
+            case ClientboundGameEventPacket p -> {
+                if (p.getValue() instanceof GameMode mode) spectating = mode == GameMode.SPECTATOR;
+            }
             case ClientboundPlayerPositionPacket p -> {
                 var relative = p.getRelatives();
                 position = absolute(position, p.getPosition(), relative);
@@ -76,7 +87,9 @@ final class Bot extends SessionAdapter implements AutoCloseable {
             case ClientboundChunkBatchFinishedPacket p -> send(new ServerboundChunkBatchReceivedPacket(8f));
             case ClientboundPingPacket p -> send(new ServerboundPongPacket(p.getId()));
             case ClientboundSystemChatPacket p -> journal.add(p.isOverlay() ? "actionbar" : "chat", plain(p.getContent()));
-            case ClientboundPlayerChatPacket p -> journal.add("chat", p.getContent());
+            case ClientboundPlayerChatPacket p -> journal.add("chat",
+                p.getUnsignedContent() == null ? p.getContent() : plain(p.getUnsignedContent()));
+            case ClientboundDisguisedChatPacket p -> journal.add("chat", plain(p.getMessage()));
             case ClientboundSetTitleTextPacket p -> journal.add("title", plain(p.getText()));
             case ClientboundSetSubtitleTextPacket p -> journal.add("subtitle", plain(p.getText()));
             case ClientboundSetActionBarTextPacket p -> journal.add("actionbar", plain(p.getText()));
@@ -156,8 +169,9 @@ final class Bot extends SessionAdapter implements AutoCloseable {
     }
 
     synchronized void attack(boolean approach) {
+        if (spectating || !ready) return;
         var nearest = players.entrySet().stream().min(Comparator.comparingDouble(e -> position.distanceSquared(e.getValue())));
-        if (nearest.isEmpty() || !ready) return;
+        if (nearest.isEmpty()) return;
         var target = nearest.get();
         var delta = target.getValue().sub(position);
         double horizontal = Math.hypot(delta.getX(), delta.getZ());
