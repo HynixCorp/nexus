@@ -12,7 +12,7 @@ import org.mockbukkit.mockbukkit.ServerMock;
 public final class PaperExtension implements BeforeEachCallback, AfterEachCallback {
     private ServerMock server;
 
-    @Override public void beforeEach(ExtensionContext context) { server = MockBukkit.mock(); }
+    @Override public void beforeEach(ExtensionContext context) { server = MockBukkit.mock(new PaperTestServer()); }
     @Override public void afterEach(ExtensionContext context) { MockBukkit.unmock(); server = null; }
 
     public ServerMock server() { return server; }

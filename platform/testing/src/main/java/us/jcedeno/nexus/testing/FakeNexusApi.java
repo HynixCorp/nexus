@@ -9,7 +9,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.ServicePriority;
@@ -22,7 +26,6 @@ import us.jcedeno.nexus.core.sidebar.SidebarService;
 import us.jcedeno.nexus.core.status.ServerContext;
 import us.jcedeno.nexus.core.status.ServerStatus;
 import us.jcedeno.nexus.core.text.Messages;
-import us.jcedeno.nexus.core.text.YamlMessages;
 import us.jcedeno.nexus.proto.v1.GameState;
 import us.jcedeno.nexus.proto.v1.MatchResult;
 import us.jcedeno.nexus.proto.v1.ServerKind;
@@ -78,7 +81,8 @@ public final class FakeNexusApi implements NexusApi {
         this.context = context;
         this.standalone = standalone;
         this.status = new Status();
-        this.messages = new YamlMessages(owner);
+        this.messages = new TestMessages();
+        this.messages.registerBundle(owner);
     }
 
     /** Registers the fake with Bukkit so production code finds it with NexusApi.get(). */
@@ -132,5 +136,34 @@ public final class FakeNexusApi implements NexusApi {
         public List<Heartbeat> heartbeats() { return List.copyOf(heartbeats); }
         public List<MatchResult> results() { return List.copyOf(results); }
         public List<Shutdown> shutdowns() { return List.copyOf(shutdowns); }
+    }
+
+    private static final class TestMessages implements Messages {
+        private final Map<String, String> translations = new HashMap<>();
+
+        @Override public Component parse(String template, TagResolver... tags) {
+            return MiniMessage.miniMessage().deserialize(template, tags);
+        }
+
+        @Override public Component translate(Audience audience, String key, TagResolver... tags) {
+            return parse(translations.getOrDefault(key, key), tags);
+        }
+
+        @Override public void send(Audience audience, String key, TagResolver... tags) {
+            audience.sendMessage(translate(audience, key, tags));
+        }
+
+        @Override public void registerBundle(Plugin plugin) {
+            var resource = plugin.getResource("lang/en_US.yml");
+            if (resource == null) return;
+            try (var reader = new java.io.InputStreamReader(resource, java.nio.charset.StandardCharsets.UTF_8)) {
+                var yaml = YamlConfiguration.loadConfiguration(reader);
+                for (String key : yaml.getKeys(true)) {
+                    if (yaml.isString(key)) translations.put(key, yaml.getString(key));
+                }
+            } catch (java.io.IOException error) {
+                throw new java.io.UncheckedIOException(error);
+            }
+        }
     }
 }
