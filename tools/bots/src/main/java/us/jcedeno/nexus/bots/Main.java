@@ -53,6 +53,8 @@ public final class Main {
                 } catch (Exception failure) {
                     passed = false;
                     evidence = failure.toString() + " Recent packets: " + runner.bots.get(runner.actor).journal.recent();
+                    if (line.startsWith("fight"))
+                        evidence += " Combat: " + String.join("; ", runner.bots.stream().map(Bot::combatEvidence).toList());
                 }
                 var result = new Step(line, passed ? "PASS" : "FAIL", (System.nanoTime() - start) / 1_000_000, evidence);
                 steps.add(result);
@@ -74,6 +76,9 @@ public final class Main {
         final List<Bot> bots = new java.util.concurrent.CopyOnWriteArrayList<>();
         int actor;
         final Map<Bot, Long> cursors = new HashMap<>();
+        static final long CLICK_SPACING_NANOS = TimeUnit.MILLISECONDS.toNanos(300);
+        final Map<String, Long> lastClick = new HashMap<>();
+        final Set<String> offline = new HashSet<>();
         final String host;
         final int port;
         long cursor;
@@ -83,8 +88,11 @@ public final class Main {
             for (int i = 1; i <= count; i++) bots.add(new Bot("NexusBot%02d".formatted(i), host, port));
         }
 
+        /** Fails when a client disconnected unexpectedly. Clients whose removal a step asserted are exempt until they rejoin. */
         void connected() {
-            for (Bot b : bots) if (b.disconnect != null) throw new IllegalStateException(b.name + " disconnected: " + b.disconnect);
+            for (Bot b : bots)
+                if (b.disconnect != null && !offline.contains(b.name))
+                    throw new IllegalStateException(b.name + " disconnected: " + b.disconnect);
         }
 
         void await(int seconds, BooleanSupplier condition, boolean requireConnection) throws InterruptedException {
@@ -121,8 +129,13 @@ public final class Main {
                     Thread.sleep(3500);
                     var replacement = new Bot(witness.name, host, port);
                     bots.set(actor, replacement);
+                    offline.add(witness.name);
                     replacement.session.connect(false);
-                    if (words[0].equals("rejoin")) await(30, () -> replacement.ready, true);
+                    if (words[0].equals("rejoin")) {
+                        await(30, () -> replacement.ready || replacement.disconnect != null, false);
+                        if (!replacement.ready) throw new IllegalStateException("Rejoin refused: " + replacement.disconnect);
+                        offline.remove(witness.name);
+                    }
                     else {
                         await(20, () -> replacement.disconnect != null, false);
                         if (replacement.ready || !Pattern.compile(arg, Pattern.CASE_INSENSITIVE)
@@ -148,9 +161,14 @@ public final class Main {
                 }
                 case "fight-to-spectator" -> {
                     if (bots.size() < 3) throw new IllegalStateException("Needs three players");
+                    long[] lastSummary = {System.nanoTime()};
                     await(Integer.parseInt(arg), () -> {
                         if (bots.stream().anyMatch(Bot::spectator)) return true;
                         bots.forEach(b -> b.attack(true));
+                        if (System.nanoTime() - lastSummary[0] >= TimeUnit.SECONDS.toNanos(10)) {
+                            bots.forEach(b -> System.out.println(b.combatEvidence()));
+                            lastSummary[0] = System.nanoTime();
+                        }
                         return false;
                     }, true);
                     actor = bots.indexOf(bots.stream().filter(Bot::spectator).findFirst().orElseThrow());
@@ -237,6 +255,7 @@ public final class Main {
                         return false;
                     }, !args[1].equals("disconnect"));
                     cursors.put(witness, found[0].index());
+                    if (args[1].equals("disconnect")) offline.add(witness.name);
                     int hits = bots.stream().mapToInt(b -> b.meleeHits).sum() - initialHits;
                     if (fight && hits == 0) throw new IllegalStateException("Winner without observed player melee damage");
                     return found[0].channel() + " " + found[0].text() + (fight ? " · " + hits + " melee hits" : "");
@@ -250,6 +269,7 @@ public final class Main {
                 case "use" -> witness.use(Integer.parseInt(arg));
                 case "click" -> {
                     await(5, witness::menuReady, true);
+                    spaceClick(witness);
                     witness.click(Integer.parseInt(arg));
                 }
                 case "close" -> witness.closeMenu();
@@ -272,6 +292,16 @@ public final class Main {
                 default -> throw new IllegalArgumentException("Unknown action " + line);
             }
             return witness.name;
+        }
+
+        /**
+         * NexusCore drops menu clicks within {@code menus.click-cooldown-millis} (160 ms) of the previous one, and a
+         * menu opened by one click can arrive sooner than that. Space clicks like a person so none is silently ignored.
+         */
+        void spaceClick(Bot bot) throws InterruptedException {
+            long wait = lastClick.getOrDefault(bot.name, 0L) + CLICK_SPACING_NANOS - System.nanoTime();
+            if (wait > 0) Thread.sleep(wait / 1_000_000 + 1);
+            lastClick.put(bot.name, System.nanoTime());
         }
 
         boolean listenerClosed() {

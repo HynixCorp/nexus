@@ -37,17 +37,19 @@ SETTINGS = {
                     "pedestal-countdown": 3, "grace-seconds": 2, "recycle-seconds": 3, "seed": "17"},
     "meetup": {"min-players": 2, "countdown-seconds": 5, "freeze-seconds": 3, "border-radius": 32},
     "uhc": {"auto-start": True, "min-players": 2, "countdown-seconds": 5, "pvp-seconds": 3, "seed": "17", "pregen": False,
-            "nether": False, "border-start-size": 100, "border-final-size": 20, "border-schedule": "",
+            "nether": False, "border-start-size": 32, "border-final-size": 16, "border-schedule": "",
             "scatter-min-distance": 8, "final-heal-seconds": -1, "end-delay-seconds": 3},
 }
 
 
 SETTINGS.update({
     "uhc-host": dict(SETTINGS["uhc"], **{"auto-start": False, "combat-log-body": True,
-                                         "disconnect-dq-seconds": 90, "border-start-size": 48}),
-    "spectators": dict(SETTINGS["uhc"], **{"border-start-size": 48}),
-    "survival": {}, "equipment": {}, "moderation": {},
+                                         "disconnect-dq-seconds": 90}),
+    "spectators": dict(SETTINGS["uhc"]),
+    "survival": {}, "survival-moderation": {}, "equipment": {}, "moderation": {},
 })
+# Scenarios whose assertions need more than the default two clients.
+MIN_BOTS = {"spectators": 3, "survival-moderation": 3}
 
 
 def runtime(project):
@@ -138,7 +140,8 @@ def verify_plugin_lifecycle(paper_log):
 
 
 def run(name, count, reports, built_plugins, fixture):
-    game = {"proxy": "lobby", "equipment": "survival", "spectators": "uhc", "uhc-host": "uhc"}.get(name, name)
+    game = {"proxy": "lobby", "equipment": "survival", "survival-moderation": "survival",
+            "spectators": "uhc", "uhc-host": "uhc"}.get(name, name)
     if name == "moderation":
         reason = ("cmd/controlplane initializes a Kubernetes client and starts the catalog cache with "
                   "--store=memory. The isolated proxy fixture has no Kubernetes API or CRDs.")
@@ -300,8 +303,7 @@ if __name__ == "__main__":
     parser.add_argument("--bots", type=int, choices=range(2, 13), default=2)
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    if args.scenario == "spectators" and args.bots < 3:
-        args.bots = 3
+    args.bots = max(args.bots, MIN_BOTS.get(args.scenario, 2))
     label = args.scenario if args.bots == 2 else f"{args.scenario}-{args.bots}"
     reports = BUILD / "reports/e2e" / label
     reports.mkdir(parents=True, exist_ok=True)

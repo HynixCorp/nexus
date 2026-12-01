@@ -1,0 +1,45 @@
+# Standalone world: NexusBot01 owns it, NexusBot02 becomes a delegated admin, NexusBot03 stays a visitor.
+join
+command server
+wait 12 menu Survival server
+click 22
+wait 10 menu Members and admins
+click 39
+wait 10 dialog username
+submit NexusBot02
+wait 12 dialog Choose access
+submit member
+wait 12 menu Members and admins
+slot 0 NexusBot02
+click 0
+wait 12 dialog Choose access
+submit admin
+wait 12 menu Members and admins
+slot 0 Admin
+close
+# A delegated admin can neither ban nor kick the owner.
+actor 2
+command ban NexusBot01 delegated-overreach
+wait 12 chat owner cannot be removed
+command kick NexusBot01 delegated-overreach
+wait 12 chat owner cannot be removed
+# A delegated admin can remove a visitor.
+command kick NexusBot03 admin-kick
+actor 3
+wait 12 disconnect admin-kick
+rejoin
+# The owner bans the visitor, the ban holds at login, and a pardon readmits them.
+actor 1
+command ban NexusBot03 release-visitor-ban
+actor 3
+wait 12 disconnect release-visitor-ban
+reject release-visitor-ban
+actor 1
+wait 12 chat Banned NexusBot03 from this world
+command pardon NexusBot03
+wait 12 chat Lifted the local ban on NexusBot03
+actor 3
+rejoin
+# The visitor is not a world manager, so the plugin hides the commands from them.
+command ban NexusBot02
+wait 12 chat Unknown or incomplete command|command.unknown

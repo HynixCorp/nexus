@@ -49,7 +49,8 @@ final class Terrain {
         return s == null ? -1 : s.getBlock(p.getX() & 15, p.getY() & 15, p.getZ() & 15);
     }
 
-    private boolean clear(Vector3i p) {
+    /** Whether a body can occupy this cell (air and the few passable blocks the fixtures use). */
+    boolean clear(Vector3i p) {
         return switch (block(p)) {
             case 0, 18649, 18650, 2363, 2364, 14770, 14771, 14772, 14773, 3813, 3816 -> true;
             default -> false;
@@ -63,7 +64,7 @@ final class Terrain {
     }
 
     /** First waypoint on a bounded best-first walk, with head clearance and at most a two-block drop. */
-    Vector3i waypoint(Vector3i start, Vector3i goal, Vector3i blocked) {
+    Vector3i waypoint(Vector3i start, Vector3i goal, Set<Vector3i> blocked) {
         record Node(Vector3i pos, Vector3i first, int cost, int score) {}
         var queue = new PriorityQueue<Node>(Comparator.comparingInt(Node::score));
         var visited = new HashSet<Vector3i>();
@@ -82,7 +83,7 @@ final class Terrain {
                     var p = next.add(0,dy,0);
                     if (!stand(p) || dy > 0 && !clear(n.pos.add(0,2,0))
                         || dy < 0 && !clear(next.add(0,1,0))) continue;
-                    if (!visited.contains(p) && !p.equals(blocked)) {
+                    if (!visited.contains(p) && !blocked.contains(p)) {
                         int cost = n.cost + 1;
                         int estimate = Math.abs(p.getX()-goal.getX()) + Math.abs(p.getZ()-goal.getZ());
                         queue.add(new Node(p, n.cost == 0 ? p : n.first, cost, cost + estimate));
@@ -94,11 +95,12 @@ final class Terrain {
         return closest;
     }
 
-    Vector3i chest(Vector3d pos) {
+    /** The nearest chest within {@code radius} blocks of the eyes of a player standing at {@code pos}. */
+    Vector3i chest(Vector3d pos, int radius) {
         var base = pos.toInt();
         Vector3i closest = null;
-        double distance = 4.5 * 4.5;
-        for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) for (int y = -4; y <= 4; y++) {
+        double distance = radius * radius;
+        for (int x = -radius; x <= radius; x++) for (int z = -radius; z <= radius; z++) for (int y = -radius; y <= radius; y++) {
             var p = base.add(x,y,z);
             int state = block(p);
             double d = p.toDouble().add(.5,.5,.5).distanceSquared(pos.add(0,1.62,0));

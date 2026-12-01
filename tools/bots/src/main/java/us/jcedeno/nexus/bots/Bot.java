@@ -10,6 +10,9 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.object.Direction;
 import org.geysermc.mcprotocollib.protocol.packet.configuration.clientbound.ClientboundRegistryDataPacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomClickActionPacket;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.TranslatableComponent;
+import net.kyori.adventure.text.flattener.ComponentFlattener;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.cloudburstmc.math.vector.Vector3d;
 import org.geysermc.mcprotocollib.network.*;
@@ -28,6 +31,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.*;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.*;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.*;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.*;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.border.*;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.*;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.title.*;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.*;
@@ -45,14 +49,21 @@ final class Bot extends SessionAdapter implements AutoCloseable {
     private final Terrain terrain = new Terrain();
     private final Map<Integer, String> bodies = new HashMap<>();
     private final Map<Integer, Integer> dimensions = new HashMap<>();
-    private Vector3i waypoint, blocked;
-    private long waypointSince, nextBridge;
+    private Vector3i waypoint;
+    /** Cells that recently rejected a step, with the time each may be tried again. */
+    private final Map<Vector3i, Long> blocked = new HashMap<>();
+    private Vector3d progressFrom = Vector3d.ZERO;
+    private long waypointSince, nextBridge, progressSince;
+    private int hop;
+    private static final double[] HOP = {.42, .33, .25, .16};
     private boolean bridging;
     private NbtMap dialog;
     private ItemStack[] slots = new ItemStack[46];
     private int inventoryState;
     private final ItemStack[] inventory = new ItemStack[46];
     private Vector3d position = Vector3d.ZERO;
+    /** World border centre: where an opponent beyond tracking range is most likely heading. */
+    private double centerX, centerZ;
     private float yaw, pitch;
     private long nextSwing;
     private boolean moved, turned, onGround, spectating;
@@ -70,8 +81,25 @@ final class Bot extends SessionAdapter implements AutoCloseable {
         session.addListener(this);
     }
 
-    private static String plain(Component text) {
-        return text == null ? "" : PlainTextComponentSerializer.plainText().serialize(text);
+    /**
+     * Plain text with vanilla translation keys kept and their arguments appended, so assertions can match both
+     * the message kind and its content, e.g. {@code multiplayer.disconnect.banned.reason release-ban}.
+     */
+    private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.builder().flattener(
+        ComponentFlattener.builder()
+            .mapper(TextComponent.class, TextComponent::content)
+            .complexMapper(TranslatableComponent.class, (translatable, out) -> {
+                out.accept(Component.text(translatable.key()));
+                for (var argument : translatable.arguments()) {
+                    out.accept(Component.text(" "));
+                    out.accept(argument.asComponent());
+                }
+            })
+            .unknownMapper(component -> "")
+            .build()).build();
+
+    static String plain(Component text) {
+        return text == null ? "" : PLAIN.serialize(text);
     }
 
     @Override public synchronized void packetReceived(Session source, Packet packet) {
@@ -87,6 +115,8 @@ final class Bot extends SessionAdapter implements AutoCloseable {
                 }
             }
             case ClientboundLevelChunkWithLightPacket p -> terrain.load(p);
+            case ClientboundInitializeBorderPacket p -> { centerX = p.getNewCenterX(); centerZ = p.getNewCenterZ(); }
+            case ClientboundSetBorderCenterPacket p -> { centerX = p.getNewCenterX(); centerZ = p.getNewCenterZ(); }
             case ClientboundForgetLevelChunkPacket p -> terrain.forget(p.getX(), p.getZ());
             case ClientboundBlockUpdatePacket p -> terrain.change(p.getEntry());
             case ClientboundSectionBlocksUpdatePacket p -> { for (var change : p.getEntries()) terrain.change(change); }
@@ -118,7 +148,7 @@ final class Bot extends SessionAdapter implements AutoCloseable {
                     journal.add("spawn", name);
                 }
                 ready = true;
-                if (waypoint != null) blocked = waypoint;
+                if (waypoint != null) block(waypoint);
                 waypoint = null;
                 journal.add("position", position.toString());
             }
@@ -250,7 +280,12 @@ final class Bot extends SessionAdapter implements AutoCloseable {
     synchronized void attack(boolean approach) {
         if (spectating || !ready) return;
         var nearest = players.entrySet().stream().min(Comparator.comparingDouble(e -> position.distanceSquared(e.getValue())));
-        if (nearest.isEmpty()) return;
+        if (nearest.isEmpty()) {
+            // No opponent within entity tracking range (48 blocks): close in on the border centre.
+            var center = Vector3d.from(centerX + .5, position.getY(), centerZ + .5);
+            if (approach && Math.hypot(center.getX() - position.getX(), center.getZ() - position.getZ()) > 3) approach(center);
+            return;
+        }
         var target = nearest.get();
         var delta = target.getValue().sub(position);
         double horizontal = Math.hypot(delta.getX(), delta.getZ());
@@ -267,15 +302,31 @@ final class Bot extends SessionAdapter implements AutoCloseable {
         else if (approach) approach(target.getValue());
     }
 
+    private void block(Vector3i cell) { blocked.put(cell, System.nanoTime() + 6_000_000_000L); }
+
     private void approach(Vector3d target) {
         var feet = position.toInt();
         long now = System.nanoTime();
+        // Without client physics a correction loop can pin a bot in place. Hop out of it.
+        if (position.distanceSquared(progressFrom) > .25) {
+            progressFrom = position;
+            progressSince = now;
+        } else if (now - progressSince > 4_000_000_000L && hop == 0) {
+            hop = HOP.length;
+            progressSince = now;
+            if (waypoint != null) block(waypoint);
+            waypoint = null;
+        }
+        if (hop > 0) {
+            move(0, HOP[HOP.length - hop--], 0, false);
+            return;
+        }
         if (waypoint == null || waypoint.toDouble().add(.5,0,.5).distanceSquared(position) < .04
             || now - waypointSince > 1_500_000_000L) {
-            if (waypoint != null && now - waypointSince > 1_500_000_000L) blocked = waypoint;
-            waypoint = terrain.waypoint(feet, target.toInt(), blocked);
+            if (waypoint != null && now - waypointSince > 1_500_000_000L) block(waypoint);
+            blocked.values().removeIf(until -> until < now);
+            waypoint = terrain.waypoint(feet, target.toInt(), blocked.keySet());
             waypointSince = now;
-            blocked = null;
         }
         if (bridging && waypoint.equals(feet) && now >= nextBridge && terrain.stand(feet)) {
             var delta = target.sub(position);
@@ -303,10 +354,12 @@ final class Bot extends SessionAdapter implements AutoCloseable {
         }
         var d = waypoint.toDouble().add(.5,0,.5).sub(position);
         double length = Math.hypot(d.getX(), d.getZ());
-        // Clear the lip before crossing its collision box. Land before choosing another step.
-        double dy = Math.clamp(d.getY(), -.28, .38);
-        double scale = d.getY() > .05 || length < .01 ? 0 : Math.min(1, .21 / length);
-        move(d.getX()*scale, dy, d.getZ()*scale, dy == 0);
+        // Climb before crossing a lip, and walk over the lower cell's centre before dropping into it:
+        // a diagonal move would clip the block being left and the server would send the bot back.
+        boolean climb = d.getY() > .05, drop = d.getY() < -.05;
+        double dy = climb ? Math.min(d.getY(), .38) : drop && length < .08 ? Math.max(d.getY(), -.28) : 0;
+        double scale = climb || length < .01 ? 0 : Math.min(1, .21 / length);
+        move(d.getX()*scale, dy, d.getZ()*scale, dy == 0 && !drop);
     }
 
     synchronized boolean spectator() { return spectating; }
@@ -332,10 +385,28 @@ final class Bot extends SessionAdapter implements AutoCloseable {
         dialog = null;
     }
 
+    /**
+     * Uses the nearest chest once it is within reach. Until then, drops to the ground (an opened SkyWars cage leaves
+     * the client hovering, since it has no gravity) and walks towards it. Returns whether the chest was used.
+     */
     synchronized boolean openChest() {
-        var chest = terrain.chest(position);
-        if (chest == null) return false;
-        send(new ServerboundUseItemOnPacket(chest, Direction.UP, Hand.MAIN_HAND, .5f, 1, .5f, false, false, ++sequence));
+        if (!ready) return false;
+        var chest = terrain.chest(position, 8);
+        if (chest != null && chest.toDouble().add(.5, .5, .5).distanceSquared(position.add(0, 1.62, 0)) < 4.3 * 4.3) {
+            send(new ServerboundUseItemOnPacket(chest, Direction.UP, Hand.MAIN_HAND, .5f, 1, .5f, false, false, ++sequence));
+            return true;
+        }
+        if (!fall() && chest != null) approach(chest.toDouble().add(.5, 0, .5));
+        return false;
+    }
+
+    /** Moves one tick's worth of fall towards the ground below. Returns false when already supported. */
+    private boolean fall() {
+        double above = position.getY() - Math.floor(position.getY());
+        var below = position.toInt().add(0, -1, 0);
+        if (above > .001) move(0, -Math.min(.28, above), 0, above <= .28 && !terrain.clear(below));
+        else if (terrain.block(below) >= 0 && terrain.clear(below)) move(0, -.28, 0, false);
+        else return false;
         return true;
     }
 

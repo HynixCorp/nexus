@@ -20,8 +20,7 @@ for script in sorted(scenarios.glob("*.scenario")):
     if remaining <= 0:
         rows.append((name, "BUDGET EXHAUSTED", 0))
         continue
-    args = ["--bots", "3"] if name == "spectators" else []
-    with subprocess.Popen([sys.executable, "tools/bots/local.py", name, *args, *sys.argv[1:]]) as child:
+    with subprocess.Popen([sys.executable, "tools/bots/local.py", name, *sys.argv[1:]]) as child:
         try:
             rc = child.wait(timeout=remaining)
             status = "PASS" if rc == 0 else "SKIP" if rc == 77 else "FAIL"
