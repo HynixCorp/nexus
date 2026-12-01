@@ -15,7 +15,7 @@ Nexus is a working monorepo for a Minecraft network: a Go control plane, Kuberne
 | Velocity proxy | Host routing and wake, waiting lobby, per-player routing generations, transfer-time access checks, assignment handling, ban checks and staff commands. | [Proxy](proxy.md) |
 | Paper core, client and game API | Menus (spectator clicks now handled), dialogs, sidebars, heartbeat and admission, moderation, the Connect and NATS clients (`ControlPlaneAccess` accepts the agent relay without a token), and the minigame lifecycle with a stable-id result outbox. | [NexusCore](../platform/paper-core/README.md) · [Game API](../platform/game-api/README.md) |
 | Games | UHC (scenarios, host GUI, presets, spectators), Meetup, Hunger Games, SkyWars and FightClub, each on placeholder maps. | [Games](games/) |
-| Lobby and survival | Lobby: queues, server browser, creation and management, plan-pause badges, custom-domain claim state and `/link`. Survival: persistent-world settings, role-aware local moderation and the `/server` menu. | [Lobby](lobby.md) · [Survival](survival.md) |
+| Lobby and survival | Lobby: queues, server browser, creation and management, plan-pause badges, custom-domain claim state and `/link`. Survival: persistent-world settings, role-aware local moderation and the `/server` menu, whose plan tile shows a plan pause. NexusCore's `PlanPause` and the client library's `LinkCodeClient` are shared. | [Lobby](lobby.md) · [Survival](survival.md) |
 | Web dashboard | Directory, owned servers, settings with live custom-domain claims, plans, staff page and a mock mode. | [Web](web.md) |
 | Deployment | Helm chart with bundled NATS roles, NetworkPolicy and admission policy, plus runtime images, Terraform, Ansible and the local stack. | [Deployment](deployment.md) |
 
@@ -27,12 +27,12 @@ Results from the final integration pass on 2026-12-01.
 | --- | --- | --- |
 | Go build and vet | `cd services && go build ./... && go vet ./...` | Pass |
 | Go tests with PostgreSQL | `NEXUS_TEST_POSTGRES_URL=… go test -race -count=1 ./...` against a throwaway embedded PostgreSQL 17 | 9 of 11 packages pass. `cmd/controlplane` and `internal/controlplane` failed only in per-server NATS tests that another agent was changing at the time (review 3 #4). The PostgreSQL contracts passed for moderation, billing, domain leases, plan downgrades, directory paging and deletion cleanup. |
-| JVM build and tests | `./gradlew build --console=plain` | Pass. 367 tests, 0 failures, 5 skipped (NATS integration tests without a broker). |
+| JVM build and tests | `./gradlew build --console=plain` | Pass. 372 tests, 0 failures, 5 skipped (NATS integration tests without a broker). |
 | Plugin jars | `./gradlew pluginJars --configuration-cache` | Pass. Configuration cache reused. |
 | Protobuf | `cd proto && buf lint && buf breaking --against '../.git#branch=main,subdir=proto'` | Pass. The changes are additive. |
 | Web | `cd web && pnpm install --frozen-lockfile && pnpm test && pnpm build` | Pass. 7 tests. |
 
-Real-client scenarios ([headless multiplayer](testing-e2e.md)): equipment, fightclub, lobby, proxy, spectators, survival, uhc and uhc-host passed in the first release smoke. After the `f52021a` harness fixes, skywars, hungergames, meetup and survival-moderation also passed. `moderation` is skipped because the control plane cannot run without Kubernetes.
+Real-client scenarios ([headless multiplayer](testing-e2e.md)): the release smoke at `fdaa144` passed all 15 runs in 511 s, including `moderation` and `survival-managed` against the control plane's Kubernetes-free development mode.
 
 Kubernetes lifecycle ([k3d E2E](testing-k8s-e2e.md)): the harness covers a hosted world's create, idle hibernation, verified retirement and wake through Velocity, and a FightClub fleet. It records several environment and chart findings. A full run was still in progress when this page was written, so it has no PASS evidence yet.
 
@@ -55,15 +55,13 @@ Kubernetes lifecycle ([k3d E2E](testing-k8s-e2e.md)): the harness covers a hoste
   - Maps are placeholders.
   - There is no production deployment or incident history.
 - **Test gaps:**
-  - The proxy moderation scenario needs a control plane without Kubernetes.
-  - Survival's managed read-only roster is untestable standalone.
+  - `survival-managed` runs Paper with an unbound `server:<id>` token, because `controlplane token` cannot mint the revocation generation that development-mode issuance assigns ([finding 13](testing-e2e.md#findings)). The world-scoped visibility and MOTD path is not covered headless.
   - The k3d run needs a dedicated Docker memory budget.
 
 ## Next steps
 
 1. Close the review 3 findings, starting with the per-server NATS availability items (#4, #5) and the dashboard proxy throttle (#1, #2).
 2. Record a complete green k3d run in [testing-k8s-e2e.md](testing-k8s-e2e.md) and add it to CI on a runner with enough memory.
-3. Add the control-plane `--kube=false` development mode proposed in [testing-e2e.md](testing-e2e.md#moderation-through-the-proxy) so the moderation scenario and the managed survival roster can run headless.
-4. Move the lobby's `PlanPause` helper into `platform/paper-core` for the survival `/server` menu, and `LinkCodeClient` into `platform/client`.
-5. Load-test matchmaking and the directory, then size the chart for two or more control-plane replicas.
-6. Replace placeholder maps and run `terraform validate` and a staging deployment.
+3. Add `--generation` to `controlplane token` (or keep generation 0 for development-mode catalog objects) so `survival-managed` can use the bound, world-scoped token and cover visibility and MOTD changes.
+4. Load-test matchmaking and the directory, then size the chart for two or more control-plane replicas.
+5. Replace placeholder maps and run `terraform validate` and a staging deployment.

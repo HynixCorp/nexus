@@ -159,6 +159,28 @@ Before the fixes, the previous agent's runs and the UHC agent also saw `lobby` a
 
 Total 581 s. Every fixture passed the plugin lifecycle log check. All Paper, Velocity and NATS processes were stopped and the temporary directories removed.
 
+**Release smoke after the managed survival scenario and Finding 12 (`fdaa144`).** Run serially with `E2E_BUDGET_SECONDS=5400` while another agent's k3d cluster was running in Docker.
+
+| Scenario | Result | Seconds |
+| --- | --- | ---: |
+| equipment | PASS | 16.2 |
+| fightclub | PASS | 24.7 |
+| hungergames | PASS | 48.9 |
+| lobby | PASS | 25.6 |
+| meetup | PASS | 52.9 |
+| moderation (3) | PASS | 50.1 |
+| proxy | PASS | 16.6 |
+| skywars | PASS | 39.4 |
+| spectators (3) | PASS | 49.0 |
+| survival-managed | PASS | 17.2 |
+| survival-moderation (3) | PASS | 23.6 |
+| survival | PASS | 14.1 |
+| uhc-host | PASS | 44.3 |
+| uhc | PASS | 46.6 |
+| fightclub-8 | PASS | 41.3 |
+
+Total 511 s. `moderation` now confirms `Issued mute for NexusBot02.` by name. Every fixture passed the plugin lifecycle log check. No Paper, Velocity, NATS or control-plane process or temporary directory was left behind.
+
 ## Moderation through the proxy
 
 `moderation` runs against the control plane's [development mode without Kubernetes](controlplane.md#development-mode-without-kubernetes). The fixture:
@@ -191,6 +213,14 @@ The control plane logged only the development-mode warning and the unset `NEXUS_
 3. Starts Paper with NexusCore and NexusSurvival as that world: `NEXUS_SERVER_ID=e2e-world`, `NEXUS_SERVER_KIND=PERSISTENT`, the owner UUID, the control-plane URL and broker, and an unbound `server:e2e-world` token. NexusSurvival's `config.yml` sets HTTPS `dashboard-url` and `members-url` values and `refresh-seconds: 5`.
 4. When the client prints `E2E fixture promote NexusBot02`, calls `UpdateServer` with `add_admin_member_uuids`, requires the response to list the admin, and announces `E2E fixture promoted NexusBot02` with the console's `say`.
 5. After the scenario, it stops Paper from the console and checks the shutdown sequence, then requires the development-mode warning and no `ERROR` record in `controlplane.log`.
+
+### Results · 2026-12-01
+
+| Run | Result | Seconds | Evidence |
+| --- | --- | ---: | --- |
+| `survival-managed`, harness at `fdaa144` | PASS | 17.2 | Roster from `GetServer` lists `NexusBot02` · `Member`; owner tile **Change members and admins** → `In the lobby, open My Servers → Members & whitelist.` and the dashboard link; member `/ban` → `command.unknown.command`; `UpdateServer` (admin token) confirmed the admin, and the owner's open roster showed `Admin` 1.8 s later; admin view **Members and admins are read-only here** · `Only the owner can change them`; admin `/kick NexusBot01` → `The owner cannot be removed or targeted.` |
+
+The control plane logged only the development-mode warning and the unset `NEXUS_S3_BUCKET` notice at WARN. It answered four `GetServer` and two `UpdateServer` calls with `ok`, and credential issuance for `e2e-world` completed. Paper shut down cleanly from the console. The fixture's catalog entry needs `spec.serverID` equal to its name, or issuance retries with `invalid MinecraftServer identity for credential issuance`.
 
 The token is unbound because development-mode credential issuance gives the catalog object a revocation generation (1) at startup, and `controlplane token --server-uid` signs only generation 0. A bound token would be refused once issuance runs ([finding 13](#findings)). The unbound token can read its own server, which is all the roster needs. Visibility and MOTD changes from the world need the bound, world-scoped credential and are not part of this scenario.
 
