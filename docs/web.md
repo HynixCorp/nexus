@@ -1,6 +1,6 @@
 # Nexus web dashboard
 
-The dashboard covers public server discovery and live activity, player sign-in, server creation and management, profile and game stats, leaderboards, and hosting subscriptions. Server rules come from the same templates as the lobby. The control plane owns server lifecycle, visibility, DNS verification and quota enforcement.
+The dashboard covers public server discovery and live activity, player sign-in, server creation and management, profile and game stats, leaderboards, hosting subscriptions and staff administration. Server rules come from the same templates as the lobby. The control plane owns server lifecycle, visibility, DNS verification and quota enforcement.
 
 ## Run locally
 
@@ -13,6 +13,8 @@ pnpm dev
 ```
 
 Open `http://localhost:5173`. The development server uses a seeded Connect transport. Sign in with demo code `NEXUS7` or the simulated Microsoft button. The demo saves changes in browser storage, so use a fresh browser profile to start over. Demo checkouts update the local demo plan and make zero Stripe requests.
+
+The seeded player owns four worlds on a Plus plan, so the newest one starts out paused. Choosing Pro on the plans page resumes it. A custom domain is "verified" after about 20 seconds, and a hostname that starts with `pending.` stays unverified to show the lease. The seeded player is an administrator and sees the Staff page.
 
 For a real API, first mount the Go packages as described below, then use the Vite proxy:
 
@@ -47,6 +49,24 @@ Set `NEXUS_WEB_ORIGIN=http://localhost:5173` on the API. The browser always send
 - Microsoft login starts and link-code redemptions each have a token bucket per client IP (burst 12, one token every five seconds). Requests with a User-Agent also share a narrower per-IP/browser bucket (burst eight, one token every 7.5 seconds). Malformed and expired code attempts use client tokens. The global ceilings are 120 starts and 60 valid-format redemption attempts per minute. PostgreSQL shares the counters across replicas.
 - The browser receives a 30-minute Ed25519 JWT with `sub=player:<uuid>`, `role=player`, `iat` and `exp` in an HTTP-only, host-only, SameSite=Lax cookie. In HTTPS the cookie also has Secure and the `__Host-` prefix. Connect mutations use same-origin POSTs. Logout clears the browser cookie. A copied session token expires on its original schedule.
 - Configure recurring Plus and Pro prices and enable subscription updates and cancellation in the Stripe customer portal. Existing subscribers use that portal for billing and plan changes. Register an HTTPS **snapshot event** webhook at `/webhooks/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and `customer.subscription.{created,updated,deleted,paused,resumed}`. The handler verifies the raw body signature and reconciles current Stripe subscription state for the bound player and customer. An active or trialing subscription with a configured price grants its plan. If no eligible subscription remains, the Stripe-managed entitlement returns to Free. Checkout redirects display status. The webhook writes the entitlement. See [Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create) and [webhook signature handling](https://docs.stripe.com/events/manage-webhook-endpoints#signature-errors).
+
+## Paused servers and custom domains
+
+- A server tagged `over-quota` shows a **Paused** badge in place of its phase, on My servers and on its settings page, with "Paused: over your plan's limit — upgrade or free a slot" and a link to the plans page. The start button stays, labelled **Try to resume**, because an upgrade or a freed slot clears the pause on the next start. A `failed_precondition` reply for the plan shows the same explanation ([plan changes](controlplane.md#plan-changes)).
+- The public directory renders the badge for any server that carries the tag. The browser's public projection currently leaves `tags` out, so other players' paused worlds appear as sleeping until `webauth` includes the tag.
+- Server settings list the Nexus address and each verified custom domain. **Get DNS records** calls `AddCustomDomain` and adds a pending claim with its TXT and CNAME records, the time left on the 72-hour lease and a **Renew lease** button. A claim moves to the verified list once the server reports the hostname. An expired claim is marked and can be renewed.
+- The API lists a hostname only once it is verified and routed, and its reply does not say whether a claim is a challenge. The page therefore keeps pending claims in the browser's local storage, per server, and states the challenge rule under **How custom domains are claimed** ([leases](controlplane.md#custom-domain-leases)).
+- Members are managed on the same page with the player's session. On a persistent world the owner can also promote a member to admin or remove the grant.
+
+## Staff administration
+
+Players whose profile has the `admin` role get a **Staff** link and the `/staff` page. Everyone else sees neither: the page answers "Page unavailable" and the API refuses the calls.
+
+- The page lists staff from `PlayerService.ListStaff`, with a role filter, each member's last login and who last changed their roles.
+- **Change roles** and **Add staff** call `SetPlayerRoles` for `moderator` and `host`, with an optional reason for the audit log. Removing both roles removes the player from the staff.
+- Administrators are read-only here. Only an operator grants or removes `admin`, with `nexusctl` ([roles](moderation.md#roles)).
+
+The control plane authorizes these calls for a `player` session whose stored profile has `admin`. `webauth.BrowserClaims` must also let `SetPlayerRolesRequest` and `ListStaffRequest` through for a signed-in player, without rewriting them. It does not yet, so a browser call is answered with `permission_denied` and the page shows that message. Add both message types to its signed-in allow-list to enable the page.
 
 ## Control-plane wiring
 
@@ -146,8 +166,10 @@ make proto
 (cd services && go build ./internal/webauth/... ./internal/billing/...)
 (cd services && go test -race ./internal/webauth/... ./internal/billing/...)
 (cd services && go vet ./internal/webauth/... ./internal/billing/...)
-(cd web && pnpm generate && pnpm build && pnpm audit)
+(cd web && pnpm generate && pnpm test && pnpm build && pnpm audit)
 ```
+
+`pnpm test` runs the plan-pause, domain-lease and role rules in `src/hosting.test.ts` with Node's test runner.
 
 Go tests use local HTTP fakes for Microsoft, Xbox, Minecraft Services and Stripe. With a mounted control plane, verify both sign-in paths, private listing isolation, and Stripe test-mode Checkout and webhook entitlement updates before switching to live credentials.
 

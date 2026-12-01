@@ -99,9 +99,64 @@ The API ranks every actor and target and applies the hierarchy to online and off
 
 - `IssuePunishment` returns `permission_denied` when the target's rank equals or exceeds the actor's. This covers bans, mutes, kicks and warnings at network or server scope. A moderator cannot punish a moderator or an admin, and an admin cannot punish another admin. Only an operator credential can act against an admin.
 - Each punishment stores the rank it was issued with. `RevokePunishment` requires that rank or a higher one, whether the request names a punishment ID or a player, kind and scope. A request that selects several punishments lifts all of them or none. A later promotion or demotion of the issuer does not change the stored rank.
-- A staff player acting through a trusted proxy has passed that proxy's command permission check and acts as at least a moderator. Admin authority always requires the `admin` profile role. Give every staff member the matching profile role. Without it the hierarchy treats them as a regular player when someone targets them.
+- A staff player acting through a trusted proxy has passed that proxy's command permission check and acts as at least a moderator. Admin authority always requires the `admin` profile role. Give every staff member the matching profile role, as described under [Roles](#roles). Without it the hierarchy treats them as a regular player when someone targets them.
 - When roles cannot be read, the request fails with `unavailable` and changes nothing.
 - Punishments that predate the rank column and were issued for a staff player need an admin to revoke. Those issued with a direct credential keep that credential's rank.
+
+## Roles
+
+A player's roles live on their profile (`PlayerProfile.roles`). [PlayerService](../proto/nexus/v1/player.proto) changes them with `SetPlayerRoles` and lists their holders with `ListStaff`. Role names are exact and lower case.
+
+| Role | Effect |
+| --- | --- |
+| `admin` | Admin rank in the staff hierarchy. May manage the `moderator` and `host` roles from the dashboard's Staff page. |
+| `moderator` | Moderator rank in the staff hierarchy. |
+| `host` | Marks event hosts. It carries no rank. |
+
+`SetPlayerRoles` takes the player's UUID and their complete new role set. An empty set removes every role. Two kinds of caller are accepted:
+
+- An operator credential (`admin:<name>`) sets any roles for any player.
+- A signed-in dashboard player whose profile has `admin` sets `moderator` and `host`. They cannot grant or remove `admin`, change a player who holds `admin`, or change their own roles. Those requests return `permission_denied`.
+
+Lobby, proxy, world and agent tokens are refused. `ListStaff` accepts the same two callers. It returns every player with at least one role, highest rank first, with their last login and the time and signed principal of the last change. An optional `role` narrows the list.
+
+- The player need not have joined. `SetPlayerRoles` creates the profile, and the first login fills in the name.
+- The hierarchy reads roles on each request, so a change applies to the next staff action. Minecraft command permissions on Velocity stay with your permissions plugin.
+- A connected player gets a chat notice over `nexus.player.message` that names their new roles. It carries no actor and no reason.
+- Repeating a change is a no-op.
+
+### Audit log
+
+Each applied change adds a row to `player_role_changes` in the transaction that changes the profile. The row holds the target, the signed principal (`admin:<name>` or `player:<uuid>`), the roles before and after, the optional reason and the time.
+
+```sql
+SELECT document->>'at' AS at, group_id AS player, document->>'actor' AS actor,
+       document->'before' AS before, document->'after' AS after, document->>'reason' AS reason
+FROM player_role_changes ORDER BY id;
+```
+
+A refused request changes nothing and writes no row. The control plane logs it as `role change denied` with the caller's principal, the target and the requested roles. The memory store keeps roles and the log until the process restarts.
+
+### Naming the first administrator
+
+No role exists after installation, and only an operator credential can grant `admin`. Run these steps where the control plane's signing key is available. Reach the API through port-forwarding or your management endpoint.
+
+```sh
+export NEXUS_CONTROLPLANE_URL=http://127.0.0.1:8080
+export NEXUS_TOKEN=$(nexusctl tokens mint -key /secure/nexus/jwt.pem -role admin -id ops -ttl 15m)
+PLAYER_UUID=00000000-0000-0000-0000-000000000000   # the administrator's Minecraft UUID
+
+nexusctl players roles set -reason 'first administrator' "$PLAYER_UUID" admin
+nexusctl players roles get "$PLAYER_UUID"
+nexusctl staff list
+```
+
+1. Mint a short-lived token. The `-id` becomes the principal in the audit log, so use a name that identifies the operator.
+2. Grant `admin` to the player's Minecraft UUID. List several roles to grant more than one, for example `admin moderator`.
+3. That player signs in to the dashboard and opens **Staff** to name moderators and hosts. See [the dashboard guide](web.md#staff-administration).
+4. Unset `NEXUS_TOKEN` when done.
+
+Further administrators also need an operator credential. `nexusctl players roles set` replaces the whole set, so name every role the player should keep. Remove all of a player's roles with `nexusctl players roles set -clear UUID`. `nexusctl staff list -role moderator` filters the list, and `-o json` prints the API response.
 
 ## Report limits
 
@@ -144,6 +199,7 @@ Staff commands are also subject to the [staff hierarchy](#staff-hierarchy), and 
 ```sh
 make proto
 cd services && go test -race ./internal/moderation/...
+cd services && go test -race -run 'Role|ListStaff' ./internal/controlplane/ ./internal/nexusctl/
 ```
 
 From the repository root, run `./gradlew :proxy:velocity:build :platform:paper-core:build`. The Go contract test runs against memory by default. Set `NEXUS_TEST_POSTGRES_URL` to a test database where the user can create schemas to run the same test against migrated PostgreSQL.
