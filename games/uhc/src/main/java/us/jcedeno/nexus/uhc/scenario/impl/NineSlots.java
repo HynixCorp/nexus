@@ -13,6 +13,7 @@ import us.jcedeno.nexus.uhc.scenario.UhcPlayerReadyEvent;
 import us.jcedeno.nexus.uhc.combat.UhcDeathLootEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -87,6 +88,11 @@ final class NineSlots extends Rule {
     @EventHandler(priority = EventPriority.LOWEST)
     public void loot(UhcDeathLootEvent event) {
         if (deathInMatch(event)) event.drops().removeIf(this::marked);
+    }
+
+    @EventHandler
+    public void movedWorld(PlayerChangedWorldEvent event) {
+        if (inMatch(event.getFrom()) && !context.matchWorld(event.getPlayer().getWorld())) unlock(event.getPlayer());
     }
 
     @EventHandler public void quit(PlayerQuitEvent event) {

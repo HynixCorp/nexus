@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -92,7 +93,7 @@ abstract class Rule implements Scenario, Listener {
         return event.match() == context && inMatch(event.location().getWorld());
     }
 
-    java.util.UUID damageTarget(Entity entity) {
+    UUID damageTarget(Entity entity) {
         if (!inMatch(entity.getWorld())) return null;
         if (entity instanceof Player player) return playing(player) ? player.getUniqueId() : null;
         return context.combatBodyOwner(entity.getUniqueId());

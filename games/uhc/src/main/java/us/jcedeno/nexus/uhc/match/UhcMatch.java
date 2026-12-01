@@ -224,7 +224,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
             if (started() && !equipped.contains(player.getUniqueId())) initializeSurvival(player);
             CombatBodies.Recovery recovery = bodies.recover(player.getUniqueId());
             if (recovery != null) {
-                Location destination = recovery.snapshot().location();
+                Location destination = recovery.location();
                 if (stage == UhcStage.DEATHMATCH || !worlds.owns(destination.getWorld()) || (!worlds.netherOpen()
                         && destination.getWorld().getEnvironment() == World.Environment.NETHER)
                         || !destination.getWorld().getWorldBorder().isInside(destination)) {
@@ -252,11 +252,13 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         Arrival arrival = arrivals.remove(id);
         release(player);
         if (arrival != null && arrival.admit && !arrival.revive) session.teams().leave(id);
-        if (arrival != null && !arrival.admit && arrival.snapshot != null) {
-            arrival.snapshot.restore(player, arrival.health);
-        }
-        if (started() && session.active(id) && worlds.owns(player.getWorld()) && !player.isDead()) {
-            bodies.disconnect(player, rules.enabled(BODY), text.get(player, "combat.body", "player", player.getName()));
+        if (started() && session.active(id) && !player.isDead()) {
+            Component label = text.get(player, "combat.body", "player", player.getName());
+            if (arrival != null && !arrival.admit && arrival.snapshot != null) {
+                bodies.disconnect(id, arrival.snapshot, arrival.health, arrival.destination, rules.enabled(BODY), label);
+            } else if (matchWorld(player.getWorld())) {
+                bodies.disconnect(player, rules.enabled(BODY), label);
+            }
         }
         moderators.remove(id);
         player.hideBossBar(bar);
@@ -283,7 +285,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
 
     /** Cancels a pending launch safely, including draining outstanding chunk requests. */
     public boolean cancelStart() {
-        if (stage != COUNTDOWN && stage != PREPARING) return false;
+        if (preparationCancelled || (stage != COUNTDOWN && stage != PREPARING)) return false;
         autoStartPaused = true;
         if (stage == COUNTDOWN) switchTo(LOBBY);
         else preparationCancelled = true;

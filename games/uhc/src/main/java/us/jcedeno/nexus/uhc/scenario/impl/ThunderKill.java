@@ -12,6 +12,8 @@ final class ThunderKill extends Rule {
 
     @EventHandler(ignoreCancelled = true)
     public void death(UhcDeathLootEvent event) {
-        if (deathInMatch(event)) event.location().getWorld().strikeLightningEffect(event.location());
+        if (!deathInMatch(event)) return;
+        var position = event.location();
+        position.getWorld().strikeLightningEffect(position);
     }
 }

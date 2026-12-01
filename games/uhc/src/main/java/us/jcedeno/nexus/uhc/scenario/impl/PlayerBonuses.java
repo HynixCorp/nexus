@@ -10,11 +10,13 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import us.jcedeno.nexus.uhc.scenario.UhcPlayerReadyEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
+import us.jcedeno.nexus.uhc.scenario.UhcPlayerReadyEvent;
 
 /** Owns transient max-health modifiers and renewable potion effects for living participants. */
 abstract class PlayerBonuses extends Rule {
@@ -92,7 +94,12 @@ abstract class PlayerBonuses extends Rule {
                 && current.getDuration() <= own.getDuration()) player.removePotionEffect(type);
     }
 
-    @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST) public void quit(PlayerQuitEvent event) {
+    @EventHandler
+    public void movedWorld(PlayerChangedWorldEvent event) {
+        if (inMatch(event.getFrom()) && !context.matchWorld(event.getPlayer().getWorld())) remove(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST) public void quit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         if (inMatch(player.getWorld())) remove(player);
     }

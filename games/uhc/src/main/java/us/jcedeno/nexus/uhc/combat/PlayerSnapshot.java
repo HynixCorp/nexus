@@ -8,11 +8,15 @@ import org.bukkit.Location;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.potion.PotionEffect;
 
 /** Independent inventory and status snapshot for disconnect recovery and host revives. */
 public final class PlayerSnapshot {
     private final ItemStack[] inventory;
+    private final ItemStack[] armor;
+    private final ItemStack mainHand;
+    private final ItemStack offHand;
     private final Location location;
     private final PlayerProfile profile;
     private final int experience;
@@ -25,7 +29,11 @@ public final class PlayerSnapshot {
 
     /** Captures player state before vanilla clears inventories on death or quit. */
     public PlayerSnapshot(Player player) {
-        inventory = cloneItems(player.getInventory().getContents());
+        var items = player.getInventory();
+        inventory = cloneItems(items.getContents());
+        armor = cloneItems(items.getArmorContents());
+        mainHand = items.getItemInMainHand().clone();
+        offHand = items.getItemInOffHand().clone();
         location = player.getLocation();
         profile = player.getPlayerProfile();
         experience = player.calculateTotalExperiencePoints();
@@ -52,6 +60,13 @@ public final class PlayerSnapshot {
         player.setAbsorptionAmount(absorption);
         player.setFoodLevel(food);
         player.setSaturation(saturation);
+    }
+
+    /** Copies visible equipment to a combat body. Its own equipment drops are suppressed. */
+    public void equip(EntityEquipment equipment) {
+        equipment.setArmorContents(cloneItems(armor));
+        equipment.setItemInMainHand(mainHand.clone());
+        equipment.setItemInOffHand(offHand.clone());
     }
 
     /** Returns copies of the saved armor, off-hand and storage items. */

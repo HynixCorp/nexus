@@ -35,6 +35,27 @@ class UhcSettingsTest {
     }
 
     @Test
+    void managedPublicAutostartCanBeOverriddenAndOnePlayerIsSupported() {
+        var official = UhcSettings.load(SettingsFixtures.yaml(), Map.of(), 100, true, warning -> { throw new AssertionError(warning); });
+        assertThat(official.enabled(AUTO_START)).isTrue();
+        assertThat(official.number(MIN_PLAYERS)).isEqualTo(4);
+        var manual = UhcSettings.load(SettingsFixtures.yaml(), Map.of("uhc.auto-start", "false", "uhc.min-players", "1"),
+                100, true, warning -> { throw new AssertionError(warning); });
+        assertThat(manual.enabled(AUTO_START)).isFalse();
+        assertThat(manual.number(MIN_PLAYERS)).isEqualTo(1);
+    }
+
+    @Test
+    void appliesInterdependentPresetSettingsInOneValidation() {
+        var rules = SettingsFixtures.rules(Map.of());
+        assertThatIllegalArgumentException().isThrownBy(() -> rules.edit(BORDER_START, "100"));
+        var updated = rules.edit(Map.of(BORDER_START, "100", BORDER_SCHEDULE, "", BORDER_FINAL, "20",
+                FINAL_HEAL, "-1", PVP, "2", MEETUP, "10", BORDER_SPEED, "3", DEADLINE, "20"));
+        assertThat(updated.borderSteps()).containsExactly(new BorderStep(10, 20, 3));
+        assertThat(rules.number(BORDER_START)).isEqualTo(2000);
+    }
+
+    @Test
     void rejectsInvalidValuesWithoutDiscardingIndependentOverrides() {
         var warnings = new ArrayList<String>();
         var rules = UhcSettings.load(SettingsFixtures.yaml(), Map.of(
