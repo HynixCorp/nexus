@@ -3,6 +3,7 @@ package us.jcedeno.nexus.core;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,13 +27,15 @@ import us.jcedeno.nexus.proto.v1.ServerIdentity;
 
 class HeartbeatStatusTest {
     @Test
-    void sendsServerSnapshotAndStopsAdvertisingSlotsWhenDrained() {
-        var logger = Logger.getAnonymousLogger();
+    void sendsServerSnapshotAndRestoresSlotsAfterDrainIsCleared() {
+        var logger = mock(Logger.class);
         var context = ResolvedServerContext.resolve(ServerIdentity.getDefaultInstance(),
             Map.of("NEXUS_GAME_TYPE", "skywars"), new Properties(), 8, logger);
         AgentClient agent = mock(AgentClient.class);
         var ack = new CompletableFuture<HeartbeatResponse>();
-        when(agent.heartbeat(any())).thenReturn(ack);
+        var cleared = new CompletableFuture<HeartbeatResponse>();
+        when(agent.heartbeat(any())).thenReturn(ack, cleared,
+            CompletableFuture.completedFuture(HeartbeatResponse.getDefaultInstance()));
         Server server = mock(Server.class);
         Player player = mock(Player.class);
         UUID id = UUID.randomUUID();
@@ -61,5 +64,18 @@ class HeartbeatStatusTest {
 
         assertThat(status.drainRequested()).isTrue();
         assertThat(status.advertisedSlots(1)).isZero();
+
+        status.heartbeat(server);
+        cleared.complete(HeartbeatResponse.getDefaultInstance());
+
+        assertThat(status.drainRequested()).isFalse();
+        assertThat(status.advertisedSlots(1)).isEqualTo(5);
+        status.heartbeat(server);
+
+        var heartbeats = ArgumentCaptor.forClass(InstanceHeartbeat.class);
+        verify(agent, times(3)).heartbeat(heartbeats.capture());
+        assertThat(heartbeats.getAllValues()).extracting(InstanceHeartbeat::getOpenSlots).containsExactly(5, 0, 5);
+        verify(logger).info("The Nexus agent requested a drain");
+        verify(logger).info("The Nexus agent cleared the drain request");
     }
 }

@@ -110,9 +110,11 @@ public final class HeartbeatStatus implements ServerStatus {
                         heartbeatFailure(failure);
                     } else {
                         heartbeatFailed.set(false);
-                        if (response.getDrainRequested() && !drainRequested) {
-                            drainRequested = true;
-                            logger.info("The Nexus agent requested a drain");
+                        boolean wasDraining = drainRequested;
+                        drainRequested = response.getDrainRequested();
+                        if (drainRequested != wasDraining) {
+                            logger.info(drainRequested ? "The Nexus agent requested a drain"
+                                : "The Nexus agent cleared the drain request");
                         }
                     }
                 } finally {
