@@ -60,6 +60,7 @@ final class DefaultGameSession implements GameSession, Listener {
     }
 
     void start(Phase first) {
+        new TeamControls(this).install(plugin);
         transition(first);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         Bukkit.getOnlinePlayers().forEach(this::join);
