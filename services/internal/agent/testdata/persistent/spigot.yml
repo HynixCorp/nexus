@@ -1,0 +1,7 @@
+settings:
+  bungeecord: false
+world-settings:
+  default:
+    mob-spawn-range: 7
+  the-woods:
+    verbose: false

@@ -60,7 +60,8 @@ func (s *localService) Heartbeat(_ context.Context, request *connect.Request[pb.
 	if !s.active.Load() {
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("Paper is not running"))
 	}
-	if math.IsNaN(heartbeat.Tps) || math.IsInf(heartbeat.Tps, 0) ||
+	_, validGameState := pb.GameState_name[int32(heartbeat.GameState)]
+	if !validGameState || math.IsNaN(heartbeat.Tps) || math.IsInf(heartbeat.Tps, 0) ||
 		math.IsNaN(heartbeat.Mspt) || math.IsInf(heartbeat.Mspt, 0) ||
 		heartbeat.MaxPlayers < 0 || heartbeat.OpenSlots < 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid heartbeat values"))

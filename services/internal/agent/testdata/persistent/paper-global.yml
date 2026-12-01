@@ -1,0 +1,13 @@
+# Local config
+proxies:
+  velocity:
+    enabled: true
+    secret: "012345"
+    online-mode: true
+  bungee-cord:
+    online-mode: true
+chunk-loading-basic:
+  player-max-chunk-generate-rate: 33
+messages:
+  kick:
+    authentication-servers-down: Friendly error

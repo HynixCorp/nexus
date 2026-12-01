@@ -1,0 +1,9 @@
+proxies:
+  velocity:
+    enabled: true
+    online-mode: true
+    secret: "012345"
+  bungee-cord:
+    online-mode: true
+chunk-loading-basic:
+  player-max-chunk-generate-rate: 18

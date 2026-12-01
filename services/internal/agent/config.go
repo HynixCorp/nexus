@@ -15,6 +15,7 @@ import (
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
 	pb "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 const (
@@ -71,7 +72,7 @@ func readConfig(env func(string) string) (Config, error) {
 		S3Endpoint: env("NEXUS_S3_ENDPOINT"), S3Bucket: env("NEXUS_S3_BUCKET"),
 		S3Region: valueOr(env("NEXUS_S3_REGION"), "us-east-1"),
 	}
-	if id := cfg.Identity.ServerId; id != "" && (strings.ContainsAny(id, ".*>/\\ \t\r\n") || id == "$") {
+	if id := cfg.Identity.ServerId; id != "" && len(validation.IsDNS1123Label(id)) > 0 {
 		return Config{}, fmt.Errorf("invalid NEXUS_SERVER_ID")
 	}
 	if cfg.PodIP != "" && net.ParseIP(cfg.PodIP) == nil {

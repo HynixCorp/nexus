@@ -19,13 +19,14 @@ import (
 const initialized = internalPrefix + "initialized"
 
 type runtime struct {
-	cfg     Config
-	data    *os.Root
-	store   snapshots
-	service *localService
-	report  annotations
-	metrics *metrics
-	log     *slog.Logger
+	cfg        Config
+	data       *os.Root
+	store      snapshots
+	service    *localService
+	report     annotations
+	metrics    *metrics
+	log        *slog.Logger
+	lastBackup map[string]string
 }
 
 // Run prepares the world, supervises Paper and performs a graceful shutdown when ctx is canceled.
@@ -228,7 +229,8 @@ func (r *runtime) supervise(ctx context.Context, paper paperProcess, forward <-c
 				r.log.Warn("periodic snapshot failed", "error", result.err)
 			}
 			if result.manifest.Key != "" {
-				r.report.report(ctx, r.phase(), snapshotAnnotation(result.manifest), r.service.latest.Load())
+				r.lastBackup = snapshotAnnotation(result.manifest)
+				r.observe(ctx)
 			}
 		case sig, ok := <-forward:
 			if !ok {
@@ -256,7 +258,7 @@ func (r *runtime) observe(ctx context.Context) {
 	if event != nil {
 		r.service.ready.Store(true)
 	}
-	r.report.report(ctx, r.phase(), nil, event)
+	r.report.report(ctx, r.phase(), r.lastBackup, event)
 }
 
 func (r *runtime) shutdown(paper paperProcess, backup <-chan backupResult, recycle bool) error {

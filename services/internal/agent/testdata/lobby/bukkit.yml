@@ -1,0 +1,5 @@
+spawn-limits:
+  monsters: 0
+  animals: 0
+ticks-per:
+  autosave: 6000

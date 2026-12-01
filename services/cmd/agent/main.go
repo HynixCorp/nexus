@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"os/signal"
 	"runtime/debug"
 	"syscall"
@@ -30,6 +31,10 @@ func main() {
 	defer stop()
 	if err := execute(ctx, os.Args[1:], logger); err != nil {
 		logger.Error("nexus-agent failed", "error", err)
+		var child *exec.ExitError
+		if errors.As(err, &child) && child.ExitCode() > 0 {
+			os.Exit(child.ExitCode())
+		}
 		os.Exit(1)
 	}
 }

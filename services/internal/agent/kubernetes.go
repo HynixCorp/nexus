@@ -95,7 +95,9 @@ func (s *serverResource) watchOnce(ctx context.Context, onChange func(bool)) err
 	}
 	onChange(obj.GetAnnotations()[api.AnnotationDrainRequested] == "true")
 	timeout := int64(120)
-	stream, err := s.client.Watch(ctx, metav1.ListOptions{
+	watchCtx, stopWatch := context.WithTimeout(ctx, 125*time.Second)
+	defer stopWatch()
+	stream, err := s.client.Watch(watchCtx, metav1.ListOptions{
 		FieldSelector: fields.OneTermEqualSelector("metadata.name", s.name).String(), ResourceVersion: obj.GetResourceVersion(),
 		TimeoutSeconds: &timeout,
 	})
@@ -142,7 +144,7 @@ func (a *annotations) update(ctx context.Context, phase string, extra map[string
 	var activity time.Time
 	if heartbeat != nil && len(heartbeat.GetHeartbeat().GetPlayers()) > 0 {
 		activity = heartbeat.GetAt().AsTime()
-		if activity.Sub(a.lastActivity) >= activityInterval {
+		if now.Sub(a.lastActivity) >= activityInterval {
 			patch[api.AnnotationLastActivity] = activity.UTC().Format(time.RFC3339)
 		}
 	}
@@ -166,7 +168,7 @@ func (a *annotations) update(ctx context.Context, phase string, extra map[string
 		a.lastStatus = now
 	}
 	if _, ok := patch[api.AnnotationLastActivity]; ok {
-		a.lastActivity = activity
+		a.lastActivity = now
 	}
 	for key, value := range patch {
 		a.applied[key] = value
