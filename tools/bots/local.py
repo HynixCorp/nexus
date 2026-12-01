@@ -94,29 +94,31 @@ def wait_for(proc, log, needle, timeout):
     raise RuntimeError(f"Missing {needle!r} in {log}:\n{log.read_text(errors='replace')[-4000:]}")
 
 
-def plugin(src, dest):
+def plugin(src, dest, fixture):
     (jar,) = (ROOT / src / "build/libs").glob("*-all.jar")
-    shutil.copy(jar, dest)
+    staged = Path(shutil.copy(jar, dest))
+    fixture["plugins"][jar.name] = hashlib.sha256(staged.read_bytes()).hexdigest()
 
 
-def run(name):
+def run(name, built_plugins, fixture):
     game = "lobby" if name == "proxy" else name
     module = "lobby" if game == "lobby" else f"games/{game}"
     tasks = [":tools:bots:installDist", ":platform:paper-core:shadowJar", ":" + module.replace("/", ":") + ":shadowJar"]
     if name == "proxy":
         tasks.append(":proxy:velocity:shadowJar")
+    if built_plugins:
+        tasks = [":tools:bots:installDist"]
     subprocess.run([ROOT / "gradlew", "--console=plain", *tasks], cwd=ROOT, check=True)
     reports = BUILD / "reports/e2e" / name
     reports.mkdir(parents=True, exist_ok=True)
     report = reports / "report.json"
-    report.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(prefix="nexus-e2e-") as temp, ExitStack() as stack:
         work = Path(temp)
         paper = work / "paper"
         plugins = paper / "plugins"
         plugins.mkdir(parents=True)
-        plugin("platform/paper-core", plugins)
-        plugin(module, plugins)
+        plugin("platform/paper-core", plugins, fixture)
+        plugin(module, plugins, fixture)
         backend = port()
         (paper / "eula.txt").write_text("eula=true\n")
         whitelist = []
@@ -131,6 +133,7 @@ def run(name):
         env = {k: v for k, v in os.environ.items() if not k.startswith("NEXUS_")}
         overrides = {f"{game}.{k}": str(v).lower() for k, v in SETTINGS[name].items()}
         overrides.update({"game.mode": "solo", "game.recycle-seconds": "3"})
+        fixture["settings"] = overrides
         env.update(NEXUS_GAME_TYPE=game, NEXUS_SETTINGS=json.dumps(overrides))
         secret = secrets.token_hex(24)
         if name == "proxy":
@@ -146,7 +149,7 @@ def run(name):
         if name == "proxy":
             proxy = work / "proxy"
             (proxy / "plugins").mkdir(parents=True)
-            plugin("proxy/velocity", proxy / "plugins")
+            plugin("proxy/velocity", proxy / "plugins", fixture)
             broker = shutil.which("nats-server") or str(BUILD / "bin/nats-server")
             nats_port = port()
             nats_log = reports / "nats.log"
@@ -195,6 +198,8 @@ def run(name):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scenario", choices=SETTINGS)
+    parser.add_argument("--built-plugins", action="store_true",
+                        help="use the existing module shadow jars without rebuilding them")
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: exit(143))
     reports = BUILD / "reports/e2e" / args.scenario
@@ -202,9 +207,13 @@ if __name__ == "__main__":
     with (BUILD / "local-e2e.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         report = reports / "report.json"
-        report.unlink(missing_ok=True)
+        for filename in ("report.json", "paper.log", "client.log", "velocity.log", "nats.log"):
+            (reports / filename).unlink(missing_ok=True)
+        fixture = {"paper": "26.3-273", "prebuilt": args.built_plugins, "plugins": {}}
+        if args.scenario == "proxy":
+            fixture["velocity"] = "4.3.1-45"
         try:
-            run(args.scenario)
+            run(args.scenario, args.built_plugins, fixture)
         except Exception as error:
             # Preserve client cases when startup or post-match process verification fails.
             result = json.loads(report.read_text()) if report.exists() else {
@@ -214,3 +223,8 @@ if __name__ == "__main__":
                 result["tests"].append({"action": "local fixture", "status": "FAIL", "evidence": str(error)})
                 report.write_text(json.dumps(result, indent=2))
             sys.exit(str(error))
+        finally:
+            if report.exists():
+                result = json.loads(report.read_text())
+                result["fixture"] = fixture
+                report.write_text(json.dumps(result, indent=2) + "\n")

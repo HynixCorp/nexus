@@ -8,6 +8,8 @@ From the repository root, use Java 25, the Gradle wrapper and Python 3.9+ on mac
 python3 tools/bots/local.py fightclub
 ```
 
+Add `--built-plugins` to exercise previously built module shadow jars while another workstream is compiling. JSON fixture metadata records the staged plugin SHA-256 values.
+
 The same command accepts `uhc`, `meetup`, `hungergames`, `skywars`, `lobby` and `proxy`. It builds the scenario's shaded plugins and CLI, verifies the SHA-256 of Paper 26.3 build 273, and starts an offline server on loopback with two bots. A file lock serializes local fixture runs within the checkout. Each run creates a fresh temporary directory for worlds, plugins and configuration and removes it after the processes exit. Paper bootstrap libraries and server downloads are reusable under `tools/bots/build/`.
 
 For `proxy`, install `nats-server` on PATH first (or install it in the module's build directory with the commands below). The fixture starts an isolated JetStream broker, Velocity 4.3.1 build 45 with NexusProxy, and one Paper lobby. Velocity uses modern forwarding and its static fallback lobby. One client assertion exercises the proxy's `/join` usage response, and another exercises the backend's `/nexus info`. The registry's control-plane endpoint is deliberately offline to exercise static fallback. Dynamic routing, waking and matchmaking require separate platform integration tests.

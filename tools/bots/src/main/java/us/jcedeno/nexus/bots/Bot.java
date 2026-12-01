@@ -42,6 +42,7 @@ final class Bot extends SessionAdapter implements AutoCloseable {
     volatile boolean ready;
     volatile String disconnect;
     volatile int meleeHits;
+    private int swings;
 
     Bot(String name, String host, int port) {
         this.name = name;
@@ -166,10 +167,17 @@ final class Bot extends SessionAdapter implements AutoCloseable {
             long now = System.nanoTime();
             if (now >= nextSwing) {
                 send(new ServerboundAttackPacket(target.getKey()));
+                swings++;
                 nextSwing = now + 650_000_000L;
             }
         }
         else if (approach && horizontal > 1) move(delta.getX() / horizontal * .18, 0, delta.getZ() / horizontal * .18, true);
+    }
+
+    synchronized String combatEvidence() {
+        double distance = players.values().stream().mapToDouble(position::distance).min().orElse(Double.NaN);
+        return "%s pos=(%.1f, %.1f, %.1f), tracked=%d, nearest=%.1f, attacks=%d, hits received=%d".formatted(
+            name, position.getX(), position.getY(), position.getZ(), players.size(), distance, swings, meleeHits);
     }
 
     void command(String command) { send(new ServerboundChatCommandPacket(command)); }

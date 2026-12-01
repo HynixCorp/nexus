@@ -118,12 +118,17 @@ public final class Main {
                     int initialHits = bots.stream().mapToInt(b -> b.meleeHits).sum();
                     if (fight) System.out.println("E2E combat started");
                     long[] lastAttack = {0};
+                    long[] lastSummary = {System.nanoTime()};
                     await(timeout, () -> {
                         found[0] = witness.journal.find(cursor, args[1], pattern);
                         if (found[0] != null) return true;
                         if (fight && System.nanoTime() - lastAttack[0] > 150_000_000L) {
                             bots.forEach(b -> b.attack(true));
                             lastAttack[0] = System.nanoTime();
+                            if (lastAttack[0] - lastSummary[0] >= TimeUnit.SECONDS.toNanos(10)) {
+                                bots.forEach(b -> System.out.println(b.combatEvidence()));
+                                lastSummary[0] = lastAttack[0];
+                            }
                         }
                         return false;
                     }, true);
