@@ -10,6 +10,7 @@ COPY services/api ./api
 COPY services/gen ./gen
 COPY services/cmd/agent ./cmd/agent
 COPY services/internal/agent ./internal/agent
+COPY services/internal/platform ./internal/platform
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -buildvcs=false -trimpath \
     -ldflags="-s -w -X main.version=$NEXUS_VERSION" -o /out/nexus-agent ./cmd/agent

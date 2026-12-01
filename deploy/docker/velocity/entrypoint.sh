@@ -15,6 +15,17 @@ umask 077
 if [ ! -e velocity.toml ]; then
     cp /opt/nexus/velocity.toml velocity.toml
 fi
+# Development only: NEXUS_VELOCITY_ONLINE_MODE=false lets offline (headless) clients join a local cluster.
+case "${NEXUS_VELOCITY_ONLINE_MODE:-true}" in
+    true) ;;
+    false)
+        echo "WARNING: NEXUS_VELOCITY_ONLINE_MODE=false disables Mojang authentication; never use this in production" >&2
+        tmp=$(mktemp velocity.toml.XXXXXX)
+        sed -e 's/^online-mode = .*/online-mode = false/' \
+            -e 's/^force-key-authentication = .*/force-key-authentication = false/' velocity.toml > "$tmp"
+        mv -f "$tmp" velocity.toml ;;
+    *) echo "NEXUS_VELOCITY_ONLINE_MODE must be true or false" >&2; exit 1 ;;
+esac
 secret=$(mktemp .forwarding.secret.XXXXXX)
 trap 'rm -f "$secret"' EXIT
 printf '%s' "$NEXUS_VELOCITY_SECRET" > "$secret"

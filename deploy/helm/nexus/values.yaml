@@ -101,6 +101,8 @@ autoscaler:
 
 proxy:
   enabled: true
+  # Mojang authentication on the edge. Set false ONLY for local development with offline/headless clients.
+  onlineMode: true
   kind: Deployment # Deployment or DaemonSet
   replicas: 1
   image: nexus-velocity

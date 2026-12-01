@@ -75,6 +75,10 @@ spec:
                 secretKeyRef:
                   name: {{ include "nexus.runtimeSecret" . | quote }}
                   key: NEXUS_VELOCITY_SECRET
+            {{- if not $proxy.onlineMode }}
+            - name: NEXUS_VELOCITY_ONLINE_MODE
+              value: "false"
+            {{- end }}
             {{- with $proxy.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
