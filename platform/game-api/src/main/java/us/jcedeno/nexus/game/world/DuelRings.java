@@ -1,6 +1,7 @@
-package us.jcedeno.nexus.fightclub;
+package us.jcedeno.nexus.game.world;
 
-import java.util.concurrent.CompletableFuture;
+import java.util.ArrayList;
+import java.util.List;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -8,7 +9,7 @@ import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
 
 /** One chunk per arena. Preload one chunk at a time and bound block inspections as well as writes. */
-final class Rings {
+public final class DuelRings implements AutoCloseable {
     private static final int WIDTH = 16;
     private static final int HEIGHT = 10;
     private final World world;
@@ -19,41 +20,56 @@ final class Rings {
     private final int budget;
     private int ring;
     private int cursor;
-    private CompletableFuture<Chunk> loading;
+    private final ChunkLoadQueue<ChunkLoadQueue.Position> loading;
+    private final List<ChunkLoadQueue.Position> tickets = new ArrayList<>();
+    private Chunk current;
+    private boolean closed;
 
-    Rings(Plugin plugin, int maxPlayers, int blocksPerTick) {
+    /** Builds one ring per possible pairing in the server’s primary world. */
+    public DuelRings(Plugin plugin, int maxPlayers, int blocksPerTick) {
+        this(plugin, plugin.getServer().getWorlds().getFirst(), maxPlayers / 2, blocksPerTick);
+    }
+
+    /** Builds the given number of rings in an explicit world, with one ring per chunk. */
+    public DuelRings(Plugin plugin, World world, int count, int blocksPerTick) {
+        if (count < 1 || blocksPerTick < 1) throw new IllegalArgumentException("Expected positive ring count and block budget");
         this.plugin = plugin;
-        world = plugin.getServer().getWorlds().getFirst();
-        count = maxPlayers / 2;
+        this.world = world;
+        this.count = count;
         columns = (int) Math.ceil(Math.sqrt(count));
         y = world.getMaxHeight() - HEIGHT - 2;
         budget = blocksPerTick;
+        var positions = new ArrayList<ChunkLoadQueue.Position>(count);
+        for (int index = 0; index < count; index++) positions.add(new ChunkLoadQueue.Position(index % columns, index / columns));
+        loading = new ChunkLoadQueue<>(world, positions, position -> position, 1);
     }
 
-    boolean ready() { return ring == count; }
+    /** Returns true when every ring can admit players. */
+    public boolean ready() { return ring == count; }
 
-    void tick() {
-        if (ready()) return;
-        int cx = ring % columns;
-        int cz = ring / columns;
-        if (loading == null) {
-            loading = world.getChunkAtAsync(cx, cz, true);
-            return;
+    /** Advances the build once on the server thread. */
+    public void tick() {
+        if (closed || ready()) return;
+        if (current == null) {
+            var loaded = loading.pollReady();
+            if (loaded == null) {
+                loading.request();
+                return;
+            }
+            current = loaded.chunk();
+            if (current.addPluginChunkTicket(plugin)) tickets.add(loaded.job());
         }
-        if (!loading.isDone()) return;
-        Chunk chunk = loading.join();
-        if (cursor == 0) chunk.addPluginChunkTicket(plugin);
         int end = Math.min(WIDTH * WIDTH * HEIGHT, cursor + budget);
         for (; cursor < end; cursor++) {
             int x = cursor % WIDTH;
             int z = cursor / WIDTH % WIDTH;
             int h = cursor / (WIDTH * WIDTH);
             var material = block(x, z, h);
-            var block = chunk.getBlock(x, y + h, z);
+            var block = current.getBlock(x, y + h, z);
             if (block.getType() != material) block.setType(material, false);
         }
         if (cursor == WIDTH * WIDTH * HEIGHT) {
-            loading = null;
+            current = null;
             cursor = 0;
             ring++;
         }
@@ -70,20 +86,24 @@ final class Rings {
         return Material.AIR;
     }
 
-    Location stand(int index) { return at(index, 1.5, 5, 8.5, -90); }
+    /** Returns a gallery spawn for a ring. */
+    public Location stand(int index) { return at(index, 1.5, 5, 8.5, -90); }
 
-    Location corner(int index, boolean left) {
+    /** Returns the left or right fighter spawn for a ring. */
+    public Location corner(int index, boolean left) {
         return at(index, left ? 4.5 : 11.5, 1, 8.5, left ? -90 : 90);
     }
 
-    boolean inPit(Location location, int index) {
+    /** Tests whether a location is in the given ring’s fighting area. */
+    public boolean inPit(Location location, int index) {
         int dx = location.getBlockX() - (index % columns) * WIDTH;
         int dz = location.getBlockZ() - (index / columns) * WIDTH;
         return location.getWorld() == world && dx >= 3 && dx <= 12 && dz >= 3 && dz <= 12
             && location.getY() >= y + 1 && location.getY() < y + 5;
     }
 
-    boolean inStand(Location location) {
+    /** Tests whether a location is in any ring’s gallery. */
+    public boolean inStand(Location location) {
         if (location.getWorld() != world || location.getBlockY() < y + 5 || location.getY() > y + 8) return false;
         int x = location.getBlockX(), z = location.getBlockZ();
         if (x < 0 || z < 0 || x / WIDTH >= columns || z / WIDTH * columns + x / WIDTH >= count) return false;
@@ -95,5 +115,11 @@ final class Rings {
         return new Location(world, index % columns * WIDTH + dx, y + dy, index / columns * WIDTH + dz, yaw, 0);
     }
 
-    void close() { world.removePluginChunkTickets(plugin); }
+    /** Releases the chunk tickets owned by these rings. */
+    @Override public void close() {
+        closed = true;
+        for (var position : tickets) world.removePluginChunkTicket(position.x(), position.z(), plugin);
+        tickets.clear();
+        current = null;
+    }
 }

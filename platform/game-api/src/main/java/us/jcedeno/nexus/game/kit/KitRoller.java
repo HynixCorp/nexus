@@ -1,13 +1,14 @@
-package us.jcedeno.nexus.meetup;
+package us.jcedeno.nexus.game.kit;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.random.RandomGenerator;
 
 /** Draws weighted equipment combinations whose costs add up to the configured budget. */
-final class KitRoller<T> {
-    record Choice<T>(T value, int points, int weight) {
-        Choice {
+public final class KitRoller<T> {
+    /** One weighted alternative in an equipment group. */
+    public record Choice<T>(T value, int points, int weight) {
+        public Choice {
             if (points < 0 || weight < 1) throw new IllegalArgumentException("Invalid kit points or weight");
         }
     }
@@ -16,7 +17,8 @@ final class KitRoller<T> {
     private final int budget;
     private final boolean[][] reachable;
 
-    KitRoller(List<List<Choice<T>>> groups, int budget) {
+    /** Validates that taking one choice from each group can spend the exact budget. */
+    public KitRoller(List<List<Choice<T>>> groups, int budget) {
         if (budget < 1 || budget > 256) throw new IllegalArgumentException("Kit budget must be 1..256");
         this.groups = groups.stream().map(List::copyOf).toList();
         this.budget = budget;
@@ -35,7 +37,8 @@ final class KitRoller<T> {
         if (!reachable[0][budget]) throw new IllegalArgumentException("Kit budget is unreachable");
     }
 
-    List<Choice<T>> roll(RandomGenerator random) {
+    /** Samples a viable weighted choice from each group in input order. */
+    public List<Choice<T>> roll(RandomGenerator random) {
         int remaining = budget;
         List<Choice<T>> items = new ArrayList<>(groups.size());
         for (int i = 0; i < groups.size(); i++) {

@@ -1,29 +1,30 @@
 package us.jcedeno.nexus.hungergames;
 
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import org.bukkit.*;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.WorldInfo;
 import org.bukkit.plugin.Plugin;
+import us.jcedeno.nexus.game.world.ChunkLoadQueue;
+import us.jcedeno.nexus.game.world.ChunkLoadQueue.Position;
 
 /** Generates one circular island and warms intersecting chunks in bounded asynchronous batches. */
 final class Arena extends ChunkGenerator {
     final ArenaPlan plan;
     private final int batch;
-    private final Queue<ArenaPlan.Point> pending = new ArrayDeque<>();
-    private final List<CompletableFuture<Chunk>> loading = new ArrayList<>();
-    private final Set<ArenaPlan.Point> arrivalChunks = new HashSet<>();
+    private final List<Position> pending = new ArrayList<>();
+    private final Set<Position> arrivalChunks = new HashSet<>();
+    private ChunkLoadQueue<Position> loading;
     World world;
 
     Arena(Rules rules) {
         plan = new ArenaPlan(rules);
         batch = rules.batch();
-        arrivalChunks.add(new ArenaPlan.Point(0, 0));
-        for (var p : plan.seats) arrivalChunks.add(new ArenaPlan.Point(p.x() >> 4, p.z() >> 4));
+        arrivalChunks.add(new Position(0, 0));
+        for (var p : plan.seats) arrivalChunks.add(new Position(p.x() >> 4, p.z() >> 4));
         int n = Math.ceilDiv(plan.radius, 16);
         for (int x = -n; x <= n; x++) for (int z = -n; z <= n; z++) {
-            if (Math.hypot(x * 16 + 8, z * 16 + 8) <= plan.radius + 12) pending.add(new ArenaPlan.Point(x, z));
+            if (Math.hypot(x * 16 + 8, z * 16 + 8) <= plan.radius + 12) pending.add(new Position(x, z));
         }
     }
 
@@ -45,17 +46,12 @@ final class Arena extends ChunkGenerator {
     }
 
     boolean warm(Plugin owner) {
-        loading.removeIf(future -> {
-            if (!future.isDone()) return false;
-            Chunk chunk = future.join(); // Already complete. Propagate generation failures.
-            if (arrivalChunks.contains(new ArenaPlan.Point(chunk.getX(), chunk.getZ()))) chunk.addPluginChunkTicket(owner);
-            return true;
-        });
-        while (loading.size() < batch && !pending.isEmpty()) {
-            var chunk = pending.remove();
-            loading.add(world.getChunkAtAsync(chunk.x(), chunk.z()));
+        if (loading == null) loading = new ChunkLoadQueue<>(world, pending, position -> position, batch);
+        for (var loaded = loading.pollReady(); loaded != null; loaded = loading.pollReady()) {
+            if (arrivalChunks.contains(loaded.job())) loaded.chunk().addPluginChunkTicket(owner);
         }
-        return pending.isEmpty() && loading.isEmpty();
+        loading.request();
+        return loading.exhausted();
     }
 
     @Override public Location getFixedSpawnLocation(World world, Random random) {

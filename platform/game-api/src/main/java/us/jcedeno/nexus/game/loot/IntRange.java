@@ -10,6 +10,16 @@ public record IntRange(int min, int max) {
     }
     public int sample(RandomGenerator random) { return (int) random.nextLong(min, (long) max + 1); }
 
+    /** Parses a scalar or an inclusive range written as min..max. */
+    public static IntRange parse(String value) {
+        String[] parts = value.split("\\.\\.", -1);
+        return switch (parts.length) {
+            case 1 -> new IntRange(Integer.parseInt(parts[0]), Integer.parseInt(parts[0]));
+            case 2 -> new IntRange(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
+            default -> throw new IllegalArgumentException("Invalid range " + value);
+        };
+    }
+
     public static IntRange read(ConfigurationSection node, String key, int fallback, int lower, int upper) {
         var section = node.getConfigurationSection(key);
         int a = section == null ? integer(node, key, fallback) : integer(section, "min", fallback);

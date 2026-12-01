@@ -44,6 +44,10 @@ final class DefaultGameSession implements GameSession, Listener {
     private int publishedSlots = -1;
 
     DefaultGameSession(JavaPlugin plugin, GameDefinition definition) {
+        this(plugin, definition, Map.of());
+    }
+
+    DefaultGameSession(JavaPlugin plugin, GameDefinition definition, Map<String, String> teamModeAliases) {
         this.plugin = plugin;
         this.definition = definition;
         api = Bukkit.getServicesManager().load(NexusApi.class);
@@ -55,7 +59,7 @@ final class DefaultGameSession implements GameSession, Listener {
         grace = 20L * settings.integer("game.disconnect-grace-seconds", 60, 0, 86400);
         shutdownRetryTicks = 20L * settings.integer("game.shutdown-retry-seconds", 5, 1, 300);
         hits = new HitHistory(20L * settings.integer("game.kill-credit-seconds", 10, 0, 3600));
-        teams = new DefaultTeamService(mode, () -> alive().stream().map(Participant::uuid).toList(),
+        teams = new DefaultTeamService(teamModeAliases.getOrDefault(mode, mode), () -> alive().stream().map(Participant::uuid).toList(),
             id -> participant(id).map(DefaultGameSession::inContention).orElse(false));
         teams.friendlyFire(settings.bool("game.friendly-fire", false));
         spectators = new DefaultSpectatorService(plugin);
@@ -205,13 +209,24 @@ final class DefaultGameSession implements GameSession, Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void recordHit(EntityDamageByEntityEvent e) {
-        if (state() != GameState.GAME_STATE_IN_GAME || e.getFinalDamage() <= 0 ||
-            !(e.getEntity() instanceof Player victim) || !(e.getDamageSource().getCausingEntity() instanceof Player source)) return;
+        if (state() != GameState.GAME_STATE_IN_GAME || e.getFinalDamage() <= 0 || !(e.getEntity() instanceof Player victim)
+            || !(e.getDamageSource().getCausingEntity() instanceof Player source)) return;
+        recordCombat(source, victim, e.getFinalDamage());
+    }
+
+    @Override public void recordKnockback(Player attacker, Player victim) {
+        requireMainThread();
+        recordCombat(attacker, victim, 0);
+    }
+
+    private void recordCombat(Player source, Player victim, double amount) {
+        if (state() != GameState.GAME_STATE_IN_GAME || ended) return;
         var attacker = roster.get(source.getUniqueId());
         var target = roster.get(victim.getUniqueId());
-        if (attacker == null || target == null || attacker == target || attacker.state != State.ALIVE || target.state != State.ALIVE) return;
+        if (attacker == null || target == null || attacker == target
+            || attacker.state != State.ALIVE || target.state != State.ALIVE) return;
         hits.record(target.uuid(), attacker.uuid(), tick);
-        double damage = attacker.damage + e.getFinalDamage();
+        double damage = attacker.damage + amount;
         long whole = (long) damage;
         attacker.damage = damage - whole;
         if (whole > 0) stat(attacker.uuid(), "damage_dealt", whole);

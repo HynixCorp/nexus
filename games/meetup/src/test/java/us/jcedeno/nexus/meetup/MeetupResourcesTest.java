@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Random;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
+import us.jcedeno.nexus.game.kit.KitRoller;
 
 class MeetupResourcesTest {
     @Test

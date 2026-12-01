@@ -1,4 +1,4 @@
-package us.jcedeno.nexus.meetup;
+package us.jcedeno.nexus.game.world;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -9,15 +9,15 @@ import org.junit.jupiter.api.Test;
 
 class ScatterLayoutTest {
     @Test
-    void sixtyFourSoloPlayersFitInsideTheSmallestBorderWithoutWetOrDuplicateSpawns() {
+    void sixtyFourSoloPlayersFitInsideTheBorderWithoutBlockedOrDuplicateSpawns() {
         for (int round = 0; round < 50; round++) {
             long seed = new Random(round * 10L + 71).nextLong();
             var sides = ScatterLayout.place(Collections.nCopies(64, 1), 100, new Random(round),
-                p -> MeetupTerrain.open(seed, p.x(), p.z()));
+                p -> open(seed, p));
             assertThat(sides.stream().flatMap(List::stream).toList()).hasSize(64).doesNotHaveDuplicates()
                 .allSatisfy(p -> {
                     assertThat(Math.max(Math.abs(p.x()), Math.abs(p.z()))).isLessThan(100);
-                    assertThat(MeetupTerrain.open(seed, p.x(), p.z())).isTrue();
+                    assertThat(open(seed, p)).isTrue();
                 });
         }
     }
@@ -35,5 +35,9 @@ class ScatterLayoutTest {
                 assertThat(anchors.get(i).distanceTo(other)).isGreaterThanOrEqualTo(40);
             }
         }
+    }
+
+    private static boolean open(long seed, ScatterLayout.Point point) {
+        return new Random(seed ^ point.x() * 341873128712L ^ point.z() * 132897987541L).nextInt(8) != 0;
     }
 }

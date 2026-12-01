@@ -29,6 +29,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.persistence.PersistentDataType;
 import us.jcedeno.nexus.game.GameSession.EliminationCause;
 import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
+import us.jcedeno.nexus.game.tournament.KnockoutTournament;
 import us.jcedeno.nexus.proto.v1.GameState;
 
 /** Arena isolation. Only the two assigned opponents may hurt one another. */
@@ -46,7 +47,7 @@ final class ClubEvents implements Listener {
             shotRound, PersistentDataType.INTEGER, 0) == match.bracket.round();
     }
 
-    private Tournament.Bout bout(Player p) {
+    private KnockoutTournament.Bout bout(Player p) {
         return match.bracket == null ? null : match.bracket.assignment(p.getUniqueId());
     }
 

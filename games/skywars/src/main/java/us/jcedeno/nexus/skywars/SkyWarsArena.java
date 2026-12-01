@@ -4,13 +4,11 @@ import io.papermc.paper.math.Position;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
-import org.bukkit.Chunk;
 import org.bukkit.GameRules;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -20,8 +18,9 @@ import org.bukkit.WorldCreator;
 import org.bukkit.block.Block;
 import org.bukkit.block.Chest;
 import org.bukkit.plugin.java.JavaPlugin;
+import us.jcedeno.nexus.game.world.ChunkLoadQueue;
+import us.jcedeno.nexus.game.world.IslandLayout.Tier;
 import us.jcedeno.nexus.game.world.VoidChunkGenerator;
-import us.jcedeno.nexus.skywars.ArenaLayout.Tier;
 import us.jcedeno.nexus.skywars.ArenaPlan.Batch;
 
 /** One disposable void world. Chunk loading is asynchronous and block placement is budgeted per tick. */
@@ -29,17 +28,15 @@ final class SkyWarsArena {
     private static final int PARALLEL_CHUNK_LOADS = 4;
     private static final double[][] CAGE_OFFSETS = {{-0.65, -0.65}, {0.65, 0.65}, {-0.65, 0.65}, {0.65, -0.65}};
 
-    private record Loading(Batch batch, CompletableFuture<Chunk> chunk) {}
-
     private final JavaPlugin plugin;
     private final SkyWarsSettings settings;
     private final SkyWarsLoot loot;
     private final CompletableFuture<ArenaPlan> planning = new CompletableFuture<>();
-    private final ArrayDeque<Loading> loading = new ArrayDeque<>();
+    private ChunkLoadQueue<Batch> loading;
+    private ChunkLoadQueue.Loaded<Batch> current;
 
     private ArenaPlan plan;
     private World world;
-    private int requested;
     private int cursor;
     private boolean ready;
 
@@ -63,24 +60,23 @@ final class SkyWarsArena {
         if (plan == null) {
             plan = planning.resultNow();
             world = createWorld();
+            loading = new ChunkLoadQueue<>(world, plan.batches,
+                batch -> new ChunkLoadQueue.Position(batch.chunk().x(), batch.chunk().z()), PARALLEL_CHUNK_LOADS);
         }
         for (int budget = settings.arena().blocksPerTick(); budget > 0;) {
-            requestChunks();
-            Loading current = loading.peek();
             if (current == null) {
-                ready = true;
-                plugin.getLogger().info("SkyWars arena ready with " + plan.layout.spawns().size()
-                    + " spawn cages and " + plan.chests.size() + " loot chests");
-                return;
+                loading.request();
+                if (loading.exhausted()) {
+                    ready = true;
+                    plugin.getLogger().info("SkyWars arena ready with " + plan.layout.spawns().size()
+                        + " spawn cages and " + plan.chests.size() + " loot chests");
+                    return;
+                }
+                current = loading.pollReady();
+                if (current == null) return;
+                current.chunk().addPluginChunkTicket(plugin);
             }
-            if (!current.chunk().isDone()) {
-                return;
-            }
-            if (cursor == 0) {
-                Chunk chunk = current.chunk().resultNow();
-                world.addPluginChunkTicket(chunk.getX(), chunk.getZ(), plugin);
-            }
-            var blocks = current.batch().blocks();
+            var blocks = current.job().blocks();
             int end = Math.min(blocks.size(), cursor + budget);
             budget -= end - cursor;
             while (cursor < end) {
@@ -92,7 +88,7 @@ final class SkyWarsArena {
                 }
             }
             if (cursor == blocks.size()) {
-                loading.remove();
+                current = null;
                 cursor = 0;
             }
         }
@@ -122,13 +118,6 @@ final class SkyWarsArena {
         arena.getWorldBorder().setCenter(0.5, 0.5);
         arena.getWorldBorder().setSize(plan.layout.borderSize());
         return arena;
-    }
-
-    private void requestChunks() {
-        while (requested < plan.batches.size() && loading.size() < PARALLEL_CHUNK_LOADS) {
-            var batch = plan.batches.get(requested++);
-            loading.add(new Loading(batch, world.getChunkAtAsync(batch.chunk().x(), batch.chunk().z())));
-        }
     }
 
     boolean ready() {

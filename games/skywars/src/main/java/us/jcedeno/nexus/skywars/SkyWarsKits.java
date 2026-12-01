@@ -6,17 +6,18 @@ import java.util.random.RandomGenerator;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import us.jcedeno.nexus.game.loot.ItemRoll;
 
 /** Configuration-backed kit selection. Permissions are the entitlement hook for a future store. */
 final class SkyWarsKits {
-    record Kit(String id, Material icon, String permission, List<ItemSpec> items) {
+    record Kit(String id, Material icon, String permission, List<ItemRoll> items) {
         boolean accessible(Player player) {
             return permission.isBlank() || player.hasPermission(permission);
         }
 
         void equip(Player player, RandomGenerator random) {
-            for (ItemSpec item : items) {
-                player.getInventory().addItem(item.roll(random));
+            for (ItemRoll item : items) {
+                player.getInventory().addItem(item.rollOrdered(random));
             }
         }
     }

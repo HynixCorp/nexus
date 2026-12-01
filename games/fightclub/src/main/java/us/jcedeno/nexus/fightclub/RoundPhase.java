@@ -12,6 +12,7 @@ import org.bukkit.entity.Player;
 import us.jcedeno.nexus.game.GameSession.EliminationCause;
 import us.jcedeno.nexus.game.participant.Participant;
 import us.jcedeno.nexus.game.phase.Phase;
+import us.jcedeno.nexus.game.tournament.KnockoutTournament;
 import us.jcedeno.nexus.proto.v1.GameState;
 import static us.jcedeno.nexus.fightclub.ClubMatch.tag;
 
@@ -20,7 +21,7 @@ final class RoundPhase implements Phase {
     private enum Stage { PREPARATION, FIGHT, SUDDEN_DEATH }
     private final ClubMatch match;
     // Resolve after the framework's MONITOR damage accounting and before the next clock decision.
-    private final Map<Tournament.Bout, UUID> firstHits = new HashMap<>();
+    private final Map<KnockoutTournament.Bout, UUID> firstHits = new HashMap<>();
     private Stage stage;
     private long deadline;
 
@@ -30,7 +31,7 @@ final class RoundPhase implements Phase {
 
     public void onEnter() {
         var entrants = match.entrants();
-        match.bracket = new Tournament(entrants.stream().map(Participant::uuid).toList(), new Random());
+        match.bracket = new KnockoutTournament(entrants.stream().map(Participant::uuid).toList(), new Random());
         for (var p : match.session.alive()) {
             if (p.state() == Participant.State.DISCONNECTED) disqualify(p.uuid());
         }
@@ -82,7 +83,7 @@ final class RoundPhase implements Phase {
         updateClock(ticks);
     }
 
-    private void enter(UUID id, Tournament.Bout bout, boolean left) {
+    private void enter(UUID id, KnockoutTournament.Bout bout, boolean left) {
         var p = Bukkit.getPlayer(id);
         if (p == null) {
             disqualify(id);
@@ -108,7 +109,7 @@ final class RoundPhase implements Phase {
             firstHits.putIfAbsent(match.bracket.assignment(target), target);
     }
 
-    boolean decided(Tournament.Bout bout) { return firstHits.containsKey(bout); }
+    boolean decided(KnockoutTournament.Bout bout) { return firstHits.containsKey(bout); }
 
     void settleFirstHits() {
         for (UUID target : List.copyOf(firstHits.values())) {

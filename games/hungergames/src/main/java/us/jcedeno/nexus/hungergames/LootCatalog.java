@@ -8,18 +8,21 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import us.jcedeno.nexus.game.loot.IntRange;
+import us.jcedeno.nexus.game.loot.ItemRoll;
+import us.jcedeno.nexus.game.loot.LootTable;
+import us.jcedeno.nexus.game.loot.WeightedPool;
 
 final class LootCatalog {
-    record Item(Material material, Enchantment enchant) {}
     record Parcel(Material material, int amount, int price) {}
-    private final Map<ArenaPlan.Tier, LootRoll<Item>> tables = new EnumMap<>(ArenaPlan.Tier.class);
+    private final Map<ArenaPlan.Tier, LootTable.Tier> tables = new EnumMap<>(ArenaPlan.Tier.class);
     final List<Parcel> parcels;
 
     LootCatalog(ConfigurationSection yaml) {
         for (var tier : ArenaPlan.Tier.values()) {
             String key = tier.name().toLowerCase(Locale.ROOT);
             List<Integer> rolls = yaml.getIntegerList(key + ".rolls");
-            List<LootRoll.Entry<Item>> entries = new ArrayList<>();
+            List<WeightedPool.Entry<ItemRoll>> entries = new ArrayList<>();
             for (var row : yaml.getMapList(key + ".items")) {
                 Material mat = material(row);
                 var enchant = row.containsKey("enchant") ? Objects.requireNonNull(RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT).get(
@@ -28,10 +31,12 @@ final class LootCatalog {
                     throw new IllegalArgumentException("Incompatible enchantment on " + mat);
                 var amounts = range(row.get("amount"), 1, mat.getMaxStackSize(), 1);
                 var levels = range(row.get("levels"), 0, enchant == null ? 0 : enchant.getMaxLevel(), 0);
-                entries.add(new LootRoll.Entry<>(new Item(mat, enchant), (int)row.get("weight"),
-                    amounts[0], amounts[1], levels[0], levels[1]));
+                var item = new ItemRoll(mat, amounts, enchant == null ? Map.of() : Map.of(enchant, levels));
+                entries.add(new WeightedPool.Entry<>(item, (int) row.get("weight")));
             }
-            tables.put(tier, new LootRoll<>(rolls.get(0), rolls.get(1), entries));
+            if (rolls.size() != 2 || rolls.getFirst() < 1 || rolls.getLast() > 27)
+                throw new IllegalArgumentException("Invalid loot rolls for " + key);
+            tables.put(tier, new LootTable.Tier(new IntRange(rolls.getFirst(), rolls.getLast()), new WeightedPool<>(entries)));
         }
         parcels = yaml.getMapList("sponsors").stream().map(row -> {
             Material mat = material(row);
@@ -49,10 +54,10 @@ final class LootCatalog {
         return mat;
     }
 
-    private static int[] range(Object raw, int min, int max, int fallback) {
-        if (raw == null) return new int[]{fallback, fallback};
+    private static IntRange range(Object raw, int min, int max, int fallback) {
+        if (raw == null) return new IntRange(fallback, fallback);
         if (raw instanceof List<?> list && list.size() == 2 && list.get(0) instanceof Integer a &&
-            list.get(1) instanceof Integer b && a >= min && a <= b && b <= max) return new int[]{a, b};
+            list.get(1) instanceof Integer b && a >= min && a <= b && b <= max) return new IntRange(a, b);
         throw new IllegalArgumentException("Invalid loot range " + raw);
     }
 
@@ -63,10 +68,8 @@ final class LootCatalog {
         Collections.shuffle(slots, random);
         inventory.clear();
         int index = 0;
-        for (var drop : tables.get(tier).roll(random)) {
-            var item = ItemStack.of(drop.item().material(), drop.amount());
-            if (drop.level() > 0) item.addEnchantment(drop.item().enchant(), drop.level());
-            inventory.setItem(slots.get(index++), item);
+        for (var stack : tables.get(tier).roll(random)) {
+            inventory.setItem(slots.get(index++), stack);
         }
     }
 }

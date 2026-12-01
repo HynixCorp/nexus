@@ -8,7 +8,7 @@ import org.bukkit.configuration.ConfigurationSection;
 /** Validated settings from the server template and the plugin's YAML defaults. */
 record SkyWarsSettings(Mode mode, LootMode lootMode, long seed, int minimum, int capacity,
                        int countdownSeconds, Arena arena, SuddenDeath suddenDeath, EventTimeline timeline,
-                       long killCreditTicks, double knockback, double knockbackLift) {
+                       double knockback, double knockbackLift) {
     enum Mode {
         SOLO("solo", 1), DOUBLES("doubles", 2), TEAMS_4("teams-4", 4);
 
@@ -71,9 +71,9 @@ record SkyWarsSettings(Mode mode, LootMode lootMode, long seed, int minimum, int
             config.integer("skywars.events.second-refill-seconds", 2, 3600),
             config.integer("skywars.events.sudden-death-seconds", 3, 3600),
             config.integer("skywars.events.match-limit-seconds", 4, 3600));
+        config.integer("game.kill-credit-seconds", 0, 3600);
         return new SkyWarsSettings(mode, lootMode, seed, minimum, capacity,
             config.integer("skywars.countdown-seconds", 1, 120), arena, suddenDeath, timeline,
-            20L * config.integer("game.kill-credit-seconds", 0, 3600),
             config.decimal("skywars.projectiles.knockback", 0, 2),
             config.decimal("skywars.projectiles.lift", 0, 1));
     }

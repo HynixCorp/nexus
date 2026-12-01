@@ -91,9 +91,6 @@ final class SkyWarsEvents implements Listener {
             || source.equals(victim) || match.teammates(source, victim)) {
             return;
         }
-        if (event.getFinalDamage() > 0) {
-            match.credit.hit(victim.getUniqueId(), source.getUniqueId(), match.session.phaseTicks());
-        }
         if (event.getDamager() instanceof Arrow || event.getDamager() instanceof SpectralArrow) {
             match.session.stat(source.getUniqueId(), "arrows_hit", 1);
         }
@@ -121,7 +118,7 @@ final class SkyWarsEvents implements Listener {
         var velocity = victim.getVelocity().add(horizontal);
         velocity.setY(Math.max(velocity.getY(), match.settings.knockbackLift()));
         victim.setVelocity(velocity);
-        match.credit.hit(victim.getUniqueId(), source.getUniqueId(), match.session.phaseTicks());
+        match.session.recordKnockback(source, victim);
     }
 
     @EventHandler

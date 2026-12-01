@@ -5,10 +5,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.bukkit.configuration.ConfigurationSection;
+import us.jcedeno.nexus.game.world.BorderSchedule.Shrink;
 
 /** Frozen startup settings, with instance overrides taking precedence over local defaults. */
 record MeetupSettings(int minimum, int capacity, int countdown, int freeze, int scatterTimeout,
-        BorderSchedule border, int finale, int minY, int maxY, int campDamage, boolean reroll,
+        Shrink border, int finale, int minY, int maxY, int campDamage, boolean reroll,
         boolean voting, int ballotSize, List<Scenario> pool, int noClean, int timeBomb,
         int soupCount, int soupHeal, int headRegen) {
 
@@ -17,7 +18,7 @@ record MeetupSettings(int minimum, int capacity, int countdown, int freeze, int 
         int capacity = in.number("max-players", 64, 2, 64);
         int minY = in.number("anti-camp-min-y", 54, -60, 64);
         int maxY = in.number("anti-camp-max-y", 80, 65, 319);
-        var border = new BorderSchedule(in.number("border-radius", 125, 100, 150),
+        var border = new Shrink(in.number("border-radius", 125, 100, 150),
             in.number("final-radius", 8, 2, 30), in.number("border-hold-seconds", 45, 0, 3600),
             in.number("border-shrink-seconds", 300, 1, 3600));
         List<Scenario> pool = Arrays.stream(in.get("scenarios",

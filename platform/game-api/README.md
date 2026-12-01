@@ -114,3 +114,18 @@ Use `ScoreboardTemplate.show` with the core sidebar service, translated line key
 ## Verification
 
 Run `./gradlew :platform:game-api:build --console=plain` from the repository root. The suite uses deterministic Java tests and mocked Paper interfaces, including match reporting and graceful reconnection.
+
+## Shared match components
+
+- Draw repeatedly from `WeightedPool.draw` for independent loot rolls. Use `drawWithoutReplacement` when each pool entry can appear once per chest. `ItemRoll` rolls inclusive stack sizes and enchantment levels. Use `rollOrdered` to sample multiple enchantments in registry-key order across server starts.
+- Keep one `RefillOnOpen<K>` per match for lazy chest stocking. Validate the chest and player, then call `fill` with the chest key, current generation and stocking callback. Increment the generation when announcing a refill. A special chest can keep a separate generation.
+- `KitRoller<T>` rolls one weighted choice per equipment group and spends the exact point budget. `Ballot<T>` samples options, accepts one replaceable vote per UUID and breaks ties using the supplied random generator.
+- `BorderSchedule.Shrink` describes a hold followed by a linear shrink. Bind it to a world border and advance the returned schedule with elapsed fight ticks. Use `radiusAt` for displays.
+- `ScatterLayout` groups nearby spawns around separated grid anchors and delegates terrain checks to the game. `IslandLayout` places seeded island footprints and exposes a palette index and shape seed for each island. `DuelRings` builds multiple pits and spectator galleries with a per-tick block budget. Call `tick` until it is ready and `close` when retiring it.
+- `ChunkLoadQueue<T>` takes ordered build jobs and keeps at most a configured number of Paper chunk requests outstanding. Call `request` and `pollReady` on the server thread. Completed jobs can be applied over several ticks.
+- Call `session.recordKnockback(attacker, victim)` after applying a validated zero-damage projectile hit. It uses the same history and `game.kill-credit-seconds` window as damaging hits. The elimination event, kill feed and match stats receive the same credited attacker.
+- `KnockoutTournament` assigns concurrent bouts to ring indexes, rotates byes across contenders and advances winners. The game controls timing, decides which eliminations resolve each bout and awards gear. The tournament can resolve a timed-out bout by remaining health and recorded damage.
+
+`GameBootstrap.start` also accepts queue aliases for team sizing. The session still reports the configured mode. Meetup passes `Map.of("teams", "teams-4")` to share team assignment, invitations and chat across both settings.
+
+JUnit tests can add `testImplementation(project(":platform:testing"))` and register `PaperExtension`. Call `paper.enable` to mount a session during plugin enable, and install `FakeNexusApi` to capture status snapshots, reports and shutdown requests. `MatchDriver` adds players, fires death events and advances scheduled phase ticks.

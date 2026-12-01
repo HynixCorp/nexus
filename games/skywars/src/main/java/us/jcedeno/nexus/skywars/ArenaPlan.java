@@ -6,8 +6,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.SplittableRandom;
 import org.bukkit.Material;
-import us.jcedeno.nexus.skywars.ArenaLayout.Island;
-import us.jcedeno.nexus.skywars.ArenaLayout.Tier;
+import us.jcedeno.nexus.game.world.IslandLayout.Island;
+import us.jcedeno.nexus.game.world.IslandLayout.Tier;
+import us.jcedeno.nexus.game.world.IslandLayout;
 
 /** Materializes seeded island footprints into chunk-local block batches without accessing the world. */
 final class ArenaPlan {
@@ -29,13 +30,13 @@ final class ArenaPlan {
     record Placement(Position position, Material material) {}
     record Batch(ChunkPosition chunk, List<Placement> blocks) {}
 
-    final ArenaLayout layout;
+    final IslandLayout layout;
     final List<Batch> batches;
     final List<Position> cages;
     final Map<Position, Tier> chests;
 
     ArenaPlan(long seed, SkyWarsSettings.Arena settings) {
-        layout = ArenaLayout.generate(seed, settings.spawnCount(), settings.spawnRadius(), settings.centerRadius(),
+        layout = IslandLayout.generate(seed, settings.spawnCount(), settings.spawnRadius(), settings.centerRadius(),
             settings.sideCount(), settings.sideRadius(), settings.gap(), PALETTES.size());
         Map<ChunkPosition, List<Placement>> byChunk = new LinkedHashMap<>();
         var cageBlocks = new ArrayList<Position>();

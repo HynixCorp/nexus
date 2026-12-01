@@ -1,4 +1,4 @@
-package us.jcedeno.nexus.fightclub;
+package us.jcedeno.nexus.game.world;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
-class RingsTest {
+class DuelRingsTest {
     @Test void waitsForChunkAndHonoursPerTickBudgetBeforeOpeningTheArena() {
         var plugin = mock(Plugin.class);
         var server = mock(Server.class);
@@ -24,9 +24,10 @@ class RingsTest {
         when(server.getWorlds()).thenReturn(List.of(world));
         when(world.getMaxHeight()).thenReturn(320);
         when(world.getChunkAtAsync(0, 0, true)).thenReturn(pending);
+        when(chunk.addPluginChunkTicket(plugin)).thenReturn(true);
         when(chunk.getBlock(anyInt(), anyInt(), anyInt())).thenReturn(block);
         when(block.getType()).thenReturn(Material.AIR);
-        var rings = new Rings(plugin, 2, 64);
+        var rings = new DuelRings(plugin, 2, 64);
 
         rings.tick();
         rings.tick();
@@ -45,6 +46,6 @@ class RingsTest {
         assertThat(rings.inPit(rings.corner(0, true), 0)).isTrue();
         assertThat(rings.inPit(rings.stand(0), 0)).isFalse();
         rings.close();
-        verify(world).removePluginChunkTickets(plugin);
+        verify(world).removePluginChunkTicket(0, 0, plugin);
     }
 }

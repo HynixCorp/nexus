@@ -28,11 +28,14 @@ import org.bukkit.damage.DamageType;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.core.NexusApi;
-import us.jcedeno.nexus.game.GameSession;
 import us.jcedeno.nexus.game.GameSession.EliminationCause;
+import us.jcedeno.nexus.game.GameSession;
 import us.jcedeno.nexus.game.participant.Participant;
 import us.jcedeno.nexus.game.phase.Phase;
 import us.jcedeno.nexus.game.team.Team;
+import us.jcedeno.nexus.game.vote.Ballot;
+import us.jcedeno.nexus.game.world.BorderSchedule.Shrink;
+import us.jcedeno.nexus.game.world.BorderSchedule;
 import us.jcedeno.nexus.proto.v1.GameState;
 import us.jcedeno.nexus.proto.v1.ServerKind;
 
@@ -53,7 +56,7 @@ final class MeetupMatch {
     final MeetupSettings settings;
     final MeetupArena arena;
     final MeetupKits kits;
-    final ScenarioBallot<Scenario> ballot;
+    final Ballot<Scenario> ballot;
     private final Random random = new Random();
     private final Map<UUID, Long> seeds = new HashMap<>();
     private final Set<UUID> rerolled = new HashSet<>();
@@ -71,7 +74,8 @@ final class MeetupMatch {
     private boolean rerolls;
     private long freezeAt = -1;
     private long fightTicks;
-    private BorderSchedule border;
+    private Shrink border;
+    private BorderSchedule shrink;
     private boolean forced;
 
     MeetupMatch(JavaPlugin plugin, GameSession session, NexusApi core, MeetupSettings settings,
@@ -88,7 +92,7 @@ final class MeetupMatch {
         radius = settings.border().startRadius();
         countdown = settings.countdown();
         rerolls = settings.reroll();
-        ballot = new ScenarioBallot<>(settings.pool(), settings.ballotSize(), random);
+        ballot = new Ballot<>(settings.pool(), settings.ballotSize(), random);
     }
 
     Phase initial() { return new RoundPhase(Stage.WAITING); }
@@ -243,15 +247,14 @@ final class MeetupMatch {
         roster = onlineEntrants();
         scenario = forcedScenario != null ? forcedScenario : voting() ? ballot.winner(random) : null;
         var standard = settings.border();
-        border = new BorderSchedule(radius, standard.finalRadius(), standard.holdSeconds(), standard.shrinkSeconds());
-        arena.prepare(border, scenario);
+        border = new Shrink(radius, standard.finalRadius(), standard.holdSeconds(), standard.shrinkSeconds());
+        shrink = arena.prepare(border, scenario);
         session.transition(new RoundPhase(Stage.SCATTER));
     }
 
     private List<List<Participant>> assignSides() {
         int teamSize = session.teams().teamSize();
-        boolean alias = session.mode().equalsIgnoreCase("teams");
-        if (!alias && teamSize > 1) {
+        if (teamSize > 1) {
             Map<String, List<Participant>> sharedGroups = new LinkedHashMap<>();
             for (Participant participant : roster) {
                 String id = participant.team().map(Team::id)
@@ -264,8 +267,8 @@ final class MeetupMatch {
 
         List<Participant> shuffled = new ArrayList<>(roster);
         Collections.shuffle(shuffled, random);
-        var groups = Victory.group(shuffled, alias ? 4 : teamSize);
-        if (!alias && teamSize > 1) {
+        var groups = Victory.group(shuffled, teamSize);
+        if (teamSize > 1) {
             // Small lobbies still need opposing sides.
             roster.forEach(player -> session.teams().leave(player.uuid()));
             for (var group : groups) {
@@ -358,7 +361,7 @@ final class MeetupMatch {
     }
 
     private void beginShrink() {
-        arena.shrink(border);
+        shrink.tick(fightTicks);
         broadcast("meetup.border-shrinking", unparsed("radius", Integer.toString(border.finalRadius())));
     }
 

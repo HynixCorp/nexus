@@ -41,6 +41,14 @@ public interface GameSession {
     Participant join(Player player);
     void eliminate(Participant participant, EliminationCause cause);
 
+    /**
+     * Records an accepted opponent knockback without adding damage dealt. Call only after applying
+     * a zero-damage hit that the game has validated against its own combat rules.
+     */
+    default void recordKnockback(Player attacker, Player victim) {
+        throw new UnsupportedOperationException("Knockback recording is unavailable in this session");
+    }
+
     TeamService teams();
     SpectatorService spectators();
 

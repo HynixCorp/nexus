@@ -25,23 +25,25 @@ import us.jcedeno.nexus.game.GameSession;
 import us.jcedeno.nexus.game.GameSettings;
 import us.jcedeno.nexus.game.participant.Participant;
 import us.jcedeno.nexus.game.phase.Phase;
+import us.jcedeno.nexus.game.tournament.KnockoutTournament;
+import us.jcedeno.nexus.game.world.DuelRings;
 import us.jcedeno.nexus.proto.v1.GameState;
 import us.jcedeno.nexus.proto.v1.ServerKind;
 
 /** Main-thread adapter between the session, bracket, arena and per-viewer presentation. */
 final class ClubMatch {
     final GameSession session;
-    final Rings rings;
+    final DuelRings rings;
     final Equipment equipment;
     final NexusApi core;
     final int preparation, duel, sudden;
     private final int countdown;
     private final boolean hosted;
     private final Map<UUID, BossBar> bars = new HashMap<>();
-    Tournament bracket;
+    KnockoutTournament bracket;
     RoundPhase rounds;
 
-    ClubMatch(GameSession session, NexusApi core, Rings rings, Equipment equipment, GameSettings cfg) {
+    ClubMatch(GameSession session, NexusApi core, DuelRings rings, Equipment equipment, GameSettings cfg) {
         this.session = session;
         this.core = core;
         this.rings = rings;
@@ -74,7 +76,10 @@ final class ClubMatch {
                         session.end(List.of());
                         return;
                     }
-                    if (rings.ready()) Bukkit.getOnlinePlayers().forEach(p -> p.teleport(rings.stand(0)));
+                    if (rings.ready()) {
+                        session.plugin().getLogger().info("FightClub arena ready");
+                        Bukkit.getOnlinePlayers().forEach(p -> p.teleport(rings.stand(0)));
+                    }
                     return;
                 }
                 if (!counting) {
@@ -140,7 +145,7 @@ final class ClubMatch {
             if (bout != null) {
                 lines.add(text(viewer, "opponent", tag("player", name(bout.opponent(id)))));
             } else {
-                bracket.liveBouts().stream().sorted(Comparator.comparingInt(Tournament.Bout::ring)).limit(3)
+                bracket.liveBouts().stream().sorted(Comparator.comparingInt(KnockoutTournament.Bout::ring)).limit(3)
                     .forEach(b -> lines.add(text(viewer, "pair", tag("left", name(b.left())), tag("right", name(b.right())))));
             }
         }

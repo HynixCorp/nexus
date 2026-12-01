@@ -5,7 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.stream.Collectors;
 import org.bukkit.Material;
 import org.junit.jupiter.api.Test;
-import us.jcedeno.nexus.skywars.ArenaLayout.Tier;
+import us.jcedeno.nexus.game.world.IslandLayout.Tier;
+import us.jcedeno.nexus.game.world.IslandLayout;
 import us.jcedeno.nexus.skywars.ArenaPlan.Placement;
 import us.jcedeno.nexus.skywars.ArenaPlan.Position;
 

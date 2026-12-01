@@ -25,11 +25,11 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.core.NexusApi;
-import us.jcedeno.nexus.game.GameSession;
 import us.jcedeno.nexus.game.GameSession.EliminationCause;
+import us.jcedeno.nexus.game.GameSession;
 import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
-import us.jcedeno.nexus.game.participant.Participant;
 import us.jcedeno.nexus.game.participant.Participant.State;
+import us.jcedeno.nexus.game.participant.Participant;
 import us.jcedeno.nexus.game.phase.Phase;
 import us.jcedeno.nexus.game.team.Team;
 import us.jcedeno.nexus.proto.v1.GameState;
@@ -55,7 +55,6 @@ final class SkyWarsMatch {
     final NexusApi api;
     final SkyWarsSettings settings;
     final SkyWarsArena arena;
-    final KillCredit credit;
     final SkyWarsMenus menus;
     final Location lobby;
 
@@ -80,7 +79,6 @@ final class SkyWarsMatch {
         this.settings = settings;
         lobby = plugin.getServer().getWorlds().getFirst().getSpawnLocation();
         arena = new SkyWarsArena(plugin, settings, loot);
-        credit = new KillCredit(settings.killCreditTicks());
         menus = new SkyWarsMenus(api, kits, player -> pregame() && playingParticipant(player));
         custom = api.context().kind() == ServerKind.SERVER_KIND_CUSTOM_GAME;
         nativeTeams = session.teams().teamSize() == settings.mode().teamSize;
@@ -427,24 +425,9 @@ final class SkyWarsMatch {
 
     void eliminated(ParticipantEliminatedEvent event) {
         Participant victim = event.participant();
-        var recent = credit.eliminate(victim.uuid(), session.phaseTicks());
         var killer = event.killer().orElse(null);
-        if (voidDeaths.remove(victim.uuid())) {
-            Participant credited = recent.flatMap(session::participant).orElse(null);
-            if (killer != credited) {
-                if (killer != null) {
-                    session.stat(killer.uuid(), "kills", -1);
-                }
-                if (credited != null) {
-                    session.stat(credited.uuid(), "kills", 1);
-                    broadcast("void-credit", null, Placeholder.unparsed("killer", credited.name()),
-                        Placeholder.unparsed("victim", victim.name()));
-                }
-                killer = credited;
-            }
-            if (killer != null) {
-                session.stat(killer.uuid(), "void_kills", 1);
-            }
+        if (voidDeaths.remove(victim.uuid()) && killer != null) {
+            session.stat(killer.uuid(), "void_kills", 1);
         }
         if (killer != null) {
             killer.player().ifPresent(player -> player.playSound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.1f));

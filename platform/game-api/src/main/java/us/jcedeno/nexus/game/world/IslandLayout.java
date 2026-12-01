@@ -1,36 +1,50 @@
-package us.jcedeno.nexus.skywars;
+package us.jcedeno.nexus.game.world;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.SplittableRandom;
 
 /** Seeded island footprints, ordered so the first teams start far apart. */
-record ArenaLayout(Island center, List<Island> spawns, List<Island> sides, int borderSize) {
-    enum Tier { SPAWN, SIDE, CENTER }
+public record IslandLayout(Island center, List<Island> spawns, List<Island> sides, int borderSize) {
+    public IslandLayout {
+        Objects.requireNonNull(center);
+        spawns = List.copyOf(spawns);
+        sides = List.copyOf(sides);
+        if (spawns.isEmpty() || borderSize < 1) throw new IllegalArgumentException("Expected spawn islands and a positive border");
+    }
 
-    record Island(int x, int z, int radius, int palette, long shapeSeed, Tier tier) {
-        long distanceSquared(Island other) {
+    /** The position's role, which the game can use to apply its own terrain and loot. */
+    public enum Tier { SPAWN, SIDE, CENTER }
+
+    /** Island center, footprint radius, palette index and independent shape seed. */
+    public record Island(int x, int z, int radius, int palette, long shapeSeed, Tier tier) {
+        public long distanceSquared(Island other) {
             return distanceSquared(other.x, other.z);
         }
 
-        long distanceSquared(int otherX, int otherZ) {
-            long dx = x - otherX;
-            long dz = z - otherZ;
+        public long distanceSquared(int otherX, int otherZ) {
+            long dx = (long) x - otherX;
+            long dz = (long) z - otherZ;
             return dx * dx + dz * dz;
         }
     }
 
-    static ArenaLayout generate(long seed, int spawnCount, int spawnRadius, int centerRadius,
-                                int sideCount, int sideRadius, int gap, int paletteCount) {
+    /** Builds concentric side and spawn rings separated by at least the requested gap. */
+    public static IslandLayout generate(long seed, int spawnCount, int spawnRadius, int centerRadius,
+                                        int sideCount, int sideRadius, int gap, int paletteCount) {
+        if (spawnCount < 1 || sideCount < 0 || spawnRadius < 1 || centerRadius < 1 || sideRadius < 1
+            || gap < 0 || paletteCount < 1) throw new IllegalArgumentException("Invalid island layout dimensions");
         var random = new SplittableRandom(seed);
         var center = island(0, 0, centerRadius, paletteCount, Tier.CENTER, random);
-        int sideRing = Math.max(centerRadius + sideRadius + gap + 2, ringForSpacing(sideCount, sideRadius, gap));
-        int ringRadius = centerRadius + spawnRadius + gap + 2;
+        int sideRing = Math.max(Math.toIntExact((long) centerRadius + sideRadius + gap + 2), ringForSpacing(sideCount, sideRadius, gap));
+        int ringRadius = Math.toIntExact((long) centerRadius + spawnRadius + gap + 2);
         if (sideCount > 0) {
-            ringRadius = sideRing + sideRadius + spawnRadius + gap + 2;
+            ringRadius = Math.toIntExact((long) sideRing + sideRadius + spawnRadius + gap + 2);
         }
         ringRadius = Math.max(ringRadius, ringForSpacing(spawnCount, spawnRadius, gap));
+        int border = Math.toIntExact(2L * ((long) ringRadius + spawnRadius + gap + 2));
 
         double rotation = random.nextDouble(Math.TAU);
         var ring = new ArrayList<Island>(spawnCount);
@@ -45,11 +59,11 @@ record ArenaLayout(Island center, List<Island> spawns, List<Island> sides, int b
             sides.add(polarIsland(sideRing, angle, sideRadius, paletteCount, Tier.SIDE, random));
         }
 
-        int extent = ringRadius + spawnRadius;
-        return new ArenaLayout(center, widestFirst(ring), List.copyOf(sides), 2 * (extent + gap + 2));
+        return new IslandLayout(center, widestFirst(ring), sides, border);
     }
 
-    List<Island> islands() {
+    /** Returns center, spawn and side islands in that order. */
+    public List<Island> islands() {
         var islands = new ArrayList<Island>(1 + spawns.size() + sides.size());
         islands.add(center);
         islands.addAll(spawns);
@@ -59,7 +73,7 @@ record ArenaLayout(Island center, List<Island> spawns, List<Island> sides, int b
 
     private static int ringForSpacing(int count, int radius, int gap) {
         // Two blocks of slack absorb rounding each point onto Minecraft's block grid.
-        return count < 2 ? 0 : (int) Math.ceil((2 * radius + gap + 2) / (2 * Math.sin(Math.PI / count)));
+        return count < 2 ? 0 : (int) Math.ceil((2.0 * radius + gap + 2) / (2 * Math.sin(Math.PI / count)));
     }
 
     private static Island polarIsland(int ring, double angle, int radius, int palettes, Tier tier,

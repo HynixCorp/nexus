@@ -4,22 +4,23 @@ import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.random.RandomGenerator;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
-import us.jcedeno.nexus.skywars.LootRoller.Range;
+import us.jcedeno.nexus.game.loot.IntRange;
+import us.jcedeno.nexus.game.loot.ItemRoll;
 
 /** A validated YAML item definition shared by chest loot and kits. */
-record ItemSpec(Material material, Range amount, Map<Enchantment, Range> enchants) {
-    static ItemSpec read(Map<?, ?> entry) {
+final class ItemSpec {
+    private ItemSpec() {}
+    static ItemRoll read(Map<?, ?> entry) {
         Material material = material(entry.get("item"));
         var amount = readRange(entry.containsKey("amount") ? entry.get("amount") : 1);
         if (amount.max() > material.getMaxStackSize()) {
             throw new IllegalArgumentException("Amount exceeds stack size for " + material);
         }
-        var enchants = new HashMap<Enchantment, Range>();
+        var enchants = new HashMap<Enchantment, IntRange>();
         if (entry.get("enchants") instanceof Map<?, ?> configured) {
             var registry = RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT);
             configured.forEach((key, value) -> {
@@ -33,7 +34,7 @@ record ItemSpec(Material material, Range amount, Map<Enchantment, Range> enchant
                 enchants.put(enchant, range);
             });
         }
-        return new ItemSpec(material, amount, Map.copyOf(enchants));
+        return new ItemRoll(material, amount, enchants);
     }
 
     static Material material(Object value) {
@@ -44,21 +45,9 @@ record ItemSpec(Material material, Range amount, Map<Enchantment, Range> enchant
         return material;
     }
 
-    static Range readRange(Object value) {
-        String[] parts = value.toString().split("\\.\\.", -1);
-        return switch (parts.length) {
-            case 1 -> new Range(Integer.parseInt(parts[0]), Integer.parseInt(parts[0]));
-            case 2 -> new Range(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
-            default -> throw new IllegalArgumentException("Invalid range " + value);
-        };
-    }
-
-    ItemStack roll(RandomGenerator random) {
-        var item = ItemStack.of(material, amount.roll(random));
-        // Registry object hashes can vary between server runs. Sort before consuming random values.
-        enchants.entrySet().stream().sorted(Map.Entry.comparingByKey(
-            java.util.Comparator.comparing(Enchantment::key))).forEach(entry ->
-                item.addUnsafeEnchantment(entry.getKey(), entry.getValue().roll(random)));
-        return item;
+    static IntRange readRange(Object value) {
+        var range = IntRange.parse(value.toString());
+        if (range.min() < 1) throw new IllegalArgumentException("Invalid positive range " + value);
+        return range;
     }
 }

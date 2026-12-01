@@ -1,4 +1,4 @@
-package us.jcedeno.nexus.fightclub;
+package us.jcedeno.nexus.game.tournament;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -14,16 +14,18 @@ import java.util.Set;
 import java.util.UUID;
 
 /** Single-elimination draw. The adapter resolves each loss once, including withdrawals on a bye. */
-final class Tournament {
-    record Bout(int ring, UUID left, UUID right) {
-        UUID opponent(UUID player) {
+public final class KnockoutTournament {
+    /** One pairing and its assigned ring index. */
+    public record Bout(int ring, UUID left, UUID right) {
+        public UUID opponent(UUID player) {
             if (left.equals(player)) return right;
             if (right.equals(player)) return left;
             throw new IllegalArgumentException("Player outside this bout");
         }
     }
 
-    record Draw(List<Bout> bouts, Optional<UUID> bye) {}
+    /** A round’s assigned bouts and optional bye. */
+    public record Draw(List<Bout> bouts, Optional<UUID> bye) {}
 
     private final Set<UUID> contenders;
     private final Random random;
@@ -33,13 +35,15 @@ final class Tournament {
     private final Map<UUID, Double> damage = new HashMap<>();
     private int round;
 
-    Tournament(Collection<UUID> entrants, Random random) {
+    /** Creates a single-elimination tournament using the supplied RNG for pairings. */
+    public KnockoutTournament(Collection<UUID> entrants, Random random) {
         this.contenders = new LinkedHashSet<>(entrants);
         this.random = random;
         if (contenders.size() != entrants.size()) throw new IllegalArgumentException("Duplicate entrants");
     }
 
-    Draw draw() {
+    /** Draws the next round, favoring contenders with fewer previous byes. */
+    public Draw draw() {
         if (!assignments.isEmpty() || contenders.size() < 2) throw new IllegalStateException("Cannot draw now");
         round++;
         damage.clear();
@@ -62,7 +66,8 @@ final class Tournament {
         return new Draw(List.copyOf(bouts), bye);
     }
 
-    Optional<UUID> lose(UUID loser) {
+    /** Eliminates a contender and returns their opponent if a bout was resolved. */
+    public Optional<UUID> lose(UUID loser) {
         contenders.remove(loser);
         var bout = assignments.remove(loser);
         if (bout == null) return Optional.empty();
@@ -72,28 +77,38 @@ final class Tournament {
         return Optional.of(winner);
     }
 
-    void hit(UUID attacker, UUID target, double amount) {
+    /** Adds positive damage dealt between currently paired opponents. */
+    public void hit(UUID attacker, UUID target, double amount) {
         if (opponents(attacker, target) && Double.isFinite(amount) && amount > 0)
             damage.merge(attacker, amount, Double::sum);
     }
 
-    boolean opponents(UUID attacker, UUID target) {
+    /** Tests whether the two contenders share an unresolved bout. */
+    public boolean opponents(UUID attacker, UUID target) {
         Bout bout = assignments.get(target);
         return bout != null && bout.opponent(target).equals(attacker);
     }
 
-    UUID timeoutWinner(Bout bout, double leftHealth, double rightHealth) {
+    /** Decides a timed-out bout by health, then damage, then the left seat on an exact tie. */
+    public UUID timeoutWinner(Bout bout, double leftHealth, double rightHealth) {
         int healthOrder = Double.compare(leftHealth, rightHealth);
         if (healthOrder != 0) return healthOrder > 0 ? bout.left() : bout.right();
         return damage.getOrDefault(bout.right(), 0d) > damage.getOrDefault(bout.left(), 0d) ? bout.right() : bout.left();
     }
 
-    int remaining() { return contenders.size(); }
-    boolean contains(UUID id) { return contenders.contains(id); }
-    Set<UUID> survivors() { return Set.copyOf(contenders); }
-    Bout assignment(UUID player) { return assignments.get(player); }
-    Collection<Bout> liveBouts() { return Set.copyOf(assignments.values()); }
-    boolean roundComplete() { return assignments.isEmpty(); }
-    int victories(UUID player) { return victories.getOrDefault(player, 0); }
-    int round() { return round; }
+    /** Returns the number of contenders still in the tournament. */
+    public int remaining() { return contenders.size(); }
+    public boolean contains(UUID id) { return contenders.contains(id); }
+    /** Snapshots the surviving contenders. */
+    public Set<UUID> survivors() { return Set.copyOf(contenders); }
+    /** Returns the contender’s current unresolved bout, or null. */
+    public Bout assignment(UUID player) { return assignments.get(player); }
+    /** Snapshots all unresolved bouts. */
+    public Collection<Bout> liveBouts() { return Set.copyOf(assignments.values()); }
+    /** Returns true when the current round has no unresolved bouts. */
+    public boolean roundComplete() { return assignments.isEmpty(); }
+    /** Returns the number of bouts the player has won. */
+    public int victories(UUID player) { return victories.getOrDefault(player, 0); }
+    /** Returns the number of rounds drawn so far. */
+    public int round() { return round; }
 }

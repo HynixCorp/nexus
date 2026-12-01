@@ -1,4 +1,4 @@
-package us.jcedeno.nexus.meetup;
+package us.jcedeno.nexus.game.vote;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -8,19 +8,19 @@ import java.util.Random;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-class ScenarioBallotTest {
+class BallotTest {
     private final Random random = new Random(217L);
     private final List<String> pool = List.of("Bowless", "NoClean", "Soup", "TimeBomb", "Fireless", "Rodless");
 
     @Test
     void drawsDistinctOptionsFromThePool() {
-        var ballot = new ScenarioBallot<>(pool, 4, random);
+        var ballot = new Ballot<>(pool, 4, random);
         assertThat(ballot.options()).hasSize(4).doesNotHaveDuplicates().isSubsetOf(pool);
     }
 
     @Test
     void overwritesOneVoteAndRemovesDepartingVoters() {
-        var ballot = new ScenarioBallot<>(pool, 4, random);
+        var ballot = new Ballot<>(pool, 4, random);
         UUID alex = new UUID(0, 1);
         UUID steve = new UUID(0, 2);
         String first = ballot.options().get(0);
@@ -40,7 +40,7 @@ class ScenarioBallotTest {
 
     @Test
     void choosesOnlyLeadersWhenTiedAndAnyListedOptionWhenNobodyVotes() {
-        var ballot = new ScenarioBallot<>(pool, 4, random);
+        var ballot = new Ballot<>(pool, 4, random);
         var winners = new HashSet<String>();
 
         for (int i = 0; i < 100; i++) winners.add(ballot.winner(random));

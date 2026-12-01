@@ -13,6 +13,7 @@ import us.jcedeno.nexus.game.GameSession;
 import us.jcedeno.nexus.game.GameSettings;
 import us.jcedeno.nexus.game.participant.Participant;
 import us.jcedeno.nexus.game.phase.Phase;
+import us.jcedeno.nexus.game.world.DuelRings;
 import us.jcedeno.nexus.proto.v1.GameState;
 import us.jcedeno.nexus.proto.v1.ServerKind;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,7 +23,7 @@ import static org.mockito.Mockito.*;
 class LobbyTest {
     private final GameSession session = mock(GameSession.class);
     private final NexusApi core = mock(NexusApi.class, RETURNS_DEEP_STUBS);
-    private final Rings rings = mock(Rings.class);
+    private final DuelRings rings = mock(DuelRings.class);
 
     private ClubMatch lobby(ServerKind kind) {
         when(session.definition()).thenReturn(new GameDefinition("fightclub", "FightClub", 2, 24, List.of("solo")));

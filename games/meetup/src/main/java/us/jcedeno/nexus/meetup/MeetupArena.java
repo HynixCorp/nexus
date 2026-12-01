@@ -14,6 +14,9 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import us.jcedeno.nexus.game.participant.Participant;
+import us.jcedeno.nexus.game.world.BorderSchedule.Shrink;
+import us.jcedeno.nexus.game.world.BorderSchedule;
+import us.jcedeno.nexus.game.world.ScatterLayout;
 
 /** Creates the arena and assigns separated, dry spawn points to each side. */
 final class MeetupArena {
@@ -45,16 +48,12 @@ final class MeetupArena {
     World world() { return world; }
     Location center() { return new Location(world, 0.5, MeetupTerrain.GROUND + 1, 0.5); }
 
-    void prepare(BorderSchedule schedule, Scenario scenario) {
+    BorderSchedule prepare(Shrink schedule, Scenario scenario) {
         world.setGameRule(GameRules.FIRE_DAMAGE, scenario != Scenario.FIRELESS);
         var border = world.getWorldBorder();
         border.setCenter(0, 0);
         border.setDamageBuffer(0);
-        border.setSize(schedule.startRadius() * 2.0);
-    }
-
-    void shrink(BorderSchedule schedule) {
-        world.getWorldBorder().changeSize(schedule.finalRadius() * 2.0, schedule.shrinkSeconds() * 20L);
+        return schedule.bind(border);
     }
 
     Map<UUID, Location> scatter(List<List<Participant>> groups, int radius, Random random) {

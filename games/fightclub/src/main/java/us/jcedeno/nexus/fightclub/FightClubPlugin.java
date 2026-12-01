@@ -13,11 +13,12 @@ import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.game.GameBootstrap;
 import us.jcedeno.nexus.game.GameDefinition;
 import us.jcedeno.nexus.game.GameSettings;
+import us.jcedeno.nexus.game.world.DuelRings;
 import us.jcedeno.nexus.proto.v1.ServerKind;
 
 /** Paper entry point for official and player-hosted solo FightClub tournaments. */
 public final class FightClubPlugin extends JavaPlugin {
-    private Rings rings;
+    private DuelRings rings;
     private ClubMatch match;
     private NexusApi core;
 
@@ -36,7 +37,7 @@ public final class FightClubPlugin extends JavaPlugin {
         int min = cfg.integer("fightclub.min-players", 2, 2, max);
         var kits = YamlConfiguration.loadConfiguration(kitFile);
         var equipment = new Equipment(kits, cfg.string("fightclub.kit", "classic"));
-        rings = new Rings(this, max, cfg.integer("fightclub.build-blocks-per-tick", 512, 32, 8192));
+        rings = new DuelRings(this, max, cfg.integer("fightclub.build-blocks-per-tick", 512, 32, 8192));
         var definition = new GameDefinition("fightclub", "FightClub", min, max, List.of("solo"));
         GameBootstrap.start(this, definition, session -> {
             match = new ClubMatch(session, core, rings, equipment, cfg);

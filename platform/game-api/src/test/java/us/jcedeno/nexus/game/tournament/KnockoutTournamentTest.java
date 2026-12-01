@@ -1,4 +1,4 @@
-package us.jcedeno.nexus.fightclub;
+package us.jcedeno.nexus.game.tournament;
 
 import java.util.HashSet;
 import java.util.Random;
@@ -7,9 +7,9 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
-class TournamentTest {
-    private static Tournament field(int size, int seed) {
-        return new Tournament(IntStream.range(0, size).mapToObj(i -> new UUID(0, i)).toList(), new Random(seed));
+class KnockoutTournamentTest {
+    private static KnockoutTournament field(int size, int seed) {
+        return new KnockoutTournament(IntStream.range(0, size).mapToObj(i -> new UUID(0, i)).toList(), new Random(seed));
     }
 
     @Test void everyFieldProducesOneChampionAndExactlyNMinusOneVictories() {

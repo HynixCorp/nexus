@@ -1,4 +1,4 @@
-package us.jcedeno.nexus.meetup;
+package us.jcedeno.nexus.game.kit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

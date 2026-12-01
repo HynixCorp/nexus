@@ -1,6 +1,5 @@
 package us.jcedeno.nexus.hungergames;
 
-import java.util.*;
 import org.bukkit.*;
 import org.bukkit.block.Chest;
 import org.bukkit.entity.Player;
@@ -12,10 +11,11 @@ import org.bukkit.event.player.*;
 import org.bukkit.inventory.Inventory;
 import us.jcedeno.nexus.game.GameSession.EliminationCause;
 import us.jcedeno.nexus.game.event.*;
+import us.jcedeno.nexus.game.loot.RefillOnOpen;
 
 final class MatchEvents implements Listener {
     private final Match match;
-    private final Map<ArenaPlan.Block, Integer> filled = new HashMap<>();
+    private final RefillOnOpen<ArenaPlan.Block> chests = new RefillOnOpen<>();
 
     MatchEvents(Match match) { this.match = match; }
 
@@ -122,11 +122,10 @@ final class MatchEvents implements Listener {
         }
         // Replace contents once per refill epoch, even when several players open the chest together.
         int generation = tier == ArenaPlan.Tier.FEAST ? 0 : match.lootGeneration;
-        if (filled.getOrDefault(pos, -1) != generation) {
-            long seed = match.rules.seed() ^ (long)pos.hashCode() * 0x9E3779B97F4A7C15L ^ generation;
-            match.loot.fill(inv, tier, seed);
-            filled.put(pos, generation);
-        }
+        chests.fill(pos, inv, generation, (block, inventory, epoch) -> {
+            long seed = match.rules.seed() ^ (long) block.hashCode() * 0x9E3779B97F4A7C15L ^ epoch;
+            match.loot.fill(inventory, tier, seed);
+        });
         match.session.stat(p.getUniqueId(), "chests_opened", 1);
     }
 

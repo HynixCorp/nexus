@@ -18,8 +18,21 @@ public record ItemRoll(Material material, IntRange amount, Map<Enchantment, IntR
     }
 
     public ItemStack roll(RandomGenerator random) {
+        return roll(random, enchants.entrySet().stream());
+    }
+
+    /** Samples enchantments in registry key order for seed-stable rolls across servers. */
+    public ItemStack rollOrdered(RandomGenerator random) {
+        return roll(random, enchants.entrySet().stream()
+            .sorted(Map.Entry.comparingByKey(Comparator.comparing(Enchantment::key))));
+    }
+
+    private ItemStack roll(RandomGenerator random, java.util.stream.Stream<Map.Entry<Enchantment, IntRange>> entries) {
         ItemStack stack = ItemStack.of(material, amount.sample(random));
-        enchants.forEach((enchant, level) -> stack.addUnsafeEnchantment(enchant, level.sample(random)));
+        entries.forEach(entry -> {
+            int level = entry.getValue().sample(random);
+            if (level != 0) stack.addUnsafeEnchantment(entry.getKey(), level);
+        });
         return stack;
     }
 
