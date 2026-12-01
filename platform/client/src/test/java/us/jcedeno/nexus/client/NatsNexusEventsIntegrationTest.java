@@ -1,6 +1,7 @@
 package us.jcedeno.nexus.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.nats.client.Connection;
 import io.nats.client.Nats;
@@ -10,6 +11,8 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -28,11 +31,44 @@ class NatsNexusEventsIntegrationTest {
 
     @Test
     @SuppressWarnings("try")
-    void watchesLateBucketsExpiresEntriesAndRecoversAfterReconnect() throws Exception {
-        int port;
-        try (var socket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
-            port = socket.getLocalPort();
+    void waitsForTheBrokerBeforeReportingInitialReadiness() throws Exception {
+        int port = availablePort();
+        String url = "nats://127.0.0.1:" + port;
+        var seen = new CompletableFuture<BroadcastEvent>();
+        try (var events = new NatsNexusEvents(url);
+             var subscription = events.subscribe(NexusEvents.SUBJECT_BROADCAST, BroadcastEvent.parser(), seen::complete)) {
+            var readiness = subscription.ready();
+            assertThat(readiness).isNotDone();
+            Process nats = start(port);
+            try (var publisher = connect(url)) {
+                readiness.get(8, TimeUnit.SECONDS);
+                var event = BroadcastEvent.newBuilder().setMinimessage("once after readiness").build();
+                publisher.publish(NexusEvents.SUBJECT_BROADCAST, event.toByteArray());
+                assertThat(seen.get(2, TimeUnit.SECONDS)).isEqualTo(event);
+            } finally {
+                stop(nats);
+            }
         }
+    }
+
+    @Test
+    @SuppressWarnings("try")
+    void cancelsPendingReadinessOnSubscriptionOrBusClose() throws Exception {
+        try (var events = new NatsNexusEvents("nats://127.0.0.1:" + availablePort())) {
+            var first = events.subscribe(NexusEvents.SUBJECT_BROADCAST, BroadcastEvent.parser(), ignored -> {});
+            var second = events.subscribe(NexusEvents.SUBJECT_BROADCAST, BroadcastEvent.parser(), ignored -> {});
+            first.close();
+            assertThatThrownBy(() -> first.ready().join()).hasCauseInstanceOf(CancellationException.class);
+            assertThat(second.ready()).isNotDone();
+            events.close();
+            assertThatThrownBy(() -> second.ready().join()).hasCauseInstanceOf(CancellationException.class);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("try")
+    void watchesLateBucketsExpiresEntriesAndRecoversAfterReconnect() throws Exception {
+        int port = availablePort();
         String url = "nats://127.0.0.1:" + port;
         Process nats = start(port);
         try (var events = new NatsNexusEvents(url)) {
@@ -40,7 +76,9 @@ class NatsNexusEventsIntegrationTest {
             try (var subscription = events.subscribe(NexusEvents.SUBJECT_BROADCAST, BroadcastEvent.parser(), seen::set);
                  var connected = connect(url)) {
                 BroadcastEvent first = BroadcastEvent.newBuilder().setMinimessage("before restart").build();
-                await(() -> publishAndObserve(events, first, seen));
+                subscription.ready().get(8, TimeUnit.SECONDS);
+                connected.publish(NexusEvents.SUBJECT_BROADCAST, first.toByteArray());
+                await(() -> first.equals(seen.get()));
                 assertThat(events.allServerStatuses().join()).isEmpty();
                 assertThat(events.playerLocation("steve")).isEmpty();
 
@@ -64,6 +102,7 @@ class NatsNexusEventsIntegrationTest {
                 assertThat(events.playerLocation("steve")).contains(location);
 
                 stop(nats);
+                assertThat(subscription.ready()).isCompleted();
                 nats = start(port);
                 try (var reconnected = connect(url)) {
                     BroadcastEvent second = first.toBuilder().setMinimessage("after restart").build();
@@ -77,6 +116,12 @@ class NatsNexusEventsIntegrationTest {
             }
         } finally {
             stop(nats);
+        }
+    }
+
+    private static int availablePort() throws Exception {
+        try (var socket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
+            return socket.getLocalPort();
         }
     }
 

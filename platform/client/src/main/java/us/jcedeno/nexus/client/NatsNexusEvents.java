@@ -16,6 +16,7 @@ import io.nats.client.impl.NatsKeyValueWatchSubscription;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -81,7 +83,7 @@ public final class NatsNexusEvents implements NexusEvents {
         if (closed.get()) throw new IllegalStateException("NATS event bus is closed");
         EventSubscription<M> registration = new EventSubscription<>(subject, parser, handler);
         subscriptions.add(registration);
-        submit(() -> attach(registration));
+        submit(this::registerSubscriptions);
         if (closed.get()) registration.close();
         return registration;
     }
@@ -133,9 +135,9 @@ public final class NatsNexusEvents implements NexusEvents {
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
         statuses.clear();
+        subscriptions.forEach(EventSubscription::close);
         worker.execute(() -> {
             stopWatch();
-            subscriptions.clear();
             Connection current = connection;
             connection = null;
             if (current == null) return;
@@ -160,7 +162,7 @@ public final class NatsNexusEvents implements NexusEvents {
             Connection current = connected();
             if (current == null) return;
             if (dispatcher == null) dispatcher = current.createDispatcher();
-            subscriptions.forEach(this::attach);
+            registerSubscriptions();
             if (restartWatch.getAndSet(false)) stopWatch();
             if (watchSubscription == null) startWatch(current.keyValue(KV_SERVERS));
             Instant now = Instant.now();
@@ -199,12 +201,37 @@ public final class NatsNexusEvents implements NexusEvents {
     }
 
     private void attach(EventSubscription<?> registration) {
-        if (dispatcher == null || closed.get() || registration.closed.get() || registration.subscription != null) return;
+        if (registration.closed.get() || registration.subscription != null) return;
         try {
             registration.subscription = dispatcher.subscribe(registration.subject, message -> registration.deliver(message.getData()));
         } catch (IllegalArgumentException e) {
+            registration.ready.completeExceptionally(e);
             LOGGER.log(Level.WARNING, "Invalid NATS subscription subject: " + registration.subject, e);
             registration.close();
+        }
+    }
+
+    private void registerSubscriptions() {
+        Connection current = connected();
+        if (current == null || dispatcher == null) return;
+        List<EventSubscription<?>> awaiting = new ArrayList<>();
+        for (var registration : subscriptions) {
+            attach(registration);
+            if (registration.subscription != null && !registration.ready.isDone()) awaiting.add(registration);
+        }
+        if (awaiting.isEmpty()) return;
+        try {
+            // The broker processes SUB before replying to the PING used by flush.
+            current.flush(options.getConnectionTimeout());
+            if (connected() == current) {
+                for (var registration : awaiting) {
+                    if (!registration.closed.get()) registration.ready.complete(null);
+                }
+            }
+        } catch (TimeoutException | IllegalStateException e) {
+            LOGGER.log(Level.FINE, "NATS subscription flush interrupted; retrying", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -262,6 +289,7 @@ public final class NatsNexusEvents implements NexusEvents {
         private final Parser<M> parser;
         private final Consumer<M> handler;
         private final AtomicBoolean closed = new AtomicBoolean();
+        private final CompletableFuture<Void> ready = new CompletableFuture<>();
         private io.nats.client.Subscription subscription;
 
         private EventSubscription(String subject, Parser<M> parser, Consumer<M> handler) {
@@ -280,9 +308,15 @@ public final class NatsNexusEvents implements NexusEvents {
         }
 
         @Override
+        public CompletableFuture<Void> ready() {
+            return ready.copy();
+        }
+
+        @Override
         public void close() {
             if (!closed.compareAndSet(false, true)) return;
             subscriptions.remove(this);
+            ready.cancel(false);
             submit(() -> {
                 if (dispatcher != null && subscription != null && subscription.isActive()) dispatcher.unsubscribe(subscription);
             });

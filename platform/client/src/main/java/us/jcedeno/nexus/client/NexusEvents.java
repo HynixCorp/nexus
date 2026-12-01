@@ -22,6 +22,7 @@ public interface NexusEvents extends AutoCloseable {
 
     void publish(String subject, Message message);
 
+    /** Registers a handler and returns a handle for awaiting its initial readiness or unsubscribing. */
     <M extends Message> Subscription subscribe(String subject, Parser<M> parser, Consumer<M> handler);
 
     Optional<ServerHeartbeatEvent> serverStatus(String serverId);
@@ -39,6 +40,16 @@ public interface NexusEvents extends AutoCloseable {
     void close();
 
     interface Subscription extends AutoCloseable {
+        /**
+         * Completes after initial registration. The NATS implementation waits for a broker round trip and
+         * cancels pending readiness if the subscription or bus closes. Readiness is a one-time signal:
+         * NATS automatically resubscribes after a reconnect, and core NATS messages can be lost while disconnected.
+         * Synchronous implementations are ready as soon as they return the handle.
+         */
+        default CompletableFuture<Void> ready() {
+            return CompletableFuture.completedFuture(null);
+        }
+
         @Override
         void close();
     }
