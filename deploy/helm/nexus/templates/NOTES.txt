@@ -16,6 +16,16 @@ Find the proxy endpoint with kubectl -n {{ .Release.Namespace }} get svc {{ incl
 
 See the chart README for required Secrets, CRD upgrades, and release values.
 
+Before an upgrade, check the rendered chart against the installed CRDs:
+  helm template {{ .Release.Name }} <chart> -n {{ .Release.Namespace }} --skip-crds -f <values> \
+    | kubectl apply --server-side --dry-run=server -f -
+{{- if .Values.nats.perServer.enabled }}
+
+Per-server NATS credentials are enabled. Game pods stay Pending until the control
+plane has issued their nexus-nats-server-<id> Secret, and every broker login is
+authorized by the control plane.
+{{- end }}
+
 
 {{- if and (not .Values.minio.enabled) (eq .Values.s3.snapshotIssuer "shared") }}
 

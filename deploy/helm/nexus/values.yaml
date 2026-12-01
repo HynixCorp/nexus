@@ -37,6 +37,10 @@ auth:
 controlplane:
   replicas: 1
   image: nexus-controlplane
+  # Placement catalog: regions a player may request, each mapped to the lowest
+  # plan that may use it, such as {ewr: free, fra: plus}. An empty plan opens
+  # the region to every plan. Empty disables region selection by players.
+  regionPlans: {}
   args: []
   env: []
   podAnnotations: {}
@@ -171,6 +175,11 @@ s3:
   snapshotWriterSecret: nexus-snapshot-writer
   snapshotReaderSecret: nexus-snapshot-reader
   templateReaderSecret: nexus-template-reader
+  # Optional Secret with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY that may
+  # list and delete object versions beneath servers/. The control plane uses it
+  # to purge the archives of deleted worlds. Empty uses the MinIO administrator
+  # with the MinIO issuer and the control plane's ambient AWS identity otherwise.
+  snapshotCleanupSecret: ""
 
 minio:
   # Bundled development MinIO automatically selects the per-server issuer.

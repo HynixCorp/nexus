@@ -106,6 +106,22 @@ spec:
             - {name: NEXUS_SNAPSHOT_ISSUER, value: {{ $issuer | quote }}}
             - {name: NEXUS_S3_ENDPOINT, value: {{ include "nexus.s3Endpoint" $ | quote }}}
             - {name: NEXUS_S3_BUCKET, value: {{ $.Values.s3.bucket | quote }}}
+            - {name: NEXUS_S3_REGION, value: {{ $.Values.s3.region | quote }}}
+            {{- $regions := list }}
+            {{- range $region := keys $config.regionPlans | sortAlpha }}
+            {{- $plan := index $config.regionPlans $region | default "" }}
+            {{- $regions = append $regions (ternary (printf "%s=%s" $region $plan) $region (ne $plan "")) }}
+            {{- end }}
+            - {name: NEXUS_REGION_PLANS, value: {{ join "," $regions | quote }}}
+            {{- with $.Values.s3.snapshotCleanupSecret }}
+            {{- range $key := list "ACCESS_KEY_ID" "SECRET_ACCESS_KEY" }}
+            - name: NEXUS_SNAPSHOT_CLEANUP_{{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.s3.snapshotCleanupSecret | quote }}
+                  key: AWS_{{ $key }}
+            {{- end }}
+            {{- end }}
             {{- if eq $issuer "b2" }}
             - {name: NEXUS_B2_BUCKET_ID, value: {{ required "s3.b2.bucketID is required for the B2 issuer" $.Values.s3.b2.bucketID | quote }}}
             {{- end }}
