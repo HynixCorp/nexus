@@ -72,7 +72,23 @@ http() {
   curl --fail --silent --show-error --max-time 5 "$@"
 }
 
+# Re-establish the control-plane port-forward when its pod restarted (the forward dies with the pod).
+control() {
+  if [[ -z "${control_url:-}" ]] || ! http "$control_url/healthz" >/dev/null 2>&1; then
+    [[ -z "${control_url:-}" ]] || printf 'Control-plane port-forward lost; reconnecting\n'
+    wait_until 120 'control-plane Service endpoint' controlplane_ready || return
+    forward controlplane svc/nexus-controlplane 8080 || return
+    control_url=$forwarded_url
+    wait_until 60 'control plane /readyz' http "$control_url/readyz" || return
+  fi
+}
+
+controlplane_ready() {
+  k get deploy nexus-controlplane -o json | jq -e '.status.readyReplicas // 0 >= 1' >/dev/null
+}
+
 cli() {
+  control || return
   NEXUS_TOKEN="$admin_token" "$state/nexusctl" -url "$control_url" -o json "$@"
 }
 
@@ -184,7 +200,7 @@ server_ready() {
 
 create_survival() {
   local nonce slug actor created start template
-  [[ -n "${control_url:-}" ]] || { forward controlplane svc/nexus-controlplane 8080 || return; control_url=$forwarded_url; }
+  control || return
   admin_token=$("$state/nexusctl" tokens mint -role admin -id e2e -ttl 1h -key "$state/jwt.pem") || return
   nonce=$(openssl rand -hex 4) || return
   actor=$(uuidgen | tr '[:upper:]' '[:lower:]') || return
@@ -203,10 +219,12 @@ create_survival() {
   jq -e --arg actor "$actor" '.server.ownerUuid == $actor and .server.kind == "SERVER_KIND_PERSISTENT"' \
     <<<"$created" >/dev/null || return
 
-  # Capture short-lived phases and their retirement IDs in API watch order.
-  kubectl -n "$namespace" get minecraftserver "$server" --watch -o go-template='{{with .status}}{{.phase}}{{end}}{{"\t"}}{{with .metadata.annotations}}{{index . "nexus.jcedeno.us/retirement-id"}}{{end}}{{"\n"}}' \
+  # Capture short-lived phases and their retirement IDs in API watch order. kubectl's watch printer
+  # passes output through a tabwriter, so use a non-whitespace field separator.
+  kubectl -n "$namespace" get minecraftserver "$server" --watch -o go-template='{{with .status}}{{.phase}}{{end}}{{"|"}}{{with .metadata.annotations}}{{index . "nexus.jcedeno.us/retirement-id"}}{{end}}{{"\n"}}' \
     >"$trace" 2>"$artifacts/survival-watch.log" &
   pids+=("$!")
+  control || return
   jq -n --arg id "$server" --arg motd "$motd" '{id:$id,motd:$motd}' |
     http "$control_url/nexus.v1.ServerService/UpdateServer" -H "Authorization: Bearer $admin_token" \
       -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' --data-binary @- \
@@ -228,7 +246,7 @@ has_phase() {
 }
 
 seen_phase() {
-  awk -F '\t' -v phase="$1" -v after="${2:-0}" 'NR > after && $1 == phase {seen=1} END {exit !seen}' "$trace"
+  awk -F '|' -v phase="$1" -v after="${2:-0}" 'NR > after && $1 == phase {seen=1} END {exit !seen}' "$trace"
 }
 
 mc() {
@@ -246,7 +264,7 @@ hibernate() {
   printf 'Survival hibernated %ss after first observed Ready (configured idle %ss)\n' \
     "$((SECONDS - ready_at))" "$idle"
   wait_until 5 'Hibernating phase in API watch' seen_phase Hibernating || return
-  retirement_id=$(awk -F '\t' '$1 == "Hibernating" && $2 != "" {print $2; exit}' "$trace") || return
+  retirement_id=$(awk -F '|' '$1 == "Hibernating" && $2 != "" {print $2; exit}' "$trace") || return
   [[ -n "$retirement_id" ]] || return
   pod=$(k get pod "$server" --ignore-not-found -o name) || return
   [[ -z "$pod" ]] || return
