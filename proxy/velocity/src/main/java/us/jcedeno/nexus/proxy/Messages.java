@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ComponentLike;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -27,8 +28,17 @@ record Messages(Map<String, String> templates) {
     }
 
     Component get(String key, String... pairs) {
+        return get(key, Map.of(), pairs);
+    }
+
+    /**
+     * Renders a template with literal text placeholders and component placeholders, such as a username that
+     * shows the player's UUID on hover.
+     */
+    Component get(String key, Map<String, ? extends ComponentLike> components, String... pairs) {
         TagResolver.Builder tags = TagResolver.builder();
         for (int i = 0; i < pairs.length; i += 2) tags.resolver(Placeholder.unparsed(pairs[i], pairs[i + 1]));
+        components.forEach((name, value) -> tags.resolver(Placeholder.component(name, value)));
         return MiniMessage.miniMessage().deserialize(java.util.Objects.requireNonNull(templates.get(key), key), tags.build());
     }
 

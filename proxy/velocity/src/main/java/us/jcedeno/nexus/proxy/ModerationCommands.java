@@ -15,8 +15,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import us.jcedeno.nexus.client.NexusRpcException;
 import us.jcedeno.nexus.proto.v1.*;
 import static us.jcedeno.nexus.proto.v1.PunishmentKind.*;
@@ -91,8 +95,8 @@ final class ModerationCommands {
                 return;
             }
             switch (command) {
-                case "history" -> history(source, player.get(), actor, args);
-                case "alts" -> alts(source, player.get(), actor, args);
+                case "history" -> history(source, player.get().uuid(), actor, args);
+                case "alts" -> alts(source, player.get().uuid(), actor, args);
                 case "unban", "unmute" -> revoke(source, player.get(), actor, command, args);
                 default -> issue(source, player.get(), actor, ISSUES.get(command), args);
             }
@@ -110,9 +114,9 @@ final class ModerationCommands {
         }
     }
 
-    private void issue(CommandSource source, String player, String actor, PunishmentKind kind, String[] args) {
+    private void issue(CommandSource source, Target target, String actor, PunishmentKind kind, String[] args) {
         int offset = 1;
-        var request = IssuePunishmentRequest.newBuilder().setPlayerUuid(player).setActorUuid(actor).setKind(kind);
+        var request = IssuePunishmentRequest.newBuilder().setPlayerUuid(target.uuid()).setActorUuid(actor).setKind(kind);
         if (kind == PUNISHMENT_KIND_TEMPBAN || kind == PUNISHMENT_KIND_TEMPMUTE) {
             if (args.length <= offset) throw new IllegalArgumentException();
             request.setDuration(Duration.newBuilder().setSeconds(durationSeconds(args[offset++])));
@@ -121,16 +125,18 @@ final class ModerationCommands {
         var result = moderation.staffCall("IssuePunishment", request.setServerId(details.server())
                 .setReason(details.reason()).setEvidence(details.evidence()).build(), IssuePunishmentResponse.parser(), false).join();
         var p = result.getPunishment();
-        say(source, "moderation-issued", "kind", label(p.getKind()), "player", p.getPlayerUuid(), "id", p.getId());
+        source.sendMessage(plugin.messages.get("moderation-issued", Map.of("player", target.about(p.getPlayerUuid()).label()),
+                "kind", label(p.getKind()), "id", p.getId()));
     }
 
-    private void revoke(CommandSource source, String player, String actor, String command, String[] args) {
+    private void revoke(CommandSource source, Target target, String actor, String command, String[] args) {
         var details = details(args, 1, false);
-        var request = RevokePunishmentRequest.newBuilder().setPlayerUuid(player).setActorUuid(actor)
+        var request = RevokePunishmentRequest.newBuilder().setPlayerUuid(target.uuid()).setActorUuid(actor)
                 .setKind(command.equals("unban") ? PUNISHMENT_KIND_BAN : PUNISHMENT_KIND_MUTE)
                 .setServerId(details.server()).setReason(details.reason()).build();
         var result = moderation.staffCall("RevokePunishment", request, RevokePunishmentResponse.parser(), false).join();
-        say(source, "moderation-revoked", "count", Integer.toString(result.getPunishmentsCount()), "player", player);
+        source.sendMessage(plugin.messages.get("moderation-revoked", Map.of("player", target.label()),
+                "count", Integer.toString(result.getPunishmentsCount())));
     }
 
     private void history(CommandSource source, String player, String actor, String[] args) {
@@ -261,18 +267,74 @@ final class ModerationCommands {
                 .flatMap(status -> status.getHeartbeat().getPlayersList().stream()));
     }
 
-    private Optional<String> target(String input) {
-        return plugin.proxy.getPlayer(input).map(p -> p.getUniqueId().toString()).or(() -> {
-            try {
-                UUID id = UUID.fromString(input);
-                if (id.toString().equalsIgnoreCase(input)) return Optional.of(id.toString());
-            } catch (IllegalArgumentException ignored) {
-                // A name may refer to a player on another proxy.
-            }
-            var matches = remotePlayers().join().filter(p -> p.getName().equalsIgnoreCase(input)).map(PlayerRef::getUuid)
-                    .filter(id -> !id.isEmpty()).distinct().limit(2).toList();
-            return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
-        });
+    /**
+     * The player a staff command acts on: the UUID sent to moderation and, when known, the username shown to staff.
+     *
+     * @param uuid canonical player UUID
+     * @param name username, blank when no source knows it
+     */
+    record Target(String uuid, String name) {
+        Target {
+            name = name == null ? "" : name;
+        }
+
+        /** This target when the moderation service answered for the same player, otherwise the UUID it returned. */
+        Target about(String returned) {
+            return returned.isEmpty() || returned.equalsIgnoreCase(uuid) ? this : new Target(returned, "");
+        }
+
+        /** The username with the UUID on hover (click copies it), or the UUID alone when the name is unknown. */
+        Component label() {
+            if (name.isBlank()) return Component.text(uuid);
+            return Component.text(name).hoverEvent(HoverEvent.showText(Component.text(uuid)))
+                    .clickEvent(ClickEvent.copyToClipboard(uuid));
+        }
+    }
+
+    /**
+     * Resolves a name or UUID argument. Names match an online player on this proxy, then a unique player in the
+     * network's heartbeats. A UUID is accepted as it is and its name looked up for the confirmation.
+     */
+    private Optional<Target> target(String input) {
+        var online = plugin.proxy.getPlayer(input);
+        if (online.isPresent()) return Optional.of(new Target(online.get().getUniqueId().toString(), online.get().getUsername()));
+        Optional<String> id = canonicalUuid(input);
+        if (id.isPresent()) return Optional.of(new Target(id.get(), knownName(id.get())));
+        // A name may refer to a player on another proxy.
+        var matches = remotePlayers().join().filter(p -> p.getName().equalsIgnoreCase(input) && !p.getUuid().isEmpty())
+                .map(p -> new Target(p.getUuid(), p.getName())).distinct().limit(2).toList();
+        return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
+    }
+
+    /** The UUID's lower-case canonical form, when the input is a complete UUID. */
+    static Optional<String> canonicalUuid(String input) {
+        try {
+            UUID id = UUID.fromString(input);
+            return id.toString().equalsIgnoreCase(input) ? Optional.of(id.toString()) : Optional.empty();
+        } catch (IllegalArgumentException notUuid) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * The username for a UUID argument: an online player on this proxy, the network's heartbeats, then the stored
+     * profile. Blank when none answers, so the confirmation falls back to the UUID.
+     */
+    private String knownName(String uuid) {
+        var online = plugin.proxy.getPlayer(UUID.fromString(uuid));
+        if (online.isPresent()) return online.get().getUsername();
+        try {
+            var remote = remotePlayers().get(2, TimeUnit.SECONDS)
+                    .filter(p -> p.getUuid().equalsIgnoreCase(uuid) && !p.getName().isBlank()).findFirst();
+            if (remote.isPresent()) return remote.get().getName();
+            return plugin.api == null ? "" : plugin.api.getProfile(uuid).get(2, TimeUnit.SECONDS).getName();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return "";
+        } catch (Exception unavailable) {
+            // The name is cosmetic: the command still acts on the UUID.
+            return "";
+        }
     }
 
     private static List<String> matching(Stream<String> choices, String[] args) {

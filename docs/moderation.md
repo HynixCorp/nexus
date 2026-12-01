@@ -173,7 +173,7 @@ A rejected report is not stored and produces no staff notification. Paper shows 
 
 ## Commands and permissions
 
-Velocity staff commands accept an online name or a UUID. Use a UUID for offline players. Scope is network-wide by default. Use one duration unit from `s`, `m`, `h`, `d`, or `w`, such as `30m`. Supply flags before the reason. Enter `--` to start a reason that begins with `--`. The evidence flag accepts a single reference without spaces.
+Velocity staff commands accept an online name or a UUID. Use a UUID for offline players. Confirmations name the player: the online username, a name from the network's heartbeats, or the stored profile for a UUID argument. Hover over the name to see the UUID, or click to copy it. When no source knows the name, the confirmation shows the UUID. Scope is network-wide by default. Use one duration unit from `s`, `m`, `h`, `d`, or `w`, such as `30m`. Supply flags before the reason. Enter `--` to start a reason that begins with `--`. The evidence flag accepts a single reference without spaces.
 
 | Command | Permission |
 | --- | --- |
