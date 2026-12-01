@@ -23,6 +23,7 @@ func main() {
 		os.Exit(1)
 	}
 }
+
 func run() error {
 	var o autoscaler.Options
 	var elect bool
@@ -31,13 +32,38 @@ func run() error {
 	if ns == "" {
 		ns = "nexus"
 	}
-	flag.StringVar(&o.Namespace, "secret-namespace", ns, "Namespace for NodePool credentials, bootstrap secrets and election lease")
+	flag.StringVar(
+		&o.Namespace,
+		"secret-namespace",
+		ns,
+		"Namespace for NodePool credentials, bootstrap secrets and election lease",
+	)
 	flag.IntVar(&o.MaxNodes, "max-burst-nodes", 4, "Maximum total provisioned or reserved cloud nodes")
-	flag.Int64Var(&o.MaxHourlyMilliUSD, "max-hourly-milliusd", 200, "Maximum estimated cloud spend in thousandths of USD per hour")
+	flag.Int64Var(
+		&o.MaxHourlyMilliUSD,
+		"max-hourly-milliusd",
+		200,
+		"Maximum estimated cloud spend in thousandths of USD per hour",
+	)
 	flag.DurationVar(&o.Poll, "poll-interval", 30*time.Second, "Cloud and cluster inventory refresh interval")
-	flag.DurationVar(&o.Cooldown, "scale-up-cooldown", 2*time.Minute, "Minimum interval between new batches per pool")
-	flag.DurationVar(&o.OrphanTimeout, "orphan-timeout", 20*time.Minute, "Join deadline and missing VM / NotReady grace interval")
-	flag.BoolVar(&o.DryRun, "dry-run", false, "Read inventory and log decisions without mutating workloads, pool status or cloud instances")
+	flag.DurationVar(
+		&o.Cooldown,
+		"scale-up-cooldown",
+		2*time.Minute,
+		"Minimum interval between new batches per pool",
+	)
+	flag.DurationVar(
+		&o.OrphanTimeout,
+		"orphan-timeout",
+		20*time.Minute,
+		"Join deadline and missing VM / NotReady grace interval",
+	)
+	flag.BoolVar(
+		&o.DryRun,
+		"dry-run",
+		false,
+		"Read inventory and log decisions without mutating workloads, pool status or cloud instances",
+	)
 	flag.BoolVar(&elect, "leader-elect", true, "Coordinate reconcilers using a Lease")
 	flag.StringVar(&addr, "metrics-bind-address", ":9090", "Prometheus listen address")
 	flag.StringVar(&probes, "health-probe-bind-address", ":8081", "Health and readiness listen address")
@@ -50,7 +76,17 @@ func run() error {
 	if err := api.AddToScheme(scheme); err != nil {
 		return err
 	}
-	m, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{Scheme: scheme, Metrics: metrics.Options{BindAddress: addr}, HealthProbeBindAddress: probes, LeaderElection: elect, LeaderElectionNamespace: o.Namespace, LeaderElectionID: "nexus-autoscaler"})
+	m, err := ctrl.NewManager(
+		ctrl.GetConfigOrDie(),
+		ctrl.Options{
+			Scheme:                  scheme,
+			Metrics:                 metrics.Options{BindAddress: addr},
+			HealthProbeBindAddress:  probes,
+			LeaderElection:          elect,
+			LeaderElectionNamespace: o.Namespace,
+			LeaderElectionID:        "nexus-autoscaler",
+		},
+	)
 	if err != nil {
 		return err
 	}

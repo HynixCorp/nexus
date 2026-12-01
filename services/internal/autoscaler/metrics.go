@@ -6,11 +6,33 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
 )
 
-var nodeCount = prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "nexus_autoscaler_nodes", Help: "Observed or reserved nodes by pool and lifecycle state."}, []string{"pool", "state"})
-var cost = prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "nexus_autoscaler_estimated_hourly_milliusd", Help: "Reserved or observed cloud nodes times the configured hourly price."}, []string{"pool"})
-var latency = prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "nexus_autoscaler_provision_seconds", Help: "Time from reservation to the ready transition.", Buckets: []float64{30, 60, 120, 180, 300, 600, 900, 1800}}, []string{"pool"})
+var nodeCount = prometheus.NewGaugeVec(
+	prometheus.GaugeOpts{
+		Name: "nexus_autoscaler_nodes",
+		Help: "Observed or reserved nodes by pool and lifecycle state.",
+	},
+	[]string{"pool", "state"},
+)
+
+var cost = prometheus.NewGaugeVec(
+	prometheus.GaugeOpts{
+		Name: "nexus_autoscaler_estimated_hourly_milliusd",
+		Help: "Reserved or observed cloud nodes times the configured hourly price.",
+	},
+	[]string{"pool"},
+)
+
+var latency = prometheus.NewHistogramVec(
+	prometheus.HistogramOpts{
+		Name:    "nexus_autoscaler_provision_seconds",
+		Help:    "Time from reservation to the ready transition.",
+		Buckets: []float64{30, 60, 120, 180, 300, 600, 900, 1800},
+	},
+	[]string{"pool"},
+)
 
 func init() { metrics.Registry.MustRegister(nodeCount, cost, latency) }
+
 func publish(views []*poolView) {
 	nodeCount.Reset()
 	cost.Reset()

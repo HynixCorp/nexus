@@ -1,0 +1,54 @@
+#cloud-config
+package_update: true
+packages: [curl, ca-certificates, iproute2, nftables, unattended-upgrades]
+ssh_pwauth: false
+disable_root: true
+write_files:
+  - path: /etc/rancher/k3s/config.yaml
+    permissions: '0600'
+    encoding: b64
+    content: eyJmbGFubmVsLWlmYWNlIjoidGFpbHNjYWxlMCIsIm5vZGUtbGFiZWwiOlsibmV4dXMuamNlZGVuby51cy9ub2RlLXBvb2w9Y2hlYXAiLCJuZXh1cy5qY2VkZW5vLnVzL3Bvb2w9YnVyc3QiLCJ0b3BvbG9neS5rdWJlcm5ldGVzLmlvL3JlZ2lvbj1ld3IiXSwibm9kZS1uYW1lIjoiY2hlYXAtMDAxMTIyMzM0NCIsIm5vZGUtdGFpbnQiOlsibmV4dXMuamNlZGVuby51cy9idXJzdD10cnVlOk5vU2NoZWR1bGUiXSwic2VydmVyIjoiaHR0cHM6Ly8xMDAuNjQuMC4xMDo2NDQzIiwidG9rZW4tZmlsZSI6Ii9ldGMvcmFuY2hlci9rM3MvYWdlbnQtdG9rZW4ifQ==
+  - path: /etc/rancher/k3s/agent-token
+    permissions: '0600'
+    encoding: b64
+    content: dGVzdC1vbmx5
+  - path: /run/nexus-tailscale-key
+    permissions: '0600'
+    encoding: b64
+    content: dGVzdC1hdXRo
+  - path: /etc/nftables.conf
+    content: |
+      add table inet nexus_metadata
+      flush table inet nexus_metadata
+      table inet nexus_metadata {
+        chain forwarded {
+          type filter hook forward priority -150; policy accept;
+          ip daddr 169.254.169.254 drop
+          ip6 daddr { fd00:a9fe:a9fe::1, fe80::a9fe:a9fe } drop
+        }
+      }
+  - path: /etc/sysctl.d/90-nexus.conf
+    content: |
+      net.ipv4.ip_forward=1
+      net.core.somaxconn=4096
+      vm.swappiness=1
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+runcmd:
+  - |
+    set -eu
+    swapoff -a
+    sed -i '/^[^#].*[[:space:]]swap[[:space:]]/s/^/#/' /etc/fstab
+    sysctl --system
+    nft -f /etc/nftables.conf
+    systemctl enable nftables
+    curl -fsSL --retry 4 https://tailscale.com/install.sh -o /run/install-tailscale.sh
+    sh /run/install-tailscale.sh
+    tailscale up --auth-key=file:/run/nexus-tailscale-key --accept-dns=false
+    rm -f /run/nexus-tailscale-key
+    addr=$(ip -o -4 addr show dev tailscale0 scope global | awk 'NR==1 {split($4,a,"/"); print a[1]}')
+    test -n "$addr"
+    curl -fsSL --retry 4 https://get.k3s.io -o /run/install-k3s.sh
+    INSTALL_K3S_VERSION='v1.37.2+k3s1' sh /run/install-k3s.sh agent --node-ip "$addr"

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"time"
 
@@ -41,14 +42,17 @@ type reconciler struct {
 
 // Setup registers a serialized global controller. Every event maps to the same budget.
 func Setup(m ctrl.Manager, o Options) error {
-	if o.Namespace == "" || o.MaxNodes < 0 || o.MaxHourlyMilliUSD < 0 || o.Cooldown < 0 || o.Poll <= 0 || o.OrphanTimeout <= o.Poll {
+	if o.Namespace == "" || o.MaxNodes < 0 || o.MaxHourlyMilliUSD < 0 || o.Cooldown < 0 || o.Poll <= 0 ||
+		o.OrphanTimeout <= o.Poll {
 		return errors.New("invalid namespace, limits or intervals")
 	}
 	r := &reconciler{o, m.GetClient(), m.GetAPIReader(), m.GetEventRecorder("nexus-autoscaler"), cloudProvider}
 	enqueue := handler.EnqueueRequestsFromMapFunc(func(context.Context, client.Object) []reconcile.Request {
 		return []reconcile.Request{{NamespacedName: types.NamespacedName{Name: "budget"}}}
 	})
-	return ctrl.NewControllerManagedBy(m).Named("burst").WithOptions(controller.Options{MaxConcurrentReconciles: 1}).
+	return ctrl.NewControllerManagedBy(m).
+		Named("burst").
+		WithOptions(controller.Options{MaxConcurrentReconciles: 1}).
 		Watches(&api.NodePool{}, enqueue, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Watches(&core.Pod{}, enqueue, builder.WithPredicates(predicate.NewPredicateFuncs(func(o client.Object) bool { return pending(o.(*core.Pod)) }))).
 		Watches(&core.Node{}, enqueue, builder.WithPredicates(predicate.NewPredicateFuncs(func(o client.Object) bool { return o.GetLabels()[api.LabelNodeGroup] != "" }))).
@@ -63,6 +67,7 @@ func (r *reconciler) secret(ctx context.Context, name string) (map[string][]byte
 	err := r.reader.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: name}, &s)
 	return s.Data, err
 }
+
 func (r *reconciler) view(ctx context.Context, p *api.NodePool) (*poolView, error) {
 	v := &poolView{pool: p, status: *p.Status.DeepCopy(), inventory: map[string]Instance{}}
 	if err := validatePool(p); err != nil {
@@ -92,6 +97,7 @@ func (r *reconciler) view(ctx context.Context, p *api.NodePool) (*poolView, erro
 	}
 	return v, nil
 }
+
 func (r *reconciler) save(ctx context.Context, v *poolView) error {
 	if r.DryRun {
 		return nil
@@ -115,8 +121,15 @@ func (r *reconciler) save(ctx context.Context, v *poolView) error {
 	v.pool = obj
 	return nil
 }
+
 func (r *reconciler) condition(v *poolView, err error) {
-	c := metav1.Condition{Type: "Reconciled", Status: metav1.ConditionTrue, Reason: "InventoryReconciled", Message: "Provider inventory reconciled", ObservedGeneration: v.pool.Generation}
+	c := metav1.Condition{
+		Type:               "Reconciled",
+		Status:             metav1.ConditionTrue,
+		Reason:             "InventoryReconciled",
+		Message:            "Provider inventory reconciled",
+		ObservedGeneration: v.pool.Generation,
+	}
 	if err != nil {
 		c.Status = metav1.ConditionFalse
 		c.Reason = "ReconcileFailed"
@@ -128,6 +141,7 @@ func (r *reconciler) condition(v *poolView, err error) {
 	}
 	meta.SetStatusCondition(&v.status.Conditions, c)
 }
+
 func (r *reconciler) event(v *poolView, kind, reason, msg string) {
 	if !r.DryRun && r.recorder != nil {
 		r.recorder.Eventf(v.pool, nil, kind, reason, "Scale", "%s", msg)
@@ -155,10 +169,21 @@ func (r *reconciler) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result
 		occupied[n.Name] = true
 	}
 	now := time.Now().UTC()
-	var views []*poolView
+	var views, observed []*poolView
 	var errs []error
 	for i := range pools.Items {
-		v, err := r.view(ctx, &pools.Items[i])
+		p := &pools.Items[i]
+		const finalizer = "nexus.jcedeno.us/burst-inventory"
+		if !r.DryRun && p.Spec.Provider != api.ProviderStatic && p.DeletionTimestamp == nil &&
+			!slices.Contains(p.Finalizers, finalizer) {
+			base := p.DeepCopy()
+			p.Finalizers = append(p.Finalizers, finalizer)
+			if err := r.Patch(ctx, p, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
+				return ctrl.Result{}, err
+			}
+		}
+		v, err := r.view(ctx, p)
+		observed = append(observed, v)
 		if err == nil {
 			err = r.observe(ctx, v, byName, pods.Items, now)
 		}
@@ -170,13 +195,28 @@ func (r *reconciler) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result
 			errs = append(errs, fmt.Errorf("pool %s: %w", v.pool.Name, err))
 			continue
 		}
+		if !r.DryRun && v.pool.DeletionTimestamp != nil && len(v.status.Nodes) == 0 &&
+			slices.Contains(v.pool.Finalizers, finalizer) {
+			base := v.pool.DeepCopy()
+			v.pool.Finalizers = slices.DeleteFunc(v.pool.Finalizers, func(s string) bool { return s == finalizer })
+			if err := r.Patch(ctx, v.pool, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
+				return ctrl.Result{}, err
+			}
+			continue
+		}
 		for _, s := range v.status.Nodes {
 			occupied[s.Name] = true
 		}
 		views = append(views, v)
 	}
 	if len(errs) == 0 {
-		alloc := plan(views, nodes.Items, pods.Items, limits{r.MaxNodes, r.MaxHourlyMilliUSD, r.Cooldown}, now)
+		alloc := plan(
+			views,
+			nodes.Items,
+			pods.Items,
+			limits{r.MaxNodes, r.MaxHourlyMilliUSD, r.Cooldown, r.OrphanTimeout},
+			now,
+		)
 		for _, v := range views {
 			for j := 0; j < alloc[v.pool.Name]; j++ {
 				if err := r.provision(ctx, v, occupied, now); err != nil {
@@ -187,7 +227,7 @@ func (r *reconciler) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result
 			}
 		}
 	}
-	publish(views)
+	publish(observed)
 	return ctrl.Result{RequeueAfter: r.Poll}, errors.Join(errs...)
 }
 
@@ -211,7 +251,10 @@ func (r *reconciler) provision(ctx context.Context, v *poolView, occupied map[st
 	}
 	// Reserve budget before the external side effect. An ambiguous POST is reconciled
 	// by inventory (or expires after the join deadline), never immediately replayed.
-	v.status.Nodes = append(v.status.Nodes, api.PoolNode{Name: name, State: "provisioning", CreatedAt: metav1.NewTime(now)})
+	v.status.Nodes = append(
+		v.status.Nodes,
+		api.PoolNode{Name: name, State: "provisioning", CreatedAt: metav1.NewTime(now)},
+	)
 	if err = r.save(ctx, v); err != nil {
 		return err
 	}

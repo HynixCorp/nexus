@@ -24,8 +24,14 @@ func requests(p *core.Pod) capacity {
 	r := resource.PodRequests(p, resource.PodResourcesOptions{})
 	return capacity{r.Memory().Value(), r.Cpu().MilliValue()}
 }
-func (a *capacity) take(b capacity)     { a.memory -= b.memory; a.cpu -= b.cpu }
+
+func (a *capacity) take(b capacity) {
+	a.memory -= b.memory
+	a.cpu -= b.cpu
+}
+
 func (a capacity) fits(b capacity) bool { return a.memory >= b.memory && a.cpu >= b.cpu }
+
 func (a poolView) capacity() capacity {
 	cpu, _ := strconv.ParseInt(a.pool.Annotations[cpuAnnotation], 10, 32)
 	return capacity{int64(a.pool.Spec.NodeMemoryMB) << 20, cpu}
@@ -43,19 +49,29 @@ func validatePool(p *api.NodePool) error {
 	if e != nil || cpu <= 0 {
 		return fmt.Errorf("set %s to positive allocatable millicores", cpuAnnotation)
 	}
-	if s.MaxNodes < 0 || s.MinNodes < 0 || s.MinNodes > s.MaxNodes || s.HourlyCostMilliUSD <= 0 || s.NodeMemoryMB <= 0 || s.ScaleDownAfterSeconds < 0 {
+	if s.MaxNodes < 0 || s.MinNodes < 0 || s.MinNodes > s.MaxNodes || s.HourlyCostMilliUSD <= 0 ||
+		s.NodeMemoryMB <= 0 ||
+		s.ScaleDownAfterSeconds < 0 {
 		return fmt.Errorf("invalid pool capacity, price or bounds")
 	}
 	if s.Region == "" || s.Plan == "" || s.Image == "" {
 		return fmt.Errorf("region, plan and image are required")
 	}
-	for k, v := range templateNode(p, "").Labels {
+	template := templateNode(p, "")
+	for _, t := range template.Spec.Taints {
+		if len(validation.IsQualifiedName(t.Key))+len(validation.IsValidLabelValue(t.Value)) > 0 ||
+			(t.Effect != core.TaintEffectNoSchedule && t.Effect != core.TaintEffectNoExecute && t.Effect != core.TaintEffectPreferNoSchedule) {
+			return fmt.Errorf("invalid node taint %q", t.Key)
+		}
+	}
+	for k, v := range template.Labels {
 		if len(validation.IsQualifiedName(k))+len(validation.IsValidLabelValue(v)) > 0 {
 			return fmt.Errorf("invalid node label %q", k)
 		}
 	}
 	return nil
 }
+
 func templateNode(p *api.NodePool, name string) *core.Node {
 	n := &core.Node{}
 	n.Name = name
@@ -74,6 +90,7 @@ func templateNode(p *api.NodePool, name string) *core.Node {
 	}
 	return n
 }
+
 func matches(p *core.Pod, n *core.Node) bool {
 	ok, err := nodeaffinity.GetRequiredNodeAffinity(p).Match(n)
 	if err != nil || !ok || n.Spec.Unschedulable {
@@ -83,22 +100,67 @@ func matches(p *core.Pod, n *core.Node) bool {
 		if t.Effect == core.TaintEffectPreferNoSchedule {
 			continue
 		}
-		if !slices.ContainsFunc(p.Spec.Tolerations, func(tol core.Toleration) bool { return tol.ToleratesTaint(klog.Background(), &t, false) }) {
+		if !slices.ContainsFunc(
+			p.Spec.Tolerations,
+			func(tol core.Toleration) bool { return tol.ToleratesTaint(klog.Background(), &t, false) },
+		) {
 			return false
 		}
 	}
 	return true
 }
+
 func active(p *core.Pod) bool {
 	return p.Status.Phase != core.PodSucceeded && p.Status.Phase != core.PodFailed
 }
+
 func pending(p *core.Pod) bool {
-	if p.Labels[api.LabelServerID] == "" || p.Spec.NodeName != "" || !active(p) || p.DeletionTimestamp != nil || len(p.Spec.SchedulingGates) > 0 {
+	if p.Labels[api.LabelServerID] == "" || p.Spec.NodeName != "" || !active(p) || p.DeletionTimestamp != nil ||
+		len(p.Spec.SchedulingGates) > 0 {
 		return false
 	}
 	return slices.ContainsFunc(p.Status.Conditions, func(c core.PodCondition) bool {
-		return c.Type == core.PodScheduled && c.Status == core.ConditionFalse && c.Reason == core.PodReasonUnschedulable
+		return c.Type == core.PodScheduled && c.Status == core.ConditionFalse &&
+			c.Reason == core.PodReasonUnschedulable
 	})
+}
+
+// The operator's PVC-less game pods use the default scheduler. Do not buy
+// capacity for a hard constraint that this CPU/memory estimator cannot model.
+func estimable(p *core.Pod) bool {
+	spec := &p.Spec
+	if (spec.SchedulerName != "" && spec.SchedulerName != "default-scheduler") || len(spec.ResourceClaims) > 0 {
+		return false
+	}
+	if a := spec.Affinity; a != nil &&
+		((a.PodAffinity != nil && len(a.PodAffinity.RequiredDuringSchedulingIgnoredDuringExecution) > 0) || (a.PodAntiAffinity != nil && len(a.PodAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution) > 0)) {
+		return false
+	}
+	for _, t := range spec.TopologySpreadConstraints {
+		if t.WhenUnsatisfiable == core.DoNotSchedule {
+			return false
+		}
+	}
+	for _, v := range spec.Volumes {
+		if v.PersistentVolumeClaim != nil || v.Ephemeral != nil {
+			return false
+		}
+	}
+	for _, containers := range [][]core.Container{spec.Containers, spec.InitContainers} {
+		for _, c := range containers {
+			for _, port := range c.Ports {
+				if port.HostPort != 0 {
+					return false
+				}
+			}
+		}
+	}
+	for k, v := range resource.PodRequests(p, resource.PodResourcesOptions{}) {
+		if k != core.ResourceCPU && k != core.ResourceMemory && !v.IsZero() {
+			return false
+		}
+	}
+	return true
 }
 
 type poolView struct {
@@ -112,9 +174,9 @@ type bin struct {
 	free capacity
 }
 type limits struct {
-	nodes    int
-	spend    int64
-	cooldown time.Duration
+	nodes                  int
+	spend                  int64
+	cooldown, joinDeadline time.Duration
 }
 
 // plan uses first fit decreasing on memory then CPU. Existing and already reserved
@@ -132,7 +194,7 @@ func plan(views []*poolView, nodes []core.Node, pods []core.Pod, lim limits, now
 	var jobs []*core.Pod
 	for i := range pods {
 		p := &pods[i]
-		if pending(p) {
+		if pending(p) && estimable(p) {
 			jobs = append(jobs, p)
 		}
 		if active(p) && p.Spec.NodeName != "" {
@@ -167,15 +229,22 @@ func plan(views []*poolView, nodes []core.Node, pods []core.Pod, lim limits, now
 			if now.Sub(s.CreatedAt.Time) < lim.cooldown {
 				blocked[p.Name] = true
 			}
-			if s.State == "joining" || s.State == "provisioning" {
-				bins = append(bins, bin{templateNode(p, s.Name), v.capacity()})
+			_, listed := v.inventory[s.Name]
+			booting := (s.State == "joining" && listed) || s.State == "provisioning"
+			if booting && now.Sub(s.CreatedAt.Time) < lim.joinDeadline {
+				c := v.capacity()
+				c.take(used[s.Name])
+				bins = append(bins, bin{templateNode(p, s.Name), c})
 			}
 		}
 	}
 	add := func(v *poolView) bool {
 		p := v.pool
 		price := int64(p.Spec.HourlyCostMilliUSD)
-		if p.Spec.Provider == api.ProviderStatic || p.DeletionTimestamp != nil || blocked[p.Name] || len(v.status.Nodes)+planned[p.Name] >= int(p.Spec.MaxNodes) || count >= lim.nodes || spend+price > lim.spend {
+		if p.Spec.Provider == api.ProviderStatic || p.DeletionTimestamp != nil || blocked[p.Name] ||
+			len(v.status.Nodes)+planned[p.Name] >= int(p.Spec.MaxNodes) ||
+			count >= lim.nodes ||
+			spend+price > lim.spend {
 			return false
 		}
 		count++
@@ -185,7 +254,10 @@ func plan(views []*poolView, nodes []core.Node, pods []core.Pod, lim limits, now
 		return true
 	}
 	for _, v := range views {
-		for len(v.status.Nodes)+planned[v.pool.Name] < int(v.pool.Spec.MinNodes) && add(v) {
+		for len(v.status.Nodes)+planned[v.pool.Name] < int(v.pool.Spec.MinNodes) {
+			if !add(v) {
+				break
+			}
 		}
 	}
 	sort.SliceStable(jobs, func(i, j int) bool {
@@ -221,6 +293,10 @@ func plan(views []*poolView, nodes []core.Node, pods []core.Pod, lim limits, now
 	}
 	return planned
 }
+
 func ready(n *core.Node) bool {
-	return slices.ContainsFunc(n.Status.Conditions, func(c core.NodeCondition) bool { return c.Type == core.NodeReady && c.Status == core.ConditionTrue })
+	return slices.ContainsFunc(
+		n.Status.Conditions,
+		func(c core.NodeCondition) bool { return c.Type == core.NodeReady && c.Status == core.ConditionTrue },
+	)
 }

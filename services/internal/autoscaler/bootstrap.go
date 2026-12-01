@@ -29,7 +29,8 @@ func nextName(p *api.NodePool, secret map[string][]byte, occupied map[string]boo
 		var names []string
 		prefix := "wg." + p.Name + "-"
 		for k := range secret {
-			if strings.HasPrefix(k, prefix) && slot.MatchString(strings.TrimPrefix(k, prefix)) && !occupied[strings.TrimPrefix(k, "wg.")] {
+			if strings.HasPrefix(k, prefix) && slot.MatchString(strings.TrimPrefix(k, prefix)) &&
+				!occupied[strings.TrimPrefix(k, "wg.")] {
 				names = append(names, strings.TrimPrefix(k, "wg."))
 			}
 		}
@@ -48,6 +49,7 @@ func nextName(p *api.NodePool, secret map[string][]byte, occupied map[string]boo
 		}
 	}
 }
+
 func renderBootstrap(p *api.NodePool, name string, secret map[string][]byte) ([]byte, error) {
 	b := p.Spec.Bootstrap
 	u, err := url.Parse(b.JoinURL)
@@ -77,9 +79,28 @@ func renderBootstrap(p *api.NodePool, name string, secret map[string][]byte) ([]
 	for _, t := range n.Spec.Taints {
 		taints = append(taints, t.ToString())
 	}
-	config, _ := json.Marshal(map[string]any{"server": b.JoinURL, "token-file": "/etc/rancher/k3s/agent-token", "node-name": name, "node-label": labels, "node-taint": taints, "flannel-iface": iface})
+	config, _ := json.Marshal(
+		map[string]any{
+			"server":        b.JoinURL,
+			"token-file":    "/etc/rancher/k3s/agent-token",
+			"node-name":     name,
+			"node-label":    labels,
+			"node-taint":    taints,
+			"flannel-iface": iface,
+		},
+	)
 	enc := base64.StdEncoding.EncodeToString
 	var buf bytes.Buffer
-	err = bootstrapTemplate.Execute(&buf, map[string]string{"Config": enc(config), "Token": enc(secret["token"]), "NetworkConfig": enc(secret[key]), "Path": path, "Iface": iface, "Version": b.K3sVersion})
+	err = bootstrapTemplate.Execute(
+		&buf,
+		map[string]string{
+			"Config":        enc(config),
+			"Token":         enc(secret["token"]),
+			"NetworkConfig": enc(secret[key]),
+			"Path":          path,
+			"Iface":         iface,
+			"Version":       b.K3sVersion,
+		},
+	)
 	return buf.Bytes(), err
 }

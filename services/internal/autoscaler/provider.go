@@ -42,9 +42,11 @@ var errOwnership = errors.New("instance ownership tags do not match pool and nod
 type ownership struct{ pool *api.NodePool }
 
 func (o ownership) tag() string { return "nexus-" + string(o.pool.UID) }
+
 func (o ownership) tags(name string) []string {
 	return []string{o.tag(), "pool-" + o.pool.Name, "node-" + name}
 }
+
 func (o ownership) owns(name string, tags []string) bool {
 	if !strings.HasPrefix(name, o.pool.Name+"-") {
 		return false
@@ -91,6 +93,13 @@ func cloudProvider(pool *api.NodePool, token, firewall string) (Provider, error)
 		hc.Transport = &oauth2.Transport{Source: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token})}
 		c := govultr.NewClient(hc)
 		c.SetRetryLimit(0)
+		// govultr drops the response on API errors. Preserve the HTTP status
+		// per request to distinguish a confirmed 404 from a transport failure.
+		c.OnRequestCompleted(func(req *http.Request, resp *http.Response) {
+			if dst, ok := req.Context().Value(statusKey{}).(*int); ok && resp != nil {
+				*dst = resp.StatusCode
+			}
+		})
 		return &vultrProvider{ownership{pool}, c, firewall}, nil
 	case api.ProviderLinode:
 		id, err := strconv.Atoi(firewall)
@@ -107,28 +116,34 @@ func cloudProvider(pool *api.NodePool, token, firewall string) (Provider, error)
 
 // Provider errors can contain request bodies. Expose the operation and status only.
 func cloudError(op string, status int) error {
-	if status == 404 {
+	if status == 404 && (op == "Vultr get" || op == "Linode get") {
 		return ErrMissing
 	}
 	return fmt.Errorf("%s failed (HTTP %d)", op, status)
 }
+
+type statusKey struct{}
+
 func httpStatus(resp *http.Response) int {
 	if resp == nil {
 		return 0
 	}
 	return resp.StatusCode
 }
+
 func linodeError(op string, err error) error {
-	var e *linodego.Error
+	var e interface{ StatusCode() int }
 	if errors.As(err, &e) {
 		return cloudError(op, e.StatusCode())
 	}
 	return cloudError(op, 0)
 }
+
 func fromVultr(i *govultr.Instance) Instance {
 	t, _ := time.Parse(time.RFC3339, i.DateCreated)
 	return Instance{i.ID, i.Label, i.MainIP, t}
 }
+
 func (p *vultrProvider) List(ctx context.Context) ([]Instance, error) {
 	var out []Instance
 	opts := govultr.ListOptions{Tag: p.tag(), PerPage: 100}
@@ -153,16 +168,19 @@ func (p *vultrProvider) List(ctx context.Context) ([]Instance, error) {
 		seen[opts.Cursor] = true
 	}
 }
+
 func (p *vultrProvider) Get(ctx context.Context, id string) (Instance, error) {
-	i, resp, err := p.api.Instance.Get(ctx, id)
+	var status int
+	i, _, err := p.api.Instance.Get(context.WithValue(ctx, statusKey{}, &status), id)
 	if err != nil {
-		return Instance{}, cloudError("Vultr get", httpStatus(resp))
+		return Instance{}, cloudError("Vultr get", status)
 	}
 	if i == nil || !p.owns(i.Label, i.Tags) {
 		return Instance{}, errOwnership
 	}
 	return fromVultr(i), nil
 }
+
 func (p *vultrProvider) Create(ctx context.Context, name string, data []byte) (Instance, error) {
 	if i, err := existing(ctx, p, name); !errors.Is(err, ErrMissing) {
 		return i, err
@@ -172,12 +190,25 @@ func (p *vultrProvider) Create(ctx context.Context, name string, data []byte) (I
 	if err != nil || os <= 0 {
 		return Instance{}, errors.New("Vultr image must be a numeric OS ID")
 	}
-	i, resp, err := p.api.Instance.Create(ctx, &govultr.InstanceCreateReq{Region: s.Region, Plan: s.Plan, OSID: os, Label: name, Hostname: name, Tags: p.tags(name), FirewallGroupID: p.firewall, UserData: base64.StdEncoding.EncodeToString(data)})
+	i, resp, err := p.api.Instance.Create(
+		ctx,
+		&govultr.InstanceCreateReq{
+			Region:          s.Region,
+			Plan:            s.Plan,
+			OSID:            os,
+			Label:           name,
+			Hostname:        name,
+			Tags:            p.tags(name),
+			FirewallGroupID: p.firewall,
+			UserData:        base64.StdEncoding.EncodeToString(data),
+		},
+	)
 	if err != nil || i == nil {
 		return Instance{}, cloudError("Vultr create", httpStatus(resp))
 	}
 	return fromVultr(i), nil
 }
+
 func (p *vultrProvider) Delete(ctx context.Context, id string) error {
 	if _, err := p.Get(ctx, id); err != nil {
 		if errors.Is(err, ErrMissing) {
@@ -190,6 +221,7 @@ func (p *vultrProvider) Delete(ctx context.Context, id string) error {
 	}
 	return nil
 }
+
 func fromLinode(i *linodego.Instance) Instance {
 	v := Instance{ID: strconv.Itoa(i.ID), Name: i.Label}
 	if i.Created != nil {
@@ -200,6 +232,7 @@ func fromLinode(i *linodego.Instance) Instance {
 	}
 	return v
 }
+
 func (p *linodeProvider) List(ctx context.Context) ([]Instance, error) {
 	items, err := p.api.ListInstances(ctx, nil)
 	if err != nil {
@@ -213,6 +246,7 @@ func (p *linodeProvider) List(ctx context.Context) ([]Instance, error) {
 	}
 	return out, nil
 }
+
 func (p *linodeProvider) Get(ctx context.Context, id string) (Instance, error) {
 	n, err := strconv.Atoi(id)
 	if err != nil {
@@ -227,6 +261,7 @@ func (p *linodeProvider) Get(ctx context.Context, id string) (Instance, error) {
 	}
 	return fromLinode(i), nil
 }
+
 func (p *linodeProvider) Create(ctx context.Context, name string, data []byte) (Instance, error) {
 	if i, err := existing(ctx, p, name); !errors.Is(err, ErrMissing) {
 		return i, err
@@ -234,12 +269,28 @@ func (p *linodeProvider) Create(ctx context.Context, name string, data []byte) (
 	pass := make([]byte, 32)
 	rand.Read(pass)
 	s := p.pool.Spec
-	i, err := p.api.CreateInstance(ctx, linodego.InstanceCreateOptions{Label: name, Tags: p.tags(name), Region: s.Region, Type: s.Plan, Image: s.Image, FirewallID: p.firewall, RootPass: base64.RawURLEncoding.EncodeToString(pass), Metadata: &linodego.InstanceMetadataOptions{UserData: base64.StdEncoding.EncodeToString(data)}})
+	i, err := p.api.CreateInstance(
+		ctx,
+		linodego.InstanceCreateOptions{
+			Label:               name,
+			Tags:                p.tags(name),
+			Region:              s.Region,
+			Type:                s.Plan,
+			Image:               s.Image,
+			FirewallID:          p.firewall,
+			InterfaceGeneration: linodego.GenerationLegacyConfig,
+			RootPass:            base64.RawURLEncoding.EncodeToString(pass),
+			Metadata: &linodego.InstanceMetadataOptions{
+				UserData: base64.StdEncoding.EncodeToString(data),
+			},
+		},
+	)
 	if err != nil {
 		return Instance{}, linodeError("Linode create", err)
 	}
 	return fromLinode(i), nil
 }
+
 func (p *linodeProvider) Delete(ctx context.Context, id string) error {
 	if _, err := p.Get(ctx, id); err != nil {
 		if errors.Is(err, ErrMissing) {
@@ -270,12 +321,15 @@ func (p staticProvider) List(ctx context.Context) ([]Instance, error) {
 	}
 	return out, nil
 }
+
 func (p staticProvider) Get(ctx context.Context, name string) (Instance, error) {
 	return existing(ctx, p, name)
 }
+
 func (staticProvider) Create(context.Context, string, []byte) (Instance, error) {
 	return Instance{}, errors.New("static inventory is read-only")
 }
+
 func (staticProvider) Delete(context.Context, string) error {
 	return errors.New("static inventory is read-only")
 }

@@ -1,0 +1,51 @@
+#cloud-config
+package_update: true
+packages: [curl, ca-certificates, iproute2, nftables, unattended-upgrades, wireguard-tools]
+ssh_pwauth: false
+disable_root: true
+write_files:
+  - path: /etc/rancher/k3s/config.yaml
+    permissions: '0600'
+    encoding: b64
+    content: eyJmbGFubmVsLWlmYWNlIjoid2cwIiwibm9kZS1sYWJlbCI6WyJuZXh1cy5qY2VkZW5vLnVzL25vZGUtcG9vbD1jaGVhcCIsIm5leHVzLmpjZWRlbm8udXMvcG9vbD1idXJzdCIsInRvcG9sb2d5Lmt1YmVybmV0ZXMuaW8vcmVnaW9uPWV3ciJdLCJub2RlLW5hbWUiOiJjaGVhcC0wMDExMjIzMzQ0Iiwibm9kZS10YWludCI6WyJuZXh1cy5qY2VkZW5vLnVzL2J1cnN0PXRydWU6Tm9TY2hlZHVsZSJdLCJzZXJ2ZXIiOiJodHRwczovLzEwMC42NC4wLjEwOjY0NDMiLCJ0b2tlbi1maWxlIjoiL2V0Yy9yYW5jaGVyL2szcy9hZ2VudC10b2tlbiJ9
+  - path: /etc/rancher/k3s/agent-token
+    permissions: '0600'
+    encoding: b64
+    content: dGVzdC1vbmx5
+  - path: /etc/wireguard/wg0.conf
+    permissions: '0600'
+    encoding: b64
+    content: W0ludGVyZmFjZV0KQWRkcmVzcz0xMC4wLjAuMTAvMzI=
+  - path: /etc/nftables.conf
+    content: |
+      add table inet nexus_metadata
+      flush table inet nexus_metadata
+      table inet nexus_metadata {
+        chain forwarded {
+          type filter hook forward priority -150; policy accept;
+          ip daddr 169.254.169.254 drop
+          ip6 daddr { fd00:a9fe:a9fe::1, fe80::a9fe:a9fe } drop
+        }
+      }
+  - path: /etc/sysctl.d/90-nexus.conf
+    content: |
+      net.ipv4.ip_forward=1
+      net.core.somaxconn=4096
+      vm.swappiness=1
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+runcmd:
+  - |
+    set -eu
+    swapoff -a
+    sed -i '/^[^#].*[[:space:]]swap[[:space:]]/s/^/#/' /etc/fstab
+    sysctl --system
+    nft -f /etc/nftables.conf
+    systemctl enable nftables
+    systemctl enable --now wg-quick@wg0
+    addr=$(ip -o -4 addr show dev wg0 scope global | awk 'NR==1 {split($4,a,"/"); print a[1]}')
+    test -n "$addr"
+    curl -fsSL --retry 4 https://get.k3s.io -o /run/install-k3s.sh
+    INSTALL_K3S_VERSION='v1.37.2+k3s1' sh /run/install-k3s.sh agent --node-ip "$addr"
