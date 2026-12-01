@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"errors"
@@ -156,7 +157,9 @@ func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.
 // needs to list and delete object versions beneath servers/.
 func snapshotCleanup(log *slog.Logger) (cp.SnapshotTarget, cp.SnapshotPurgeFunc) {
 	target := cp.SnapshotTarget{
-		Endpoint: os.Getenv("NEXUS_S3_ENDPOINT"), Region: os.Getenv("NEXUS_S3_REGION"), Bucket: os.Getenv("NEXUS_S3_BUCKET"),
+		Endpoint: os.Getenv("NEXUS_S3_ENDPOINT"), Bucket: os.Getenv("NEXUS_S3_BUCKET"),
+		// The agent and the operator use the same default region.
+		Region: cmp.Or(os.Getenv("NEXUS_S3_REGION"), "us-east-1"),
 	}
 	if target.Bucket == "" {
 		if log != nil {

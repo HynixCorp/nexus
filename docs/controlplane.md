@@ -21,7 +21,7 @@ Flags override environment variables. Durations use Go syntax such as `30s` or `
 | `NEXUS_PING_COOLDOWN` | `--ping-cooldown` | `1m` per server. Pings and authenticated guest joins have independent cooldowns |
 | `NEXUS_SNAPSHOT_ISSUER` | `--snapshot-issuer` | `disabled`. Choose `minio`, `b2`, or explicitly opt in to `shared` |
 | `NEXUS_S3_ENDPOINT`, `NEXUS_S3_BUCKET` | `--s3-endpoint`, `--s3-bucket` | MinIO issuer endpoint and bucket. The environment variables also name the snapshot store for new worlds and for deletion cleanup |
-| `NEXUS_S3_REGION` | | Region of the snapshot store used by deletion cleanup |
+| `NEXUS_S3_REGION` | | Region of the snapshot store used by deletion cleanup. Defaults to `us-east-1` |
 | `NEXUS_SNAPSHOT_CLEANUP_ACCESS_KEY_ID`, `NEXUS_SNAPSHOT_CLEANUP_SECRET_ACCESS_KEY` | | Key pair that lists and deletes object versions beneath `servers/`. Defaults to the ambient AWS identity |
 | `NEXUS_REGION_PLANS` | | Placement catalog as `region=plan` pairs, such as `ewr=free,fra=plus`. A bare region is open to every plan. Empty disables region selection by players |
 | `NEXUS_MINIO_ADMIN_ACCESS_KEY_ID`, `NEXUS_MINIO_ADMIN_SECRET_ACCESS_KEY` | | MinIO administrative issuer credentials |
@@ -102,7 +102,7 @@ Plans are seeded by the migration and read from PostgreSQL. Limits apply across 
 
 The billing webhook writes the plan and reconciles what it covers in one transaction. Every start and wake path reconciles again before it wakes a server: owner or member StartServer, guest StartServer, login through a hostname and ping through a hostname.
 
-- Servers an administrator created for the player and servers still being retired hold their slots first. The remaining slots go to the player's oldest servers. A server is over quota when it is beyond the slot count, above the plan's memory limit, from a template that needs a higher plan, or in a region that needs a higher plan.
+- A server still being retired holds its slot. The remaining slots go to the player's oldest servers. A server an administrator created for the player is never paused and takes no slot from the player's own servers, although it counts when the player creates another one. A server is over quota when it is beyond the slot count, above the plan's memory limit, from a template that needs a higher plan, or in a region that needs a higher plan.
 - An over-quota server is kept. A persistent world is asked to hibernate with its snapshot and an ephemeral game is asked to terminate. It carries the tag `over-quota` in `Server.tags` and a lifecycle `updated` event. StartServer returns `failed_precondition`. A login that would have woken it is denied with a message that the world is paused, and a ping does not wake it. Admin tokens can still start it.
 - Custom domains beyond the plan's limit stay reserved but stop routing. Verified routes are kept before unverified claims, then the oldest claims.
 - Nothing is deleted. An upgrade, or deleting another server, clears the mark at the next reconciliation. Hostname routing follows within the 15-second route cache.

@@ -295,20 +295,37 @@ func TestDowngradePausesExcessServersAndDomains(t *testing.T) {
 func TestAdministratorGrantsSurviveReconciliation(t *testing.T) {
 	t.Parallel()
 	s, _ := testService(t)
-	first := create(t, s, ownerID, "Own", v1.Visibility_VISIBILITY_PUBLIC)
+	own := create(t, s, ownerID, "Own", v1.Visibility_VISIBILITY_PUBLIC)
 	reply, err := s.CreateServer(admin(t), connect.NewRequest(&v1.CreateServerRequest{
 		TemplateId: "survival", ActorUuid: ownerID, DisplayName: "Granted",
 	}))
 	must(t, err)
+	granted := reply.Msg.Server
+	_, err = s.AddCustomDomain(admin(t), connect.NewRequest(&v1.AddCustomDomainRequest{Id: granted.Id, Hostname: "event.example.net"}))
+	must(t, err)
 	setPlan(t, s, ownerID, "free")
-	owned := ownedServers(t, s, ownerID)
-	if slices.Contains(owned[reply.Msg.Server.Id].Tags, overQuotaTag) {
-		t.Fatalf("an administrator's grant was paused: %v", owned)
+	for id, server := range ownedServers(t, s, ownerID) {
+		if slices.Contains(server.Tags, overQuotaTag) {
+			t.Fatalf("an administrator's grant paused server %s: %v", id, server)
+		}
 	}
-	// The grant holds a slot, so the player's own world is the excess one.
-	if !slices.Contains(owned[first.Id].Tags, overQuotaTag) {
-		t.Fatalf("the grant did not count against the plan: %v", owned)
+	// Neither the grant nor the player's own world loses the ability to wake.
+	for _, id := range []string{own.Id, granted.Id} {
+		stopAndHibernate(t, s, id)
+		if _, err := start(t, s, id, ownerID); err != nil {
+			t.Fatalf("start %s: %v", id, err)
+		}
 	}
+	must(t, s.store.Read(t.Context(), func(tx transaction) error {
+		domain, _, err := get[hostnameRecord](tx, hostnames, "event.example.net")
+		if err == nil && (domain.PlanBlocked || !domain.PlanExempt) {
+			err = fmt.Errorf("administrator's domain claim was blocked: %+v", domain)
+		}
+		return err
+	}))
+	// The grant still counts when the player creates servers.
+	_, err = s.CreateServer(lobby(t), connect.NewRequest(&v1.CreateServerRequest{TemplateId: "survival", ActorUuid: ownerID}))
+	code(t, err, connect.CodeResourceExhausted)
 }
 
 func TestDeletedServerChargesQuotaUntilRetirementIsConfirmed(t *testing.T) {

@@ -65,13 +65,15 @@ type entitlements struct {
 // reconcileEntitlements recomputes which of the owner's servers and custom
 // domains the current plan covers and persists every difference.
 //
-// Servers created by an administrator outside the plan and servers still being
-// retired hold their slots first. The remaining slots go to the oldest servers.
-// A server beyond the slot count, the plan's memory limit, its template's plan
-// or its region's plan is marked over quota and asked to stop: a persistent
-// world hibernates with its snapshot, an ephemeral game terminates. Nothing is
-// deleted, and the mark clears as soon as the plan covers the server again.
-// Custom domains beyond the plan's limit stay reserved but stop routing.
+// A server still being retired holds its slot, because its pod may still run.
+// The remaining slots go to the oldest servers. A server an administrator
+// created for the player, or one the control plane does not manage, is never
+// paused and takes no slot away from the player's own servers. A server beyond
+// the slot count, the plan's memory limit, its template's plan or its region's
+// plan is marked over quota and asked to stop: a persistent world hibernates
+// with its snapshot, an ephemeral game terminates. Nothing is deleted, and the
+// mark clears as soon as the plan covers the server again. Custom domains
+// beyond the plan's limit stay reserved but stop routing.
 func (s *Service) reconcileEntitlements(tx transaction, owner string) (entitlements, error) {
 	result := entitlements{over: make(map[string]bool)}
 	if owner == "" {
@@ -110,13 +112,12 @@ func (s *Service) reconcileEntitlements(tx transaction, owner string) (entitleme
 		}
 		over := false
 		if enforced(record) {
-			over, err = s.exceedsPlan(tx, record, plan, slots)
-			if err != nil {
+			if over, err = s.exceedsPlan(tx, record, plan, slots); err != nil {
 				return result, err
 			}
-		}
-		if !over {
-			slots++
+			if !over {
+				slots++
+			}
 		}
 		result.over[item.id] = over
 		if over == record.OverQuota {
@@ -165,12 +166,12 @@ func (s *Service) reconcileEntitlements(tx transaction, owner string) (entitleme
 	return result, nil
 }
 
-// slotPriority orders servers that keep their slot regardless of the plan first.
+// slotPriority orders servers that hold a slot regardless of the plan first.
 func slotPriority(record serverRecord) int {
-	if enforced(record) && !record.Deleting {
-		return 1
+	if record.Deleting {
+		return 0
 	}
-	return 0
+	return 1
 }
 
 // enforced reports whether plan limits may pause this server.
