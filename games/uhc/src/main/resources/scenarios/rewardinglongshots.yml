@@ -1,3 +1,5 @@
-description: "<gray>Distant arrow hits heal the shooter."
-minimum-distance: 50
-heal: 2
+description: "<gray>Distant bow shots earn iron, gold and diamonds at increasing ranges."
+iron-distance: 30
+gold-distance: 50
+diamond-distance: 100
+jackpot-distance: 200

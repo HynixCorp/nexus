@@ -75,7 +75,7 @@ final class NineSlots extends Rule {
         unlock(event.getEntity());
     }
 
-    @EventHandler public void quit(PlayerQuitEvent event) { unlock(event.getPlayer()); }
+    @EventHandler(priority = EventPriority.LOWEST) public void quit(PlayerQuitEvent event) { unlock(event.getPlayer()); }
     @Override void stop() { Bukkit.getOnlinePlayers().forEach(this::unlock); }
 
 }

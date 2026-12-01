@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -73,12 +74,16 @@ abstract class Rule implements Scenario, Listener {
     void stop() {}
     boolean playing(Player player) {
         return player != null && context != null && context.started()
+                && player.getGameMode() != GameMode.SPECTATOR
                 && context.session().participant(player.getUniqueId())
                         .filter(member -> member.state() == Participant.State.ALIVE).isPresent();
     }
 
     void online(Consumer<Player> action) {
-        if (context.started()) context.session().alive().forEach(member -> member.player().ifPresent(action));
+        if (context.started()) context.session().alive().stream()
+                .filter(member -> member.state() == Participant.State.ALIVE)
+                .forEach(member -> member.player().filter(player -> !player.isDead()
+                        && player.getGameMode() != GameMode.SPECTATOR).ifPresent(action));
     }
 
     void repeat(long ticks, Runnable action) {

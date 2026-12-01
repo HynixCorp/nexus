@@ -26,7 +26,7 @@ abstract class ChainHarvest extends Rule {
         Material tool = player.getInventory().getItemInMainHand().getType();
         if (tree) {
             if (!Tag.LOGS.isTagged(type) || (flag("require-axe", true) && !tool.name().endsWith("_AXE"))) return;
-        } else if (!player.isSneaking() || !Tag.ORES.isTagged(type) || !tool.name().endsWith("_PICKAXE")) return;
+        } else if (!player.isSneaking() || !OreTypes.isOre(type) || !tool.name().endsWith("_PICKAXE")) return;
 
         Block block = event.getBlock();
         World world = block.getWorld();

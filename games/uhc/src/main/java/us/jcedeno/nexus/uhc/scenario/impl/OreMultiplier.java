@@ -1,7 +1,6 @@
 package us.jcedeno.nexus.uhc.scenario.impl;
 
 import org.bukkit.Material;
-import org.bukkit.Tag;
 import org.bukkit.entity.Item;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -19,11 +18,11 @@ abstract class OreMultiplier extends Rule {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void drops(BlockDropItemEvent event) {
-        if (!playing(event.getPlayer()) || !Tag.ORES.isTagged(event.getBlockState().getType())) return;
+        if (!playing(event.getPlayer()) || !OreTypes.isOre(event.getBlockState().getType())) return;
         for (Item entity : event.getItems()) {
             ItemStack drop = entity.getItemStack();
             // Silk Touch blocks must never be placeable for a second multiplied harvest.
-            if (Tag.ORES.isTagged(drop.getType())) continue;
+            if (OreTypes.isOre(drop.getType())) continue;
             var sizes = Harvest.stacks(drop.getAmount(), integer("multiplier", multiplier, 1, 8), drop.getMaxStackSize());
             drop.setAmount(sizes.getFirst());
             entity.setItemStack(drop);

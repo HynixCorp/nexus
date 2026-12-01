@@ -1,7 +1,7 @@
 package us.jcedeno.nexus.uhc.scenario.impl;
 
 import org.bukkit.Material;
-import org.bukkit.Tag;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -18,10 +18,12 @@ final class CutClean extends Rule {
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void mine(BlockDropItemEvent event) {
-        if (!playing(event.getPlayer()) || !Tag.ORES.isTagged(event.getBlockState().getType())) return;
+        if (!playing(event.getPlayer()) || !OreTypes.isOre(event.getBlockState().getType())
+                || event.getPlayer().getInventory().getItemInMainHand().containsEnchantment(Enchantment.SILK_TOUCH)) return;
         for (Item item : event.getItems()) {
             ItemStack stack = item.getItemStack();
             Material result = switch (stack.getType()) {
+                case ANCIENT_DEBRIS -> Material.NETHERITE_SCRAP;
                 case RAW_IRON -> Material.IRON_INGOT;
                 case RAW_COPPER -> Material.COPPER_INGOT;
                 case RAW_GOLD -> Material.GOLD_INGOT;

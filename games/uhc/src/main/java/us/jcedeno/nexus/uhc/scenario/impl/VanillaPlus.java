@@ -5,6 +5,7 @@ import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Item;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.inventory.ItemStack;
 
@@ -14,7 +15,7 @@ final class VanillaPlus extends LeafDrops {
         super("vanillaplus", "Vanilla+", Material.APPLE, "Natural leaves yield extra apples and gravel yields flint more often.", Material.APPLE, 0.03);
     }
 
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void gravel(BlockDropItemEvent event) {
         if (!playing(event.getPlayer()) || event.getBlockState().getType() != Material.GRAVEL
                 || event.getPlayer().getInventory().getItemInMainHand().containsEnchantment(Enchantment.SILK_TOUCH)) return;

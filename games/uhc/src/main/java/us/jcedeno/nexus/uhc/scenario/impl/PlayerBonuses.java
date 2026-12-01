@@ -17,6 +17,8 @@ import org.bukkit.potion.PotionEffectType;
 /** Owns transient max-health modifiers and renewable potion effects for living participants. */
 abstract class PlayerBonuses extends Rule {
     private final Map<UUID, Map<PotionEffectType, PotionEffect>> applied = new HashMap<>();
+    private record Suspended(double bonus, double clippedHealth) {}
+    private final Map<UUID, Suspended> suspended = new HashMap<>();
     private NamespacedKey key;
     PlayerBonuses(String id, String name, Material icon, String summary, String... conflicts) {
         super(id, name, icon, summary, conflicts);
@@ -37,7 +39,10 @@ abstract class PlayerBonuses extends Rule {
         if (Double.compare(old, bonus) == 0) return;
         if (previous != null) attribute.removeModifier(key);
         if (bonus > 0) attribute.addTransientModifier(new AttributeModifier(key, bonus, AttributeModifier.Operation.ADD_NUMBER));
-        player.setHealth(Math.clamp(player.getHealth() + bonus - old, 1, attribute.getValue()));
+        var returning = suspended.remove(player.getUniqueId());
+        double increase = returning == null ? bonus - old
+                : returning.clippedHealth() + Math.max(0, bonus - returning.bonus());
+        if (!player.isDead()) player.setHealth(Math.clamp(player.getHealth() + increase, 1, attribute.getValue()));
     }
 
     void effect(Player player, PotionEffectType type, int amplifier, int duration) {
@@ -66,10 +71,20 @@ abstract class PlayerBonuses extends Rule {
         });
     }
 
-    @EventHandler public void quit(PlayerQuitEvent event) { remove(event.getPlayer()); }
+    @EventHandler public void quit(PlayerQuitEvent event) {
+        Player player = event.getPlayer();
+        var attribute = player.getAttribute(Attribute.MAX_HEALTH);
+        var modifier = attribute == null ? null : attribute.getModifier(key);
+        double before = player.getHealth();
+        remove(player);
+        if (modifier != null) {
+            suspended.put(player.getUniqueId(), new Suspended(modifier.getAmount(), before - player.getHealth()));
+        }
+    }
 
     @Override void stop() {
         Bukkit.getOnlinePlayers().forEach(this::remove);
         applied.clear();
+        suspended.clear();
     }
 }

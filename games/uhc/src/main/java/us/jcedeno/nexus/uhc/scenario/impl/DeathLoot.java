@@ -1,6 +1,8 @@
 package us.jcedeno.nexus.uhc.scenario.impl;
 
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.inventory.ItemStack;
 
@@ -12,8 +14,10 @@ final class DeathLoot {
         if (count > 0) event.getDrops().add(new ItemStack(material, count));
     }
     static void head(Rule rule, PlayerDeathEvent event) {
-        ItemStack head = new ItemStack(Material.GOLDEN_APPLE);
-        head.editMeta(meta -> meta.displayName(rule.message("head-name", "<gold>Golden Head")));
+        // Use the registered UHC recipe result so healing, consumption and stats match crafted heads.
+        var recipe = Bukkit.getRecipe(new NamespacedKey(rule.context.plugin(), "golden_head"));
+        ItemStack head = recipe == null ? new ItemStack(Material.GOLDEN_APPLE) : recipe.getResult().clone();
+        if (recipe == null) head.editMeta(meta -> meta.customName(rule.message("head-name", "<gold>Golden Head")));
         event.getDrops().add(head);
     }
 }

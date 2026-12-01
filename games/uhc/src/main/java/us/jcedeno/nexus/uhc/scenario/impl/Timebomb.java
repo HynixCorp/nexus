@@ -47,9 +47,9 @@ final class Timebomb extends Rule {
             for (int dx = -1; dx <= 1 && !event.getDrops().isEmpty(); dx++) {
                 for (int dz = -1; dz <= 1 && !event.getDrops().isEmpty(); dz++) {
                     int y = center.getY() + dy;
-                    if (y < center.getWorld().getMinHeight() || y >= center.getWorld().getMaxHeight()
-                            || (center.getX() + dx >> 4) != (center.getX() >> 4)
-                            || (center.getZ() + dz >> 4) != (center.getZ() >> 4)) continue;
+                    if (y < center.getWorld().getMinHeight() || y >= center.getWorld().getMaxHeight() - 1
+                            || ((center.getX() + dx) >> 4) != (center.getX() >> 4)
+                            || ((center.getZ() + dz) >> 4) != (center.getZ() >> 4)) continue;
                     Block block = center.getRelative(dx, dy, dz);
                     if (!block.isEmpty() || !block.getRelative(0, 1, 0).isEmpty()) continue;
                     block.setType(Material.CHEST, false);

@@ -14,6 +14,6 @@ final class Bowless extends Rule {
     @EventHandler(ignoreCancelled = true)
     public void shoot(EntityShootBowEvent event) {
         if (event.getEntity() instanceof Player player && playing(player)
-                && (flag("include-crossbows", true) || event.getBow().getType() == Material.BOW)) event.setCancelled(true);
+                && (flag("include-crossbows", true) || (event.getBow() != null && event.getBow().getType() == Material.BOW))) event.setCancelled(true);
     }
 }

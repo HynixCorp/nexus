@@ -29,11 +29,11 @@ final class NoClean extends Rule {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void protect(EntityDamageEvent event) {
-        if (!(event.getEntity() instanceof Player target) || !playing(target)) return;
         if (event instanceof EntityDamageByEntityEvent attack) {
             Player attacker = attacker(attack);
-            if (attacker != null && !attacker.equals(target)) deadlines.remove(attacker.getUniqueId());
+            if (attacker != null && !attacker.equals(event.getEntity())) deadlines.remove(attacker.getUniqueId());
         }
+        if (!(event.getEntity() instanceof Player target) || !playing(target)) return;
         Long until = deadlines.get(target.getUniqueId());
         if (until == null) return;
         if (Harvest.remaining(until, context.elapsedSeconds()) > 0) event.setCancelled(true);
