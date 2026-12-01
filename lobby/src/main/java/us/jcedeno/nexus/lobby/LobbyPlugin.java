@@ -11,6 +11,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.client.NexusRpcException;
 import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.core.plan.PlanPause;
 import us.jcedeno.nexus.proto.v1.Server;
 
 /** Wires the Nexus lobby runtime, interface adapters and Paper event listeners. */

@@ -12,6 +12,7 @@ import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.entity.Player;
+import us.jcedeno.nexus.client.LinkCodeClient;
 import us.jcedeno.nexus.client.NexusRpcException;
 
 /** Issues link codes and tracks the request cooldown and per-connection countdown. */

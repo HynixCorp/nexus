@@ -109,6 +109,11 @@ LobbySettings settings = YamlConfigs.load(
 
 `YamlConfigs` writes typed defaults the first time and fills missing values when loading an edited file. It maps nested records without requiring Configurate annotations in the calling plugin.
 
+## Platform helpers
+
+- `PlanPause` (`us.jcedeno.nexus.core.plan`) reads the control plane's plan-pause marker. `marks(server)` checks for the `over-quota` tag and `visibleTags(server)` hides it from tag lines. `refused(failure, lastKnown)` recognizes a `StartServer` refused because of the owner's plan. `upgradeLink(url)` accepts only absolute HTTPS upgrade pages. The lobby uses it for badges and refused wakes, and NexusSurvival for the `/server` hosting plan tile.
+- `LinkCodeClient` (`us.jcedeno.nexus.client`, in `platform/client`) requests dashboard link codes through `AuthService.CreateLinkCode` for a trusted issuer such as the lobby. `fromEnvironment` returns `null` without a token or the agent relay.
+
 `/nexus info` shows identity and runtime mode. `/nexus status debug` shows the game state, capacity, slots, and drain flag. `/nexus reload lang` reloads registered bundles from disk. Status and reload require `nexus.status` and `nexus.reload`, respectively.
 
 ## Build and test

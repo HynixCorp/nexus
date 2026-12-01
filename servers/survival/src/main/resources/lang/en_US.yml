@@ -18,6 +18,7 @@ survival:
   local-world: "<gray>Standalone worlds are stored on disk."
   plan: "<primary>Hosting plan"
   upgrade: "<green>Manage your plan on the web dashboard"
+  plan-paused: "<red>Paused: the owner's plan no longer covers this world. It cannot wake until the plan covers it again."
   no-dashboard: "<gray>Dashboard link unavailable"
   settings: "<primary>World settings"
   members: "<primary>Members and admins"

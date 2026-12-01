@@ -12,6 +12,7 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import us.jcedeno.nexus.client.NexusRpcException;
 import us.jcedeno.nexus.core.gui.MenuView;
+import us.jcedeno.nexus.core.plan.PlanPause;
 import us.jcedeno.nexus.proto.v1.*;
 
 /** Live request-backed public, personal and spectator server directories. */

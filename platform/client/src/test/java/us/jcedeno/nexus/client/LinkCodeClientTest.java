@@ -1,4 +1,4 @@
-package us.jcedeno.nexus.lobby;
+package us.jcedeno.nexus.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

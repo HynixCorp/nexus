@@ -23,6 +23,7 @@ import us.jcedeno.nexus.core.gui.Dialogs;
 import us.jcedeno.nexus.core.gui.Menu;
 import us.jcedeno.nexus.core.gui.MenuView;
 import us.jcedeno.nexus.core.item.ItemBuilder;
+import us.jcedeno.nexus.core.plan.PlanPause;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
 
 /**
@@ -78,10 +79,12 @@ final class ServerMenus {
                 plugin.msg(p, plugin.api.standalone() ? "local-world" : "backup-policy"));
             String plan = directory.plan();
             boolean dashboardConfigured = httpsUrl("dashboard-url").isPresent();
+            boolean paused = PlanPause.marks(directory.confirmed());
             var planLore = new ArrayList<Component>();
             if (!plan.isBlank()) planLore.add(value(p, plan));
+            if (paused) planLore.add(plugin.msg(p, "plan-paused"));
             planLore.add(plugin.msg(p, dashboardConfigured ? "upgrade" : "no-dashboard"));
-            tile(v, 16, Material.EMERALD, "plan", dashboardConfigured ? () -> dashboard(p) : null,
+            tile(v, 16, paused ? Material.BARRIER : Material.EMERALD, "plan", dashboardConfigured ? () -> dashboard(p) : null,
                 planLore.toArray(Component[]::new));
             if (plugin.admin(p)) {
                 tile(v, 20, Material.COMPARATOR, "settings", () -> settings(p));

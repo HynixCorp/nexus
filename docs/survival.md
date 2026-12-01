@@ -1,6 +1,6 @@
 # NexusSurvival
 
-Open **/server** or **/srv** inside a persistent world. The home screen shows the join address, player count, JVM uptime, TPS, average tick time, heap usage and idle policy. Click the invite tile, then the chat link to copy the address into Minecraft. The hosting plan tile displays a plan when projected in the server or runtime settings and opens the configured HTTPS dashboard.
+Open **/server** or **/srv** inside a persistent world. The home screen shows the join address, player count, JVM uptime, TPS, average tick time, heap usage and idle policy. Click the invite tile, then the chat link to copy the address into Minecraft. The hosting plan tile displays a plan when projected in the server or runtime settings and opens the configured HTTPS dashboard. While the control plane marks the world as paused by its owner's plan (the `over-quota` tag, read with NexusCore's `PlanPause`), the tile turns into a barrier and says the world cannot wake until the plan covers it again.
 
 ## Access
 

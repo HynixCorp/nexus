@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import us.jcedeno.nexus.client.ControlPlaneClient;
 import us.jcedeno.nexus.client.NexusRpcException;
+import us.jcedeno.nexus.core.plan.PlanPause;
 import us.jcedeno.nexus.proto.v1.*;
 
 class LobbyTransfersTest {

@@ -7,6 +7,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import us.jcedeno.nexus.core.plan.PlanPause;
 import us.jcedeno.nexus.proto.v1.*;
 
 /** Personal statistics, ranked results, plan details and party controls. */

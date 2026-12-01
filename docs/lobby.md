@@ -135,8 +135,5 @@ variables and the `AuthService.CreateLinkCode` RPC. The dashboard redeems codes 
 For settings updates, the control-plane contract treats an empty value as resetting a key. Clearing
 a multi-select with a nonempty template default restores that default on templates configured that way.
 
-## Promotion candidates
-
-- Move the lobby's small `LinkCodeClient` into `platform/client` when another trusted issuer needs it.
-- `PlanPause` (the `over-quota` tag and the refused-start check) would serve the survival plugin's
-  `/server` menu from `platform/paper-core`.
+The `/link` client is `platform/client`'s `LinkCodeClient`, and plan-pause badges and refused-wake
+messages use NexusCore's `PlanPause`, which the survival `/server` menu shares.

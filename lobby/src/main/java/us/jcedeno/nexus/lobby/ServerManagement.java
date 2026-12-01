@@ -13,6 +13,7 @@ import net.kyori.adventure.text.event.HoverEvent;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import us.jcedeno.nexus.client.NexusRpcException;
+import us.jcedeno.nexus.core.plan.PlanPause;
 import us.jcedeno.nexus.proto.v1.*;
 
 /** Personal server actions and owner-managed membership. */
