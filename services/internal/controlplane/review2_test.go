@@ -323,9 +323,29 @@ func TestAdministratorGrantsSurviveReconciliation(t *testing.T) {
 		}
 		return err
 	}))
-	// The grant still counts when the player creates servers.
+	// The player's own world still fills their one slot.
 	_, err = s.CreateServer(lobby(t), connect.NewRequest(&v1.CreateServerRequest{TemplateId: "survival", ActorUuid: ownerID}))
 	code(t, err, connect.CodeResourceExhausted)
+}
+
+func TestGiftBeingDeletedDoesNotUseAPlanSlot(t *testing.T) {
+	stores(t, func(t *testing.T, store Store) {
+		s, _ := testService(t)
+		s.store = store
+		gift, err := s.CreateServer(admin(t), connect.NewRequest(&v1.CreateServerRequest{
+			TemplateId: "survival", ActorUuid: ownerID, DisplayName: "Gift",
+		}))
+		must(t, err)
+		_, err = s.DeleteServer(lobby(t), connect.NewRequest(&v1.DeleteServerRequest{
+			Id: gift.Msg.Server.Id, ActorUuid: ownerID,
+		}))
+		must(t, err)
+		world := create(t, s, ownerID, "Own", v1.Visibility_VISIBILITY_PUBLIC)
+		setPlan(t, s, ownerID, "free")
+		if slices.Contains(ownedServers(t, s, ownerID)[world.Id].Tags, overQuotaTag) {
+			t.Fatal("retiring gift displaced the player's own world")
+		}
+	})
 }
 
 func TestDeletedServerChargesQuotaUntilRetirementIsConfirmed(t *testing.T) {

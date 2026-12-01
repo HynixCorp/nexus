@@ -98,7 +98,7 @@ func (s *Service) applyOperation(ctx context.Context, id string) error {
 		stored.Managed && current.Annotations[managedAnnotation] != "true") {
 		if op.Delete {
 			// That name now belongs to another object. Our instance is already gone.
-			return s.finalizeDelete(ctx, id, stored.KubeUID)
+			return s.finalizeServerRemoval(ctx, id, stored.KubeUID, !usesSnapshotPrefix(&current, id))
 		}
 		return fmt.Errorf("MinecraftServer %s is owned by another resource", id)
 	}
@@ -331,6 +331,23 @@ func (s *Service) markRetired(ctx context.Context, id string) error {
 }
 
 func (s *Service) finalizeDelete(ctx context.Context, id, uid string) error {
+	var replacement api.MinecraftServer
+	key := client.ObjectKey{Namespace: s.config.Namespace, Name: id}
+	err := s.kube.Get(ctx, key, &replacement)
+	if err != nil && !kerrors.IsNotFound(err) {
+		return err
+	}
+	return s.finalizeServerRemoval(ctx, id, uid,
+		kerrors.IsNotFound(err) || !usesSnapshotPrefix(&replacement, id))
+}
+
+func usesSnapshotPrefix(cr *api.MinecraftServer, id string) bool {
+	prefix := cr.Spec.Persistence.SnapshotPrefix
+	return strings.TrimSuffix(prefix, "/")+"/" == snapshotPrefix(id) ||
+		prefix == "" && cr.Spec.Persistence.Mode == api.PersistenceSnapshot
+}
+
+func (s *Service) finalizeServerRemoval(ctx context.Context, id, uid string, cleanupAllowed bool) error {
 	var deleted bool
 	var changed []string
 	err := s.store.Write(ctx, func(tx transaction) error {
@@ -352,7 +369,7 @@ func (s *Service) finalizeDelete(ctx context.Context, id, uid string) error {
 		}
 		// Only an explicit deletion discards a world. The cleanup row is the
 		// durable request; the JetStream message remains as a notification.
-		if record.Deleting && record.SnapshotPrefix == snapshotPrefix(id) {
+		if cleanupAllowed && record.Deleting && record.SnapshotPrefix == snapshotPrefix(id) {
 			if err := s.queueSnapshotCleanup(tx, record); err != nil {
 				return err
 			}
@@ -493,6 +510,7 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 		}
 		record.KubeUID, record.KubeVersion = string(cr.UID), cr.ResourceVersion
 		record.WakeOnPing = cr.Spec.Lifecycle.WakeOnPing
+		charged := found && chargesSlot(record)
 		retired := record.Retired
 		// Starting the deletion changes the generation, which must not revoke a
 		// confirmation already recorded: no pod is created for an object being deleted.
@@ -502,7 +520,6 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 				"it keeps charging its owner's quota until the operator confirms retirement", "server_id", cr.Name)
 		}
 		previous := server.Phase
-		charged := found && chargesSlot(serverRecord{Server: server, Deleting: record.Deleting, Retired: retired})
 		server.Phase = serverPhase(cr.Status.Phase)
 		server.GameState = v1.GameState(v1.GameState_value["GAME_STATE_"+strings.TrimPrefix(cr.Status.GameState, "GAME_STATE_")])
 		server.OnlinePlayers = max(0, cr.Status.Players)

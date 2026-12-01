@@ -110,14 +110,12 @@ func (s *Service) reconcileEntitlements(tx transaction, owner string) (entitleme
 			slots++
 			continue
 		}
-		over := false
-		if enforced(record) {
-			if over, err = s.exceedsPlan(tx, record, plan, slots); err != nil {
-				return result, err
-			}
-			if !over {
-				slots++
-			}
+		over, err := s.exceedsPlan(tx, record, plan, slots)
+		if err != nil {
+			return result, err
+		}
+		if !over {
+			slots++
 		}
 		result.over[item.id] = over
 		if over == record.OverQuota {

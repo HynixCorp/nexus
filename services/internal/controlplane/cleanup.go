@@ -5,6 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	kerrors "k8s.io/apimachinery/pkg/api/errors"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 const (
@@ -141,14 +145,20 @@ func (s *Service) purgeSnapshot(ctx context.Context, cleanup snapshotCleanup) er
 	if inUse {
 		return errors.New("server ID is still in use")
 	}
-	target := cleanup.Target
-	if target.Bucket == "" {
-		target = s.snapshotTarget
+	if cleanup.Target.Bucket == "" {
+		return errors.New("original snapshot storage is unknown; record the verified target before retrying")
 	}
-	if s.purgeSnapshots == nil || target.Bucket == "" {
+	if s.purgeSnapshots == nil {
 		return errors.New("snapshot cleanup storage is not configured")
 	}
 	attempt, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	return s.purgeSnapshots(attempt, target, cleanup.Prefix)
+	var current api.MinecraftServer
+	key := client.ObjectKey{Namespace: s.config.Namespace, Name: cleanup.ServerID}
+	if err := s.kube.Get(attempt, key, &current); err == nil {
+		return errors.New("a MinecraftServer still exists with this ID")
+	} else if !kerrors.IsNotFound(err) {
+		return fmt.Errorf("verify MinecraftServer absence: %w", err)
+	}
+	return s.purgeSnapshots(attempt, cleanup.Target, cleanup.Prefix)
 }

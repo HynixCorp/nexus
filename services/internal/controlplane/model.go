@@ -262,9 +262,12 @@ func ownedCount(tx transaction, owner string) (int32, error) {
 }
 
 // chargesSlot reports whether a server counts against its owner's plan. A
-// deleted or terminated server keeps counting until the operator confirms that
-// its runtime is gone, so a pod that cannot be retired is never free capacity.
+// deleted or terminated plan-covered server keeps counting until the operator
+// confirms its runtime is gone.
 func chargesSlot(record serverRecord) bool {
+	if !enforced(record) {
+		return false
+	}
 	if record.Deleting || record.Server.Phase == terminated {
 		return !record.Retired
 	}
