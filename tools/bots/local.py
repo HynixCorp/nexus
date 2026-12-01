@@ -16,6 +16,7 @@ import tempfile
 import sys
 import time
 import urllib.request
+import uuid
 from zipfile import ZipFile
 
 MODULE = Path(__file__).resolve().parent
@@ -118,8 +119,13 @@ def run(name):
         plugin(module, plugins)
         backend = port()
         (paper / "eula.txt").write_text("eula=true\n")
+        whitelist = []
+        for player in ("NexusBot01", "NexusBot02"):
+            digest = hashlib.md5(f"OfflinePlayer:{player}".encode()).digest()
+            whitelist.append({"name": player, "uuid": str(uuid.UUID(bytes=digest, version=3))})
+        (paper / "whitelist.json").write_text(json.dumps(whitelist))
         (paper / "server.properties").write_text(f"server-ip={HOST}\nserver-port={backend}\nonline-mode=false\n"
-            "enforce-secure-profile=false\nview-distance=4\nsimulation-distance=3\nspawn-protection=0\n"
+            "white-list=true\nenforce-secure-profile=false\nview-distance=4\nsimulation-distance=3\nspawn-protection=0\n"
             "allow-flight=true\nmax-players=12\nlevel-seed=17\npause-when-empty-seconds=-1\n")
         # Ignore any managed-cluster credentials or identity inherited from the caller.
         env = {k: v for k, v in os.environ.items() if not k.startswith("NEXUS_")}

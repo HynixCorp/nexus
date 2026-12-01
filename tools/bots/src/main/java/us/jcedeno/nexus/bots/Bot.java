@@ -37,6 +37,7 @@ final class Bot extends SessionAdapter implements AutoCloseable {
     private Vector3d position = Vector3d.ZERO;
     private float yaw, pitch;
     private long nextSwing;
+    private boolean moved, turned, onGround;
     private int container, stateId, sequence, ownId;
     volatile boolean ready;
     volatile String disconnect;
@@ -64,7 +65,7 @@ final class Bot extends SessionAdapter implements AutoCloseable {
                 yaw = p.getYRot() + (relative.contains(PositionElement.Y_ROT) ? yaw : 0);
                 pitch = p.getXRot() + (relative.contains(PositionElement.X_ROT) ? pitch : 0);
                 send(new ServerboundAcceptTeleportationPacket(p.getId(), position.getX(), position.getY(), position.getZ(), yaw, pitch));
-                move(0, 0, 0, false);
+                moved = turned = false;
                 if (!ready) {
                     send(ServerboundPlayerLoadedPacket.INSTANCE);
                     journal.add("spawn", name);
@@ -132,13 +133,25 @@ final class Bot extends SessionAdapter implements AutoCloseable {
 
     synchronized void move(double dx, double dy, double dz, boolean ground) {
         position = position.add(dx, dy, dz);
-        send(new ServerboundMovePlayerPosRotPacket(ground, false, position.getX(), position.getY(), position.getZ(), yaw, pitch));
+        onGround = ground;
+        moved = true;
     }
 
     synchronized void look(float angle, float elevation) {
         yaw = angle;
         pitch = elevation;
-        send(new ServerboundMovePlayerRotPacket(true, false, yaw, pitch));
+        turned = true;
+    }
+
+    synchronized void tick() {
+        if (!ready || !session.isConnected() || disconnect != null) return;
+        if (moved) {
+            send(new ServerboundMovePlayerPosRotPacket(onGround, false, position.getX(), position.getY(), position.getZ(), yaw, pitch));
+        } else if (turned) {
+            send(new ServerboundMovePlayerRotPacket(onGround, false, yaw, pitch));
+        }
+        moved = turned = false;
+        send(ServerboundClientTickEndPacket.INSTANCE);
     }
 
     synchronized void attack(boolean approach) {

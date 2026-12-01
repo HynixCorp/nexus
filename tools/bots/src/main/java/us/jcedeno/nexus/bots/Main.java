@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.function.BooleanSupplier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftCodec;
 
@@ -39,7 +41,8 @@ public final class Main {
             Integer.parseInt(options.getOrDefault("--port", "25565")));
         List<Step> steps = new ArrayList<>();
         boolean passed = true;
-        try {
+        try (var ticks = Executors.newSingleThreadScheduledExecutor()) {
+            ticks.scheduleWithFixedDelay(() -> runner.bots.forEach(Bot::tick), 50, 50, TimeUnit.MILLISECONDS);
             for (String line : script) {
                 line = line.strip();
                 if (line.isEmpty() || line.startsWith("#")) continue;
@@ -97,7 +100,12 @@ public final class Main {
             String arg = words.length > 1 ? words[1] : "";
             switch (words[0]) {
                 case "join" -> {
-                    bots.forEach(b -> b.session.connect(false));
+                    int spacing = arg.isEmpty() ? 0 : Integer.parseInt(arg);
+                    if (spacing < 0 || spacing > 10_000) throw new IllegalArgumentException("Join spacing must be 0–10000 ms");
+                    for (var bot : bots) {
+                        if (bot != witness && spacing > 0) Thread.sleep(spacing);
+                        bot.session.connect(false);
+                    }
                     await(45, () -> bots.stream().allMatch(b -> b.ready), true);
                     return bots.size() + " acknowledged spawns";
                 }

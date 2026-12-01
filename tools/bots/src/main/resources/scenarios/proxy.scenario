@@ -1,4 +1,4 @@
-join
+join 3500
 wait 20 sidebar NEXUS / LOBBY
 command join
 wait 8 chat Usage: /join
