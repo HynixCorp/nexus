@@ -1,0 +1,21 @@
+# Requires a managed Paper backend, staff permissions and ModerationService.
+join 3500
+command report NexusBot02 smoke-test
+wait 12 menu report
+click 1
+wait 12 any report.*submitted|report.*filed
+command mute NexusBot02 release-smoke
+wait 12 chat Issued mute
+actor 2
+chat E2E muted probe
+wait 12 chat Issued muted
+actor 1
+command kick NexusBot02 release-smoke
+actor 2
+wait 12 disconnect release-smoke
+rejoin
+actor 1
+command ban NexusBot02 release-ban-check
+actor 2
+wait 12 disconnect release-ban-check
+reject release-ban-check

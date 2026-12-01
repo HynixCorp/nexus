@@ -32,7 +32,7 @@ SETTINGS = {
     "lobby": {},
     "proxy": {},
     "fightclub": {"countdown-seconds": 5, "duel-seconds": 80, "preparation-seconds": 2},
-    "skywars": {"countdown-seconds": 5, "spawn-islands.solo": 2, "arena.side-islands": 0, "seed": "17"},
+    "skywars": {"countdown-seconds": 5, "spawn-islands.solo": 2, "arena.side-islands": 0, "arena.island-gap": 3, "seed": "17"},
     "hungergames": {"min-players": 2, "radius": 64, "pedestals": 2, "lobby-countdown": 5,
                     "pedestal-countdown": 3, "grace-seconds": 2, "recycle-seconds": 3, "seed": "17"},
     "meetup": {"min-players": 2, "countdown-seconds": 5, "freeze-seconds": 3, "border-radius": 32},
@@ -40,6 +40,14 @@ SETTINGS = {
             "nether": False, "border-start-size": 100, "border-final-size": 20, "border-schedule": "",
             "scatter-min-distance": 8, "final-heal-seconds": -1, "end-delay-seconds": 3},
 }
+
+
+SETTINGS.update({
+    "uhc-host": dict(SETTINGS["uhc"], **{"auto-start": False, "combat-log-body": True,
+                                         "disconnect-dq-seconds": 90, "border-start-size": 48}),
+    "spectators": dict(SETTINGS["uhc"], **{"border-start-size": 48}),
+    "survival": {}, "equipment": {}, "moderation": {},
+})
 
 
 def runtime(project):
@@ -130,8 +138,17 @@ def verify_plugin_lifecycle(paper_log):
 
 
 def run(name, count, reports, built_plugins, fixture):
-    game = "lobby" if name == "proxy" else name
+    game = {"proxy": "lobby", "equipment": "survival", "spectators": "uhc", "uhc-host": "uhc"}.get(name, name)
+    if name == "moderation":
+        reason = ("cmd/controlplane initializes a Kubernetes client and starts the catalog cache with "
+                  "--store=memory. The isolated proxy fixture has no Kubernetes API or CRDs.")
+        (reports / "report.json").write_text(json.dumps({"scenario": name, "status": "SKIP", "tests": [
+            {"action": "report, mute, kick, ban through Velocity", "status": "SKIP", "evidence": reason}]}))
+        print("SKIP", reason)
+        sys.exit(77)
     module = "lobby" if game == "lobby" else f"games/{game}"
+    if game == "survival":
+        module = "servers/survival"
     tasks = [":tools:bots:installDist", ":platform:paper-core:shadowJar", ":" + module.replace("/", ":") + ":shadowJar"]
     if name == "proxy":
         tasks.append(":proxy:velocity:shadowJar")
@@ -169,6 +186,9 @@ def run(name, count, reports, built_plugins, fixture):
             overrides.update({"skywars.spawn-islands.solo": str(count), "skywars.min-players.solo": str(count)})
         fixture["settings"] = overrides
         env.update(NEXUS_GAME_TYPE=game, NEXUS_SETTINGS=json.dumps(overrides))
+        if game == "survival" or name == "uhc-host":
+            env.update(NEXUS_OWNER_UUID=whitelist[0]["uuid"],
+                       NEXUS_SERVER_KIND="PERSISTENT" if game == "survival" else "CUSTOM_GAME")
         secret = secrets.token_hex(24)
         if name == "proxy":
             (paper / "config").mkdir()
@@ -219,16 +239,32 @@ def run(name, count, reports, built_plugins, fixture):
         while clients.poll() is None:
             if time.monotonic() >= deadline:
                 raise RuntimeError("Client deadline expired")
-            if not staged and name in ("uhc", "meetup", "skywars", "hungergames") and "E2E combat started" in client_log.read_text():
+            if fixture["teleport"] and not staged and game in ("uhc", "meetup", "skywars", "hungergames") and "E2E combat started" in client_log.read_text():
                 for player in players[1:]:
                     proc.stdin.write(f"minecraft:execute at NexusBot01 run minecraft:tp {player} ~1 ~ ~\n")
+                proc.stdin.flush()
+                staged = True
+            if not staged and name == "equipment" and "E2E equipment setup" in client_log.read_text():
+                proc.stdin.write("execute at NexusBot01 run setblock ~1 ~ ~ minecraft:chest replace\n"
+                                 "execute at NexusBot01 run item replace block ~1 ~ ~ container.0 with iron_helmet\n"
+                                 "item replace entity NexusBot01 hotbar.1 with golden_apple\n"
+                                 "item replace entity NexusBot01 hotbar.2 with bow\n"
+                                 "give NexusBot01 arrow 4\n")
                 proc.stdin.flush()
                 staged = True
             time.sleep(.1)
         print(client_log.read_text(), flush=True)
         if clients.returncode:
             raise RuntimeError(f"{name} failed; logs in {reports}")
-        if game != "lobby":
+        if game == "survival":
+            proc.stdin.write("stop\n")
+            proc.stdin.flush()
+            if proc.wait(timeout=60) != 0:
+                raise RuntimeError("Console stop returned nonzero")
+            shutdown = paper_log.read_text(errors="replace").partition("Stopping server")[2]
+            if "I/O tasks" not in shutdown or "Exception" in shutdown:
+                raise RuntimeError("Missing or exceptional shutdown sequence: " + shutdown[-2000:])
+        if game not in ("lobby", "survival"):
             started = time.monotonic()
             if proc.wait(timeout=30) != 0:
                 raise RuntimeError("Paper exited abnormally after the match")
@@ -258,11 +294,14 @@ def run(name, count, reports, built_plugins, fixture):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scenario", choices=SETTINGS)
+    parser.add_argument("--teleport", action="store_true", help="place opponents in melee range once combat starts")
     parser.add_argument("--built-plugins", action="store_true",
                         help="use the existing module shadow jars without rebuilding them")
     parser.add_argument("--bots", type=int, choices=range(2, 13), default=2)
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    if args.scenario == "spectators" and args.bots < 3:
+        args.bots = 3
     label = args.scenario if args.bots == 2 else f"{args.scenario}-{args.bots}"
     reports = BUILD / "reports/e2e" / label
     reports.mkdir(parents=True, exist_ok=True)
@@ -272,8 +311,10 @@ if __name__ == "__main__":
         for filename in ("report.json", "paper.log", "client.log", "velocity.log", "nats.log"):
             (reports / filename).unlink(missing_ok=True)
         fixture = {"paper": "26.3-273", "prebuilt": args.built_plugins, "plugins": {}}
+        fixture["teleport"] = args.teleport
         if args.scenario == "proxy":
             fixture["velocity"] = "4.3.1-45"
+        started = time.monotonic()
         try:
             run(args.scenario, args.bots, reports, args.built_plugins, fixture)
         except Exception as error:
@@ -288,5 +329,6 @@ if __name__ == "__main__":
         finally:
             if report.exists():
                 result = json.loads(report.read_text())
+                result["fixtureSeconds"] = round(time.monotonic() - started, 1)
                 result["fixture"] = fixture
                 report.write_text(json.dumps(result, indent=2) + "\n")

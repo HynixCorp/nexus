@@ -52,7 +52,7 @@ public final class Main {
                     evidence = runner.execute(line);
                 } catch (Exception failure) {
                     passed = false;
-                    evidence = failure.toString() + " Recent packets: " + runner.bots.getFirst().journal.recent();
+                    evidence = failure.toString() + " Recent packets: " + runner.bots.get(runner.actor).journal.recent();
                 }
                 var result = new Step(line, passed ? "PASS" : "FAIL", (System.nanoTime() - start) / 1_000_000, evidence);
                 steps.add(result);
@@ -71,7 +71,9 @@ public final class Main {
     }
 
     private static final class Runner {
-        final List<Bot> bots = new ArrayList<>();
+        final List<Bot> bots = new java.util.concurrent.CopyOnWriteArrayList<>();
+        int actor;
+        final Map<Bot, Long> cursors = new HashMap<>();
         final String host;
         final int port;
         long cursor;
@@ -95,7 +97,8 @@ public final class Main {
         }
 
         String execute(String line) throws Exception {
-            Bot witness = bots.getFirst();
+            Bot witness = bots.get(actor);
+            cursor = cursors.getOrDefault(witness, 0L);
             var words = line.split(" +", 2);
             String arg = words.length > 1 ? words[1] : "";
             switch (words[0]) {
@@ -108,6 +111,107 @@ public final class Main {
                     }
                     await(45, () -> bots.stream().allMatch(b -> b.ready), true);
                     return bots.size() + " acknowledged spawns";
+                }
+                case "actor" -> {
+                    actor = Integer.parseInt(arg) - 1;
+                    return bots.get(actor).name;
+                }
+                case "rejoin", "reject" -> {
+                    if (witness.disconnect == null) throw new IllegalStateException("Expected disconnected client");
+                    Thread.sleep(3500);
+                    var replacement = new Bot(witness.name, host, port);
+                    bots.set(actor, replacement);
+                    replacement.session.connect(false);
+                    if (words[0].equals("rejoin")) await(30, () -> replacement.ready, true);
+                    else {
+                        await(20, () -> replacement.disconnect != null, false);
+                        if (replacement.ready || !Pattern.compile(arg, Pattern.CASE_INSENSITIVE)
+                            .matcher(replacement.disconnect).find())
+                            throw new IllegalStateException("Unexpected login result: " + replacement.disconnect);
+                        return replacement.disconnect;
+                    }
+                    return replacement.name + " rejoined";
+                }
+                case "body-reconnect" -> {
+                    Bot other = bots.get(Integer.parseInt(arg) - 1);
+                    long mark = witness.journal.mark();
+                    other.close();
+                    var anyBody = Pattern.compile(".+");
+                    await(15, () -> witness.journal.find(mark, "body-added", anyBody) != null, false);
+                    var body = witness.journal.find(mark, "body-added", anyBody);
+                    var replacement = new Bot(other.name, host, port);
+                    bots.set(bots.indexOf(other), replacement);
+                    replacement.session.connect(false);
+                    await(30, () -> replacement.ready && witness.journal.find(body.index(), "body-removed",
+                        Pattern.compile(Pattern.quote(body.text()))) != null, true);
+                    return replacement.name + " rejoined, combat body " + body.text() + " removed";
+                }
+                case "fight-to-spectator" -> {
+                    if (bots.size() < 3) throw new IllegalStateException("Needs three players");
+                    await(Integer.parseInt(arg), () -> {
+                        if (bots.stream().anyMatch(Bot::spectator)) return true;
+                        bots.forEach(b -> b.attack(true));
+                        return false;
+                    }, true);
+                    actor = bots.indexOf(bots.stream().filter(Bot::spectator).findFirst().orElseThrow());
+                    cursors.put(bots.get(actor), bots.get(actor).journal.mark());
+                    return bots.get(actor).name + " entered spectator mode";
+                }
+                case "mark" -> cursors.put(witness, witness.journal.mark());
+                case "slot" -> {
+                    var parts = arg.split(" +", 2);
+                    await(12, () -> witness.slotMatches(Integer.parseInt(parts[0]), parts[1]), true);
+                    return "Slot " + arg;
+                }
+                case "submit" -> witness.submit(Map.of("value", arg));
+                case "populate-browser" -> {
+                    // A page holds 28 rows. Create real public directory records via the standalone lobby UI.
+                    for (int i = 1; i <= 28; i++) {
+                        execute("mark");
+                        execute("use 3");
+                        execute("wait 12 menu Server templates");
+                        execute("slot 23 SkyWars");
+                        execute("click 23");
+                        execute("wait 12 dialog Create");
+                        witness.submit(Map.of("name", "Smoke Island " + i, "visibility", "public"));
+                        execute("wait 12 menu Server progress");
+                        execute("close");
+                    }
+                    return "Created 28 public entries through the template dialog";
+                }
+                case "bridge-supplies" -> {
+                    for (var b : bots) {
+                        await(12, b::openChest, true);
+                        await(12, b::menuReady, true);
+                        b.loot(1);
+                        await(10, () -> b.hasCarried(1), true);
+                        b.closeMenu();
+                        b.startBridging();
+                    }
+                    return "Both islands supplied stone through chest inventories";
+                }
+                case "chest" -> {
+                    System.out.println("E2E equipment setup");
+                    await(10, witness::openChest, true);
+                }
+                case "loot" -> { await(8, witness::menuReady, true); int id = Integer.parseInt(arg);
+                    witness.loot(id);
+                    await(10, () -> witness.hasCarried(id), true); }
+                case "equip-item" -> {
+                    int id = Integer.parseInt(arg);
+                    await(8, () -> {
+                        for (int i = 9; i <= 44; i++) if (witness.inventoryHas(i, id)) { witness.equip(i); return true; }
+                        return false;
+                    }, true);
+                }
+                case "inventory" -> {
+                    var parts = arg.split(" +");
+                    await(8, () -> witness.inventoryHas(Integer.parseInt(parts[0]), Integer.parseInt(parts[1])), true);
+                }
+                case "consume", "shoot" -> {
+                    witness.use(Integer.parseInt(arg));
+                    Thread.sleep(words[0].equals("consume") ? 2200 : 1200);
+                    witness.release();
                 }
                 case "wait", "fight" -> {
                     var args = arg.split(" +", 3);
@@ -122,7 +226,7 @@ public final class Main {
                     await(timeout, () -> {
                         found[0] = witness.journal.find(cursor, args[1], pattern);
                         if (found[0] != null) return true;
-                        if (fight && System.nanoTime() - lastAttack[0] > 150_000_000L) {
+                        if (fight && System.nanoTime() - lastAttack[0] > 45_000_000L) {
                             bots.forEach(b -> b.attack(true));
                             lastAttack[0] = System.nanoTime();
                             if (lastAttack[0] - lastSummary[0] >= TimeUnit.SECONDS.toNanos(10)) {
@@ -131,8 +235,8 @@ public final class Main {
                             }
                         }
                         return false;
-                    }, true);
-                    cursor = found[0].index();
+                    }, !args[1].equals("disconnect"));
+                    cursors.put(witness, found[0].index());
                     int hits = bots.stream().mapToInt(b -> b.meleeHits).sum() - initialHits;
                     if (fight && hits == 0) throw new IllegalStateException("Winner without observed player melee damage");
                     return found[0].channel() + " " + found[0].text() + (fight ? " · " + hits + " melee hits" : "");

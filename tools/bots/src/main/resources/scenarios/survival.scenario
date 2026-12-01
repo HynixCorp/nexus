@@ -1,0 +1,33 @@
+join
+actor 2
+command gamerule minecraft:pvp
+wait 10 chat Unknown|permission|command.unknown
+actor 1
+command server
+wait 12 menu Survival server
+click 20
+wait 10 menu World settings
+slot 12 Enabled
+click 12
+wait 10 actionbar Changes saved
+slot 12 Disabled
+click 1
+wait 12 dialog MOTD
+submit Release smoke world
+wait 12 actionbar Changes saved
+command server
+wait 12 menu Survival server
+click 20
+wait 10 menu World settings
+slot 1 Release smoke world
+click 31
+wait 10 menu Survival server
+click 22
+wait 10 menu Members and admins
+click 39
+wait 10 dialog username
+submit NexusBot02
+wait 12 dialog Choose access
+submit member
+wait 12 menu Members and admins
+slot 0 NexusBot02

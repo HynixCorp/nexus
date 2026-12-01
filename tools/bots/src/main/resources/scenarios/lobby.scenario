@@ -1,11 +1,28 @@
 join
 wait 20 sidebar NEXUS / LOBBY
 chat E2E lobby ready
-wait 8 chat E2E lobby ready
+wait 12 chat E2E lobby ready
+command link
+wait 12 chat link codes are unavailable|unavailable on the current control plane|code.*[A-Z0-9]{6}
 use 0
-wait 8 menu NEXUS / Play
+wait 12 menu NEXUS / Play
 click 20
-wait 8 menu Choose a mode
-close
+wait 12 menu Choose a mode
+click 20
+wait 12 any Queued for
+command lobby leavequeue
+populate-browser
 use 1
-wait 8 menu Community servers
+wait 12 menu Community servers
+slot 49 Page 1
+slot 50 Next
+click 50
+slot 49 Page 2
+click 48
+slot 49 Page 1
+click 52
+wait 12 dialog Search servers
+submit Mossy
+wait 12 menu Community servers
+slot 10 Mossy Hollow
+slot 49 Page 1

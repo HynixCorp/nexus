@@ -1,0 +1,11 @@
+join
+chest
+wait 12 menu chest
+loot 1080
+close
+equip-item 1080
+inventory 5 1080
+consume 1
+wait 10 effect ABSORPTION
+shoot 2
+wait 10 projectile arrow

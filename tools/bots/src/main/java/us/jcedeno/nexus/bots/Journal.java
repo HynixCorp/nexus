@@ -10,6 +10,8 @@ final class Journal {
     private final ArrayDeque<Event> events = new ArrayDeque<>();
     private long sequence;
 
+    synchronized long mark() { return sequence; }
+
     synchronized void add(String channel, String text) {
         if (text.isBlank()) return;
         if (events.size() == 2048) events.removeFirst();

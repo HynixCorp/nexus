@@ -1,0 +1,11 @@
+join
+wait 150 any PvP is now enabled
+fight-to-spectator 140
+command spec
+wait 10 menu Spectate a Player
+slot 0 NexusBot
+mark
+click 0
+wait 10 position .+
+fight 140 chat (Winner: |Victory for )NexusBot[0-9]{2}[!.]?$
+shutdown 60

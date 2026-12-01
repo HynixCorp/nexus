@@ -1,6 +1,14 @@
 package us.jcedeno.nexus.bots;
 
 import java.util.*;
+import org.cloudburstmc.math.vector.Vector3i;
+import org.cloudburstmc.nbt.NbtMap;
+import net.kyori.adventure.key.Key;
+import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.object.Direction;
+import org.geysermc.mcprotocollib.protocol.packet.configuration.clientbound.ClientboundRegistryDataPacket;
+import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomClickActionPacket;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.cloudburstmc.math.vector.Vector3d;
@@ -34,6 +42,16 @@ final class Bot extends SessionAdapter implements AutoCloseable {
     final Journal journal = new Journal();
     private final Sidebar sidebar = new Sidebar(journal);
     private final Map<Integer, Vector3d> players = new HashMap<>();
+    private final Terrain terrain = new Terrain();
+    private final Map<Integer, String> bodies = new HashMap<>();
+    private final Map<Integer, Integer> dimensions = new HashMap<>();
+    private Vector3i waypoint, blocked;
+    private long waypointSince, nextBridge;
+    private boolean bridging;
+    private NbtMap dialog;
+    private ItemStack[] slots = new ItemStack[46];
+    private int inventoryState;
+    private final ItemStack[] inventory = new ItemStack[46];
     private Vector3d position = Vector3d.ZERO;
     private float yaw, pitch;
     private long nextSwing;
@@ -58,13 +76,30 @@ final class Bot extends SessionAdapter implements AutoCloseable {
 
     @Override public synchronized void packetReceived(Session source, Packet packet) {
         switch (packet) {
+            case ClientboundRegistryDataPacket p -> {
+                if (p.getRegistry().value().equals("dimension_type")) {
+                    for (int i = 0; i < p.getEntries().size(); i++) {
+                        var entry = p.getEntries().get(i);
+                        int bottom = entry.getId().value().equals("overworld") ? -64 : 0;
+                        if (entry.getData() instanceof NbtMap data) bottom = data.getInt("min_y", bottom);
+                        dimensions.put(i, bottom);
+                    }
+                }
+            }
+            case ClientboundLevelChunkWithLightPacket p -> terrain.load(p);
+            case ClientboundForgetLevelChunkPacket p -> terrain.forget(p.getX(), p.getZ());
+            case ClientboundBlockUpdatePacket p -> terrain.change(p.getEntry());
+            case ClientboundSectionBlocksUpdatePacket p -> { for (var change : p.getEntries()) terrain.change(change); }
             case ClientboundLoginPacket p -> {
+                terrain.dimension(dimensions.getOrDefault(p.getCommonPlayerSpawnInfo().getDimension(), -64));
                 ownId = p.getEntityId();
                 spectating = p.getCommonPlayerSpawnInfo().getGameMode() == GameMode.SPECTATOR;
             }
             case ClientboundRespawnPacket p -> {
                 ready = false;
                 players.clear();
+                bodies.clear();
+                terrain.dimension(dimensions.getOrDefault(p.getCommonPlayerSpawnInfo().getDimension(), -64));
                 container = 0;
                 spectating = p.getCommonPlayerSpawnInfo().getGameMode() == GameMode.SPECTATOR;
             }
@@ -83,6 +118,9 @@ final class Bot extends SessionAdapter implements AutoCloseable {
                     journal.add("spawn", name);
                 }
                 ready = true;
+                if (waypoint != null) blocked = waypoint;
+                waypoint = null;
+                journal.add("position", position.toString());
             }
             case ClientboundChunkBatchFinishedPacket p -> send(new ServerboundChunkBatchReceivedPacket(8f));
             case ClientboundPingPacket p -> send(new ServerboundPongPacket(p.getId()));
@@ -104,13 +142,51 @@ final class Bot extends SessionAdapter implements AutoCloseable {
                 stateId = -1;
                 journal.add("menu", plain(p.getTitle()));
             }
-            case ClientboundContainerSetContentPacket p -> { if (p.getContainerId() == container) stateId = p.getStateId(); }
-            case ClientboundContainerSetSlotPacket p -> { if (p.getContainerId() == container) stateId = p.getStateId(); }
+            case ClientboundShowDialogGamePacket p -> p.getDialog().ifCustom(data -> {
+                dialog = data;
+                journal.add("dialog", String.valueOf(data.get("title")));
+            });
+            case ClientboundContainerSetContentPacket p -> {
+                if (p.getContainerId() == 0) {
+                    inventoryState = p.getStateId();
+                    System.arraycopy(p.getItems(), 0, inventory, 0, Math.min(inventory.length, p.getItems().length));
+                }
+                if (p.getContainerId() == container) {
+                    stateId = p.getStateId();
+                    slots = p.getItems().clone();
+                    if (container != 0 && slots.length >= 36)
+                        System.arraycopy(slots, slots.length - 36, inventory, 9, 36);
+                }
+            }
+            case ClientboundContainerSetSlotPacket p -> {
+                if (p.getContainerId() == 0 && p.getSlot() >= 0 && p.getSlot() < inventory.length) {
+                    inventoryState = p.getStateId();
+                    inventory[p.getSlot()] = p.getItem();
+                }
+                if (p.getContainerId() == container && p.getSlot() >= 0 && p.getSlot() < slots.length) {
+                    stateId = p.getStateId(); slots[p.getSlot()] = p.getItem();
+                    if (container != 0 && p.getSlot() >= slots.length - 36)
+                        inventory[9 + p.getSlot() - (slots.length - 36)] = p.getItem();
+                }
+            }
+            case ClientboundSetPlayerInventoryPacket p -> {
+                int slot = p.getSlot();
+                if (slot >= 0 && slot < 36) inventory[slot < 9 ? slot + 36 : slot] = p.getContents();
+            }
             case ClientboundContainerClosePacket p -> container = 0;
             case ClientboundAddEntityPacket p -> {
+                if (p.getType() == EntityType.MANNEQUIN) {
+                    bodies.put(p.getEntityId(), p.getUuid().toString());
+                    journal.add("body-added", p.getUuid().toString());
+                }
+                if (p.getType() == EntityType.ARROW) journal.add("projectile", "arrow");
                 if (p.getType() == EntityType.PLAYER) players.put(p.getEntityId(), Vector3d.from(p.getX(), p.getY(), p.getZ()));
             }
-            case ClientboundRemoveEntitiesPacket p -> { for (int id : p.getEntityIds()) players.remove(id); }
+            case ClientboundRemoveEntitiesPacket p -> { for (int id : p.getEntityIds()) {
+                players.remove(id);
+                String body = bodies.remove(id);
+                if (body != null) journal.add("body-removed", body);
+            } }
             case ClientboundEntityPositionSyncPacket p -> players.computeIfPresent(p.getId(), (id, pos) ->
                 p.getEndPosition() != null ? p.getEndPosition() : p.getSteps().isEmpty() ? pos : p.getSteps().getLast().position());
             case ClientboundTeleportEntityPacket p -> players.computeIfPresent(p.getId(), (id, pos) ->
@@ -125,6 +201,9 @@ final class Bot extends SessionAdapter implements AutoCloseable {
                 if (p.getSteps() != null) for (var step : p.getSteps()) end = end.add(step.moveX(), step.moveY(), step.moveZ());
                 return end;
             });
+            case ClientboundUpdateMobEffectPacket p -> {
+                if (p.getEntityId() == ownId) journal.add("effect", p.getEffect().name());
+            }
             case ClientboundDamageEventPacket p -> {
                 if (p.getEntityId() == ownId && players.containsKey(p.getSourceDirectId())) meleeHits++;
             }
@@ -185,7 +264,112 @@ final class Bot extends SessionAdapter implements AutoCloseable {
                 nextSwing = now + 650_000_000L;
             }
         }
-        else if (approach && horizontal > 1) move(delta.getX() / horizontal * .18, 0, delta.getZ() / horizontal * .18, true);
+        else if (approach) approach(target.getValue());
+    }
+
+    private void approach(Vector3d target) {
+        var feet = position.toInt();
+        long now = System.nanoTime();
+        if (waypoint == null || waypoint.toDouble().add(.5,0,.5).distanceSquared(position) < .04
+            || now - waypointSince > 1_500_000_000L) {
+            if (waypoint != null && now - waypointSince > 1_500_000_000L) blocked = waypoint;
+            waypoint = terrain.waypoint(feet, target.toInt(), blocked);
+            waypointSince = now;
+            blocked = null;
+        }
+        if (bridging && waypoint.equals(feet) && now >= nextBridge && terrain.stand(feet)) {
+            var delta = target.sub(position);
+            boolean alongX = Math.abs(delta.getX()) >= Math.abs(delta.getZ());
+            int dx = alongX ? (int)Math.signum(delta.getX()) : 0;
+            int dz = alongX ? 0 : (int)Math.signum(delta.getZ());
+            var support = feet.add(0,-1,0);
+            if (terrain.block(support.add(dx,0,dz)) == 0) {
+                for (int i = 36; i <= 44; i++) if (inventoryHas(i, 1)) {
+                    send(new ServerboundSetCarriedItemPacket(i - 36));
+                    Direction face = alongX ? (dx > 0 ? Direction.EAST : Direction.WEST) :
+                        (dz > 0 ? Direction.SOUTH : Direction.NORTH);
+                    send(new ServerboundUseItemOnPacket(support, face, Hand.MAIN_HAND,
+                        .5f + dx*.5f, .5f, .5f + dz*.5f, false, false, ++sequence));
+                    waypoint = null;
+                    nextBridge = now + 250_000_000L;
+                    return;
+                }
+            }
+        }
+        if (waypoint.equals(feet) && !terrain.stand(feet) && terrain.block(feet) >= 0) {
+            move(0, -.20, 0, false);
+            waypoint = null;
+            return;
+        }
+        var d = waypoint.toDouble().add(.5,0,.5).sub(position);
+        double length = Math.hypot(d.getX(), d.getZ());
+        // Clear the lip before crossing its collision box. Land before choosing another step.
+        double dy = Math.clamp(d.getY(), -.28, .38);
+        double scale = d.getY() > .05 || length < .01 ? 0 : Math.min(1, .21 / length);
+        move(d.getX()*scale, dy, d.getZ()*scale, dy == 0);
+    }
+
+    synchronized boolean spectator() { return spectating; }
+
+    synchronized boolean slotMatches(int slot, String text) {
+        if (!menuReady() || slot < 0 || slot >= slots.length || slots[slot] == null) return false;
+        var patch = slots[slot].getDataComponentsPatch();
+        if (patch == null) return false;
+        var lines = new ArrayList<String>();
+        lines.add(plain(patch.get(DataComponentTypes.CUSTOM_NAME)));
+        lines.add(plain(patch.get(DataComponentTypes.ITEM_NAME)));
+        for (var line : patch.getOrDefault(DataComponentTypes.LORE, List.of())) lines.add(plain(line));
+        return lines.stream().anyMatch(s -> s.contains(text));
+    }
+
+    synchronized void submit(Map<String, String> values) {
+        if (dialog == null) throw new IllegalStateException("Missing dialog");
+        var action = dialog.getCompound("yes").getCompound("action");
+        if (action.getString("id").isEmpty()) throw new IllegalStateException("Unsupported dialog: " + dialog);
+        var payload = action.getCompound("additions").toBuilder();
+        values.forEach(payload::putString);
+        send(new ServerboundCustomClickActionPacket(Key.key(action.getString("id")), payload.build()));
+        dialog = null;
+    }
+
+    synchronized boolean openChest() {
+        var chest = terrain.chest(position);
+        if (chest == null) return false;
+        send(new ServerboundUseItemOnPacket(chest, Direction.UP, Hand.MAIN_HAND, .5f, 1, .5f, false, false, ++sequence));
+        return true;
+    }
+
+    synchronized boolean hasCarried(int item) {
+        for (int i = 9; i <= 44; i++) if (inventoryHas(i, item)) return true;
+        return false;
+    }
+
+    synchronized void startBridging() { bridging = true; }
+
+    synchronized void loot(int wanted) {
+        if (!menuReady()) throw new IllegalStateException("Chest not synchronized");
+        for (int i = 0; i < slots.length - 36; i++) {
+            if (slots[i] != null && (wanted < 0 || slots[i].getId() == wanted)) {
+                send(new ServerboundContainerClickPacket(container, stateId, i, ContainerActionType.SHIFT_CLICK_ITEM,
+                    ShiftClickItemAction.LEFT_CLICK, null, Map.of()));
+                return;
+            }
+        }
+        throw new IllegalStateException("Chest empty");
+    }
+
+    synchronized void equip(int source) {
+        if (inventory[source] == null) throw new IllegalStateException("Inventory slot empty: " + source);
+        send(new ServerboundContainerClickPacket(0, inventoryState, source, ContainerActionType.SHIFT_CLICK_ITEM,
+            ShiftClickItemAction.LEFT_CLICK, null, Map.of()));
+    }
+
+    synchronized boolean inventoryHas(int slot, int item) {
+        return inventory[slot] != null && inventory[slot].getId() == item;
+    }
+
+    synchronized void release() {
+        send(new ServerboundPlayerActionPacket(PlayerAction.RELEASE_USE_ITEM, Vector3i.ZERO, Direction.DOWN, ++sequence));
     }
 
     synchronized String combatEvidence() {
