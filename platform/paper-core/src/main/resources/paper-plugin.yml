@@ -10,3 +10,7 @@ permissions:
     default: op
   nexus.reload:
     default: op
+  nexus.moderation.report:
+    default: true
+  nexus.moderation.reports.notify:
+    default: op

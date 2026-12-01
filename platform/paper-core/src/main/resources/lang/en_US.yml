@@ -16,3 +16,20 @@ nexus:
     failed: "<error>Could not load this page. Click to retry.</error>"
     confirm: "<success>Confirm</success>"
     cancel: "<error>Cancel</error>"
+moderation:
+  muted: "<prefix><error>You are muted.</error> <gray>Reason:</gray> <reason>"
+  loading: "<prefix><gray>Checking your chat permissions. Try again shortly.</gray>"
+  unavailable: "<prefix><error>Chat moderation is unavailable. Try again shortly.</error>"
+  report:
+    description: "Report a player to network staff"
+    self: "<prefix><error>You cannot report yourself.</error>"
+    reason: "<prefix><error>Enter a reason for the report (up to 1024 bytes).</error>"
+    menu: "Report <player>"
+    sent: "<prefix><success>Report submitted.</success> <gray><id></gray>"
+    failed: "<prefix><error>Could not submit your report. Try again shortly.</error>"
+    notice: "<prefix><accent>New <category> report on <server>.</accent> <gray>/reports show <id></gray>"
+    categories:
+      cheating: "<accent>Cheating</accent>"
+      chat: "<accent>Chat abuse</accent>"
+      griefing: "<accent>Griefing</accent>"
+      other: "<accent>Other</accent>"

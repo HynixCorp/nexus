@@ -24,6 +24,7 @@ import us.jcedeno.nexus.core.command.CommandSupport;
 import us.jcedeno.nexus.core.gui.Dialogs;
 import us.jcedeno.nexus.core.gui.InventoryMenus;
 import us.jcedeno.nexus.core.gui.MenuService;
+import us.jcedeno.nexus.core.moderation.PaperModeration;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
 import us.jcedeno.nexus.core.sidebar.ScoreboardSidebars;
 import us.jcedeno.nexus.core.sidebar.SidebarService;
@@ -45,6 +46,7 @@ public final class NexusCorePlugin extends JavaPlugin {
     private CompletableFuture<ServerIdentity> identify = CompletableFuture.completedFuture(ServerIdentity.getDefaultInstance());
     private RuntimeApi api;
     private ScheduledTask heartbeat;
+    private PaperModeration moderation;
 
     @Override
     public void onLoad() {
@@ -65,6 +67,7 @@ public final class NexusCorePlugin extends JavaPlugin {
         RuntimeApi runtime = api;
         identify.thenAccept(runtime::applyIdentity);
         registerCommands();
+        moderation = PaperModeration.start(this, api, environment);
         if (!standalone) {
             heartbeat = getServer().getAsyncScheduler().runAtFixedRate(this, ignored ->
                 Schedulers.sync(this, () -> runtime.status.heartbeat(getServer())), 50, 5000, TimeUnit.MILLISECONDS);
@@ -74,6 +77,7 @@ public final class NexusCorePlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (heartbeat != null) heartbeat.cancel();
+        if (moderation != null) moderation.close();
         getServer().getServicesManager().unregisterAll(this);
         try {
             if (api != null) api.close();

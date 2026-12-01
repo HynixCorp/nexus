@@ -5,3 +5,8 @@ menus:
   click-pitch: 1.0
 dialogs:
   timeout-seconds: 120
+moderation:
+  enabled: false
+  mute-fail-closed: false
+  mute-refresh-seconds: 5
+  report-chat-lines: 10
