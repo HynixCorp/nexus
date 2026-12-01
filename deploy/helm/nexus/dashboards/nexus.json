@@ -117,7 +117,7 @@
       "id": 4,
       "type": "timeseries",
       "title": "Persistent wake latency (p95)",
-      "description": "Pod creation to readiness for the latest boot of persistent servers with a prior snapshot. Does not include request-to-pod latency.",
+      "description": "Time from pod creation to readiness for the latest boot of persistent servers with a prior snapshot.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
