@@ -1,6 +1,5 @@
 package us.jcedeno.nexus.lobby;
 
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,9 +50,9 @@ final class PlayerMenus {
                     screen.tile("tier-" + tier, 19 + index++, Material.NETHER_STAR, ui.text(player, "profile.tier", "tier", title), lore, null);
                 }
             }
-            String url = plugin.getConfig().getString("plans.upgrade-url", "");
-            if (validLink(url)) screen.action("upgrade", 49, Material.EMERALD, "profile.upgrade", () -> player.sendMessage(
-                ui.text(player, "profile.open-plans").clickEvent(ClickEvent.openUrl(url))));
+            PlanPause.upgradeLink(plugin.getConfig().getString("plans.upgrade-url", "")).ifPresent(url ->
+                screen.action("upgrade", 49, Material.EMERALD, "profile.upgrade", () -> player.sendMessage(
+                    ui.text(player, "profile.open-plans").clickEvent(ClickEvent.openUrl(url)))));
         }));
     }
 
@@ -192,14 +191,5 @@ final class PlayerMenus {
         return List.of(ui.text(player, "profile.plan-name", "plan", LobbyUi.label(profile.getPlan())),
             ui.text(player, "profile.quota", "used", Integer.toString(profile.getOwnedServers()),
                 "max", Integer.toString(profile.getMaxOwnedServers())));
-    }
-
-    private static boolean validLink(String url) {
-        try {
-            URI uri = URI.create(url);
-            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null;
-        } catch (IllegalArgumentException ignored) {
-            return false;
-        }
     }
 }

@@ -29,8 +29,12 @@ link:
   dashboard-url: ""             # HTTPS sign-in page where players redeem codes (usually /login).
   cooldown-seconds: 10          # Minimum interval between attempts. Issued codes block new requests until expiry.
 leaderboard-menu-entries: 50
+domains:
+  lease-hours: 72              # How long the control plane holds an unverified custom-domain claim.
 plans:
-  upgrade-url: ""              # Optional HTTPS link to the network's plan page.
+  # HTTPS link to the dashboard's plans page (usually https://<dashboard>/plans). Shown in Hosting plans
+  # and when a server paused by its owner's plan limit can't be started.
+  upgrade-url: ""
   tiers:
     free:
       name: Free

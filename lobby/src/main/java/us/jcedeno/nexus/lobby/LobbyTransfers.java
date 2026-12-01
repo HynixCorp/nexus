@@ -245,6 +245,10 @@ final class LobbyTransfers {
     private void fail(Player player, Pending pending, Throwable error) {
         if (!waiting.remove(player.getUniqueId(), pending)) return;
         pending.screen.refresh();
+        if (PlanPause.refused(error, pending.server)) {
+            plugin.paused(player, pending.server);
+            return;
+        }
         if (LobbyPlugin.cause(error) instanceof NexusRpcException rpc) {
             if (rpc.code().equals("resource_exhausted") || rpc.httpStatus() == 429) {
                 plugin.ui.say(player, "transfer.wake-limited");

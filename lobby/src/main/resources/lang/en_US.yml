@@ -22,6 +22,7 @@ lobby:
     settings: "<#68e5dd><bold>Template settings</bold>"
     manage: "<#68e5dd><bold>NEXUS</bold> <dark_gray>/</dark_gray> <black>Manage server"
     members: "<#68e5dd><bold>NEXUS</bold> <dark_gray>/</dark_gray> <black>Members"
+    domains: "<#68e5dd><bold>NEXUS</bold> <dark_gray>/</dark_gray> <black>Custom domains"
     confirm: "<#f4bd6a><bold>NEXUS</bold> <dark_gray>/</dark_gray> <black>Confirm change"
     progress: "<#68e5dd><bold>NEXUS</bold> <dark_gray>/</dark_gray> <black>Server progress"
     profile: "<#68e5dd><bold>NEXUS</bold> <dark_gray>/</dark_gray> <black>Profile & stats"
@@ -100,6 +101,11 @@ lobby:
       help: "<gray>Leave blank to show all matching servers."
   server:
     name: "<#68e5dd><bold><server></bold>"
+    name-paused: "<#68e5dd><bold><server></bold> <red><bold>PAUSED</bold>"
+    paused:
+      owner: "<red>Paused: <#f4bd6a>over your plan's limit — upgrade or free a slot"
+      other: "<red>Paused: <#f4bd6a>over the owner's plan limit"
+      options: "<#68e5dd>Why is this server paused?"
     empty: "<gray>No servers on this page."
     type: "<white><game> <dark_gray>·</dark_gray> <gray>Hosted by <white><owner>"
     population: "<white><online><gray>/<max> online"
@@ -119,7 +125,7 @@ lobby:
     members: "<white>Members & whitelist"
     visibility: "<white>Visibility"
     set-motd: "<white>Edit MOTD"
-    domain: "<white>Add custom domain"
+    domain: "<white>Custom domains"
     delete: "<red>Delete server"
     address: "<white>Dedicated address"
     invite: "<white>Share invite ID"
@@ -137,6 +143,12 @@ lobby:
     failed: "Failed to start"
     ended: "Ended"
     pending: "Waiting for capacity…"
+  paused:
+    owner: "<red><server> is paused: it's over your plan's limit. <#f4bd6a>Upgrade your plan, or delete another server to free a slot. Your world and its save are kept."
+    other: "<red><server> is paused because its owner's plan no longer covers it. <gray>Ask the owner to upgrade or free a server slot."
+    upgrade: "<#68e5dd>Open hosting plans <gray>[click]"
+    upgrade-help: "<gray>Opens <white><url>"
+    plans: "<gray>Open Profile & Stats, then Hosting plans, to compare plans."
   transfer:
     wake-request: "<#f4bd6a>Requesting a wake for <white><server></white>…"
     waking: "<#f4bd6a>Waking <white><server></white>… You'll connect when it's ready."
@@ -206,6 +218,19 @@ lobby:
       instructions: "<#68e5dd>Publish these DNS records to verify <white><host></white>."
       txt: "<white>TXT <host> <dark_gray>›</dark_gray> <#68e5dd><value> <gray>[copy]"
       cname: "<white>CNAME <host> <dark_gray>›</dark_gray> <#68e5dd><value> <gray>[copy]"
+      lease: "<gray>Your claim holds <white><host></white> for <white><hours> hours</white>. Request the records again to renew it. An unverified claim expires after that."
+      challenge: "<gray>If another server already uses <white><host></white>, these records are a challenge: the hostname goes to the server its DNS points to."
+      verified: "<#68e5dd><host> is verified and routes to this server."
+      add: "<#68e5dd>Claim or renew a hostname"
+      none: "<gray>No verified custom domains yet."
+      active: "<#68e5dd><host> <green>✔ verified"
+      active-help: "<gray>Click for a copyable address"
+      rules: "<white>How custom domains work"
+      rule:
+        lease: "<gray>An unverified claim holds a hostname for <white><hours> hours</white>."
+        challenge: "<gray>A hostname another server holds can be challenged. DNS decides who keeps it."
+        recheck: "<gray>Verified domains are rechecked. Keep the CNAME in place."
+        plan: "<gray>Domains beyond your plan's limit stay reserved but stop routing."
     members:
       empty: "<gray>No members have been added."
       name: "<white><player>"
@@ -318,13 +343,17 @@ lobby:
       members: "<gray>Grant or revoke access"
       visibility: "<gray>Current setting <white><visibility>"
       set-motd: "<gray>Change the message shown in the browser"
-      domain: "<gray>Get TXT and CNAME setup records"
+      domain: "<gray>Verified addresses, DNS records and claim rules"
+      paused:
+        options: "<gray>See what the plan limit means and how to resume"
       delete: "<gray>Permanently remove the server"
       address: "<#68e5dd><host> <gray>· Click for a copyable address"
       invite: "<gray>Copy the ID to share for joining from Server Browser"
     transfer:
       cancel: "<gray>Stay in the lobby when the server is ready"
     manage:
+      domain:
+        add: "<gray>Get the TXT and CNAME records for a hostname you control"
       members:
         add: "<gray>Add a Minecraft account by username"
         remove: "<gray>Revoke access to a private server"

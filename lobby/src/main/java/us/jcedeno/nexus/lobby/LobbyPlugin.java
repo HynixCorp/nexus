@@ -5,10 +5,13 @@ import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.client.NexusRpcException;
 import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.proto.v1.Server;
 
 /** Wires the Nexus lobby runtime, interface adapters and Paper event listeners. */
 public final class LobbyPlugin extends JavaPlugin {
@@ -150,6 +153,24 @@ public final class LobbyPlugin extends JavaPlugin {
             getLogger().log(Level.WARNING, "Lobby operation failed", error);
             ui.say(player, "error.unavailable");
         }
+    }
+
+    /**
+     * Explains that a server cannot start because its owner's plan no longer covers it. The owner also gets
+     * the configured upgrade page, or a pointer to the in-game plan menu when no link is configured.
+     */
+    void paused(Player player, Server server) {
+        ui.sound(player, "error");
+        network.invalidateDirectory();
+        if (!server.getOwnerUuid().equals(LobbyPlayers.id(player))) {
+            ui.say(player, "paused.other", "server", server.getDisplayName());
+            return;
+        }
+        ui.say(player, "paused.owner", "server", server.getDisplayName());
+        PlanPause.upgradeLink(getConfig().getString("plans.upgrade-url", "")).ifPresentOrElse(
+            url -> player.sendMessage(ui.text(player, "paused.upgrade").clickEvent(ClickEvent.openUrl(url))
+                .hoverEvent(HoverEvent.showText(ui.text(player, "paused.upgrade-help", "url", url)))),
+            () -> ui.say(player, "paused.plans"));
     }
 
     static Throwable cause(Throwable error) {

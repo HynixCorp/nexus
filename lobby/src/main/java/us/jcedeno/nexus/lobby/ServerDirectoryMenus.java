@@ -63,8 +63,7 @@ final class ServerDirectoryMenus {
                 for (int i = 0; i < entries.size(); i++) {
                     Server server = plugin.network.present(entries.get(i));
                     if (scope == DirectoryQuery.Scope.SPECTATE && server.getGameState() != GAME_STATE_IN_GAME) continue;
-                    put(LobbyUi.GRID.get(i), "server", ui.gameIcon(server.getGameType(), Material.GRASS_BLOCK),
-                        ui.text(player, "server.name", "server", server.getDisplayName()),
+                    put(LobbyUi.GRID.get(i), iconId(server), serverIcon(server), serverTitle(player, server),
                         lore(player, server, scope == DirectoryQuery.Scope.PERSONAL), () -> select(server));
                 }
             }
@@ -218,18 +217,39 @@ final class ServerDirectoryMenus {
         }
     }
 
+    /** Menu icon override id: paused servers use their own entry under {@code icons} in menus.yml. */
+    static String iconId(Server server) {
+        return PlanPause.marks(server) ? "server-paused" : "server";
+    }
+
+    Material serverIcon(Server server) {
+        return PlanPause.marks(server) ? Material.BARRIER : ui.gameIcon(server.getGameType(), Material.GRASS_BLOCK);
+    }
+
+    /** The server's name, with a badge while its owner's plan keeps it paused. */
+    Component serverTitle(Player player, Server server) {
+        return ui.text(player, PlanPause.marks(server) ? "server.name-paused" : "server.name", "server", server.getDisplayName());
+    }
+
     List<Component> lore(Player player, Server server, boolean personal) {
         List<Component> lore = new ArrayList<>();
         lore.add(ui.text(player, "server.type", "game", ui.gameName(server.getGameType()),
             "owner", plugin.identity.display(server.getOwnerUuid(), "Nexus")));
         lore.add(ui.text(player, "server.population", "online", Integer.toString(server.getOnlinePlayers()),
             "max", Integer.toString(server.getMaxPlayers())));
-        lore.add(ui.text(player, "server.phase", "phase", ui.phase(player, server.getPhase())));
+        if (PlanPause.marks(server)) {
+            // A paused world reports "sleeping", but joining cannot wake it.
+            lore.add(ui.text(player, server.getOwnerUuid().equals(LobbyPlayers.id(player))
+                ? "server.paused.owner" : "server.paused.other"));
+        } else {
+            lore.add(ui.text(player, "server.phase", "phase", ui.phase(player, server.getPhase())));
+        }
         if (personal) {
             lore.add(role(player, ServerAccess.of(server, LobbyPlayers.id(player))));
         }
         if (!server.getMotd().isBlank()) lore.add(ui.text(player, "server.motd", "motd", preview(server.getMotd())));
-        if (!server.getTagsList().isEmpty()) lore.add(ui.text(player, "server.tags", "tags", preview(String.join(" · ", server.getTagsList()))));
+        List<String> tags = PlanPause.visibleTags(server);
+        if (!tags.isEmpty()) lore.add(ui.text(player, "server.tags", "tags", preview(String.join(" · ", tags))));
         return lore;
     }
 

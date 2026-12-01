@@ -99,4 +99,39 @@ class LobbyTransfersTest {
         verify(client).startServer(wake);
         verifyNoMoreInteractions(client);
     }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "false|this server exceeds the owner's current plan; upgrade the plan or delete another server to use it",
+        "true|server is unavailable to wake"})
+    void pausedServerExplainsThePlanLimitInsteadOfWaking(boolean marked, String detail) {
+        Server sleeping = world.toBuilder().setVisibility(Visibility.VISIBILITY_PUBLIC).build();
+        if (marked) sleeping = sleeping.toBuilder().addTags(PlanPause.TAG).build();
+        var start = new CompletableFuture<Server>();
+        when(client.startServer(wake)).thenReturn(start);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.getPlayer(guestId)).thenReturn(guest);
+            transfers.join(guest, sleeping, () -> {});
+            start.completeExceptionally(new NexusRpcException("failed_precondition", detail));
+            transfers.lifecycle(ServerLifecycleEvent.newBuilder().setServer(sleeping.toBuilder().setPhase(SERVER_PHASE_READY)).build());
+        }
+        verify(plugin).paused(guest, sleeping);
+        verify(plugin, never()).error(any(), any());
+        verify(guest, never()).sendPluginMessage(any(), anyString(), any());
+        verify(client).startServer(wake);
+        verifyNoMoreInteractions(client);
+    }
+
+    @org.junit.jupiter.api.Test
+    void otherStartFailuresKeepTheirOwnMessage() {
+        Server sleeping = world.toBuilder().setVisibility(Visibility.VISIBILITY_PUBLIC).build();
+        var failure = new NexusRpcException("failed_precondition", "a terminated server cannot be restarted");
+        when(client.startServer(wake)).thenReturn(CompletableFuture.failedFuture(failure));
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.getPlayer(guestId)).thenReturn(guest);
+            transfers.join(guest, sleeping, () -> {});
+        }
+        verify(plugin, never()).paused(any(), any());
+        verify(plugin).error(eq(guest), any());
+    }
 }

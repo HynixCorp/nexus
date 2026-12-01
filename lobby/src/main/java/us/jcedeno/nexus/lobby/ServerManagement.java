@@ -3,7 +3,6 @@ package us.jcedeno.nexus.lobby;
 import static us.jcedeno.nexus.proto.v1.ServerPhase.*;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -37,8 +36,11 @@ final class ServerManagement {
                 return;
             }
             Runnable reopen = () -> open(player, id, back);
-            screen.tile("summary", 13, ui.gameIcon(server.getGameType(), Material.GRASS_BLOCK),
-                ui.text(player, "server.name", "server", server.getDisplayName()), plugin.directory.lore(player, server, true), null);
+            screen.tile("summary", 13, plugin.directory.serverIcon(server), plugin.directory.serverTitle(player, server),
+                plugin.directory.lore(player, server, true), null);
+            if (PlanPause.marks(server)) {
+                screen.action("paused", 4, Material.EMERALD, "server.paused.options", () -> plugin.paused(player, server));
+            }
             screen.action("join", 20, Material.ENDER_PEARL, "server.join", () -> plugin.transfers.join(player, server, reopen));
             String address = plugin.transfers.address(server);
             if (!address.isBlank()) screen.action("address", 21, Material.NAME_TAG, "server.address", () ->
@@ -50,12 +52,12 @@ final class ServerManagement {
             if (server.getPhase() == SERVER_PHASE_HIBERNATED || server.getPhase() == SERVER_PHASE_FAILED) {
                 screen.action("start", 22, Material.LIME_DYE, "server.start", () -> execute(player, screen, () ->
                     plugin.backend.rpc().startServer(StartServerRequest.newBuilder().setActorUuid(LobbyPlayers.id(player))
-                        .setId(id).setReason("lobby-manager-start").build()), reopen, false));
+                        .setId(id).setReason("lobby-manager-start").build()), reopen, false, server));
             } else if (server.getPhase() == SERVER_PHASE_READY || server.getPhase() == SERVER_PHASE_STARTING) {
                 screen.action("stop", 22, Material.RED_DYE, server.getKind() == ServerKind.SERVER_KIND_PERSISTENT
                     ? "server.stop" : "server.end", () -> execute(player, screen, () ->
                     plugin.backend.rpc().stopServer(StopServerRequest.newBuilder().setActorUuid(LobbyPlayers.id(player))
-                        .setId(id).setReason("lobby-manager-stop").build()), reopen, delegated));
+                        .setId(id).setReason("lobby-manager-stop").build()), reopen, delegated, server));
             }
             screen.action("visibility", 29, Material.SPYGLASS, "server.visibility", () -> visibility(player, server, reopen, delegated),
                 "visibility", ui.visibility(player, server.getVisibility()));
@@ -66,7 +68,7 @@ final class ServerManagement {
             screen.action("settings", 23, Material.COMPARATOR, "server.settings",
                 () -> plugin.forms.settings(player, server, screen, reopen));
             screen.action("members", 24, Material.PLAYER_HEAD, "server.members", () -> members(player, server, reopen, 0));
-            screen.action("domain", 31, Material.MAP, "server.domain", () -> domain(player, server, reopen));
+            screen.action("domain", 31, Material.MAP, "server.domain", () -> domains(player, server, reopen));
             screen.action("delete", 33, Material.TNT, "server.delete", () -> delete(player, server, reopen, back));
         });
     }
@@ -88,22 +90,59 @@ final class ServerManagement {
             }, back);
     }
 
-    private void domain(Player player, Server server, Runnable back) {
+    /** Verified custom domains, the claim rules, and the entry point for claiming or renewing a hostname. */
+    private void domains(Player player, Server server, Runnable back) {
+        String hours = Integer.toString(leaseHours());
+        ui.open(player, ui.screen(player, "domains", back, screen -> {
+            List<String> verified = DirectoryQuery.slice(
+                CustomDomains.verified(server, plugin.transfers.address(server)), 0, LobbyUi.GRID.size());
+            screen.tile("rules", 4, Material.CLOCK, ui.text(player, "manage.domain.rules"), List.of(
+                ui.text(player, "manage.domain.rule.lease", "hours", hours), ui.text(player, "manage.domain.rule.challenge"),
+                ui.text(player, "manage.domain.rule.recheck"), ui.text(player, "manage.domain.rule.plan")), null);
+            if (verified.isEmpty()) screen.notice(Material.MAP, "manage.domain.none");
+            for (int i = 0; i < verified.size(); i++) {
+                String host = verified.get(i);
+                screen.put(LobbyUi.GRID.get(i), "domain", Material.FILLED_MAP, ui.text(player, "manage.domain.active", "host", host),
+                    List.of(ui.text(player, "manage.domain.active-help")), () -> copy(player, "server.copy", host));
+            }
+            screen.action("add", 53, Material.LIME_DYE, "manage.domain.add", () -> claim(player, server, back));
+        }));
+    }
+
+    private void claim(Player player, Server server, Runnable back) {
+        Runnable reopen = () -> domains(player, server, back);
         ui.textDialog(player, "manage.domain", "", 253, value -> {
-            String host = value.strip().toLowerCase(Locale.ROOT).replaceFirst("\\.$", "");
-            if (!host.matches("(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")) {
+            var host = CustomDomains.normalize(value);
+            if (host.isEmpty()) {
                 ui.say(player, "manage.domain.invalid");
-                domain(player, server, back);
+                claim(player, server, back);
                 return;
             }
-            if (!plugin.mutate(player, () -> plugin.backend.rpc().addCustomDomain(AddCustomDomainRequest.newBuilder()
-                .setActorUuid(LobbyPlayers.id(player)).setId(server.getId()).setHostname(host).build()), records -> {
-                    ui.say(player, "manage.domain.instructions", "host", host);
-                    copy(player, "manage.domain.txt", records.getVerificationToken(), "host", "_nexus-verify." + host);
-                    copy(player, "manage.domain.cname", records.getCnameTarget(), "host", host);
-                }, error -> plugin.error(player, error))) return;
-            back.run();
-        }, back);
+            plugin.mutate(player, () -> plugin.backend.rpc().addCustomDomain(AddCustomDomainRequest.newBuilder()
+                .setActorUuid(LobbyPlayers.id(player)).setId(server.getId()).setHostname(host.get()).build()),
+                records -> claimed(player, server, host.get(), records), error -> plugin.error(player, error));
+            reopen.run();
+        }, reopen);
+    }
+
+    /**
+     * Shows the DNS records and what the claim means. The reply is the same for a first claim, a renewal and
+     * a challenge against another server's hostname, so the lease and the challenge rule are always stated.
+     */
+    private void claimed(Player player, Server server, String host, AddCustomDomainResponse records) {
+        if (CustomDomains.routed(server, host)) {
+            ui.say(player, "manage.domain.verified", "host", host);
+            return;
+        }
+        ui.say(player, "manage.domain.instructions", "host", host);
+        copy(player, "manage.domain.txt", records.getVerificationToken(), "host", "_nexus-verify." + host);
+        copy(player, "manage.domain.cname", records.getCnameTarget(), "host", host);
+        ui.say(player, "manage.domain.lease", "host", host, "hours", Integer.toString(leaseHours()));
+        ui.say(player, "manage.domain.challenge", "host", host);
+    }
+
+    private int leaseHours() {
+        return CustomDomains.leaseHours(plugin.getConfig().getLong("domains.lease-hours", CustomDomains.DEFAULT_LEASE_HOURS));
     }
 
     private void members(Player player, Server server, Runnable back, int page) {
@@ -219,11 +258,19 @@ final class ServerManagement {
     }
 
     private <T> void execute(Player player, LobbyUi.Screen screen, Supplier<CompletableFuture<T>> call, Runnable back,
-                             boolean delegated) {
+                             boolean delegated, Server server) {
         plugin.mutate(player, call, result -> {
             ui.say(player, "server.saved");
             if (screen.active()) back.run();
-        }, error -> managementError(player, error, delegated));
+        }, error -> {
+            if (PlanPause.refused(error, server)) {
+                plugin.paused(player, server);
+                // The pause mark may be newer than this screen.
+                if (screen.active()) back.run();
+            } else {
+                managementError(player, error, delegated);
+            }
+        });
     }
 
     private void managementError(Player player, Throwable failure, boolean delegated) {

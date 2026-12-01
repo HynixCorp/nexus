@@ -27,12 +27,44 @@ and rankings require the network services.
 | Game Selector | Choose a game and mode, watch an official match, or host a custom game. Party leaders queue the roster together. |
 | Server Browser | Browse public worlds and custom games by player count, creation date or name. Filter by game, search names or join a public or unlisted server by invite ID. |
 | Create Server | Choose a template and enter a name, visibility, region and the options supplied by the template. Watch startup and join when ready. |
-| My Servers | See your role (owner, admin or member), join, and copy an address or share an invite ID. Owners can manage membership, promote or demote existing members on persistent worlds, edit template settings and manage domains or deletion. Owners and admins see lifecycle, visibility and MOTD actions. |
+| My Servers | See your role (owner, admin or member), join, and copy an address or share an invite ID. Owners can manage membership, promote or demote existing members on persistent worlds, edit template settings and manage domains or deletion. Owners and admins see lifecycle, visibility and MOTD actions. A server paused by the plan limit carries a **PAUSED** badge. |
 | Profile & Stats | View per-game stats, rankings, current plan and server quota. The hosting plan menu can link to an upgrade page. |
 | Lobby Selector and Party | Switch lobby instances, invite someone by username, accept an invite and view or leave the party. |
 
 Closing the progress menu leaves its automatic transfer active. Use **Cancel transfer** or
 `/lobby cancel` to stay in the lobby. Use the leave-queue item or `/lobby leavequeue` to cancel a ticket.
+
+## Paused servers
+
+After a plan downgrade the control plane keeps the servers the plan no longer covers, hibernates them and
+tags them `over-quota` ([plan changes](controlplane.md#plan-changes)). The lobby reads that tag.
+
+- In **My Servers** and **Server Browser** a paused server shows a **PAUSED** badge after its name and a
+  barrier icon. Its owner reads "Paused: over your plan's limit — upgrade or free a slot" in place of the
+  sleeping status. Everyone else reads that the owner's plan is the limit. The raw tag is left out of the
+  tag line. Override the icon with `icons.server-paused` in `menus.yml`.
+- Joining or starting a paused server still asks the control plane, because an upgrade or a freed slot
+  clears the pause on the next start. When `StartServer` answers `failed_precondition` for the plan, the
+  owner gets a message with a clickable link to `plans.upgrade-url`, or a pointer to **Profile & Stats →
+  Hosting plans** when no link is configured. Other players are told to ask the owner.
+- The manage screen of a paused server adds a tile that repeats this explanation. Nothing is deleted
+  while a server is paused.
+
+## Custom domains
+
+**My Servers → Custom domains** lists the server's verified custom domains, states the claim rules and
+opens the hostname prompt. Submitting a hostname calls `AddCustomDomain` and prints the TXT and CNAME
+records as copyable chat lines, followed by the lease and the challenge rule:
+
+- An unverified claim holds the hostname for `domains.lease-hours` (72, matching the control plane).
+  Requesting the records again renews it.
+- When another server already holds the hostname, the same records act as a challenge. DNS decides
+  which server keeps the name ([leases](controlplane.md#custom-domain-leases)).
+- A hostname that is already verified for this server is reported as verified.
+
+`AddCustomDomainResponse` carries only the token and the CNAME target, so the lobby cannot tell a first
+claim from a renewal or a challenge and always states both rules. A server lists a hostname only while
+it is verified and routed, so pending claims and domains blocked by the plan limit are not listed.
 
 ## Sign in to the web dashboard
 
@@ -48,7 +80,8 @@ Edit the files under `plugins/NexusLobby/` and run `/lobby reload`. The shipped 
 
 - `config.yml` controls the spawn, protection movement settings, launch pads, display positions, transfer
   timeout, refresh intervals, region choices, and plan details. Set `play-domain` to your network's
-  wildcard domain and `plans.upgrade-url` to your HTTPS plans page. Set `link.dashboard-url` to the
+  wildcard domain and `plans.upgrade-url` to the dashboard's HTTPS plans page (usually `/plans`). The
+  link appears under Hosting plans and when a paused server cannot start. Set `link.dashboard-url` to the
   dashboard's HTTPS sign-in page (usually `/login`) and use `link.cooldown-seconds` to adjust the
   local cooldown after a failed request.
 - `menus.yml` controls hotbar items and slots, game names and modes, icon overrides, and sounds.
@@ -102,3 +135,8 @@ a multi-select with a nonempty template default restores that default on templat
 ## Promotion candidates
 
 - Move the lobby's small `LinkCodeClient` into `platform/client` when another trusted issuer needs it.
+- `PlanPause` (the `over-quota` tag and the refused-start check) would serve the survival plugin's
+  `/server` menu from `platform/paper-core`.
+- `AddCustomDomainResponse` could report whether the reply is a challenge and when the lease ends, and
+  `Server` could list pending and plan-blocked claims. The lobby and the dashboard would then show the
+  state of each claim.
