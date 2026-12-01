@@ -1,0 +1,29 @@
+game:
+  mode: solo
+hungergames:
+  # random chooses a fresh seed each boot. A signed 64-bit integer reproduces a map.
+  seed: random
+  radius: 150
+  pedestals: 24
+  min-players: 4
+  houses: 10
+  trees: 160
+  chunks-per-batch: 3
+  lobby-countdown: 30
+  pedestal-countdown: 10
+  early-leave: teleport
+  grace-seconds: 45
+  refill-seconds: 240
+  feast-seconds: 360
+  feast-warning: 45
+  deathmatch-players: 4
+  deathmatch-seconds: 720
+  border-shrink-seconds: 120
+  final-diameter: 5
+  final-seconds: 60
+  recycle-seconds: 15
+  sponsor:
+    earn-interval: 10
+    points-per-interval: 1
+    point-cap: 20
+    cooldown-seconds: 45
