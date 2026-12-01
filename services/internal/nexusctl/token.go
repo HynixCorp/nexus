@@ -2,6 +2,7 @@ package nexusctl
 
 import (
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -17,7 +18,7 @@ import (
 )
 
 func runMint(c command, args []string, opts *options, out io.Writer) error {
-	keyPath := c.flags.String("key", "", "Ed25519 PKCS#8 PEM private key file (required)")
+	keyPath := c.flags.String("key", "", "Ed25519 private key file (PKCS#8 PEM or base64, required)")
 	role := c.flags.String("role", "", "admin, proxy, server, or lobby (required)")
 	id := c.flags.String("id", "", "subject name or ID (required)")
 	ttl := c.flags.Duration("ttl", time.Hour, "token lifetime")
@@ -34,6 +35,7 @@ func runMint(c command, args []string, opts *options, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	defer clear(data)
 	token, err := mint(data, *role, *id, *ttl, time.Now())
 	if err != nil {
 		return err
@@ -47,7 +49,7 @@ func runMint(c command, args []string, opts *options, out io.Writer) error {
 	return err
 }
 
-func mint(keyPEM []byte, role, id string, ttl time.Duration, now time.Time) (string, error) {
+func mint(keyData []byte, role, id string, ttl time.Duration, now time.Time) (string, error) {
 	switch role {
 	case "admin", "proxy", "server", "lobby":
 	default:
@@ -62,19 +64,11 @@ func mint(keyPEM []byte, role, id string, ttl time.Duration, now time.Time) (str
 		return "", errors.New("-ttl must be at least one second")
 	}
 
-	block, rest := pem.Decode(keyPEM)
-	if block == nil || block.Type != "PRIVATE KEY" || len(strings.TrimSpace(string(rest))) > 0 {
-		return "", errors.New("expected one PKCS#8 PEM private key")
-	}
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	key, err := platform.ParseEd25519Private(keyData)
 	if err != nil {
-		return "", fmt.Errorf("parse PKCS#8 private key: %w", err)
+		return "", fmt.Errorf("read signing key: %w", err)
 	}
-	key, ok := parsed.(ed25519.PrivateKey)
-	if !ok {
-		return "", errors.New("private key is not Ed25519")
-	}
-
+	defer clear(key)
 	subjectRole := role
 	if role == "lobby" {
 		subjectRole = "server"
@@ -82,4 +76,34 @@ func mint(keyPEM []byte, role, id string, ttl time.Duration, now time.Time) (str
 	return platform.SignToken(key, platform.Claims{
 		Subject: subjectRole + ":" + id, Role: role, IssuedAt: now.Unix(), ExpiresAt: now.Add(ttl).Unix(),
 	})
+}
+
+func runKeygen(c command, args []string) error {
+	path := c.flags.String("out", "", "new private key file (required)")
+	if err := parse(c, args, 0); err != nil {
+		return err
+	}
+	if *path == "" {
+		return errors.New("-out is required")
+	}
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return err
+	}
+	defer clear(key)
+	data, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return err
+	}
+	defer clear(data)
+	file, err := os.OpenFile(*path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	err = pem.Encode(file, &pem.Block{Type: "PRIVATE KEY", Bytes: data})
+	err = errors.Join(err, file.Close())
+	if err != nil {
+		return errors.Join(err, os.Remove(*path))
+	}
+	return nil
 }

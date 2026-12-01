@@ -10,6 +10,8 @@ import (
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -126,5 +128,34 @@ func TestMint(t *testing.T) {
 				t.Fatal("unexpectedly minted a token")
 			}
 		})
+	}
+}
+
+func TestKeygen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "key.pem")
+	args := []string{"tokens", "keygen", "-out", path}
+	var stdout, stderr bytes.Buffer
+	if err := Run(t.Context(), args, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("private key permissions = %04o", info.Mode().Perm())
+	}
+	if stdout.Len() != 0 {
+		t.Fatal("keygen wrote to stdout")
+	}
+	if err := Run(t.Context(), args, &stdout, &stderr); err == nil {
+		t.Fatal("keygen overwrote existing key")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := platform.ParseEd25519Private(data); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -23,7 +23,7 @@ Commands:
   servers list|get|create|start|stop|delete|resolve
   templates list
   queues [list]
-  tokens mint
+  tokens mint|keygen
 
 Use <command> -h for command options. Put options before positional arguments.
 Global options (also accepted on individual commands):
@@ -102,8 +102,11 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		_, err := io.WriteString(stdout, usage)
 		return err
 	}
-	if name == "tokens mint" {
+	switch name {
+	case "tokens mint":
 		return helpOrError(runMint(newCommand(name, "", &opts, stderr), args, &opts, stdout))
+	case "tokens keygen":
+		return helpOrError(runKeygen(newCommand(name, "", &opts, stderr), args))
 	}
 	c, prepare := apiCommand(name, &opts, stderr)
 	if prepare == nil {
