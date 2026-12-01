@@ -79,12 +79,18 @@ type Transaction interface {
 	Enqueue(context.Context, Event) error
 }
 
+// activePunishment retains the authority needed to evaluate a shared-IP match.
+type activePunishment struct {
+	*v1.Punishment
+	issuer rank
+}
+
 // Store isolates durable moderation data and transactional event delivery.
 type Store interface {
 	Transact(context.Context, func(Transaction) error) error
 	ObserveIP(context.Context, string, string, time.Time) error
 	PruneIP(context.Context, time.Time) error
-	Active(context.Context, string, string, string, time.Time) ([]*v1.Punishment, error)
+	Active(context.Context, string, string, string, time.Time) ([]activePunishment, error)
 	History(context.Context, string, Page) ([]*v1.Punishment, error)
 	Alts(context.Context, string, time.Time, int) ([]string, error)
 	Reports(context.Context, string, v1.ReportState, Page) ([]*v1.Report, error)

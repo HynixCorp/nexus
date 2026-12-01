@@ -172,18 +172,18 @@ func (s *MemoryStore) PruneIP(_ context.Context, before time.Time) error {
 	return nil
 }
 
-func (s *MemoryStore) Active(_ context.Context, player, hash, server string, now time.Time) ([]*v1.Punishment, error) {
+func (s *MemoryStore) Active(_ context.Context, player, hash, server string, now time.Time) ([]activePunishment, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var found []*v1.Punishment
+	var found []activePunishment
 	for _, record := range s.punishments {
 		p := record.record
 		if (p.PlayerUuid == player || hash != "" && record.hash == hash) &&
 			(server == "" || p.ServerId == "" || p.ServerId == server) && active(p, now) {
-			found = append(found, proto.CloneOf(p))
+			found = append(found, activePunishment{proto.CloneOf(p), record.issuer})
 		}
 	}
-	sortPunishments(found)
+	slices.SortFunc(found, func(a, b activePunishment) int { return strings.Compare(b.Id, a.Id) })
 	return found, nil
 }
 

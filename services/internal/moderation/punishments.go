@@ -156,12 +156,30 @@ func (s *service) GetActivePunishments(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, err
 	}
-	if !staff(claims) {
-		for i, p := range found {
-			found[i] = notice(p)
+	var applicable []*v1.Punishment
+	var target rank
+	var ranked bool
+	for _, match := range found {
+		if player != "" && match.PlayerUuid != player {
+			// Only collateral IP matches depend on the connecting player's current rank.
+			if !ranked {
+				target, err = s.playerRank(ctx, player)
+				if err != nil {
+					return nil, err
+				}
+				ranked = true
+			}
+			if target >= match.issuer {
+				continue
+			}
 		}
+		p := match.Punishment
+		if !staff(claims) {
+			p = notice(p)
+		}
+		applicable = append(applicable, p)
 	}
-	return connect.NewResponse(&v1.GetActivePunishmentsResponse{Punishments: found}), nil
+	return connect.NewResponse(&v1.GetActivePunishmentsResponse{Punishments: applicable}), nil
 }
 
 func (s *service) History(ctx context.Context, req *connect.Request[v1.HistoryRequest]) (*connect.Response[v1.HistoryResponse], error) {

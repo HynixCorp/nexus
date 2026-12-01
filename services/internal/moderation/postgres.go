@@ -94,11 +94,15 @@ func (s postgresTx) Revoke(ctx context.Context, sel Selection, actor, reason str
 	return found, err
 }
 
-func (s *PostgresStore) Active(ctx context.Context, player, hash, server string, now time.Time) ([]*v1.Punishment, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+punishmentColumns+` FROM moderation_punishments
+func (s *PostgresStore) Active(ctx context.Context, player, hash, server string, now time.Time) ([]activePunishment, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+punishmentColumns+`, issuer_rank FROM moderation_punishments
 		WHERE `+activePredicate+` AND (player_uuid=NULLIF($1,'')::uuid OR ip_hash=NULLIF($2,''))
 		  AND ($3='' OR server_id='' OR server_id=$3) ORDER BY id DESC`, player, hash, server, now)
-	return collect(rows, err, scanPunishment)
+	return collect(rows, err, func(row pgx.CollectableRow) (activePunishment, error) {
+		var issuer int16
+		p, err := readPunishment(row, &issuer)
+		return activePunishment{p, rank(issuer)}, err
+	})
 }
 
 func (s *PostgresStore) History(ctx context.Context, player string, page Page) ([]*v1.Punishment, error) {

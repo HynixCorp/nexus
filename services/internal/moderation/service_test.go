@@ -453,6 +453,48 @@ func TestStaffChatPublishesAndAuditsThroughPublicHandler(t *testing.T) {
 	require.True(t, ok)
 }
 
+func TestSharedIPBanEnforcement(t *testing.T) {
+	eachStore(t, func(t *testing.T, store Store) {
+		f := newFixture(t, store)
+		proxy := f.token(t, "proxy", "proxy:edge")
+		issue := func(token string) string {
+			result, err := f.client.IssuePunishment(f.ctx, bearer(&v1.IssuePunishmentRequest{
+				PlayerUuid: player, Kind: v1.PunishmentKind_PUNISHMENT_KIND_BAN, IpHash: digest, Reason: "conduct",
+			}, token))
+			require.NoError(t, err)
+			return result.Msg.Punishment.Id
+		}
+		check := func(id string, expected ...string) {
+			result, err := f.client.GetActivePunishments(f.ctx, bearer(&v1.GetActivePunishmentsRequest{
+				PlayerUuid: id, IpHash: digest, ObserveIp: true,
+			}, proxy))
+			require.NoError(t, err)
+			var ids []string
+			for _, p := range result.Msg.Punishments {
+				ids = append(ids, p.Id)
+			}
+			require.ElementsMatch(t, expected, ids)
+		}
+		f.profiles.set(alt, "admin")
+		check(alt) // Already observed when the moderator issues the ban.
+		modBan := issue(f.token(t, "moderator", "alice"))
+		check(alt)
+		check(staff1) // Equal rank, first sighting after issue.
+		f.profiles.set(alt)
+		check(alt, modBan)
+		opBan := issue(f.token(t, "admin", "admin:root"))
+		f.profiles.set(alt, "admin")
+		check(alt, opBan)
+		f.profiles.set(player, "admin")
+		check(player, modBan, opBan) // Direct UUID bans remain in force until revoked.
+		f.profiles.set(alt, "broken")
+		_, err := f.client.GetActivePunishments(f.ctx, bearer(&v1.GetActivePunishmentsRequest{
+			PlayerUuid: alt, IpHash: digest,
+		}, proxy))
+		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	})
+}
+
 func TestStaffHierarchy(t *testing.T) { eachStore(t, hierarchyContracts) }
 
 func hierarchyContracts(t *testing.T, store Store) {
