@@ -39,8 +39,10 @@ func newS3Store(ctx context.Context, cfg Config) (*s3Store, error) {
 			return nil, fmt.Errorf("invalid NEXUS_S3_ENDPOINT")
 		}
 	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = 30 * time.Second
 	awsCfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.S3Region),
-		awsconfig.WithHTTPClient(&http.Client{Timeout: 2 * time.Minute}),
+		awsconfig.WithHTTPClient(&http.Client{Transport: transport}),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("configure S3: %w", err)
@@ -59,6 +61,8 @@ func newS3Store(ctx context.Context, cfg Config) (*s3Store, error) {
 			o.PartSizeBytes = 8 << 20
 			o.MultipartUploadThreshold = 8 << 20
 			o.Concurrency = 2
+			o.FailTimeout = 3 * time.Second
+			o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
 		}),
 	}, nil
 }

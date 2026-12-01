@@ -18,8 +18,9 @@ import (
 )
 
 const (
-	minecraftPort = 25565
-	defaultGrace  = 600
+	minecraftPort  = 25565
+	snapshotGrace  = 600
+	ephemeralGrace = 30
 )
 
 // Config describes a single Paper instance and its runtime dependencies.
@@ -103,7 +104,10 @@ func readConfig(env func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("invalid NEXUS_SNAPSHOT_PREFIX")
 	}
 
-	backupSeconds, graceSeconds, maxPlayers := 0, defaultGrace, 20
+	backupSeconds, graceSeconds, maxPlayers := 0, ephemeralGrace, 20
+	if cfg.Snapshot {
+		graceSeconds = snapshotGrace
+	}
 	for _, setting := range []struct {
 		key      string
 		min, max int
