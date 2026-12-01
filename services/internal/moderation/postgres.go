@@ -137,7 +137,7 @@ const reportColumns = `id::text, reporter_uuid::text, target_uuid::text, categor
 func (s postgresTx) InsertReport(ctx context.Context, r *v1.Report) error {
 	_, err := s.Exec(ctx, `INSERT INTO moderation_reports
 		(id,reporter_uuid,target_uuid,category,message,server_id,chat_context,state,created_at)
-		VALUES ($1::text::uuid,$2::text::uuid,$3::text::uuid,$4,$5,$6,$7,$8,$9)`, r.Id, r.ReporterUuid, r.TargetUuid, int32(r.Category), r.Message,
+		VALUES ($1::text::uuid,$2::text::uuid,$3::text::uuid,$4,$5,$6,COALESCE($7,'[]'::jsonb),$8,$9)`, r.Id, r.ReporterUuid, r.TargetUuid, int32(r.Category), r.Message,
 		r.ServerId, r.ChatContext, int32(r.State), r.CreatedAt.AsTime())
 	return err
 }

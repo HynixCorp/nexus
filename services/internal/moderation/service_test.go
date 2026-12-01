@@ -331,6 +331,16 @@ func storeContracts(t *testing.T, store Store) {
 		require.NoError(t, err)
 		require.Len(t, list.Msg.Reports, 1)
 		require.True(t, proto.Equal(req.ChatContext[0], list.Msg.Reports[0].ChatContext[0]))
+
+		req.ChatContext = nil
+		withoutContext, err := f.client.CreateReport(f.ctx, bearer(req, lobby))
+		require.NoError(t, err)
+		adminResolved, err := f.client.ResolveReport(f.ctx, bearer(&v1.ResolveReportRequest{
+			ReportId: withoutContext.Msg.Report.Id, Resolution: "handled by admin",
+		}, admin))
+		require.NoError(t, err)
+		require.Empty(t, adminResolved.Msg.Report.ChatContext)
+		require.Equal(t, v1.ReportState_REPORT_STATE_RESOLVED, adminResolved.Msg.Report.State)
 	})
 
 	t.Run("committed events survive failed sends and carry only public fields", func(t *testing.T) {
@@ -359,7 +369,7 @@ func storeContracts(t *testing.T, store Store) {
 				break
 			}
 		}
-		require.Equal(t, 7, len(subjects))
+		require.Len(t, subjects, 8)
 		require.True(t, revoked)
 		require.True(t, slices.Contains(subjects, SubjectReport))
 	})
