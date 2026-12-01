@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import us.jcedeno.nexus.client.ConnectTransport;
+import us.jcedeno.nexus.client.ControlPlaneAccess;
 import us.jcedeno.nexus.proto.v1.CreateLinkCodeRequest;
 import us.jcedeno.nexus.proto.v1.CreateLinkCodeResponse;
 import us.jcedeno.nexus.proto.v1.PlayerRef;
@@ -28,11 +29,13 @@ final class LinkCodeClient implements AutoCloseable {
         transport = new ConnectTransport(endpoint, token, Duration.ofSeconds(5));
     }
 
+    /**
+     * A client for the lobby's control-plane identity, or {@code null} when it has none: neither a bearer token
+     * nor the pod agent's loopback relay, which signs requests with the lobby's current token.
+     */
     static LinkCodeClient fromEnvironment(Map<String, String> environment) {
-        String token = environment.getOrDefault("NEXUS_TOKEN", "");
-        if (token.isBlank()) return null;
-        String endpoint = environment.getOrDefault("NEXUS_CONTROLPLANE_URL", "");
-        return new LinkCodeClient(URI.create(endpoint.isBlank() ? "http://127.0.0.1:8080" : endpoint), token);
+        var access = ControlPlaneAccess.fromEnvironment(environment);
+        return access.authorized() ? new LinkCodeClient(access.url(), access.token()) : null;
     }
 
     CompletableFuture<Code> create(PlayerRef player) {

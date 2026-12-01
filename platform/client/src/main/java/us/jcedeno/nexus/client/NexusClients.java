@@ -7,7 +7,7 @@ import java.util.Map;
 public record NexusClients(ControlPlaneClient controlPlane, AgentClient agent, NexusEvents events) implements AutoCloseable {
     private static final String DEFAULT_AGENT = "http://127.0.0.1:9100";
 
-    /** Reads URLs and the bearer token from the process environment. */
+    /** Reads URLs and the bearer token from the process environment. See {@link ControlPlaneAccess}. */
     public static NexusClients fromEnvironment() {
         return fromEnvironment(System.getenv());
     }
@@ -17,8 +17,8 @@ public record NexusClients(ControlPlaneClient controlPlane, AgentClient agent, N
      * Absent URLs default to the local control plane, agent and NATS ports.
      */
     public static NexusClients fromEnvironment(Map<String, String> environment) {
-        var control = new HttpControlPlaneClient(URI.create(value(environment, "NEXUS_CONTROLPLANE_URL", "http://127.0.0.1:8080")),
-            environment.get("NEXUS_TOKEN"));
+        var access = ControlPlaneAccess.fromEnvironment(environment);
+        var control = new HttpControlPlaneClient(access.url(), access.token());
         try {
             var agent = new HttpAgentClient(URI.create(agentUrl(environment)));
             try {

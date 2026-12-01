@@ -15,6 +15,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.client.AgentClient;
+import us.jcedeno.nexus.client.ControlPlaneAccess;
 import us.jcedeno.nexus.client.ControlPlaneClient;
 import us.jcedeno.nexus.client.HttpAgentClient;
 import us.jcedeno.nexus.client.HttpControlPlaneClient;
@@ -218,7 +219,9 @@ public final class NexusCorePlugin extends JavaPlugin {
             if (controlPlane == null) {
                 String url = platformValue(identity.getControlplaneUrl(), "NEXUS_CONTROLPLANE_URL", "http://127.0.0.1:8080");
                 String token = platformValue(identity.getControlplaneToken(), "NEXUS_TOKEN", "");
-                controlPlane = new HttpControlPlaneClient(URI.create(url), token);
+                // The agent's loopback relay signs requests itself, so no token is sent to it.
+                var access = ControlPlaneAccess.of(URI.create(url), token, environment);
+                controlPlane = new HttpControlPlaneClient(access.url(), access.token());
             }
             return controlPlane;
         }

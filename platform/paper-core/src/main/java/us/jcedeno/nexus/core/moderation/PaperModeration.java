@@ -10,7 +10,6 @@ import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -32,6 +31,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.client.ConnectTransport;
+import us.jcedeno.nexus.client.ControlPlaneAccess;
 import us.jcedeno.nexus.client.NexusEvents;
 import us.jcedeno.nexus.core.command.CommandSupport;
 import us.jcedeno.nexus.core.gui.Menu;
@@ -94,8 +94,9 @@ public final class PaperModeration implements Listener, AutoCloseable {
         failClosed = plugin.getConfig().getBoolean("moderation.mute-fail-closed", false);
         ttl = Duration.ofSeconds(Math.clamp(plugin.getConfig().getInt("moderation.mute-refresh-seconds", 5), 1, 30));
         chat = new ChatHistory(Math.clamp(plugin.getConfig().getInt("moderation.report-chat-lines", 10), 0, 20));
-        transport = new ConnectTransport(URI.create(env.getOrDefault("NEXUS_CONTROLPLANE_URL", "http://127.0.0.1:8080")),
-            env.get("NEXUS_TOKEN"), Duration.ofSeconds(3));
+        // Through the agent's relay the pod's current token is added to each request.
+        var access = ControlPlaneAccess.fromEnvironment(env);
+        transport = new ConnectTransport(access.url(), access.token(), Duration.ofSeconds(3));
     }
 
     private void register() {

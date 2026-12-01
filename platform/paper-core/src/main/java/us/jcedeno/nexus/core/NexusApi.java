@@ -37,8 +37,9 @@ public interface NexusApi {
     Messages messages();
 
     /**
-     * Async client for the control plane. Only available when the server's token permits it
-     * (lobby, proxy). Throws {@link IllegalStateException} in standalone mode.
+     * Async client for the control plane. Calls succeed only as far as the server's credential permits.
+     * Behind the pod agent's loopback relay no token is sent and the agent signs each request
+     * ({@link us.jcedeno.nexus.client.ControlPlaneAccess}). Throws {@link IllegalStateException} in standalone mode.
      */
     us.jcedeno.nexus.client.ControlPlaneClient controlPlane();
 
