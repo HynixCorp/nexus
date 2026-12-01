@@ -6,7 +6,13 @@ online-mode = true
 force-key-authentication = true
 player-info-forwarding-mode = "modern"
 forwarding-secret-file = "forwarding.secret"
-ping-passthrough = "disabled"
+
+[ping-passthrough]
+version = false
+players = false
+description = false
+favicon = false
+modinfo = false
 
 [servers]
 try = []

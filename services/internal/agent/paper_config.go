@@ -41,8 +41,8 @@ func profileFor(kind pb.ServerKind) paperProfile {
 
 func renderPaper(data *os.Root, cfg Config) error {
 	managed := cfg.Identity.ServerId != "" || cfg.VelocitySecret != ""
-	if managed && (strings.TrimSpace(cfg.VelocitySecret) != cfg.VelocitySecret || cfg.VelocitySecret == "") {
-		return fmt.Errorf("NEXUS_VELOCITY_SECRET must be nonempty and have no surrounding whitespace")
+	if managed && (strings.TrimSpace(cfg.VelocitySecret) != cfg.VelocitySecret || cfg.VelocitySecret == "" || strings.ContainsAny(cfg.VelocitySecret, "\r\n")) {
+		return fmt.Errorf("NEXUS_VELOCITY_SECRET must be nonempty, one line, and have no surrounding whitespace")
 	}
 	persistent := cfg.Snapshot || cfg.Identity.Kind == pb.ServerKind_SERVER_KIND_PERSISTENT
 	profile := profileFor(cfg.Identity.Kind)

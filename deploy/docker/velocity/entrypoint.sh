@@ -2,8 +2,13 @@
 set -eu
 
 : "${NEXUS_VELOCITY_SECRET:?Set the same NEXUS_VELOCITY_SECRET on Velocity and Paper}"
+newline='
+'
+carriage_return=$(printf '\r')
 case "$NEXUS_VELOCITY_SECRET" in
-    [[:space:]]*|*[[:space:]]) echo "NEXUS_VELOCITY_SECRET has surrounding whitespace" >&2; exit 1 ;;
+    [[:space:]]*|*[[:space:]]|*"$newline"*|*"$carriage_return"*)
+        echo "NEXUS_VELOCITY_SECRET must be one line without surrounding whitespace" >&2
+        exit 1 ;;
 esac
 
 umask 077

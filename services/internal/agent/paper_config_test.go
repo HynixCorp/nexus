@@ -51,6 +51,15 @@ func TestRenderPaperGolden(t *testing.T) {
 	}
 }
 
+func TestRenderPaperRejectsInvalidForwardingSecret(t *testing.T) {
+	for _, secret := range []string{"", " padded", "padded ", "two\nlines", "two\rlines"} {
+		cfg := Config{Identity: &pb.ServerIdentity{ServerId: "test"}, VelocitySecret: secret}
+		if err := renderPaper(testRoot(t), cfg); err == nil {
+			t.Fatal("accepted an invalid forwarding secret")
+		}
+	}
+}
+
 func TestInstallPluginsReplacesPackagedAndRetainsThirdParty(t *testing.T) {
 	data, packaged := testRoot(t), testRoot(t)
 	testWrite(t, packaged, "nexus-core.jar", "new core")
