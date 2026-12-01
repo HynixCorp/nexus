@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -59,6 +60,77 @@ func TestEmptyRetirementWaitsForAdmission(t *testing.T) {
 				t.Fatal(live.Annotations)
 			}
 			fetch(t, c, key, &pod)
+		})
+	}
+}
+
+func TestSnapshotRecycle(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		restart bool
+		desired api.DesiredState
+	}{
+		{"hibernate", false, api.DesiredRunning},
+		{"restart", true, api.DesiredRunning},
+		{"explicit sleep wins", true, api.DesiredHibernated},
+		{"explicit delete wins", true, api.DesiredTerminated},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, tpl := objects()
+			s.Spec.Kind = api.KindPersistent
+			s.Spec.Persistence.Mode = api.PersistenceSnapshot
+			s.Spec.Lifecycle.DesiredState = api.DesiredRunning
+			c := fakeAPI(t, s, tpl, writerSecret(s))
+			key := client.ObjectKeyFromObject(s)
+			now := time.Unix(5000, 0)
+			r := &ServerReconciler{Client: c, PodConfig: testConfig, Now: func() time.Time { return now }}
+			step(t, r, key)
+			var pod core.Pod
+			fetch(t, c, key, &pod)
+			pod.UID = "original"
+			pod.Spec.NodeName = "worker"
+			if err := c.Update(t.Context(), &pod); err != nil {
+				t.Fatal(err)
+			}
+			editServer(t, c, key, func(s *api.MinecraftServer) {
+				s.Spec.Lifecycle.DesiredState = tc.desired
+				s.Annotations[api.AnnotationShutdownRequested] = "true"
+				if tc.restart {
+					s.Annotations[restartOnRecycle] = "true"
+				}
+			})
+			step(t, r, key)
+			step(t, r, key)
+			now = now.Add(time.Minute)
+			step(t, r, key)
+			fetch(t, c, key, s)
+			id := s.Annotations[api.AnnotationRetirementID]
+			if id == "" || s.Annotations[api.AnnotationSaveRequest] != id {
+				t.Fatal(s.Annotations)
+			}
+			r.Manifest = func(context.Context, string, string) (api.SnapshotRef, error) {
+				return api.SnapshotRef{Key: "saved", Kind: "final", RetirementID: id, PodUID: "original"}, nil
+			}
+			step(t, r, key)
+			step(t, r, key)
+			step(t, r, key)
+			if tc.desired == api.DesiredTerminated {
+				assertPhase(t, c, key, api.PhaseTerminated)
+				return
+			}
+			if !tc.restart || tc.desired == api.DesiredHibernated {
+				s = assertPhase(t, c, key, api.PhaseHibernated)
+				if s.Spec.Lifecycle.DesiredState != api.DesiredHibernated {
+					t.Fatal(s.Spec.Lifecycle)
+				}
+				editServer(t, c, key, func(s *api.MinecraftServer) { s.Spec.Lifecycle.DesiredState = api.DesiredRunning })
+				step(t, r, key)
+			}
+			s = assertPhase(t, c, key, api.PhasePending)
+			fetch(t, c, key, &pod)
+			if pod.UID == "original" || s.Annotations[api.AnnotationShutdownRequested] != "" || s.Status.LastSnapshot.Key != "saved" {
+				t.Fatal("replacement", pod.UID, s.Annotations, s.Status.LastSnapshot)
+			}
 		})
 	}
 }

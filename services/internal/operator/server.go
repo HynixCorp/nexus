@@ -30,6 +30,7 @@ const (
 	terminalRetention    = time.Minute
 	policyStop           = domain + "policy-stop"
 	stableInterval       = 5 * time.Minute
+	restartOnRecycle     = domain + "restart-on-recycle"
 	lifetimeWaitForEmpty = domain + "lifetime-wait-for-empty"
 	hardLifetimeSuffix   = ":hard-lifetime"
 	fleetScaleDown       = domain + "fleet-scale-down"
@@ -175,12 +176,16 @@ func (x *serverRun) reconcile() (ctrl.Result, error) {
 		return x.finishRetirement(r)
 	}
 	desired := s.Spec.Lifecycle.DesiredState
-	if s.Annotations[api.AnnotationShutdownRequested] == "true" || (p != nil && p.Status.Phase == core.PodSucceeded && desired != api.DesiredHibernated) {
-		if desired != api.DesiredTerminated {
-			return x.setDesired(api.DesiredTerminated)
-		}
-	}
 	stopping := desired == api.DesiredHibernated || desired == api.DesiredTerminated
+	if !stopping && p != nil && (s.Annotations[api.AnnotationShutdownRequested] == "true" || p.Status.Phase == core.PodSucceeded) {
+		if isSnapshot(p) {
+			if s.Annotations[restartOnRecycle] == "true" {
+				return x.beginRetirement(false)
+			}
+			return x.setDesired(api.DesiredHibernated)
+		}
+		return x.setDesired(api.DesiredTerminated)
+	}
 	if stopping && p == nil {
 		if desired == api.DesiredHibernated {
 			if s.Status.Phase != api.PhaseHibernated || s.Status.LastSnapshot == nil {
@@ -457,7 +462,7 @@ func (x *serverRun) desiredPod() (*core.Pod, error) {
 }
 func (x *serverRun) boot() (ctrl.Result, error) {
 	s := x.server
-	for _, k := range []string{api.AnnotationDrainRequested, api.AnnotationPlayers, api.AnnotationAgentState, api.AnnotationGameState} {
+	for _, k := range []string{api.AnnotationDrainRequested, api.AnnotationPlayers, api.AnnotationAgentState, api.AnnotationGameState, api.AnnotationShutdownRequested} {
 		if _, ok := s.Annotations[k]; ok {
 			return x.edit(clearRun)
 		}
