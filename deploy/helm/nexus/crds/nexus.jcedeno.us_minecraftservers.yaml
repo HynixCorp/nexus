@@ -496,6 +496,12 @@ spec:
                 properties:
                   key:
                     type: string
+                  kind:
+                    type: string
+                  pod_uid:
+                    type: string
+                  retirement_id:
+                    type: string
                   sha256:
                     type: string
                   sizeBytes:

@@ -58,7 +58,8 @@ type PersistenceSpec struct {
 	// S3 key prefix, default "servers/<serverID>/".
 	SnapshotPrefix string `json:"snapshotPrefix,omitempty"`
 	// Periodic backup while running (0 = only on hibernate).
-	BackupIntervalSeconds int32 `json:"backupIntervalSeconds,omitempty"`
+	BackupIntervalSeconds    int32 `json:"backupIntervalSeconds,omitempty"`
+	BackupIntervalSecondsSet bool  `json:"-"`
 	// +kubebuilder:default=5
 	RetainSnapshots int32 `json:"retainSnapshots,omitempty"`
 }
@@ -67,9 +68,11 @@ type LifecycleSpec struct {
 	// +kubebuilder:default=Running
 	DesiredState DesiredState `json:"desiredState,omitempty"`
 	// Hibernate (Snapshot) or terminate (Ephemeral) after this many seconds with zero players. 0 = never.
-	IdleTimeoutSeconds int32 `json:"idleTimeoutSeconds,omitempty"`
+	IdleTimeoutSeconds    int32 `json:"idleTimeoutSeconds,omitempty"`
+	IdleTimeoutSecondsSet bool  `json:"-"`
 	// Hard cap on a single run (custom games). 0 = unlimited.
-	MaxLifetimeSeconds int32 `json:"maxLifetimeSeconds,omitempty"`
+	MaxLifetimeSeconds    int32 `json:"maxLifetimeSeconds,omitempty"`
+	MaxLifetimeSecondsSet bool  `json:"-"`
 	// Allow a server-list ping (resolved by hostname) to wake this server.
 	WakeOnPing bool `json:"wakeOnPing,omitempty"`
 }
@@ -110,10 +113,13 @@ type MinecraftServerSpec struct {
 }
 
 type SnapshotRef struct {
-	Key       string      `json:"key,omitempty"`
-	SizeBytes int64       `json:"sizeBytes,omitempty"`
-	SHA256    string      `json:"sha256,omitempty"`
-	Time      metav1.Time `json:"time,omitempty"`
+	RetirementID string      `json:"retirement_id,omitempty"`
+	PodUID       string      `json:"pod_uid,omitempty"`
+	Kind         string      `json:"kind,omitempty"`
+	Key          string      `json:"key,omitempty"`
+	SizeBytes    int64       `json:"sizeBytes,omitempty"`
+	SHA256       string      `json:"sha256,omitempty"`
+	Time         metav1.Time `json:"time,omitempty"`
 }
 
 // MinecraftServerStatus is the observed state.
