@@ -521,6 +521,9 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 // DeleteServer retires the runtime and deletes the server after the operator removes its pod.
 func (s *Service) DeleteServer(ctx context.Context, req *connect.Request[v1.DeleteServerRequest]) (*connect.Response[v1.DeleteServerResponse], error) {
 	msg := req.Msg
+	if !validLabel(msg.Id) {
+		return nil, invalid("id must be a server DNS label")
+	}
 	player, err := actor(ctx, msg.ActorUuid)
 	if err != nil {
 		return nil, err

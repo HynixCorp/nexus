@@ -105,7 +105,10 @@ func reserveSlug(tx transaction, playDomain, explicit, displayName, serverID str
 			return "", err
 		}
 		if !exists {
-			return candidate, nil
+			exists, err = tx.slugInUse(candidate)
+			if err != nil || !exists {
+				return candidate, err
+			}
 		}
 		if explicit != "" {
 			return "", rpcError(connect.CodeAlreadyExists, "slug is already in use")
@@ -169,6 +172,9 @@ func saveServer(tx transaction, record serverRecord) error {
 }
 
 func readServer(tx transaction, id string) (serverRecord, error) {
+	if !validLabel(id) {
+		return serverRecord{}, invalid("id must be a server DNS label")
+	}
 	record, found, err := get[serverRecord](tx, servers, id)
 	if err != nil {
 		return record, err

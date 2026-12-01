@@ -47,7 +47,7 @@ func (s *Service) ListTemplates(ctx context.Context, req *connect.Request[v1.Lis
 				}
 				if !t.PlayerCreatable || plan.Rank < required.Rank ||
 					t.DefaultResources.MemoryMb > plan.MaxMemoryMB ||
-					cr.Spec.Persistence.Mode == api.PersistenceSnapshot && !plan.Persistent {
+					(cr.Spec.Kind == api.KindPersistent || cr.Spec.Persistence.Mode == api.PersistenceSnapshot) && !plan.Persistent {
 					continue
 				}
 			}

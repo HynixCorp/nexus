@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/InfinityZ25/nexus/services/migrations"
 	"github.com/jackc/pgx/v5"
@@ -57,6 +58,7 @@ type transaction interface {
 	put(table, row) error
 	remove(table, string) error
 	leaders(game, key string, limit int) ([]statScore, error)
+	slugInUse(string) (bool, error)
 }
 
 func get[T any](tx transaction, name table, id string) (T, bool, error) {
@@ -143,7 +145,11 @@ func (s *postgresStore) transact(ctx context.Context, opts pgx.TxOptions, run fu
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(context.WithoutCancel(ctx))
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		_ = tx.Rollback(cleanup)
+	}()
 	if err := run(postgresTx{ctx: ctx, tx: tx}); err != nil {
 		return err
 	}
@@ -175,7 +181,11 @@ func (s postgresTx) scan(name table, group string) ([]row, error) {
 		query += " WHERE group_id=$1"
 		args = append(args, group)
 	}
-	rows, err := s.tx.Query(s.ctx, query+" ORDER BY id", args...)
+	query += " ORDER BY id"
+	if name == outbox {
+		query += " LIMIT 256"
+	}
+	rows, err := s.tx.Query(s.ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -232,20 +242,20 @@ func (s *memoryStore) transact(ctx context.Context, write bool, run func(transac
 		return ctx.Err()
 	case <-s.lock:
 	}
-	defer func() { s.lock <- struct{}{} }()
 	data := s.data
-	if write {
-		data = maps.Clone(data)
+	if !write {
+		s.lock <- struct{}{}
+		return run(memoryTx{data: data, readOnly: true})
 	}
-	if err := run(memoryTx{data: data, readOnly: !write, copied: make(map[table]bool)}); err != nil {
+	defer func() { s.lock <- struct{}{} }()
+	data = maps.Clone(data)
+	if err := run(memoryTx{data: data, copied: make(map[table]bool)}); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if write {
-		s.data = data
-	}
+	s.data = data
 	return nil
 }
 
@@ -277,6 +287,9 @@ func (s memoryTx) scan(name table, group string) ([]row, error) {
 		result = append(result, r)
 	}
 	slices.SortFunc(result, func(a, b row) int { return cmp.Compare(a.id, b.id) })
+	if name == outbox {
+		result = result[:min(256, len(result))]
+	}
 	return result, nil
 }
 
@@ -345,4 +358,20 @@ func (s memoryTx) leaders(game, key string, limit int) ([]statScore, error) {
 		return cmp.Or(cmp.Compare(b.value, a.value), cmp.Compare(a.player, b.player))
 	})
 	return entries[:min(limit, len(entries))], nil
+}
+
+func (s postgresTx) slugInUse(slug string) (bool, error) {
+	var exists bool
+	err := s.tx.QueryRow(s.ctx, `SELECT EXISTS (
+		SELECT 1 FROM servers WHERE document->'server'->>'slug' = $1 AND document->'server'->>'slug' <> ''
+	)`, slug).Scan(&exists)
+	return exists, err
+}
+
+func (s memoryTx) slugInUse(slug string) (bool, error) {
+	all, err := scan[serverRecord](s, servers, "")
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(all, func(r record[serverRecord]) bool { return r.value.Server.Slug == slug }), nil
 }

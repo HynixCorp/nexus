@@ -27,8 +27,8 @@ func parseConfig(args []string) (config, error) {
 	fs.StringVar(&cfg.apiAddr, "addr", platform.Env("NEXUS_CONTROLPLANE_ADDR", ":8080"), "Connect and probe listen address")
 	fs.StringVar(&cfg.metricsAddr, "metrics-addr", platform.Env("NEXUS_METRICS_ADDR", ":9090"), "Prometheus listen address")
 	fs.StringVar(&cfg.store, "store", platform.Env("NEXUS_STORE", "postgres"), "metadata store (postgres or memory)")
-	fs.StringVar(&cfg.database, "database-url", platform.Env("NEXUS_DATABASE_URL", ""), "PostgreSQL DSN")
-	fs.StringVar(&cfg.nats, "nats-url", platform.Env("NEXUS_NATS_URL", "nats://localhost:4222"), "JetStream-enabled NATS URL")
+	fs.StringVar(&cfg.database, "database-url", "", "PostgreSQL DSN (default from NEXUS_DATABASE_URL)")
+	fs.StringVar(&cfg.nats, "nats-url", "", "JetStream-enabled NATS URL (default from NEXUS_NATS_URL)")
 	fs.StringVar(&cfg.Namespace, "namespace", platform.Env("NEXUS_NAMESPACE", platform.Env("POD_NAMESPACE", cfg.Namespace)), "Kubernetes resource namespace")
 	fs.StringVar(&cfg.PlayDomain, "play-domain", platform.Env("NEXUS_PLAY_DOMAIN", cfg.PlayDomain), "wildcard routing base domain")
 	fs.StringVar(&cfg.kubeconfig, "kubeconfig", platform.Env("KUBECONFIG", ""), "optional kubeconfig path")
@@ -54,6 +54,14 @@ func parseConfig(args []string) (config, error) {
 	}
 	if fs.NArg() != 0 {
 		return cfg, errors.New("unexpected positional arguments")
+	}
+	configured := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) { configured[f.Name] = true })
+	if !configured["database-url"] {
+		cfg.database = platform.Env("NEXUS_DATABASE_URL", "")
+	}
+	if !configured["nats-url"] {
+		cfg.nats = platform.Env("NEXUS_NATS_URL", "nats://localhost:4222")
 	}
 	for _, d := range durations {
 		value, err := time.ParseDuration(*d.input)

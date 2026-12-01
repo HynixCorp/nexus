@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -283,7 +284,18 @@ func (s *Service) Enqueue(ctx context.Context, req *connect.Request[v1.EnqueueRe
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&v1.EnqueueResponse{TicketId: t.id, Position: position}), nil
+	estimate := s.config.DefaultBootTime
+	if live, err := s.liveServers(ctx); err == nil && s.matches.hasCapacity(key, roster, live) {
+		estimate = time.Second
+	}
+	seconds := int32(min(math.MaxInt32, math.Ceil(min(estimate, s.config.TicketTimeout).Seconds())))
+	return connect.NewResponse(&v1.EnqueueResponse{TicketId: t.id, Position: position, EstimatedWaitSeconds: seconds}), nil
+}
+
+func (m *matchmaker) hasCapacity(key queueKey, roster []*v1.PlayerRef, live []LiveServer) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return selectServer(key, roster, live, m.reservations) != nil
 }
 
 // Dequeue removes a waiting ticket for every member of its roster.
@@ -590,7 +602,7 @@ func (s *Service) setDemand(ctx context.Context, fleet *api.ServerFleet, demand 
 	} else {
 		updated.Annotations[annotation] = value
 	}
-	err := s.kube.Patch(ctx, updated, client.MergeFromWithOptions(fleet, client.MergeFromWithOptimisticLock{}))
+	err := s.kube.Patch(ctx, updated, client.MergeFrom(fleet))
 	if kerrors.IsNotFound(err) {
 		return nil
 	}

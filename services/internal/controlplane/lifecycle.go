@@ -263,7 +263,7 @@ func (s *Service) flushEvents(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	for _, event := range events[:min(256, len(events))] {
+	for _, event := range events {
 		if err := s.bus.Publish(ctx, event.value.Subject, event.value.Payload); err != nil {
 			return err
 		}
@@ -370,13 +370,14 @@ func (s *Service) retryObservation(ctx context.Context, kind, id string, run fun
 
 func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) error {
 	changed := false
+	var newHostname string
 	err := s.store.Write(ctx, func(tx transaction) error {
 		record, found, err := get[serverRecord](tx, servers, cr.Name)
 		if err != nil {
 			return err
 		}
 		if found && record.KubeUID != "" && record.KubeUID != string(cr.UID) ||
-			found && previouslyObserved(cr.ResourceVersion, record.KubeVersion) ||
+			found && record.Server.Slug != "" && previouslyObserved(cr.ResourceVersion, record.KubeVersion) ||
 			!found && cr.Annotations[managedAnnotation] == "true" {
 			return nil
 		}
@@ -390,6 +391,14 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 			}
 		}
 		server := record.Server
+		if server.Slug == "" {
+			slug, err := reserveSlug(tx, s.config.PlayDomain, "", cr.Name, newServerID())
+			if err != nil {
+				return err
+			}
+			server.Slug = slug
+			newHostname = slug + "." + s.config.PlayDomain
+		}
 		if !record.Managed {
 			if err := projectServerSpec(tx, server, cr); err != nil {
 				return err
@@ -421,8 +430,13 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 		if err := saveServer(tx, record); err != nil {
 			return err
 		}
+		if newHostname != "" {
+			if err := put(tx, hostnames, newHostname, server.Id, hostnameRecord{Dedicated: true, Verified: true}); err != nil {
+				return err
+			}
+		}
 		changed = true
-		if found && previous == server.Phase {
+		if found && previous == server.Phase && newHostname == "" {
 			return nil
 		}
 		response, err := hydrateServer(tx, record)
@@ -432,11 +446,13 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 		change := "phase_changed"
 		if !found {
 			change = "created"
+		} else if previous == server.Phase {
+			change = "updated"
 		}
 		return s.queueLifecycle(tx, response, previous, change)
 	})
 	if changed && err == nil {
-		s.hostCache.invalidate(cr.Name)
+		s.hostCache.invalidate(cr.Name, newHostname)
 	}
 	return err
 }

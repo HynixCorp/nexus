@@ -64,7 +64,11 @@ func ConnectNATS(url, name string) (*nats.Conn, error) {
 
 // OpenPostgres opens and verifies a pgx connection pool.
 func OpenPostgres(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, url)
+	config, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, errors.New("invalid PostgreSQL connection configuration")
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}

@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"flag"
 	"fmt"
@@ -69,7 +70,7 @@ func run(args []string, log *slog.Logger) error {
 	}
 	conn, err := platform.ConnectNATS(cfg.nats, "nexus-controlplane")
 	if err != nil {
-		return fmt.Errorf("connect to NATS: %w", err)
+		return errors.New("could not connect to NATS with the configured URL")
 	}
 	defer conn.Close()
 	bus, err := cp.NewNATSBus(init, conn, log)
@@ -112,7 +113,7 @@ func kubernetes(cfg config) (client.Client, cache.Cache, error) {
 	return kube, catalog, err
 }
 
-func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.Cache, bus *cp.NATSBus, key []byte, log *slog.Logger) error {
+func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.Cache, bus *cp.NATSBus, key ed25519.PublicKey, log *slog.Logger) error {
 	group, ctx := errgroup.WithContext(ctx)
 	templateInformer, err := catalog.GetInformer(ctx, &api.ServerTemplate{}, cache.BlockUntilSynced(false))
 	if err != nil {
@@ -156,7 +157,7 @@ func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.C
 	group.Go(func() error { return bus.Run(ctx, service) })
 	httpAPI := &http.Server{
 		Addr: cfg.apiAddr, Handler: service.Handler(key, synced.Load),
-		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute,
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: time.Minute,
 		Protocols: new(http.Protocols),
 	}
 	httpAPI.Protocols.SetHTTP1(true)

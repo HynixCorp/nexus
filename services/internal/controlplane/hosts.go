@@ -290,7 +290,19 @@ func (s *Service) AddCustomDomain(ctx context.Context, req *connect.Request[v1.A
 		if server.Slug == "" || server.Phase == terminated {
 			return rpcError(connect.CodeFailedPrecondition, "server has no active dedicated hostname")
 		}
-		target = server.Slug + "." + s.config.PlayDomain
+		routes, err := scan[hostnameRecord](tx, hostnames, server.Id)
+		if err != nil {
+			return err
+		}
+		for _, route := range routes {
+			if route.value.Dedicated {
+				target = route.id
+				break
+			}
+		}
+		if target == "" {
+			return rpcError(connect.CodeFailedPrecondition, "server has no dedicated hostname")
+		}
 		row, found, err := tx.get(hostnames, host)
 		if err != nil {
 			return err

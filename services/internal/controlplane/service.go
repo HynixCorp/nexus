@@ -99,7 +99,7 @@ func init() { prometheus.MustRegister(rpcCalls, rpcDuration) }
 // Handler mounts the authenticated Connect services and HTTP health probes.
 func (s *Service) Handler(publicKey ed25519.PublicKey, synced func() bool) http.Handler {
 	mux := http.NewServeMux()
-	options := connect.WithInterceptors(s.interceptor(publicKey))
+	options := connect.WithOptions(connect.WithInterceptors(s.interceptor(publicKey)), connect.WithReadMaxBytes(1<<20))
 	mux.Handle(nexusv1connect.NewServerServiceHandler(s, options))
 	mux.Handle(nexusv1connect.NewTemplateServiceHandler(s, options))
 	mux.Handle(nexusv1connect.NewPlayerServiceHandler(s, options))
@@ -169,7 +169,9 @@ func (s *Service) interceptor(publicKey ed25519.PublicKey) connect.UnaryIntercep
 			if !procedureAllowed(claims, procedure, req.Any()) {
 				return nil, rpcError(connect.CodePermissionDenied, "service role cannot perform this action")
 			}
-			return next(context.WithValue(ctx, identityKey{}, claims), req)
+			request, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			return next(context.WithValue(request, identityKey{}, claims), req)
 		}
 	}
 }
@@ -189,8 +191,17 @@ func procedureAllowed(claims platform.Claims, procedure string, message any) boo
 	case nexusv1connect.PlayerServiceGetProfileProcedure, nexusv1connect.PlayerServiceGetStatsProcedure,
 		nexusv1connect.PlayerServiceLeaderboardProcedure, nexusv1connect.MatchmakingServiceGetQueuesProcedure:
 		return claims.Role == "lobby" || claims.Role == "proxy" || claims.Role == "server"
-	default:
+	case nexusv1connect.ServerServiceCreateServerProcedure, nexusv1connect.ServerServiceListServersProcedure,
+		nexusv1connect.ServerServiceUpdateServerProcedure, nexusv1connect.ServerServiceStartServerProcedure,
+		nexusv1connect.ServerServiceStopServerProcedure, nexusv1connect.ServerServiceDeleteServerProcedure,
+		nexusv1connect.ServerServiceAddCustomDomainProcedure, nexusv1connect.TemplateServiceListTemplatesProcedure,
+		nexusv1connect.MatchmakingServiceEnqueueProcedure, nexusv1connect.MatchmakingServiceDequeueProcedure,
+		nexusv1connect.MatchmakingServiceGetTicketProcedure, nexusv1connect.PlayerServiceGetPartyProcedure,
+		nexusv1connect.PlayerServiceInviteToPartyProcedure, nexusv1connect.PlayerServiceAcceptPartyInviteProcedure,
+		nexusv1connect.PlayerServiceLeavePartyProcedure:
 		return claims.Role == "lobby" || claims.Role == "proxy"
+	default:
+		return false
 	}
 }
 

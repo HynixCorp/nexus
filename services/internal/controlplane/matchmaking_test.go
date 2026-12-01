@@ -1,0 +1,229 @@
+package controlplane
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	"google.golang.org/protobuf/proto"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+func heartbeat(id, fleet, region string, ready bool, state v1.GameState, online, slots int) LiveServer {
+	players := make([]*v1.PlayerRef, online)
+	for i := range players {
+		players[i] = &v1.PlayerRef{Uuid: id + string(rune('a'+i))}
+	}
+	return LiveServer{Ready: ready, Event: &v1.ServerHeartbeatEvent{
+		ServerId: id, Fleet: fleet, Region: region, Kind: v1.ServerKind_SERVER_KIND_MINIGAME, GameType: "skywars",
+		Address:   &v1.Address{Host: "10.1.0.1", Port: 25565},
+		Heartbeat: &v1.InstanceHeartbeat{Players: players, MaxPlayers: 8, OpenSlots: int32(slots), GameState: state},
+	}}
+}
+
+const waiting = v1.GameState_GAME_STATE_WAITING
+const starting = v1.GameState_GAME_STATE_STARTING
+const inGame = v1.GameState_GAME_STATE_IN_GAME
+
+func TestSelectServer(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	fleet := "skywars-doubles"
+	roster := []*v1.PlayerRef{{Uuid: ownerID}, {Uuid: friendID}}
+	tests := []struct {
+		name, region, want string
+		servers            []LiveServer
+		reservations       map[string]map[string]time.Time
+	}{
+		{"packs the fullest server", "", "fuller", []LiveServer{
+			heartbeat("empty", fleet, "", true, waiting, 0, 8),
+			heartbeat("fuller", fleet, "", true, starting, 5, 3),
+		}, nil},
+		{"skips insufficient party slots", "", "available", []LiveServer{
+			heartbeat("near-full", fleet, "", true, waiting, 7, 1),
+			heartbeat("available", fleet, "", true, waiting, 4, 4),
+		}, nil},
+		{"skips wrong phase game state and fleet", "", "available", []LiveServer{
+			heartbeat("not-ready", fleet, "", false, waiting, 4, 4),
+			heartbeat("in-game", fleet, "", true, inGame, 6, 2),
+			heartbeat("wrong-fleet", "skywars-solo", "", true, waiting, 5, 3),
+			heartbeat("available", fleet, "", true, waiting, 1, 7),
+		}, nil},
+		{"prefers region", "east", "local", []LiveServer{
+			heartbeat("far", fleet, "west", true, waiting, 5, 3),
+			heartbeat("local", fleet, "east", true, waiting, 2, 6),
+		}, nil},
+		{"falls back to remote capacity", "east", "far", []LiveServer{
+			heartbeat("far", fleet, "west", true, waiting, 5, 3),
+			heartbeat("local", fleet, "east", true, waiting, 7, 1),
+		}, nil},
+		{"subtracts outstanding reservations", "", "", []LiveServer{
+			heartbeat("reserved", fleet, "", true, waiting, 6, 2),
+		}, map[string]map[string]time.Time{"reserved": {otherID: now}}},
+		{"breaks ties by server id", "", "a", []LiveServer{
+			heartbeat("z", fleet, "", true, waiting, 2, 6),
+			heartbeat("a", fleet, "", true, waiting, 2, 6),
+		}, nil},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			chosen := selectServer(queueKey{game: "skywars", mode: "doubles", region: test.region}, roster, test.servers, test.reservations)
+			if chosen.GetServerId() != test.want {
+				t.Fatalf("chosen %q, want %q", chosen.GetServerId(), test.want)
+			}
+		})
+	}
+}
+
+func TestReservationsFollowHeartbeatsAndExpire(t *testing.T) {
+	t.Parallel()
+	m := newMatchmaker(time.Minute, 10*time.Second)
+	now := time.Now()
+	key := queueKey{game: "skywars", mode: "doubles"}
+	first, _, err := m.enqueue(key, []*v1.PlayerRef{{Uuid: ownerID}}, now)
+	must(t, err)
+	second, _, err := m.enqueue(key, []*v1.PlayerRef{{Uuid: friendID}, {Uuid: otherID}}, now)
+	must(t, err)
+	live := []LiveServer{heartbeat("game", key.fleet(), "", true, waiting, 6, 2)}
+	assigned := m.claim(first, live, now)
+	if assigned == nil {
+		t.Fatal("expected initial assignment")
+	}
+	m.finish(first, assigned, true, now)
+	if m.claim(second, live, now) != nil {
+		t.Fatal("stale heartbeat caused overbooking")
+	}
+
+	fresh := heartbeat("game", key.fleet(), "", true, waiting, 5, 2)
+	fresh.Event.Heartbeat.Players = append(fresh.Event.Heartbeat.Players, &v1.PlayerRef{Uuid: ownerID})
+	live = []LiveServer{fresh}
+	m.current(now.Add(time.Second), live)
+	assigned = m.claim(second, live, now.Add(time.Second))
+	if assigned == nil {
+		t.Fatal("fresh heartbeat should account for the joined player")
+	}
+	m.finish(second, assigned, false, now.Add(time.Second))
+	if assigned := m.claim(second, live, now.Add(2*time.Second)); assigned == nil {
+		t.Fatal("failed publication should release capacity")
+	} else {
+		m.finish(second, assigned, true, now.Add(2*time.Second))
+	}
+	m.current(now.Add(13*time.Second), live)
+	if len(m.reservations) != 0 {
+		t.Fatalf("unused reservations remain after expiry: %v", m.reservations)
+	}
+}
+
+func skywars() (*api.ServerTemplate, *api.ServerFleet) {
+	template := &api.ServerTemplate{
+		ObjectMeta: metav1.ObjectMeta{Name: "skywars", Namespace: "nexus"},
+		Spec:       api.ServerTemplateSpec{Kind: api.KindMinigame, GameType: "skywars", Image: "nexus:dev", MaxPlayers: 8},
+	}
+	fleet := &api.ServerFleet{
+		ObjectMeta: metav1.ObjectMeta{Name: "skywars-solo", Namespace: "nexus"},
+		Spec:       api.ServerFleetSpec{TemplateRef: "skywars", MaxReplicas: 3, Buffer: 1},
+	}
+	return template, fleet
+}
+
+func TestMatchmakingPartyTicketAndFleetDemand(t *testing.T) {
+	t.Parallel()
+	template, fleet := skywars()
+	s, bus := testService(t, template, fleet)
+	request := &v1.EnqueueRequest{GameType: "skywars", Players: []*v1.PlayerRef{
+		{Uuid: ownerID, Name: "Leader"}, {Uuid: friendID, Name: "Friend"},
+	}}
+	_, err := s.Enqueue(lobby(t), connect.NewRequest(request))
+	code(t, err, connect.CodePermissionDenied)
+	invite, err := s.InviteToParty(lobby(t), connect.NewRequest(&v1.InviteToPartyRequest{
+		LeaderUuid: ownerID, Invitee: &v1.PlayerRef{Uuid: friendID, Name: "Friend"},
+	}))
+	must(t, err)
+	_, err = s.AcceptPartyInvite(lobby(t), connect.NewRequest(&v1.AcceptPartyInviteRequest{
+		PlayerUuid: friendID, PartyId: invite.Msg.Party.Id,
+	}))
+	must(t, err)
+	queued, err := s.Enqueue(lobby(t), connect.NewRequest(request))
+	must(t, err)
+	duplicate, err := s.Enqueue(lobby(t), connect.NewRequest(request))
+	must(t, err)
+	if queued.Msg.TicketId != duplicate.Msg.TicketId || duplicate.Msg.Position != 1 {
+		t.Fatalf("duplicate enqueue issued a new ticket: %v / %v", queued.Msg, duplicate.Msg)
+	}
+	ticket, err := s.GetTicket(lobby(t), connect.NewRequest(&v1.GetTicketRequest{PlayerUuid: friendID}))
+	must(t, err)
+	if ticket.Msg.TicketId != queued.Msg.TicketId || ticket.Msg.Mode != "solo" {
+		t.Fatalf("party member didn't share ticket: %v", ticket.Msg)
+	}
+	status, err := s.GetQueues(lobby(t), connect.NewRequest(&v1.GetQueuesRequest{}))
+	must(t, err)
+	if len(status.Msg.Queues) != 1 || status.Msg.Queues[0].PlayersQueued != 2 {
+		t.Fatalf("unexpected queue counts: %v", status.Msg)
+	}
+	must(t, s.reconcileDemand(t.Context()))
+	must(t, s.kube.Get(t.Context(), client.ObjectKeyFromObject(fleet), fleet))
+	if fleet.Annotations[api.AnnotationFleetDemand] != "1" {
+		t.Fatalf("expected demand for one server, got %v", fleet.Annotations)
+	}
+	instance := &api.MinecraftServer{
+		ObjectMeta: metav1.ObjectMeta{Name: "skywars-1", Namespace: "nexus"},
+		Spec:       api.MinecraftServerSpec{ServerID: "skywars-1", Kind: api.KindMinigame, Fleet: fleet.Name, TemplateRef: template.Name, GameType: "skywars"},
+	}
+	host := instance.Name + "." + s.config.PlayDomain
+	if reply := resolve(t, s, host, "", false, false); reply.Server != nil {
+		t.Fatalf("fleet member resolved before creation: %v", reply)
+	}
+	must(t, s.kube.Create(t.Context(), instance))
+	phase(t, s, instance.Name, api.MinecraftServerStatus{Phase: api.PhaseReady, PodIP: "10.1.0.1", Port: 25565})
+	if reply := resolve(t, s, host, "", false, false); reply.Server.GetId() != instance.Name {
+		t.Fatalf("fleet member did not get a dedicated hostname: %v", reply)
+	}
+	bus.live = []LiveServer{heartbeat(instance.Name, fleet.Name, "", false, waiting, 0, 8)}
+	live, err := s.liveServers(t.Context())
+	must(t, err)
+	must(t, s.assignTickets(t.Context(), live))
+	if len(bus.events) != 1 || bus.events[0].Subject != assignmentSubject {
+		t.Fatalf("expected one assignment event, got %v", bus.events)
+	}
+	var assignment v1.PlayerAssignmentEvent
+	must(t, proto.Unmarshal(bus.events[0].Payload, &assignment))
+	if assignment.ServerId != instance.Name || assignment.TicketId != queued.Msg.TicketId ||
+		!slices.EqualFunc(assignment.Players, request.Players, func(a, b *v1.PlayerRef) bool { return a.Uuid == b.Uuid }) {
+		t.Fatalf("incorrect assignment: %v", &assignment)
+	}
+	must(t, s.reconcileDemand(t.Context()))
+	must(t, s.kube.Get(t.Context(), client.ObjectKeyFromObject(fleet), fleet))
+	if _, found := fleet.Annotations[api.AnnotationFleetDemand]; found {
+		t.Fatalf("fleet demand should clear, got %v", fleet.Annotations)
+	}
+}
+
+func TestDequeueAndTicketTimeout(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	key := queueKey{game: "skywars", mode: "solo"}
+	m := newMatchmaker(time.Minute, 10*time.Second)
+	first, _, err := m.enqueue(key, []*v1.PlayerRef{{Uuid: ownerID}, {Uuid: friendID}}, now)
+	must(t, err)
+	second, pos, err := m.enqueue(key, []*v1.PlayerRef{{Uuid: otherID}}, now)
+	must(t, err)
+	if pos != 2 || first.id == second.id {
+		t.Fatal("tickets have invalid IDs or priority")
+	}
+	if !m.remove(friendID, now) {
+		t.Fatal("could not cancel waiting party")
+	}
+	if active, _ := m.find(ownerID, now); active != nil {
+		t.Fatal("canceling a party member left a partial ticket")
+	}
+	if active, pos := m.find(otherID, now); active != second || pos != 1 {
+		t.Fatal("queue position did not advance")
+	}
+	if active, _ := m.find(otherID, now.Add(time.Minute)); active != nil {
+		t.Fatal("expired ticket still exists")
+	}
+}
