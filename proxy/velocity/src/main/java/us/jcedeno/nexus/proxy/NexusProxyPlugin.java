@@ -47,6 +47,7 @@ public final class NexusProxyPlugin {
     private PlayerLocations locations;
     private volatile HostResolver resolver;
     private Metrics metrics;
+    private ProxyModeration moderation;
     private ScheduledTask maintenance;
     private long lastReconcile;
     private long lastRefresh;
@@ -73,6 +74,10 @@ public final class NexusProxyPlugin {
             online = true;
             subscribe();
             new ProxyCommands(this).register();
+            if (settings.moderation().enabled()) {
+                moderation = new ProxyModeration(this);
+                moderation.start();
+            }
             lastReconcile = System.nanoTime();
             lastRefresh = lastReconcile;
             maintenance = proxy.getScheduler().buildTask(this, this::tick).repeat(Duration.ofSeconds(1)).schedule();
@@ -98,11 +103,13 @@ public final class NexusProxyPlugin {
         var next = ProxySettings.load(dir, System.getenv());
         if (!settings.api().equals(next.api()) || !settings.nats().equals(next.nats())
                 || !settings.id().equals(next.id()) || !settings.token().equals(next.token())
+                || !settings.moderation().sameCredentials(next.moderation())
                 || settings.port() != next.port() || !settings.bind().equals(next.bind())) return false;
         Messages lang = Messages.load(dir);
         resolver = resolver(next);
         messages = lang;
         settings = next;
+        if (moderation != null) moderation.reload(next.moderation());
         reconcile();
         return true;
     }
@@ -418,6 +425,7 @@ public final class NexusProxyPlugin {
         if (wakes != null) wakes.close();
         if (locations != null) locations.close();
         if (registry != null) registry.close();
+        if (moderation != null) moderation.close();
         if (events != null) events.close();
         if (api != null) api.close();
         if (metrics != null) metrics.close();

@@ -16,7 +16,7 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 /** Configuration snapshot. A failed reload leaves the previous snapshot active. */
 record ProxySettings(String id, URI api, String token, String nats, List<String> domains, String fleet,
                      String game, int softCapacity, Duration reconcile, Duration refresh, Duration pingTtl,
-                     Duration loginTtl, Duration wakeTimeout, Duration estimate, String bind, int port) {
+                     Duration loginTtl, Duration wakeTimeout, Duration estimate, String bind, int port, ModerationSettings moderation) {
     Set<String> defaultHosts() { return Set.copyOf(domains); }
 
     static Path install(Path dir, String name) throws IOException {
@@ -60,7 +60,7 @@ record ProxySettings(String id, URI api, String token, String nats, List<String>
                 positive("soft-capacity", value.apply("soft-capacity", "80")), seconds.apply("reconcile-seconds", "30"),
                 refresh, seconds.apply("ping-cache-seconds", "5"), seconds.apply("login-cache-seconds", "2"),
                 seconds.apply("wake-timeout-seconds", "120"), seconds.apply("wake-estimate-seconds", "30"),
-                value.apply("metrics-bind", "0.0.0.0"), port);
+                value.apply("metrics-bind", "0.0.0.0"), port, ModerationSettings.parse(value));
     }
 
     private static int positive(String name, String value) {

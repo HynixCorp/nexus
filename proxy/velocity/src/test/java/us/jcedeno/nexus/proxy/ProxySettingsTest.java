@@ -20,4 +20,20 @@ class ProxySettingsTest {
         assertThat(text.serialize(messages.get("unknown", "host", "<red>world"))).contains("<red>world");
         assertThat(text.serialize(messages.get("rpc-error", "detail", "quota"))).contains("quota");
     }
+
+    @Test void validatesModerationSettingsAndRendersLiteralReasons(@TempDir Path dir) throws Exception {
+        var options = ProxySettings.load(dir, Map.of("NEXUS_MODERATION_ENABLED", "true",
+                "NEXUS_MODERATION_FAIL_CLOSED", "true", "NEXUS_MODERATION_CACHE_SECONDS", "8",
+                "NEXUS_MODERATION_APPEAL_URL", "https://example.test/appeal")).moderation();
+        assertThat(options.enabled()).isTrue();
+        assertThat(options.failClosed()).isTrue();
+        assertThat(options.ttl()).isEqualTo(java.time.Duration.ofSeconds(8));
+        assertThatThrownBy(() -> ProxySettings.load(dir, Map.of("NEXUS_MODERATION_APPEAL_URL", "file:///tmp/secret")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ProxySettings.load(dir, Map.of("NEXUS_MODERATION_IP_KEY", "YQ==")))
+                .isInstanceOf(IllegalArgumentException.class);
+        var text = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+        assertThat(text.serialize(Messages.load(dir).get("moderation-ban", "reason", "<red>literal")))
+                .contains("<red>literal");
+    }
 }
