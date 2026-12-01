@@ -260,6 +260,30 @@ public final class Main {
                     if (fight && hits == 0) throw new IllegalStateException("Winner without observed player melee damage");
                     return found[0].channel() + " " + found[0].text() + (fight ? " · " + hits + " melee hits" : "");
                 }
+                case "absent" -> {
+                    // The witness must not observe the pattern for the whole window, for example chat a mute blocked.
+                    var args = arg.split(" +", 3);
+                    int seconds = Integer.parseInt(args[0]);
+                    Pattern pattern = Pattern.compile(args[2], Pattern.CASE_INSENSITIVE);
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+                    while (System.nanoTime() < deadline) {
+                        var seen = witness.journal.find(cursor, args[1], pattern);
+                        if (seen != null) throw new IllegalStateException("Unexpected " + seen.channel() + " " + seen.text());
+                        connected();
+                        Thread.sleep(50);
+                    }
+                    return "No " + args[1] + " matching " + args[2] + " within " + seconds + " s";
+                }
+                case "pause" -> {
+                    int seconds = Integer.parseInt(arg);
+                    if (seconds < 0 || seconds > 60) throw new IllegalArgumentException("Pause must be 0–60 s");
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+                    while (System.nanoTime() < deadline) {
+                        connected();
+                        Thread.sleep(50);
+                    }
+                    return "Paused " + seconds + " s";
+                }
                 case "shutdown" -> {
                     await(Integer.parseInt(arg), () -> bots.stream().allMatch(b -> b.disconnect != null) && listenerClosed(), false);
                     return "All clients disconnected and endpoint closed";

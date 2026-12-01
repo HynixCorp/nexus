@@ -1,19 +1,39 @@
-# Requires a managed Paper backend, staff permissions and ModerationService.
+# Moderation through Velocity against the control plane's Kubernetes-free development mode.
+# Fixture: NexusBot01 holds the Velocity nexus.moderation.* permissions and the profile role
+# moderator, NexusBot03 has the profile role admin, NexusBot02 is a player. Paper runs NexusCore
+# with a server-scoped workload token (see tools/bots/local.py and docs/testing-e2e.md).
 join 3500
+# Paper /report opens the category menu. Slot 1 is Cheating, filed through CreateReport.
 command report NexusBot02 smoke-test
-wait 12 menu report
+wait 12 menu Report NexusBot02
+slot 1 Cheating
 click 1
-wait 12 any report.*submitted|report.*filed
+wait 12 chat Report submitted
+# Staff hierarchy: a moderator cannot punish an admin, and the admin stays online.
+command ban NexusBot03 rank-check
+wait 12 chat equal or higher staff rank
+actor 3
+absent 3 disconnect .
+# Positive control: unmuted chat reaches the other players.
+actor 2
+chat E2E open probe
+actor 1
+wait 12 chat E2E open probe
+# Mute: Paper refuses the muted player's chat and nobody else receives it.
 command mute NexusBot02 release-smoke
 wait 12 chat Issued mute
 actor 2
+pause 2
 chat E2E muted probe
-wait 12 chat Issued muted
+wait 12 chat You are muted
 actor 1
+absent 3 chat E2E muted probe
+# Kick disconnects through Velocity; the player may rejoin.
 command kick NexusBot02 release-smoke
 actor 2
 wait 12 disconnect release-smoke
 rejoin
+# Ban disconnects, and Velocity refuses the next login.
 actor 1
 command ban NexusBot02 release-ban-check
 actor 2

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Build and exercise one isolated offline Paper instance (plus Velocity for proxy)."""
+"""Build and exercise one isolated offline Paper instance (plus Velocity for proxy and moderation)."""
 import argparse
+import base64
 import fcntl
 from contextlib import ExitStack
 import hashlib
@@ -49,7 +50,17 @@ SETTINGS.update({
     "survival": {}, "survival-moderation": {}, "equipment": {}, "moderation": {},
 })
 # Scenarios whose assertions need more than the default two clients.
-MIN_BOTS = {"spectators": 3, "survival-moderation": 3}
+MIN_BOTS = {"spectators": 3, "survival-moderation": 3, "moderation": 3}
+# Scenarios played through Velocity with NexusProxy and a JetStream broker.
+PROXIED = ("proxy", "moderation")
+# The moderation fixture's identities: the Paper server ID, the proxy ID, and the profile roles
+# set through SetPlayerRoles before the clients join. STAFF also get Velocity's moderation permissions.
+MODERATION_SERVER = "e2e-paper"
+MODERATION_PROXY = "e2e"
+MODERATION_ROLES = {"NexusBot01": "moderator", "NexusBot03": "admin"}
+MODERATION_STAFF = ("NexusBot01",)
+GO_TOOLS = {"controlplane": "./cmd/controlplane", "nexusctl": "./cmd/nexusctl",
+            "moderation-token": "./internal/moderation/cmd/moderation-token"}
 
 
 def runtime(project):
@@ -143,6 +154,94 @@ def plugin(src, dest, fixture):
 
 
 
+def offline_uuid(player):
+    return str(uuid.UUID(bytes=hashlib.md5(f"OfflinePlayer:{player}".encode()).digest(), version=3))
+
+
+def build_go_tools():
+    """Build the control plane and the admin CLIs into the module's build directory."""
+    for name, package in GO_TOOLS.items():
+        subprocess.run(["go", "build", "-o", str(BUILD / "bin" / name), package], cwd=ROOT / "services", check=True)
+
+
+def permissions_plugin(velocity_jar, plugins, work):
+    """Compile the test-only Velocity permission plugin (tools/bots/fixtures) against the server jar."""
+    classes = work / "e2e-permissions"
+    classes.mkdir()
+    source = MODULE / "fixtures/velocity-permissions/E2EPermissions.java"
+    subprocess.run(["javac", "--release", "25", "-proc:none", "-cp", str(velocity_jar), "-d", str(classes), str(source)],
+                   check=True)
+    descriptor = {"id": "nexus-e2e-permissions", "name": "Nexus E2E Permissions", "version": "1.0.0",
+                  "main": "us.jcedeno.nexus.bots.fixture.E2EPermissions", "dependencies": [], "authors": []}
+    with ZipFile(plugins / "nexus-e2e-permissions.jar", "w") as archive:
+        archive.writestr("velocity-plugin.json", json.dumps(descriptor))
+        for compiled in sorted(classes.rglob("*.class")):
+            archive.write(compiled, compiled.relative_to(classes).as_posix())
+
+
+class ControlPlane:
+    """The control plane in its Kubernetes-free development mode, with the credentials the fixture needs."""
+
+    def __init__(self, stack, work, reports, env, nats_url, fixture):
+        self.tools = BUILD / "bin"
+        self.key = work / "jwt.key"
+        # A base64 Ed25519 seed, one of the key formats the control plane accepts.
+        self.key.write_text(base64.b64encode(secrets.token_bytes(32)).decode() + "\n")
+        self.key.chmod(0o600)
+        self.env = {k: v for k, v in env.items() if k != "KUBECONFIG"}
+        self.url = f"http://{HOST}:{port()}"
+        self.log = reports / "controlplane.log"
+        catalog = ROOT / "deploy/helm/nexus/values.yaml"
+        command = [self.tools / "controlplane", "--kube=false", "--store=memory", f"--static-catalog={catalog}",
+                   f"--jwt-private-key-file={self.key}", f"--nats-url={nats_url}", f"--addr={self.url[7:]}",
+                   f"--metrics-addr={HOST}:{port()}", "--namespace=nexus", "--paper-moderation"]
+        self.process = start(stack, command, work, self.log, self.env)
+        deadline = time.monotonic() + 60
+        while not self.ready():
+            if self.process.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError(f"Control plane did not become ready:\n{self.log.read_text(errors='replace')[-4000:]}")
+            time.sleep(.2)
+        fixture["controlplane"] = {"mode": "--kube=false --store=memory",
+                                   "catalog": str(catalog.relative_to(ROOT)), "roles": {}}
+        self.fixture = fixture["controlplane"]
+
+    def ready(self):
+        try:
+            with urllib.request.urlopen(self.url + "/readyz", timeout=2) as response:
+                return response.status == 200
+        except OSError:
+            return False
+
+    def run(self, *command, token=None):
+        env = dict(self.env, NEXUS_TOKEN=token) if token else self.env
+        result = subprocess.run([str(part) for part in command], capture_output=True, text=True, env=env, timeout=60)
+        if result.returncode:
+            raise RuntimeError(f"{command[0].name} failed: {result.stderr.strip() or result.stdout.strip()}")
+        return result.stdout.strip()
+
+    def token(self, role, subject, *extra):
+        return self.run(self.tools / "controlplane", "token", f"--jwt-private-key-file={self.key}", f"--role={role}",
+                        f"--subject={subject}", "--ttl=2h", *extra)
+
+    def staff_token(self, name):
+        return self.run(self.tools / "moderation-token", "-private-key-file", self.key, "-name", name, "-ttl", "2h")
+
+    def set_roles(self, roles):
+        admin = self.token("admin", "admin:e2e-fixture")
+        for player, role in roles.items():
+            self.run(self.tools / "nexusctl", "-url", self.url, "players", "roles", "set", "-reason", "e2e fixture",
+                     offline_uuid(player), role, token=admin)
+            self.fixture["roles"][player] = role
+
+    def verify_log(self):
+        text = self.log.read_text(errors="replace")
+        if "DEVELOPMENT MODE" not in text:
+            raise RuntimeError("The control plane did not log its development-mode warning")
+        errors = [line for line in text.splitlines() if '"level":"ERROR"' in line]
+        if errors:
+            raise RuntimeError("Control plane errors: " + " | ".join(errors[:3]))
+
+
 def verify_plugin_lifecycle(paper_log):
     lines = paper_log.read_text(errors="replace").splitlines()
     for i, line in enumerate(lines):
@@ -154,24 +253,21 @@ def verify_plugin_lifecycle(paper_log):
 def run(name, count, reports, built_plugins, fixture):
     game = {"proxy": "lobby", "equipment": "survival", "survival-moderation": "survival",
             "spectators": "uhc", "uhc-host": "uhc"}.get(name, name)
-    if name == "moderation":
-        reason = ("cmd/controlplane always builds a Kubernetes client, a ServerTemplate/MinecraftServer/ServerFleet "
-                  "informer cache and a Lease, even with --store=memory. Without a cluster it exits with "
-                  "'load Kubernetes configuration: invalid configuration: no configuration has been provided'. "
-                  "See docs/testing-e2e.md, Moderation through the proxy.")
-        (reports / "report.json").write_text(json.dumps({"scenario": name, "status": "SKIP", "tests": [
-            {"action": "report, mute, kick, ban through Velocity", "status": "SKIP", "evidence": reason}]}))
-        print("SKIP", reason)
-        sys.exit(77)
-    module = "lobby" if game == "lobby" else f"games/{game}"
+    proxied, moderated = name in PROXIED, name == "moderation"
+    # Moderation runs NexusCore alone: its /report, mute enforcement and events are the subject.
+    module = None if moderated else "lobby" if game == "lobby" else f"games/{game}"
     if game == "survival":
         module = "servers/survival"
-    tasks = [":tools:bots:installDist", ":platform:paper-core:shadowJar", ":" + module.replace("/", ":") + ":shadowJar"]
-    if name == "proxy":
+    tasks = [":tools:bots:installDist", ":platform:paper-core:shadowJar"]
+    if module:
+        tasks.append(":" + module.replace("/", ":") + ":shadowJar")
+    if proxied:
         tasks.append(":proxy:velocity:shadowJar")
     if built_plugins:
         tasks = [":tools:bots:installDist"]
     subprocess.run([ROOT / "gradlew", "--console=plain", *tasks], cwd=ROOT, check=True)
+    if moderated:
+        build_go_tools()
     report = reports / "report.json"
     with tempfile.TemporaryDirectory(prefix="nexus-e2e-") as temp, ExitStack() as stack:
         work = Path(temp)
@@ -179,14 +275,12 @@ def run(name, count, reports, built_plugins, fixture):
         plugins = paper / "plugins"
         plugins.mkdir(parents=True)
         plugin("platform/paper-core", plugins, fixture)
-        plugin(module, plugins, fixture)
+        if module:
+            plugin(module, plugins, fixture)
         backend = port()
         (paper / "eula.txt").write_text("eula=true\n")
-        whitelist = []
         players = [f"NexusBot{i:02}" for i in range(1, count + 1)]
-        for player in players:
-            digest = hashlib.md5(f"OfflinePlayer:{player}".encode()).digest()
-            whitelist.append({"name": player, "uuid": str(uuid.UUID(bytes=digest, version=3))})
+        whitelist = [{"name": player, "uuid": offline_uuid(player)} for player in players]
         (paper / "whitelist.json").write_text(json.dumps(whitelist))
         (paper / "server.properties").write_text(f"server-ip={HOST}\nserver-port={backend}\nonline-mode=false\n"
             "white-list=true\nenforce-secure-profile=false\nview-distance=4\nsimulation-distance=3\nspawn-protection=0\n"
@@ -207,29 +301,49 @@ def run(name, count, reports, built_plugins, fixture):
             env.update(NEXUS_OWNER_UUID=whitelist[0]["uuid"],
                        NEXUS_SERVER_KIND="PERSISTENT" if game == "survival" else "CUSTOM_GAME")
         secret = secrets.token_hex(24)
-        if name == "proxy":
+        paper_env, proxy_env, control = dict(env), dict(env), None
+        if proxied:
             (paper / "config").mkdir()
             (paper / "config/paper-global.yml").write_text(
                 f"proxies:\n  velocity:\n    enabled: true\n    online-mode: false\n    secret: {secret}\n")
-        jvm = ["java", "-XX:ActiveProcessorCount=2", "-Xms128m"]
-        paper_log = reports / "paper.log"
-        proc = start(stack, [*jvm, "-Xmx950m", f"-DbundlerRepoDir={BUILD / 'paper-libraries'}",
-                            "-jar", runtime("paper"), "--nogui"], paper, paper_log, env, console="stop")
-        wait_for(proc, paper_log, "Done (", 180)
-        endpoint = backend
-        if name == "proxy":
-            proxy = work / "proxy"
-            (proxy / "plugins").mkdir(parents=True)
-            plugin("proxy/velocity", proxy / "plugins", fixture)
             broker = shutil.which("nats-server") or str(BUILD / "bin/nats-server")
             nats_port = port()
             nats_log = reports / "nats.log"
             nats = start(stack, [broker, "-a", HOST, "-p", str(nats_port), "-js", "-sd", str(work / "nats")],
                          work, nats_log, env)
             wait_for(nats, nats_log, "Server is ready", 15)
-            env.update(NEXUS_NATS_URL=f"nats://{HOST}:{nats_port}", NEXUS_METRICS_PORT="0",
-                       NEXUS_CONTROLPLANE_URL=f"http://{HOST}:{port()}")
+            nats_url = f"nats://{HOST}:{nats_port}"
+            # The proxy scenario keeps the control plane offline to exercise the static fallback lobby.
+            proxy_env.update(NEXUS_NATS_URL=nats_url, NEXUS_METRICS_PORT="0",
+                             NEXUS_CONTROLPLANE_URL=f"http://{HOST}:{port()}")
+        if moderated:
+            control = ControlPlane(stack, work, reports, env, nats_url, fixture)
+            control.set_roles(MODERATION_ROLES)
+            subject = f"server:{MODERATION_SERVER}"
+            # Bound like the moderation-only token issued to a managed Paper workload. The development
+            # mode accepts it although no MinecraftServer has that UID.
+            paper_env.update(NEXUS_SERVER_ID=MODERATION_SERVER, NEXUS_CONTROLPLANE_URL=control.url,
+                             NEXUS_TOKEN=control.token("server", subject, f"--server-uid=dev-{MODERATION_SERVER}"),
+                             NEXUS_NATS_URL=nats_url, NEXUS_MODERATION_ENABLED="true",
+                             NEXUS_AGENT_URL=f"http://{HOST}:{port()}")
+            proxy_env.update(NEXUS_CONTROLPLANE_URL=control.url, NEXUS_PROXY_ID=MODERATION_PROXY,
+                             NEXUS_TOKEN=control.token("proxy", f"proxy:{MODERATION_PROXY}"),
+                             NEXUS_MODERATION_ENABLED="true",
+                             NEXUS_MODERATION_STAFF_TOKEN=control.staff_token(f"proxy/{MODERATION_PROXY}"),
+                             E2E_STAFF_PLAYERS=",".join(MODERATION_STAFF))
+        jvm = ["java", "-XX:ActiveProcessorCount=2", "-Xms128m"]
+        paper_log = reports / "paper.log"
+        proc = start(stack, [*jvm, "-Xmx950m", f"-DbundlerRepoDir={BUILD / 'paper-libraries'}",
+                            "-jar", runtime("paper"), "--nogui"], paper, paper_log, paper_env, console="stop")
+        wait_for(proc, paper_log, "Done (", 180)
+        endpoint = backend
+        if proxied:
+            proxy = work / "proxy"
+            (proxy / "plugins").mkdir(parents=True)
+            plugin("proxy/velocity", proxy / "plugins", fixture)
             jar = runtime("velocity")
+            if moderated:
+                permissions_plugin(jar, proxy / "plugins", work)
             endpoint = port()
             with ZipFile(jar) as archive:
                 config = archive.read("default-velocity.toml").decode()
@@ -243,7 +357,7 @@ def run(name, count, reports, built_plugins, fixture):
             (proxy / "velocity.toml").write_text(config)
             (proxy / "forwarding.secret").write_text(secret)
             velocity_log = reports / "velocity.log"
-            velocity = start(stack, [*jvm, "-Xmx256m", "-jar", jar], proxy, velocity_log, env, console="shutdown")
+            velocity = start(stack, [*jvm, "-Xmx256m", "-jar", jar], proxy, velocity_log, proxy_env, console="shutdown")
             wait_for(velocity, velocity_log, "Done (", 75)
         cli = BUILD / "install/bots/bin/bots"
         client_log = reports / "client.log"
@@ -281,7 +395,13 @@ def run(name, count, reports, built_plugins, fixture):
             shutdown = paper_log.read_text(errors="replace").partition("Stopping server")[2]
             if "I/O tasks" not in shutdown or "Exception" in shutdown:
                 raise RuntimeError("Missing or exceptional shutdown sequence: " + shutdown[-2000:])
-        if game not in ("lobby", "survival"):
+        if moderated:
+            control.verify_log()
+            result = json.loads(report.read_text())
+            result["tests"].append({"action": "control plane development mode log check", "status": "PASS",
+                                    "millis": 0, "evidence": "Development-mode warning logged, no ERROR records"})
+            report.write_text(json.dumps(result, indent=2))
+        if game not in ("lobby", "survival", "moderation"):
             started = time.monotonic()
             if proc.wait(timeout=30) != 0:
                 raise RuntimeError("Paper exited abnormally after the match")
@@ -324,11 +444,11 @@ if __name__ == "__main__":
     with (BUILD / "local-e2e.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         report = reports / "report.json"
-        for filename in ("report.json", "paper.log", "client.log", "velocity.log", "nats.log"):
+        for filename in ("report.json", "paper.log", "client.log", "velocity.log", "nats.log", "controlplane.log"):
             (reports / filename).unlink(missing_ok=True)
         fixture = {"paper": "26.3-273", "prebuilt": args.built_plugins, "plugins": {}}
         fixture["teleport"] = args.teleport
-        if args.scenario == "proxy":
+        if args.scenario in PROXIED:
             fixture["velocity"] = "4.3.1-45"
         started = time.monotonic()
         try:

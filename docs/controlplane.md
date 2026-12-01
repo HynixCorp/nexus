@@ -39,6 +39,8 @@ Flags override environment variables. Durations use Go syntax such as `30s` or `
 | `NEXUS_NATS_AUTH_SIGNING_SEED_FILE`, `NEXUS_NATS_AUTH_CURVE_SEED_FILE` | `--nats-signing-seed-file`, `--nats-curve-seed-file` | Account seed trusted as callout issuer and X25519 seed that decrypts the broker's requests. Create both with `controlplane nats-keys <new-directory>` |
 | `NEXUS_NATS_SYSTEM_URL_FILE` or `NEXUS_NATS_SYSTEM_URL` | `--nats-system-url-file` or `--nats-system-url` | Authenticated broker URL for active grant revocation through the NATS system account. Set exactly one in per-server mode |
 | `NEXUS_LOG_LEVEL` | | `info`. Logs use structured JSON |
+| `NEXUS_KUBE` | `--kube` | `true`. `false` starts the [development mode without Kubernetes](#development-mode-without-kubernetes) |
+| `NEXUS_STATIC_CATALOG` | `--static-catalog` | Development mode only. ServerTemplate, MinecraftServer and ServerFleet YAML file or directory |
 
 The PostgreSQL account needs permission to apply the embedded goose migrations on startup. The Kubernetes account needs namespace-scoped read and watch access to MinecraftServers, ServerTemplates, and ServerFleets, plus create, patch, and delete on MinecraftServers and patch on ServerFleets. Credential issuance also needs get, create and patch on Secrets, and get on pods for foreground deletion. The NATS account needs access to the Nexus subjects and permission to provision the KV buckets, streams and stats consumer.
 
@@ -50,6 +52,23 @@ go run ./cmd/controlplane --store=memory --namespace=nexus --play-domain=play.ex
 ```
 
 The memory store uses the same API rules and starts with empty metadata whenever the process restarts. For durable metadata, provide `NEXUS_DATABASE_URL` and omit `--store=memory`.
+
+### Development mode without Kubernetes
+
+`--kube=false` (or `NEXUS_KUBE=false`) runs the control plane as a single disposable process with no cluster. Local fixtures use it, such as the [moderation scenario](testing-e2e.md#moderation-through-the-proxy). It needs a JetStream broker and a signing key.
+
+```sh
+cd services
+go run ./cmd/controlplane --kube=false --store=memory --static-catalog=../deploy/helm/nexus/values.yaml \
+  --jwt-private-key-file=/tmp/nexus-dev.key --nats-url=nats://127.0.0.1:4222 --addr=127.0.0.1:8080 --metrics-addr=127.0.0.1:9090
+```
+
+- **Refused combinations.** The mode requires `--store=memory` and `--snapshot-issuer=disabled`. It refuses per-server NATS credentials and `--static-catalog` without `--kube=false`. The default stays `--kube=true`, so production behaviour does not change.
+- **In-memory Kubernetes API.** A controller-runtime fake client replaces the cluster, and watch-fed informers deliver its objects to the same event handlers. Like an API server, it assigns UIDs and creation timestamps and advances `metadata.generation` on spec changes. Control-plane writes stay in memory, including new MinecraftServers, issued token Secrets and fleet demand. Nothing reconciles them, so servers created in this mode never boot.
+- **No leader election.** The process is the only leader. Once the catalog syncs it runs the catalog reconcile, credential issuance, the moderation event outbox and cleanup at once. `/readyz` reports ready without a cluster.
+- **Static catalog.** `--static-catalog` takes one YAML file or a directory of `*.yaml`, `*.yml` and `*.json` files, read in lexical order. Each document is either a rendered manifest (`apiVersion: nexus.jcedeno.us/v1alpha1`, kind `ServerTemplate`, `MinecraftServer` or `ServerFleet`) or chart values with `serverTemplates` and `serverFleets` maps, such as the chart's `values.yaml`. As in the chart, entries with `enabled: false` are skipped and a template without a persistence mode is `Ephemeral`. Objects without a namespace join `--namespace`. Another namespace, an unknown kind or field, or a duplicate name stops startup. Each object gets a UID derived from its kind, namespace and name. A MinecraftServer may carry a `status` (for example `phase: Ready` with `podIP` and `port`) so it appears in listings and routing.
+- **Unbound workload tokens.** A `server` token with a `server_uid` claim normally needs a live MinecraftServer with that UID. In this mode a token naming a server that is absent from the catalog is accepted. It keeps the narrow permissions of an issued workload token (GetActivePunishments and CreateReport on moderation, its own server otherwise). A token naming a server that does exist is still checked against it. Mint one with `controlplane token --role=server --subject=server:<id> --server-uid=<any>`.
+- **Startup warning.** The process logs `DEVELOPMENT MODE (--kube=false)` at WARN. Bind it to loopback and never expose it.
 
 ## Service credentials
 
