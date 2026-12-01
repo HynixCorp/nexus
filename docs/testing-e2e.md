@@ -1,5 +1,7 @@
 # Headless multiplayer verification
 
+Real protocol clients (MCProtocolLib, protocol 777) join an isolated offline Paper 26.3 server, and Velocity 4.3.1 for the proxy scenario. They play scripted scenarios and assert on what a player would see: chat, titles, boss bars, sidebars, menus, dialogs, positions, inventories, entity spawns and disconnects.
+
 ## Run a scenario
 
 From the repository root, use Java 25, the Gradle wrapper and Python 3.9+ on macOS or Linux. Run the local fixture where you have accepted the Minecraft server EULA. It writes `eula=true` in the disposable server directory.
@@ -8,11 +10,22 @@ From the repository root, use Java 25, the Gradle wrapper and Python 3.9+ on mac
 python3 tools/bots/local.py fightclub
 ```
 
-Add `--built-plugins` to exercise previously built module shadow jars while another workstream is compiling. JSON fixture metadata records the staged plugin SHA-256 values.
+The fixture builds the scenario's shaded plugins and the client CLI, and verifies the SHA-256 of Paper 26.3 build 273. It then starts an offline server on loopback with two bots by default. Pass `--bots N` (2–12) for a larger roster. `spectators` and `survival-moderation` always use at least three clients. Add `--built-plugins` to stage previously built shadow jars when another workstream is compiling. The JSON fixture metadata records the staged plugin SHA-256 values. Add `--teleport` to place opponents next to the first bot once combat starts, as a fallback when organic navigation is not the subject of the run.
 
-The same command accepts `uhc`, `meetup`, `hungergames`, `skywars`, `lobby` and `proxy`. It builds the scenario's shaded plugins and CLI, verifies the SHA-256 of Paper 26.3 build 273, and starts an offline server on loopback with two bots by default. Pass `--bots 8` for an eight-player fixture. A file lock serializes local fixture runs within the checkout. Each run creates a fresh temporary directory for worlds, plugins and configuration and removes it after the processes exit. Paper bootstrap libraries and server downloads are reusable under `tools/bots/build/`.
+A file lock (`tools/bots/build/local-e2e.lock`) serializes fixture runs within the checkout, including runs started by other agents. Each run creates a fresh temporary directory for worlds, plugins and configuration, and removes it after the processes exit. When unwinding, the fixture sends `stop` to Paper and `shutdown` to Velocity, and uses SIGTERM, then SIGKILL, only if the console does not answer. Paper bootstrap libraries and server downloads are reused from `tools/bots/build/`.
 
-For `proxy`, install `nats-server` on PATH first (or install it in the module's build directory with the commands below). The fixture starts an isolated JetStream broker, Velocity 4.3.1 build 45 with NexusProxy, and one Paper lobby. Velocity uses modern forwarding and its static fallback lobby. One client assertion exercises the proxy's `/join` usage response, and another exercises the backend's `/nexus info`. The registry's control-plane endpoint is deliberately offline to exercise static fallback. Dynamic routing, waking and matchmaking require separate platform integration tests.
+### Release smoke
+
+```sh
+tools/bots/release-smoke.sh            # every scenario serially, then FightClub with 8 clients
+E2E_BUDGET_SECONDS=5400 tools/bots/release-smoke.sh
+```
+
+The script runs one fixture at a time within a shared time budget (default 3600 s). It prints a Markdown table of results and wall-clock seconds, including any time spent waiting for the fixture lock, and writes the table to `tools/bots/build/reports/e2e/summary.md`. Exit status 77 from a fixture is reported as `SKIP`. Any `FAIL`, `TIMEOUT` or `BUDGET EXHAUSTED` makes the script exit nonzero. GitHub Actions (`.github/workflows/e2e.yml`) runs it nightly at 05:23 UTC and on manual dispatch, adds the table to the job summary and uploads `tools/bots/build/reports/e2e/` even when a scenario fails.
+
+### Proxy prerequisites
+
+For `proxy`, put `nats-server` on PATH or install it in the module's build directory. The fixture starts an isolated JetStream broker, Velocity with NexusProxy and modern forwarding, and one Paper lobby. The registry's control-plane endpoint is deliberately offline to exercise the static fallback lobby.
 
 ```sh
 mkdir -p tools/bots/build/bin
@@ -20,74 +33,169 @@ GOBIN="$PWD/tools/bots/build/bin" go install github.com/nats-io/nats-server/v2@v
 python3 tools/bots/local.py proxy
 ```
 
-To drive an already-running offline server, set `online-mode=false` and `enforce-secure-profile=false`, install NexusCore and the selected plugin, then run the following command.
+### Driving another server
+
+To drive an already-running offline server, set `online-mode=false` and `enforce-secure-profile=false`, install NexusCore and the selected plugin, whitelist `NexusBot01`… and run:
 
 ```sh
 ./gradlew :tools:bots:run --args="scenario fightclub --host 127.0.0.1 --port 25565 --bots 8"
 ```
 
-The CLI accepts 1–12 clients. Add the bot names to the server whitelist. The local fixture preloads the requested bots’ offline UUIDs. Set the game's start threshold, capacity and countdown to admit the intended roster. Built-in game scenarios expect a solo match and automatic standalone shutdown. The fixture sets short timers through `NEXUS_SETTINGS` and explicitly sets `uhc.auto-start=true` for the standalone UHC server. For UHC, Meetup, Hunger Games and SkyWars, the fixture waits for the first bot to observe combat opening, then uses the server console to teleport each opponent beside it once. This makes dispersed starts reproducible without requiring the bots to navigate terrain or bridge islands. FightClub clients approach each other inside their ring. The direct CLI has no access to the server console and performs no fixture placement. Melee damage, elimination, winner selection and recycle use the actual game rules. The clients do not implement full Minecraft physics or survival AI.
+The direct CLI has no server console. It performs no fixture setup (chests, placement) and no process checks.
 
-## Protocol selection
+## What the fixture configures
 
-Checked on 2026-12-01. The latest OpenCollab release was `org.geysermc.mcprotocollib:protocol:26.3-4`. A `26.3-SNAPSHOT` was also listed. The release's `MinecraftCodec` declares protocol 777. Paper's build record identifies the server jar by SHA-256 `2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364`. The Gradle module resolves the pinned JVM client and its dependencies using a tool-local repository configuration. [Release metadata](https://repo.opencollab.dev/maven-releases/org/geysermc/mcprotocollib/protocol/maven-metadata.xml) · [Snapshot metadata](https://repo.opencollab.dev/maven-snapshots/org/geysermc/mcprotocollib/protocol/maven-metadata.xml) · [Release sources](https://repo.opencollab.dev/maven-releases/org/geysermc/mcprotocollib/protocol/26.3-4/protocol-26.3-4-sources.jar) · [Paper build 273](https://fill.papermc.io/v3/projects/paper/versions/26.3/builds/273)
+| Scenario | Game plugin | Fixture setup |
+| --- | --- | --- |
+| `fightclub` | FightClub | 5 s countdown, 2 s preparation |
+| `meetup` | Meetup | 5 s countdown, 3 s freeze. Meetup clamps `border-radius` to 100–150, so spawns are about 125 blocks apart and the bots walk in. |
+| `hungergames` | Hunger Games | radius 64, one pedestal per bot, 2 s grace, seed 17 |
+| `skywars` | SkyWars | one spawn island per bot, no side islands, 3-block gap, seed 17 |
+| `uhc`, `spectators` | UHC | `auto-start`, 3 s PvP grace, no pregeneration or nether, 32-block border shrinking to 16, 3 s end delay |
+| `uhc-host` | UHC | Custom game owned by `NexusBot01`, manual start, combat-log bodies, 90 s disconnect grace |
+| `survival`, `equipment`, `survival-moderation` | NexusSurvival | Persistent world owned by `NexusBot01`, standalone (no control plane) |
+| `lobby`, `proxy` | NexusLobby | Standalone lobby, plus Velocity and NATS for `proxy` |
+| `moderation` | — | Skipped with exit 77. See [Moderation through the proxy](#moderation-through-the-proxy). |
 
-Prismarine's PC supported-versions list ended at 26.1 when checked. A protocol-number entry for 26.3 alone does not supply the packet, chunk and entity definitions used by minecraft-protocol and Mineflayer. [Prismarine supported versions](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/common/versions.json) · [26.3 tracking issue](https://github.com/PrismarineJS/minecraft-data/issues/1299)
+All game settings go through `NEXUS_SETTINGS`, with `game.mode=solo` and `game.recycle-seconds=3`. Minimum and maximum players follow `--bots`. Inherited `NEXUS_*` variables are removed so a fixture never reaches a real cluster. In `equipment`, the fixture's console places a chest containing an iron helmet and gives the bot a golden apple, a bow and arrows. For minigames, the fixture requires `Standalone match result for <game> (<N> players)` in the Paper log and a zero exit after recycle. For survival, it sends `stop` on the console and requires exit 0, the `RegionFile I/O tasks` line and no exception after `Stopping server`. Every fixture fails when the Paper log contains a Nexus plugin enable or disable error.
+
+## Client behaviour
+
+The clients acknowledge teleports, send tick-end packets, answer pings and chunk batches, track players, entities, world-border centre, inventories, menus and dialogs, and decode chunk sections to keep a collision map. They do not simulate full physics.
+
+- **Navigation.** `fight` and `fight-to-spectator` steer each bot to the nearest tracked opponent with a bounded best-first walk over loaded blocks (steps up one block, drops up to two). A bot climbs before crossing a lip and walks over the lower cell's centre before dropping. Moving diagonally down clips the block being left, which makes Paper send the bot back. Cells that cause a correction are skipped for 6 s. A bot that makes no progress for 4 s hops. A bot with no opponent within tracking range (48 blocks) walks to the world-border centre. SkyWars bots bridge with stone from their island chests.
+- **Menus.** Clicks are spaced at least 300 ms apart, because NexusCore drops clicks that arrive within `menus.click-cooldown-millis` (160 ms) of the previous one.
+- **Text.** Components are flattened to plain text. Vanilla translation keys are kept, followed by their arguments, for example `multiplayer.disconnect.banned.reason release-visitor-ban`.
 
 ## Scenario language and assertions
 
-The built-ins are text files in `tools/bots/src/main/resources/scenarios/`. Supply `--script /absolute/path/to/file` with a scenario name to run a custom script. Write one command per line. Empty lines and lines beginning with `#` are ignored. Bots use names `NexusBot01` through `NexusBot12`. Single-client steps act on the first bot.
+The built-ins are text files in `tools/bots/src/main/resources/scenarios/`. Supply `--script /absolute/path/to/file` with a scenario name to run a custom script. Write one command per line. Empty lines and lines starting with `#` are ignored. Bots are named `NexusBot01` through `NexusBot12`. Single-client steps act on the current actor (the first bot unless `actor` changed it). Waits search the actor's packet journal after its assertion cursor and move the cursor to the match.
 
 | Step | Effect |
 | --- | --- |
-| `join [spacing-ms]` | Connect every bot (the proxy fixture spaces loopback logins by 3.5 seconds) and require a play-state position packet and teleport acknowledgement for each. |
-| `wait SECONDS CHANNEL REGEX` | Find the next matching packet on the witness client. Channels include `chat`, `title`, `subtitle`, `actionbar`, `boss`, `sidebar`, `menu`, `spawn` and `any`. A successful match advances the assertion cursor. |
-| `command nexus info`, `chat hello` | Send an unsigned command or offline chat message. |
-| `move DX DY DZ`, `jump`, `look YAW PITCH` | Send relative movement, a jump sequence, or rotation in degrees. |
-| `use SLOT`, `click SLOT`, `close` | Select and use a zero-based hotbar slot, left-click a synchronized menu slot, or close the open menu. |
-| `attack` | Look at the nearest tracked player and attack if within three blocks. |
-| `fight SECONDS CHANNEL REGEX` | All clients approach and attack. Require the winner pattern and a damage packet attributable to another player. |
-| `shutdown SECONDS` | Require all clients to disconnect and the endpoint to refuse a fresh connection. The fixture also requires a successful Paper process exit before cleanup. |
+| `join [spacing-ms]` | Connect every bot (optionally spaced) and require a play-state position and teleport acknowledgement for each |
+| `actor N` | Make bot N the actor and witness for the following steps |
+| `wait SECONDS CHANNEL REGEX` | Find the next match (case-insensitive) on `chat`, `title`, `subtitle`, `actionbar`, `boss`, `sidebar`, `menu`, `dialog`, `spawn`, `position`, `effect`, `projectile`, `body-added`, `body-removed`, `disconnect` or `any`. A `disconnect` match marks the actor as expected offline. |
+| `mark` | Move the actor's cursor to now, so only later packets match |
+| `command TEXT`, `chat TEXT` | Send an unsigned command or offline chat message |
+| `move DX DY DZ`, `jump`, `look YAW PITCH`, `attack` | Relative movement, a jump arc, rotation, or one melee attack on the nearest player within 3 blocks |
+| `use SLOT`, `click SLOT`, `close` | Use a hotbar slot (0–8), left-click a synchronized menu slot, or close the menu |
+| `slot N TEXT` | Require the open menu's slot N name or lore to contain TEXT |
+| `submit TEXT` | Submit the open dialog with `value=TEXT` |
+| `fight SECONDS CHANNEL REGEX` | All bots navigate and attack until the winner pattern appears. Requires at least one melee hit from another player. |
+| `fight-to-spectator SECONDS` | All bots fight until one is in spectator mode, then make it the actor |
+| `body-reconnect N` | Disconnect bot N, require the actor to see a mannequin combat body spawn, reconnect bot N and require that same body to despawn |
+| `rejoin`, `reject REGEX` | Reconnect the disconnected actor and require it to spawn, or to be refused with a reason matching REGEX |
+| `chest`, `loot ITEM`, `equip-item ITEM`, `inventory SLOT ITEM` | Open the nearest chest (dropping and walking into reach), shift-click an item by protocol ID into the inventory, shift-click it into its equipment slot, or require an inventory slot to hold an item |
+| `consume SLOT`, `shoot SLOT` | Hold use on a hotbar item for 2.2 s or 1.2 s, then release |
+| `bridge-supplies` | Each bot loots stone from its island chest and starts bridging toward opponents |
+| `populate-browser` | Create 28 public servers through the standalone lobby's template dialog |
+| `shutdown SECONDS` | Require every client to be disconnected and the endpoint to refuse new connections |
 
-The ordered assertions retain the most recent 2,048 observations per bot to handle packets arriving between steps. The witness sees scoreboard team prefixes as the corresponding objective's sidebar lines. On a timeout, the report includes recent packets for diagnosis. The JSON uses one test case per executed step, with action, duration, status and observed evidence. The CLI prints a human-readable summary and exits nonzero on failure.
+Any step fails when a bot that is not expected to be offline has disconnected. The journal keeps the last 2,048 observations per bot. A failed step's evidence includes the actor's 16 most recent packets, and for fights, each bot's position, tracked players, attacks and hits received. The JSON report has one test case per step with action, duration, status and evidence, plus the fixture's process and lifecycle checks and `fixtureSeconds`. The local fixture saves `report.json`, `client.log`, `paper.log` and, where they apply, `velocity.log` and `nats.log` under `tools/bots/build/reports/e2e/<scenario>[-<bots>]/`.
 
-The local fixture saves `report.json`, `client.log`, `paper.log` and optional `velocity.log` and `nats.log` under `tools/bots/build/reports/e2e/<scenario>/`. Direct Gradle runs write `tools/bots/build/reports/e2e/<scenario>.json` by default. Use `--report /absolute/path.json` to select another destination. GitHub Actions runs each fixture nightly at 05:23 UTC and on manual dispatch, and uploads reports even when a scenario fails.
+### Scenario catalog
 
-## Local run evidence · 2026-12-01
+| Scenario | Asserts |
+| --- | --- |
+| `fightclub` | Countdown title and boss bar, round start, melee to `Champion · NexusBot..`, shutdown and recycle |
+| `meetup`, `hungergames`, `uhc` | Countdown, PvP/grace end, organic approach, melee winner, standalone result and exit |
+| `skywars` | Cage countdown and release, chest looting and bridging between islands, melee winner |
+| `spectators` | Three-player UHC. After the first elimination, `/spec` opens **Spectate a Player**, the slot lists a living contender, and clicking it teleports the spectator. The match then finishes. |
+| `uhc-host` | Owner opens `/host`, toggles CutClean in **UHC Scenarios**, starts from the checklist's confirmation, sees scatter and PvP. A contender disconnects and leaves a combat body, then reconnects within the disqualification grace, and the body despawns. The match finishes. |
+| `survival` | A visitor cannot use `/gamerule`. The owner toggles PvP in **World settings**, sets the MOTD through a dialog and adds a member by username. |
+| `survival-moderation` | Owner promotes `NexusBot02` member → admin. The admin's `/ban` and `/kick` against the owner are refused. The admin kicks visitor `NexusBot03`, who rejoins. The owner bans the visitor, and the ban is enforced at login. After `/pardon` the visitor rejoins and cannot see `/ban`. |
+| `equipment` | Chest menu, looting, equipping a helmet, eating a golden apple (absorption effect), shooting an arrow |
+| `lobby` | Sidebar, chat echo, `/link` graceful standalone message, play menu and mode queue, template dialog, paged and searchable server browser |
+| `proxy` | Login through Velocity modern forwarding, `/join` usage from NexusProxy, `/nexus info` from NexusCore |
+| `moderation` | Report, mute, kick and ban through Velocity. Skipped until the control plane can run without Kubernetes. |
 
-Two offline clients used Java 25 on macOS. Paper identified itself as `26.3-273-main@f9a9898`. Both clients completed configuration and entered play. In the lobby, the first bot received the `NEXUS / LOBBY` sidebar, used a hotbar item, received a synchronized inventory, clicked slot 20 and observed `NEXUS / Choose a mode`. The server browser opened as `NEXUS / Community servers`.
+## Results · 2026-12-01
 
-Three setup failures were reproduced during harness development. A new Paper instance defaulted to `white-list=true` and returned `You are not whitelisted on this server!`. The fixture now lists both offline UUIDs. Simultaneous loopback logins to Velocity returned `You are logging in too fast, try again later.`. The proxy script now spaces the two logins. Sending redundant movement after teleport acknowledgements without regular client tick-end packets produced `Invalid move player packet received`. The clients now acknowledge the teleport with the required coordinates and coalesce movement at client tick boundaries.
+Java 25 on macOS, Paper `26.3-273`, Velocity `4.3.1-45`, MCProtocolLib `26.3-4`. Times are the release smoke's wall-clock seconds. They include Gradle builds and waits for the fixture lock while another agent ran UHC fixtures.
 
-| Scenario | Local result | Client or server evidence |
-| --- | --- | --- |
-| FightClub, two clients | Passed | Title and boss bar `Starting in 5s`, title `Champion · NexusBot02`, 15 melee hits, clean exit |
-| FightClub, eight clients | Passed | `8 acknowledged spawns`, `Champion · NexusBot01`, 105 melee hits, `Standalone match result for fightclub (8 players)`, clean exit |
-| Meetup | Passed | `Match starts in 5`, `Fight!`, `[Game] Victory for NexusBot02!`, 14 melee hits, clean exit |
-| Hunger Games | Passed | `The match starts in 5s.`, `Grace has ended. PvP is enabled.`, `[Game] Victory for NexusBot02!`, 51 melee hits, clean exit |
-| SkyWars | Passed | Countdown title `5`, `The cages are open!`, `[SkyWars] Victory for NexusBot02!`, 13 melee hits, clean exit |
-| Velocity → lobby | Passed | Both offline players spawned through modern forwarding. NexusProxy returned `Usage: /join <slug-or-host>` and NexusCore returned `[Nexus] local-dev (local-dev, lobby, dev) · Standalone`. |
-| UHC | Failed during plugin disable | `[Nexus] Winner: NexusBot01`, 39 melee hits, a two-player result and process exit 0. Paper logged the exception below during shutdown. |
-| Lobby | Passed | Two spawns, offline chat echo, lobby sidebar, game selector, slot-20 mode selection and server browser. |
+**First run (harness at `938d698`).** The run picked up harness fixes as each scenario rebuilt the client, so spectators and later scenarios already ran with click spacing.
 
-Eight-player FightClub produced spawn-time movement corrections for some clients, for example `NexusBot03 moved too quickly! 35.5,69.0,-32.5`. All eight players remained admitted and the match completed. Reproduce with `python3 tools/bots/local.py fightclub --bots 8` and inspect `paper.log`.
+| Scenario | Result | Seconds | Cause |
+| --- | --- | ---: | --- |
+| equipment | PASS | 132.0 | |
+| fightclub | PASS | 68.6 | |
+| hungergames | FAIL | 204.1 | Bots never left their pedestals (correction loop). Deathmatch's border then eliminated both on the same tick: `[Game] Match drawn.` |
+| lobby | PASS | 46.3 | |
+| meetup | FAIL | 132.8 | Spawns about 125 blocks apart, `tracked=0`. No opponent was within tracking range to steer toward. |
+| moderation | SKIP | 0.2 | Control plane needs Kubernetes |
+| proxy | PASS | 40.7 | |
+| skywars | FAIL | 43.7 | After the cage opened, the client hovered more than 4.5 blocks above the chests |
+| spectators | PASS | 56.6 | |
+| survival | PASS | 32.0 | |
+| uhc-host | PASS | 51.1 | |
+| uhc | PASS | 53.3 | With the 32-block border, without `--teleport` |
 
-### UHC shutdown defect
+Before the fixes, the previous agent's runs and the UHC agent also saw `lobby` and `uhc-host` fail with clicks 102–114 ms after the previous one. Those clicks fell inside the menu cooldown and were silently ignored. Separately re-run after the fixes: `skywars`, `hungergames`, `meetup` and the new `survival-moderation` all passed.
 
-Run `python3 tools/bots/local.py uhc` with a fresh standalone Paper instance. The fixture enables automatic start, admits two players, opens PvP, and keeps both clients connected until the game recycles. In the observed run, both clients received the result and disconnected during shutdown. NexusUHC then attempted a player visibility update using the disabled plugin. The UHC shadow jar SHA-256 was `d65b82512ffc6c74a738de5581f12fe0e60b93df54ee2f21627c80dc842ed9cd`.
+**Final run (harness at `f52021a` plus the console-stop unwinding and the release smoke changes committed with this document).**
 
-```text
-[NexusCore] Standalone match result for uhc (2 players)
-Stopping server
-Error occurred while disabling NexusUHC v0.1.0-SNAPSHOT
-java.lang.IllegalArgumentException: Plugin (NexusUHC) cannot be disabled
-  CraftPlayer.hideEntity(CraftPlayer.java:1843)
-  Player.hidePlayer(Player.java:2117)
-  DefaultSpectatorService.sync(DefaultSpectatorService.java:44)
-  DefaultSpectatorService.syncViewer(DefaultSpectatorService.java:37)
-  DefaultSpectatorService.remove(DefaultSpectatorService.java:31)
-  UhcMatch.close(UhcMatch.java:837)
-  UhcPlugin.onDisable(UhcPlugin.java:53)
+| Scenario | Result | Seconds | Evidence |
+| --- | --- | ---: | --- |
+| equipment | PASS | 30.7 | Chest menu, helmet equipped, `ABSORPTION` effect, arrow spawned, console `stop` exit 0 |
+| fightclub | PASS | 38.3 | `Champion · NexusBot01`, 15 melee hits |
+| hungergames | PASS | 68.8 | `[Game] Victory for NexusBot02!`, 51 melee hits |
+| lobby | PASS | 31.1 | `/link` → `Dashboard link codes are unavailable on this server.`, queue, 28-entry browser, search |
+| meetup | PASS | 56.7 | `[Game] Victory for NexusBot01!`, 13 melee hits after walking in from about 125 blocks apart |
+| moderation | SKIP | 0.2 | Control plane needs Kubernetes |
+| proxy | PASS | 23.9 | Modern forwarding, `/join` usage, `/nexus info` |
+| skywars | PASS | 49.9 | Chest looting, bridging, `[SkyWars] Victory for NexusBot02!`, 38 melee hits |
+| spectators (3) | PASS | 57.9 | `NexusBot03 entered spectator mode`, picker teleport, `[Nexus] Winner: NexusBot02` |
+| survival-moderation (3) | PASS | 33.7 | `The owner cannot be removed or targeted. Only the owner can target an admin.` (ban and kick), `multiplayer.disconnect.banned.reason release-visitor-ban`, pardon and rejoin |
+| survival | PASS | 23.4 | Role-gated `/gamerule`, PvP toggle, MOTD dialog, member added |
+| uhc-host | PASS | 50.7 | Checklist → CutClean → confirm start; combat body `f4ee6de6-…` appeared and despawned on reconnect, `[Nexus] Winner: NexusBot01` |
+| uhc | PASS | 67.2 | `[Nexus] Winner: NexusBot01`, 39 melee hits, no `--teleport` |
+| fightclub-8 | PASS | 48.4 | `Champion · NexusBot01`, 105 melee hits |
+
+Total 581 s. Every fixture passed the plugin lifecycle log check. All Paper, Velocity and NATS processes were stopped and the temporary directories removed.
+
+## Moderation through the proxy
+
+`moderation.scenario` (report, mute, kick and ban through Velocity) needs a running control plane. It cannot run in the isolated fixture today.
+
+Reproduction, with a JetStream broker on 127.0.0.1:14222 and a PKCS#8 Ed25519 key:
+
+```sh
+cd services && go build -o /tmp/controlplane ./cmd/controlplane
+env -u KUBECONFIG HOME=/tmp/empty-home /tmp/controlplane --store=memory --jwt-private-key-file=jwt.pem \
+  --nats-url=nats://127.0.0.1:14222 --addr=127.0.0.1:18080 --metrics-addr=127.0.0.1:19090
+# {"level":"ERROR","msg":"control plane stopped","error":"load Kubernetes configuration: invalid configuration:
+#  no configuration has been provided, try setting KUBERNETES_MASTER environment variable"}
 ```
 
-The final fixture checks the Paper log for Nexus plugin enable and disable exceptions, including when the JVM exits successfully. Applying that check to the retained logs failed UHC and passed the other four games.
+`--store=memory` replaces only PostgreSQL. `start()` in `services/cmd/controlplane/main.go` always calls `kubernetes(cfg)`, which:
+
+1. Loads a REST config (the failure above when no kubeconfig or in-cluster environment exists).
+2. Builds an informer cache for `ServerTemplate`, `MinecraftServer` and `ServerFleet` in `--namespace`. Without the CRDs the informers never sync, so `synced` stays false.
+3. Builds a coordination `Lease` for leader election. The catalog reconcile, `service.Run` and the extension workers, including `moderation.RunEvents` (punishment fan-out over NATS), start only under that lease.
+
+Paper-side enforcement also needs a `server` token whose `server_uid` claim matches a live `MinecraftServer`, and those tokens are minted by the MinecraftServer informer. A loopback fixture therefore needs a Kubernetes API, the CRDs and a CR, even though ModerationService itself only needs the store, the bus and the verification key.
+
+**Proposed minimal dev mode, for the control-plane owners.** No change has been made in `services/`.
+
+- `--kube=false` (or `NEXUS_KUBE=false`), allowed only with `--store=memory`. Skip `kubernetes(cfg)` and leader election. Treat the instance as the only leader, so `synced` is true and `service.Run`, `extensions.start` and `moderation.RunEvents` start immediately.
+- `--static-catalog=<dir>`: load `ServerTemplate` (and optionally `MinecraftServer`) YAML into a controller-runtime fake client (`fake.NewClientBuilder().WithScheme(scheme).WithObjects(...)`). That lets `UseCatalogCache`, `ReconcileCatalog` and the read paths work, while lifecycle writes go to the in-memory client.
+- In that mode, have `controlplane token --role server --subject server:<id>` accept a static server ID without a `server_uid`, or seed the matching `MinecraftServer` from the static catalog so issued tokens verify.
+
+With that mode, the fixture would start NATS, the control plane (`--kube=false --store=memory --paper-moderation`), Velocity with `NEXUS_CONTROLPLANE_URL`, `NEXUS_TOKEN` (role `proxy`) and `NEXUS_MODERATION_STAFF_TOKEN` (role `moderator`), and Paper with a `server` token. The existing `moderation.scenario` would then run unchanged. An interim alternative that needs no `services/` change is to start `envtest`'s kube-apiserver and etcd from the fixture, apply `deploy/helm/nexus/crds/` and a `MinecraftServer`, and pass `--kubeconfig`. That costs about 100 MB of binaries and roughly 10 s of startup.
+
+## Findings
+
+| # | Component | Status | Summary |
+| --- | --- | --- | --- |
+| 1 | tools/bots | Fixed (`f52021a`) | Menu clicks less than 160 ms apart were silently dropped by NexusCore's click cooldown (`platform/paper-core` `InventoryMenus.onClick`). This broke `lobby` (mode click 102 ms after the previous one) and `uhc-host` (scenario toggle 114 ms after the previous one). The client now spaces clicks by 300 ms. |
+| 2 | tools/bots | Fixed (`f52021a`) | Navigation correction loop. A step down was sent diagonally, clipped the block being left, and Paper reset the position on every tick (`(-15.5, 70.0, 0.5)` repeated). In Hunger Games, both tributes stayed on their pedestals until deathmatch's border eliminated both on the same tick (`Match drawn`). |
+| 3 | tools/bots | Fixed (`f52021a`) | SkyWars `bridge-supplies` timed out because an opened cage leaves a gravity-less client hovering out of chest reach. The client now drops to the ground and walks to the chest. |
+| 4 | tools/bots | Fixed (`f52021a`) | Meetup and UHC bots could not find opponents beyond the 48-block tracking range: Meetup at about 125 blocks, and UHC at 16–98 blocks with the old 100-block border. Bots now head for the border centre, and the UHC fixture uses a 32-block border. `--teleport` remains as a fallback. |
+| 5 | tools/bots | Fixed (`f52021a`) | Vanilla disconnect screens lost their arguments in plain text (`multiplayer.disconnect.banned.reason` without the reason). |
+| 6 | servers/survival | Not reproduced | Console `stop` at survival shutdown was reported to raise an exception, and one run exited 143. Fresh runs: console `stop` with two players online, `stop` within a second of a settings save, SIGTERM with players online, and SIGTERM with an empty server. Every variant shut down cleanly: plugins disabled, players saved, worlds and `RegionFile I/O tasks` completed, no exception. Console stops exited 0 in 1.3–1.4 s. Status 143 is SIGTERM semantics, not an error. The JVM exits with 128+15 after running Paper's shutdown hook, and `local.py` maps its own SIGTERM to 143. An outer timeout (agent tool limit, release budget, Ctrl-C) explains the 143 run. The fixture now unwinds with console `stop` first. |
+| 7 | servers/survival | Open, low risk (code review) | `ConfigWriter.close()` calls `ExecutorService.shutdown()` without `awaitTermination`. A settings write submitted just before shutdown can race JVM exit and be lost or leave a `settings-*.tmp`. A `persist()` after `onDisable` would throw `RejectedExecutionException`. Suggested fix: `shutdown()` followed by `awaitTermination(5, SECONDS)` in `onDisable`, with a warning on timeout. Not observed in runs. |
+| 8 | games/uhc | Resolved | The earlier `IllegalArgumentException: Plugin (NexusUHC) cannot be disabled` from `DefaultSpectatorService.sync` during `UhcMatch.close` no longer reproduces. The `uhc`, `uhc-host` and `spectators` fixtures passed the plugin lifecycle log check. |
+| 9 | servers/survival | Not testable standalone | The managed roster's read-only view (**Members and admins are read-only here** for admins, **Change members and admins** for the owner) is shown only when `api.standalone()` is false, which requires `GetServer` from a control plane. In standalone mode only the owner sees the roster, and it is editable. This depends on the same control-plane dev mode. |
+| 10 | games/meetup | Note | `meetup.border-radius` is clamped to 100–150. A test fixture cannot shrink the arena, so Meetup always exercises roughly 60 blocks of walking per bot. |
+| 11 | games/hungergames | Note | With `deathmatch-players` at 4 or more and two tributes, deathmatch starts as soon as grace ends. Players who stay still are eliminated by the border on the same tick, and the documented draw follows. This is expected but makes idle-bot failures look like game results. |

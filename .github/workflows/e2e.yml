@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# A manual dispatch waits for a running nightly instead of competing for the runner's CPU.
+concurrency:
+  group: e2e-release-smoke
+  cancel-in-progress: false
+
 jobs:
   multiplayer:
     runs-on: ubuntu-latest
@@ -27,6 +32,8 @@ jobs:
       - name: Install local JetStream broker
         run: go install github.com/nats-io/nats-server/v2@v2.12.4
       - name: Run serial release smoke
+        env:
+          E2E_BUDGET_SECONDS: '3600'
         run: tools/bots/release-smoke.sh
       - uses: actions/upload-artifact@v6
         if: always()

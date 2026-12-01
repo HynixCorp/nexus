@@ -76,7 +76,19 @@ def port():
         return sock.getsockname()[1]
 
 
-def stop(process):
+def stop(process, console=None):
+    """Ask a server to save and exit through its console, then fall back to SIGTERM and SIGKILL.
+
+    A JVM ended by SIGTERM still runs Paper's shutdown hook but reports status 143, so unwinding
+    a fixture (an outer timeout, Ctrl-C, a budget) prefers the console command.
+    """
+    if process.poll() is None and console and process.stdin and not process.stdin.closed:
+        try:
+            process.stdin.write(console + "\n")
+            process.stdin.flush()
+            process.wait(timeout=45)
+        except (BrokenPipeError, OSError, subprocess.TimeoutExpired):
+            pass
     if process.poll() is None:
         process.terminate()
         try:
@@ -86,11 +98,11 @@ def stop(process):
             process.wait()
 
 
-def start(stack, cmd, cwd, log, env):
+def start(stack, cmd, cwd, log, env, console=None):
     output = stack.enter_context(log.open("w"))
     proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT,
                             text=True, env=env)
-    stack.callback(stop, proc)
+    stack.callback(stop, proc, console)
     return proc
 
 
@@ -143,8 +155,10 @@ def run(name, count, reports, built_plugins, fixture):
     game = {"proxy": "lobby", "equipment": "survival", "survival-moderation": "survival",
             "spectators": "uhc", "uhc-host": "uhc"}.get(name, name)
     if name == "moderation":
-        reason = ("cmd/controlplane initializes a Kubernetes client and starts the catalog cache with "
-                  "--store=memory. The isolated proxy fixture has no Kubernetes API or CRDs.")
+        reason = ("cmd/controlplane always builds a Kubernetes client, a ServerTemplate/MinecraftServer/ServerFleet "
+                  "informer cache and a Lease, even with --store=memory. Without a cluster it exits with "
+                  "'load Kubernetes configuration: invalid configuration: no configuration has been provided'. "
+                  "See docs/testing-e2e.md, Moderation through the proxy.")
         (reports / "report.json").write_text(json.dumps({"scenario": name, "status": "SKIP", "tests": [
             {"action": "report, mute, kick, ban through Velocity", "status": "SKIP", "evidence": reason}]}))
         print("SKIP", reason)
@@ -200,7 +214,7 @@ def run(name, count, reports, built_plugins, fixture):
         jvm = ["java", "-XX:ActiveProcessorCount=2", "-Xms128m"]
         paper_log = reports / "paper.log"
         proc = start(stack, [*jvm, "-Xmx950m", f"-DbundlerRepoDir={BUILD / 'paper-libraries'}",
-                            "-jar", runtime("paper"), "--nogui"], paper, paper_log, env)
+                            "-jar", runtime("paper"), "--nogui"], paper, paper_log, env, console="stop")
         wait_for(proc, paper_log, "Done (", 180)
         endpoint = backend
         if name == "proxy":
@@ -229,7 +243,7 @@ def run(name, count, reports, built_plugins, fixture):
             (proxy / "velocity.toml").write_text(config)
             (proxy / "forwarding.secret").write_text(secret)
             velocity_log = reports / "velocity.log"
-            velocity = start(stack, [*jvm, "-Xmx256m", "-jar", jar], proxy, velocity_log, env)
+            velocity = start(stack, [*jvm, "-Xmx256m", "-jar", jar], proxy, velocity_log, env, console="shutdown")
             wait_for(velocity, velocity_log, "Done (", 75)
         cli = BUILD / "install/bots/bin/bots"
         client_log = reports / "client.log"
