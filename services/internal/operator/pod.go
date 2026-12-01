@@ -12,6 +12,7 @@ import (
 	"time"
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	"github.com/InfinityZ25/nexus/services/internal/platform/workload"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -28,6 +29,9 @@ const inputHash = domain + "server-input-hash"
 
 // PodConfig supplies cluster-specific defaults for runtime pods.
 type PodConfig struct {
+	// PerServerNATS mounts each server's own broker Secret instead of a role Secret.
+	// PaperModeration marks Paper workloads that enforce moderation and hold a token.
+	PerServerNATS, PaperModeration                                                                  bool
 	CredentialWait                                                                                  time.Duration
 	LobbyNATSSecret, SnapshotWriterSecret, TemplateReaderSecret                                     string
 	Secret, ControlPlaneURL, NATSURL, NATSSecret, NATSKey, S3Endpoint, S3Bucket, S3Region, DataSize string
@@ -124,13 +128,19 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 		"NEXUS_MAX_LIFETIME_SECONDS":    envInt(s.Lifecycle.MaxLifetimeSeconds),
 	}
 	env := make([]core.EnvVar, 0, len(vals)+7)
-	natsSecret := c.NATSSecret
+	natsSecret, natsKey := c.NATSSecret, c.NATSKey
 	if s.Kind == api.KindLobby && c.LobbyNATSSecret != "" {
 		natsSecret = c.LobbyNATSSecret
 	}
+	if c.PerServerNATS {
+		natsSecret, natsKey = workload.NATSSecretPrefix+s.ServerID, workload.NATSURLKey
+	}
+	if workload.ModerationEnabled(c.PaperModeration, s.Kind) {
+		vals["NEXUS_MODERATION_ENABLED"] = "true"
+	}
 	if natsSecret != "" {
 		delete(vals, "NEXUS_NATS_URL")
-		env = append(env, core.EnvVar{Name: "NEXUS_NATS_URL", ValueFrom: &core.EnvVarSource{SecretKeyRef: &core.SecretKeySelector{LocalObjectReference: core.LocalObjectReference{Name: natsSecret}, Key: c.NATSKey}}})
+		env = append(env, core.EnvVar{Name: "NEXUS_NATS_URL", ValueFrom: &core.EnvVarSource{SecretKeyRef: &core.SecretKeySelector{LocalObjectReference: core.LocalObjectReference{Name: natsSecret}, Key: natsKey}}})
 	}
 	for k, v := range vals {
 		env = append(env, core.EnvVar{Name: k, Value: strings.ReplaceAll(v, "$", "$$")})
@@ -139,8 +149,10 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 		env = append(env, core.EnvVar{Name: name, ValueFrom: &core.EnvVarSource{SecretKeyRef: &core.SecretKeySelector{LocalObjectReference: core.LocalObjectReference{Name: secret}, Key: key, Optional: ptr.To(optional)}}})
 	}
 	addSecret("NEXUS_VELOCITY_SECRET", c.Secret, "NEXUS_VELOCITY_SECRET", false)
-	if s.Kind == api.KindLobby || s.Kind == api.KindPersistent {
-		addSecret("NEXUS_TOKEN", "nexus-token-"+s.ServerID, "NEXUS_TOKEN", true)
+	if mountsToken(s, c) {
+		addSecret(workload.TokenKey, workload.TokenSecretPrefix+s.ServerID, workload.TokenKey, true)
+		// The agent reads renewed tokens from the projected file.
+		env = append(env, core.EnvVar{Name: workload.TokenFileVariable, Value: workload.TokenMountPath + "/" + workload.TokenKey})
 	}
 	if s.Persistence.Mode == api.PersistenceSnapshot {
 		writer := strings.ReplaceAll(cmp.Or(c.SnapshotWriterSecret, "nexus-snapshot-{serverID}"), "{serverID}", s.ServerID)
@@ -166,7 +178,7 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 	env = append(env, core.EnvVar{Name: "NEXUS_TERMINATION_GRACE_PERIOD_SECONDS", Value: grace})
 	slices.SortFunc(env, func(a, b core.EnvVar) int { return strings.Compare(a.Name, b.Name) })
 	// Preserve the declaration order of custom variables for Kubernetes $(VAR) expansion.
-	reserved := map[string]bool{"NEXUS_REQUIRE_SNAPSHOT": true, "NEXUS_TOKEN": true, "AWS_ACCESS_KEY_ID": true, "AWS_SECRET_ACCESS_KEY": true, "NEXUS_TEMPLATE_AWS_ACCESS_KEY_ID": true, "NEXUS_TEMPLATE_AWS_SECRET_ACCESS_KEY": true}
+	reserved := map[string]bool{"NEXUS_REQUIRE_SNAPSHOT": true, "NEXUS_TOKEN": true, workload.TokenFileVariable: true, "NEXUS_MODERATION_ENABLED": true, "AWS_ACCESS_KEY_ID": true, "AWS_SECRET_ACCESS_KEY": true, "NEXUS_TEMPLATE_AWS_ACCESS_KEY_ID": true, "NEXUS_TEMPLATE_AWS_SECRET_ACCESS_KEY": true}
 	for _, v := range env {
 		reserved[v.Name] = true
 	}
@@ -185,6 +197,13 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 		}
 	}
 	return env
+}
+
+// mountsToken reports whether the pod receives the server's control-plane
+// token: every Lobby and Persistent pod, and game pods that enforce moderation.
+func mountsToken(s api.MinecraftServerSpec, c PodConfig) bool {
+	return s.Kind == api.KindLobby || s.Kind == api.KindPersistent ||
+		workload.TokenRole(s.Kind, s.OwnerUUID, c.PaperModeration) != ""
 }
 
 func buildPod(server *api.MinecraftServer, t *api.ServerTemplate, c PodConfig) (*core.Pod, error) {
@@ -260,6 +279,14 @@ func buildPod(server *api.MinecraftServer, t *api.ServerTemplate, c PodConfig) (
 	if projection := templateProjection(t.Spec.Files); projection != nil {
 		volumes = append(volumes, core.Volume{Name: "templates", VolumeSource: core.VolumeSource{Projected: projection}})
 		container.VolumeMounts = append(container.VolumeMounts, core.VolumeMount{Name: "templates", MountPath: "/etc/nexus/templates", ReadOnly: true})
+	}
+	if mountsToken(s, c) {
+		// The file follows Secret updates, so a renewed or late token needs no restart.
+		volumes = append(volumes, core.Volume{Name: "token", VolumeSource: core.VolumeSource{Secret: &core.SecretVolumeSource{
+			SecretName: workload.TokenSecretPrefix + s.ServerID, Optional: ptr.To(true),
+			Items: []core.KeyToPath{{Key: workload.TokenKey, Path: workload.TokenKey}},
+		}}})
+		container.VolumeMounts = append(container.VolumeMounts, core.VolumeMount{Name: "token", MountPath: workload.TokenMountPath, ReadOnly: true})
 	}
 	pod := &core.Pod{
 		ObjectMeta: meta.ObjectMeta{

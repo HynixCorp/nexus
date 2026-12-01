@@ -6,6 +6,7 @@ import (
 	"time"
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	"github.com/InfinityZ25/nexus/services/internal/platform/workload"
 	core "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -25,7 +26,9 @@ func (x *serverRun) awaitCredentials(p *core.Pod) (bool, ctrl.Result, error) {
 	for _, e := range p.Spec.Containers[0].Env {
 		key := e.Name
 		writer := key == "AWS_ACCESS_KEY_ID"
-		if (!writer && key != "NEXUS_TOKEN") || e.ValueFrom == nil || e.ValueFrom.SecretKeyRef == nil {
+		// A per-server broker Secret must belong to this server incarnation.
+		broker := key == workload.NATSURLKey && x.PodConfig.PerServerNATS
+		if (!writer && !broker && key != "NEXUS_TOKEN") || e.ValueFrom == nil || e.ValueFrom.SecretKeyRef == nil {
 			continue
 		}
 		checked = true
@@ -38,7 +41,11 @@ func (x *serverRun) awaitCredentials(p *core.Pod) (bool, ctrl.Result, error) {
 		foreignOwner := slices.ContainsFunc(secret.OwnerReferences, func(ref metav1.OwnerReference) bool {
 			return ref.Kind == "MinecraftServer" && (ref.Name != x.server.Name || ref.UID != x.server.UID)
 		})
-		if secret.DeletionTimestamp == nil && !foreignOwner && len(secret.Data[key]) > 0 && (!writer || len(secret.Data["AWS_SECRET_ACCESS_KEY"]) > 0) {
+		owned := slices.ContainsFunc(secret.OwnerReferences, func(ref metav1.OwnerReference) bool {
+			return ref.APIVersion == api.GroupVersion.String() && ref.Kind == "MinecraftServer" &&
+				ref.Name == x.server.Name && ref.UID == x.server.UID
+		})
+		if secret.DeletionTimestamp == nil && !foreignOwner && (!broker || owned) && len(secret.Data[key]) > 0 && (!writer || len(secret.Data["AWS_SECRET_ACCESS_KEY"]) > 0) {
 			continue
 		}
 		msg := fmt.Sprintf("waiting for workload Secret %s", name)
@@ -55,7 +62,15 @@ func (x *serverRun) awaitCredentials(p *core.Pod) (bool, ctrl.Result, error) {
 			}
 			setCondition(&x.status.Conditions, "CredentialsReady", false, "IssuerDelayed", msg, x.server.Generation, x.now)
 		}
-		if !x.now.Before(timeout) && !writer {
+		if !x.now.Before(timeout) && broker {
+			// The pod cannot report without its broker login, so it stays Pending.
+			prior := meta.FindStatusCondition(x.server.Status.Conditions, "CredentialsReady")
+			if x.Events != nil && (prior == nil || prior.Reason != "IssuerDelayed") {
+				x.Events.Eventf(x.server, nil, core.EventTypeWarning, "BrokerCredentialsMissing", "Launch", "%s", msg)
+			}
+			setCondition(&x.status.Conditions, "CredentialsReady", false, "IssuerDelayed", msg, x.server.Generation, x.now)
+		}
+		if !x.now.Before(timeout) && !writer && !broker {
 			p.Spec.Containers[0].Env = slices.DeleteFunc(p.Spec.Containers[0].Env, func(v core.EnvVar) bool { return v.Name == "NEXUS_TOKEN" })
 			if x.Events != nil {
 				x.Events.Eventf(x.server, nil, core.EventTypeWarning, "ControlTokenMissing", "Launch", "%s; starting without a control-plane token", msg)

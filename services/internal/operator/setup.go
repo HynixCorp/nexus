@@ -2,6 +2,9 @@ package operator
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"strconv"
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
 	"github.com/InfinityZ25/nexus/services/internal/agent"
@@ -17,6 +20,19 @@ import (
 
 // Setup registers independent server, fleet and template controllers with the manager.
 func Setup(mgr ctrl.Manager, pods PodConfig, workers int) error {
+	// The chart sets these with the matching control-plane settings.
+	for name, target := range map[string]*bool{
+		"NEXUS_NATS_PER_SERVER":  &pods.PerServerNATS,
+		"NEXUS_PAPER_MODERATION": &pods.PaperModeration,
+	} {
+		if value, set := os.LookupEnv(name); set {
+			enabled, err := strconv.ParseBool(value)
+			if err != nil {
+				return fmt.Errorf("invalid %s: %w", name, err)
+			}
+			*target = enabled
+		}
+	}
 	opts := controller.Options{MaxConcurrentReconciles: workers}
 	events := mgr.GetEventRecorder("nexus-operator")
 	reader, err := agent.ManifestReader(context.Background(), pods.S3Endpoint, pods.S3Region)
