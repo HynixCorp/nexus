@@ -34,6 +34,7 @@ public final class NexusProxyPlugin {
     private final List<NexusEvents.Subscription> subscriptions = new ArrayList<>();
     private final Map<Player, Set<String>> kicked = new ConcurrentHashMap<>();
     // Each asynchronous /join is valid only until the next routing intent for this session.
+    private final Map<Player, RegisteredServer> assignments = new ConcurrentHashMap<>();
     private final Map<Player, Object> intents = new ConcurrentHashMap<>();
     private volatile boolean online;
     volatile ProxySettings settings;
@@ -140,7 +141,10 @@ public final class NexusProxyPlugin {
                 if (failure != null || server.isEmpty()) { player.sendMessage(messages.get("unavailable")); return; }
                 cancelIntent(player);
                 if (!e.getMessage().isEmpty()) player.sendMessage(messages.remote(e.getMessage()));
-                connect(player, server.get());
+                RegisteredServer destination = server.get();
+                assignments.put(player, destination);
+                player.createConnectionRequest(destination).connectWithIndication().whenComplete((ok, err) ->
+                        assignments.remove(player, destination));
             }));
         }));
         subscriptions.add(events.subscribe(SUBJECT_PLAYER_MESSAGE, PlayerMessageEvent.parser(), e -> {
@@ -269,6 +273,58 @@ public final class NexusProxyPlugin {
         if (p.isActive()) p.createConnectionRequest(server).connectWithIndication();
     }
 
+    /** Applies lifecycle and private-world access checks to direct backend transfers, including BungeeCord Connect. */
+    @Subscribe public EventTask onPreConnect(ServerPreConnectEvent e) {
+        if (!online || !e.getResult().isAllowed()) return null;
+        var requested = e.getResult().getServer().orElseThrow();
+        String id = requested.getServerInfo().getName();
+        var description = registry.description(id);
+        if (description.isEmpty() && !registry.owns(id)) return null;
+        var ready = registry.ready(id);
+        if (ready.isEmpty() || description.isEmpty()) {
+            e.setResult(ServerPreConnectEvent.ServerResult.denied());
+            e.getPlayer().sendMessage(messages.get("unavailable"));
+            return null;
+        }
+        var server = description.orElseThrow();
+        if (server.getKind() == ServerKind.SERVER_KIND_UNSPECIFIED && !assignments.remove(e.getPlayer(), requested)) {
+            // A trusted assignment supplied an address before the directory supplied its access policy.
+            return EventTask.resumeWhenComplete(api.getServer(id).thenCompose(metadata -> {
+                if (registry.resolved(metadata).isEmpty()) {
+                    e.setResult(ServerPreConnectEvent.ServerResult.denied());
+                    return CompletableFuture.completedFuture(null);
+                }
+                return authorize(e, metadata, ready.get());
+            }).exceptionally(error -> {
+                e.setResult(ServerPreConnectEvent.ServerResult.denied());
+                e.getPlayer().sendMessage(messages.get("unavailable"));
+                return null;
+            }));
+        }
+        return EventTask.resumeWhenComplete(authorize(e, server, ready.get()));
+    }
+
+    private CompletableFuture<Void> authorize(ServerPreConnectEvent e, Server server, RegisteredServer ready) {
+        if (server.getVisibility() != Visibility.VISIBILITY_PRIVATE) {
+            e.setResult(ServerPreConnectEvent.ServerResult.allowed(ready));
+            return CompletableFuture.completedFuture(null);
+        }
+        String host = server.getHostnamesCount() > 0 ? server.getHostnames(0) : server.getSlug() + "." + settings.domains().getFirst();
+        return resolver.login(HostRouting.normalize(host), e.getPlayer().getUniqueId())
+                .handle((reply, error) -> {
+                    var current = registry.ready(server.getId());
+                    if (error == null && current.isPresent() && HostRouting.action(reply) == HostRouting.Action.CONNECT
+                            && reply.getServer().getId().equals(server.getId())) {
+                        e.setResult(ServerPreConnectEvent.ServerResult.allowed(current.get()));
+                    } else {
+                        e.setResult(ServerPreConnectEvent.ServerResult.denied());
+                        e.getPlayer().sendMessage(reply != null && !reply.getDenyReason().isEmpty()
+                                ? messages.remote(reply.getDenyReason()) : messages.get("unavailable"));
+                    }
+                    return null;
+                });
+    }
+
     /** Redirects kicks without retrying the failed endpoint in a loop. */
     @Subscribe public void onKick(KickedFromServerEvent e) {
         if (!online) return;
@@ -336,6 +392,7 @@ public final class NexusProxyPlugin {
         var p = e.getPlayer();
         cancelIntent(p);
         kicked.remove(p);
+        assignments.remove(p);
         locations.disconnect(p);
     }
 
@@ -355,5 +412,6 @@ public final class NexusProxyPlugin {
         if (metrics != null) metrics.close();
         kicked.clear();
         intents.clear();
+        assignments.clear();
     }
 }

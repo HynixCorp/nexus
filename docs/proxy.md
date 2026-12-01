@@ -1,0 +1,79 @@
+# NexusProxy
+
+NexusProxy runs on Velocity 4.3.1 with Java 25. It maps the hostname in a Minecraft handshake to a Nexus server, keeps dynamic backend addresses current and receives network-wide transfers and messages.
+
+## Install and run
+
+From the repository root, run `./gradlew :proxy:velocity:build --console=plain`. This runs the routing and registry tests and produces `proxy/velocity/build/libs/nexus-proxy-<version>-all.jar`. Install the shaded JAR in Velocity's `plugins/` directory. For a local proxy, use `./gradlew :proxy:velocity:runVelocity`. The run directory is `proxy/velocity/run/`.
+
+Point both `play.example.com` and `*.play.example.com` at the proxies. Point verified custom domains at that endpoint too. Each proxy needs access to the control plane, NATS and the game pods' Minecraft ports. Provision the JetStream buckets `nexus_servers` (30-second TTL) and `nexus_players` (60-second TTL). Run at least one READY lobby for wake-on-join.
+
+Merge these entries into the corresponding sections of the generated `velocity.toml`. Set `servers.try` to an ordered list of separately configured emergency lobbies if your deployment has them. Reserve dynamic server IDs for the registry.
+
+```toml
+online-mode = true
+player-info-forwarding-mode = "modern"
+forwarding-secret-file = "forwarding.secret"
+ping-passthrough = "DISABLED"
+
+[servers]
+try = []
+
+[advanced]
+bungee-plugin-message-channel = true
+failover-on-unexpected-server-disconnect = true
+```
+
+Put the value of the deployment's `NEXUS_VELOCITY_SECRET` in `forwarding.secret`. On Paper, set `server.properties`'s `online-mode=false`, enable `proxies.velocity.enabled` in `config/paper-global.yml`, set `proxies.velocity.online-mode=true` and use the same secret for `proxies.velocity.secret`. Set `settings.bungeecord=false` in `spigot.yml`. The lobby writes two UTF strings, `Connect` and the stable server ID, to the `BungeeCord` plugin channel. Velocity handles this channel while modern forwarding authenticates the backend connection. [Velocity configuration](https://docs.papermc.io/velocity/configuration/) · [Paper modern forwarding setup](https://docs.papermc.io/velocity/player-information-forwarding/)
+
+## Plugin configuration
+
+On first launch, the plugin installs `plugins/nexus-proxy/config.yml` and `plugins/nexus-proxy/lang/en_US.yml`. Environment variables override file values. Derive the environment name by uppercasing the key, replacing hyphens with underscores and prefixing `NEXUS_`. For example, `controlplane-url` uses `NEXUS_CONTROLPLANE_URL`.
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `proxy-id` | Pod hostname (`HOSTNAME`), then `velocity` | Unique proxy identity for profiles and player locations |
+| `play-domains` | `play.localhost` | Comma-separated network entry hostnames. The first expands a slug for `/join`. The chart's `NEXUS_PLAY_DOMAIN` also works. |
+| `controlplane-url` | `http://127.0.0.1:8080` | Connect API base URL |
+| `token` | empty | Proxy-role bearer token |
+| `nats-url` | `nats://127.0.0.1:4222` | NATS endpoint or comma-separated endpoints |
+| `lobby-fleet`, `lobby-game` | `lobby`, `lobby` | Preferred fleet and game type |
+| `soft-capacity` | 80 | Preferred upper occupancy for a lobby |
+| `reconcile-seconds` | 30 | Full registry refresh |
+| `location-refresh-seconds` | 20 | KV refresh interval, from 1 to 59 seconds |
+| `ping-cache-seconds`, `login-cache-seconds` | 5, 2 | Per-host status cache and per-player READY authorization cache |
+| `wake-timeout-seconds`, `wake-estimate-seconds` | 120, 30 | Maximum wait and fallback ETA when ResolveHost omits one |
+| `metrics-bind`, `metrics-port` | `0.0.0.0`, 9090 | Prometheus listener. Port 0 disables it. |
+
+`/nexusproxy reload` rereads routing settings, timing, caches and MiniMessage translations. Restart Velocity to change service connections, proxy identity or the metrics listener. An invalid or restart-only change leaves the previous configuration active.
+
+## Routing and recovery
+
+Bare IPs and configured network entry hostnames bypass ResolveHost on both ping and login. A dedicated or custom hostname uses separate ping and authenticated login lookups. Concurrent lookups share an RPC only for the same cache key. Lifecycle events invalidate cached replies. Players denied by ResolveHost receive its MiniMessage reason.
+
+The status response uses the target's MOTD and network-wide heartbeat counts. A hibernated target shows the sleeping message. A starting target shows its ETA. The control plane decides whether a ping can wake the server. On login to a waking server, the proxy sends the player to a lobby, displays the phase and estimated progress and transfers once the server is READY. Timeouts show the retry command. A login with no available waiting lobby receives the ETA and disconnects.
+
+The proxy takes a paginated READY/DRAINING snapshot on startup, subscribes to lifecycle events and reconciles periodically. A failed page leaves the previous registry intact. Draining servers keep connected players and stop accepting new transfers. An occupied registration can outlive an absent snapshot entry until the endpoint empties or a lifecycle event confirms the pod is gone.
+
+Lobby selection prefers the least occupied READY lobby in the configured fleet and game below soft capacity. Fallback order is available preferred lobbies above soft capacity, other READY lobbies, READY limbo and the static `servers.try` list. A heartbeat with zero open slots excludes a server. When its heartbeat expires the proxy uses the server's catalog counts. After a kick, the proxy skips backends already tried for that connection attempt.
+
+Matchmaking lists all party players on a single assignment. Each proxy moves only sessions it currently owns. Party warp, targeted chat and server-scoped broadcasts are delivered across proxies by NATS. Login touches the player profile. Backend switches and periodic refreshes record the current server and proxy in KV. Disconnect deletes only the revision owned by that session. If cleanup cannot reach JetStream, bucket expiry removes the stale location.
+
+## Commands
+
+| Command | Action | Permission |
+| --- | --- | --- |
+| `/hub`, `/lobby` | Move to an available lobby and cancel a pending wake | Player |
+| `/join <slug-or-host>` | Resolve a host and join or wait for it | Player |
+| `/play <game> [mode]`, `/leavequeue` | Enter or leave matchmaking. The leader queues the party. | Player |
+| `/party invite <player>`, `/party accept <party-id>`, `/party leave\|list\|warp` | Manage the party. Warp brings members to the leader. | Player |
+| `/find <player>` | Show the current proxy and backend | `nexus.proxy.find` |
+| `/send <player> <server-id>` | Request transfer to a READY backend | `nexus.proxy.send` |
+| `/alert <MiniMessage>` | Broadcast network-wide | `nexus.proxy.alert` |
+| `/nexusproxy status\|reload` | Show local counts or reload configuration | `nexus.proxy.admin` |
+
+Player arguments accept an online name or UUID. Remote names use the server heartbeat roster and location KV, so a newly joined remote player can appear by UUID before their name appears in the next heartbeat.
+
+## Metrics
+
+Scrape `GET /metrics` on the configured listener. `nexus_proxy_players` is the local connected count. `nexus_proxy_resolve_seconds_count` and `nexus_proxy_resolve_seconds_sum` measure actual ResolveHost RPCs including failures. `nexus_proxy_wake_requests_total` counts RPC responses carrying `waking=true`, including requests for a wake already in progress. Counters have no hostname or player labels.

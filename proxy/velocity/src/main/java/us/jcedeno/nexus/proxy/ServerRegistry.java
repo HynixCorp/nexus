@@ -1,5 +1,7 @@
 package us.jcedeno.nexus.proxy;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
@@ -20,6 +22,9 @@ final class ServerRegistry {
     private final Logger log;
     private final Map<String, ServerInfo> managed = new HashMap<>();
     private final Map<String, Server> catalog = new HashMap<>();
+    // Retain recent departures long enough to discard in-flight READY replies and assignments.
+    private final Cache<String, Boolean> departed = Caffeine.newBuilder().maximumSize(16384)
+            .expireAfterWrite(java.time.Duration.ofSeconds(10)).build();
     private Set<String> touched;
     private boolean closed;
 
@@ -39,7 +44,9 @@ final class ServerRegistry {
                 try {
                     if (!closed && failure == null) {
                         snapshot.forEach((id, server) -> { if (!touched.contains(id)) apply(server, false); });
-                        for (String id : List.copyOf(managed.keySet())) {
+                        var previouslyKnown = new HashSet<>(managed.keySet());
+                        previouslyKnown.addAll(catalog.keySet());
+                        for (String id : previouslyKnown) {
                             if (!touched.contains(id) && !snapshot.containsKey(id)) remove(id, false);
                         }
                     }
@@ -75,6 +82,7 @@ final class ServerRegistry {
     private void apply(Server server, boolean deleted) {
         var phase = server.getPhase();
         if (!deleted && (phase == SERVER_PHASE_READY || phase == SERVER_PHASE_DRAINING) && valid(server.getAddress())) {
+            departed.invalidate(server.getId());
             catalog.put(server.getId(), server);
             register(server.getId(), server.getAddress());
         } else {
@@ -83,6 +91,7 @@ final class ServerRegistry {
     }
 
     private void remove(String id, boolean gone) {
+        departed.put(id, true);
         catalog.remove(id);
         var info = managed.get(id);
         if (info == null) return;
@@ -93,25 +102,33 @@ final class ServerRegistry {
     }
 
     synchronized Optional<RegisteredServer> resolved(Server server) {
-        if (closed || server.getPhase() != SERVER_PHASE_READY) return Optional.empty();
+        if (closed || departed.getIfPresent(server.getId()) != null || server.getPhase() != SERVER_PHASE_READY) return Optional.empty();
         var current = catalog.get(server.getId());
-        if (current != null) return ready(current.getId());
+        if (current != null && current.getKind() != ServerKind.SERVER_KIND_UNSPECIFIED) return ready(current.getId());
         mark(server.getId());
         apply(server, false);
         return ready(server.getId());
     }
 
     synchronized Optional<RegisteredServer> assigned(String id, Address address) {
-        if (closed || id.isBlank()) return Optional.empty();
+        if (closed || id.isBlank() || departed.getIfPresent(id) != null) return Optional.empty();
         if (catalog.containsKey(id)) return ready(id);
         if (!valid(address)) return Optional.empty();
         mark(id);
+        var provisional = Server.newBuilder().setId(id).setAddress(address).setPhase(SERVER_PHASE_READY).build();
+        catalog.put(id, provisional);
         return register(id, address);
     }
 
     private Optional<RegisteredServer> register(String id, Address address) {
         if (id.isBlank()) return Optional.empty();
-        var info = new ServerInfo(id, new InetSocketAddress(address.getHost(), address.getPort()));
+        InetSocketAddress endpoint;
+        try {
+            endpoint = new InetSocketAddress(java.net.InetAddress.ofLiteral(address.getHost()), address.getPort());
+        } catch (IllegalArgumentException hostname) {
+            endpoint = InetSocketAddress.createUnresolved(address.getHost(), address.getPort());
+        }
+        var info = new ServerInfo(id, endpoint);
         var current = proxy.getServer(id);
         if (current.isPresent()) {
             var old = current.get().getServerInfo();
@@ -152,6 +169,10 @@ final class ServerRegistry {
                 .filter(id -> !skip.contains(id) && !managed.containsKey(id) && !catalog.containsKey(id))
                 .map(proxy::getServer).flatMap(Optional::stream).findFirst();
     }
+
+    synchronized Optional<Server> description(String id) { return Optional.ofNullable(catalog.get(id)); }
+
+    synchronized boolean owns(String id) { return managed.containsKey(id) || departed.getIfPresent(id) != null; }
 
     synchronized int size() { return managed.size(); }
 
