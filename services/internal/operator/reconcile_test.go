@@ -250,3 +250,68 @@ func TestForeignPodIsUntouched(t *testing.T) {
 	assertPhase(t, c, key, api.PhaseFailed)
 	fetch(t, c, key, &core.Pod{})
 }
+
+func TestAdmittedPodDrift(t *testing.T) {
+	s, tpl := objects()
+	c := fakeAPI(t, s, tpl)
+	r := &ServerReconciler{Client: c, PodConfig: testConfig}
+	key := client.ObjectKeyFromObject(s)
+	step(t, r, key)
+	p := &core.Pod{}
+	fetch(t, c, key, p)
+	p.Spec.NodeName = "dedicated-1"
+	if err := c.Update(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	step(t, r, key)
+	current := &api.MinecraftServer{}
+	fetch(t, c, key, current)
+	if current.Annotations[retirementKey] != "" {
+		t.Fatal("scheduler binding treated as drift")
+	}
+	fetch(t, c, key, p)
+	deadline := int64(42)
+	p.Spec.ActiveDeadlineSeconds = &deadline
+	if err := c.Update(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	step(t, r, key)
+	fetch(t, c, key, current)
+	if current.Annotations[retirementKey] == "" {
+		t.Fatal("admitted pod spec drift was missed")
+	}
+}
+
+func TestPlayerArrivalDuringIdleDrain(t *testing.T) {
+	s, tpl := objects()
+	s.Spec.Kind = api.KindPersistent
+	s.Spec.Persistence.Mode = api.PersistenceSnapshot
+	s.Spec.Lifecycle.IdleTimeoutSeconds = 60
+	c := fakeAPI(t, s, tpl)
+	now := time.Unix(10000, 0)
+	r := &ServerReconciler{Client: c, PodConfig: testConfig, Now: func() time.Time { return now }}
+	key := client.ObjectKeyFromObject(s)
+	step(t, r, key)
+	p := &core.Pod{}
+	fetch(t, c, key, p)
+	p.Status.Conditions = []core.PodCondition{{Type: core.PodReady, Status: core.ConditionTrue}}
+	if err := c.Status().Update(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	step(t, r, key)
+	now = now.Add(time.Minute)
+	step(t, r, key)
+	step(t, r, key)
+	step(t, r, key)
+	assertPhase(t, c, key, api.PhaseDraining)
+	editServer(t, c, key, func(s *api.MinecraftServer) {
+		s.Annotations[api.AnnotationPlayers] = "1"
+		s.Annotations[api.AnnotationLastActivity] = now.Format(time.RFC3339)
+	})
+	step(t, r, key)
+	step(t, r, key)
+	current := assertPhase(t, c, key, api.PhaseReady)
+	if current.Spec.Lifecycle.DesiredState != api.DesiredRunning || current.Annotations[retirementKey] != "" {
+		t.Fatal("idle drain should be cancelled")
+	}
+}

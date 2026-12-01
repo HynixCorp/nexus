@@ -43,7 +43,11 @@ func ensureAccess(ctx context.Context, c client.Client, s *api.MinecraftServer) 
 			}
 		case *rbac.RoleBinding:
 			if obj.RoleRef != binding.RoleRef {
-				return c.Delete(ctx, obj, client.Preconditions{UID: &obj.UID, ResourceVersion: &obj.ResourceVersion})
+				// roleRef is immutable. Re-establish the binding before allowing the pod to proceed.
+				if err := c.Delete(ctx, obj, client.Preconditions{UID: &obj.UID, ResourceVersion: &obj.ResourceVersion}); err != nil {
+					return err
+				}
+				return c.Create(ctx, binding)
 			}
 			if !equality.Semantic.DeepEqual(obj.Subjects, binding.Subjects) {
 				obj.Subjects = binding.Subjects
