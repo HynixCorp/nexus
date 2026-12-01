@@ -1,0 +1,22 @@
+# Dedicated wildcard domain, including the play subdomain.
+play-domain: play.example.com
+# Optional slug fallback before GetServer succeeds. Standalone defaults to localhost.
+slug: ""
+# HTTPS account or plans page. Empty hides the upgrade link.
+dashboard-url: ""
+plan: ""
+refresh-seconds: 30
+# Managed pods override this value with NEXUS_IDLE_TIMEOUT_SECONDS. Zero disables notices.
+idle-timeout-seconds: 0
+roles:
+  dev-owner: ""
+  admins: []
+  members: []
+directory:
+  motd: ""
+  visibility: unlisted
+world:
+  # Block radius around the spawn of each dimension. Zero disables visitor protection.
+  spawn: 16
+  # Calls a registered ChatFilter service when enabled.
+  chat-filter: false
