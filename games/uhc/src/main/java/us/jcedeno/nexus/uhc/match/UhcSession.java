@@ -1,0 +1,299 @@
+package us.jcedeno.nexus.uhc.match;
+
+import java.time.Duration;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.HandlerList;
+import org.bukkit.plugin.Plugin;
+import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.game.GameDefinition;
+import us.jcedeno.nexus.game.GameSession;
+import us.jcedeno.nexus.game.event.GameEndEvent;
+import us.jcedeno.nexus.game.event.GameStartEvent;
+import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
+import us.jcedeno.nexus.game.event.ParticipantJoinEvent;
+import us.jcedeno.nexus.game.event.PhaseChangeEvent;
+import us.jcedeno.nexus.game.participant.Participant;
+import us.jcedeno.nexus.game.phase.Phase;
+import us.jcedeno.nexus.game.spectator.DefaultSpectatorService;
+import us.jcedeno.nexus.game.spectator.SpectatorService;
+import us.jcedeno.nexus.proto.v1.GameState;
+import us.jcedeno.nexus.proto.v1.MatchResult;
+import us.jcedeno.nexus.proto.v1.PlayerRef;
+import us.jcedeno.nexus.proto.v1.StatDeltas;
+import us.jcedeno.nexus.uhc.config.Rule;
+import us.jcedeno.nexus.uhc.config.UhcSettings;
+import us.jcedeno.nexus.uhc.team.UhcTeams;
+import static us.jcedeno.nexus.game.participant.Participant.State.*;
+import static us.jcedeno.nexus.proto.v1.GameState.*;
+
+/** GameSession with UHC admissions, offline bodies and restoration of eliminated players. */
+public final class UhcSession implements GameSession {
+    private static final long KILL_CREDIT_TICKS = 200;
+    private final Plugin plugin;
+    private final NexusApi api;
+    private final GameDefinition definition;
+    private final Map<UUID, Entrant> roster = new LinkedHashMap<>();
+    private final DisconnectTimers deadlines = new DisconnectTimers();
+    private final DefaultSpectatorService spectators;
+    private final UhcTeams teams;
+    private UhcSettings rules;
+    private Phase phase;
+    private long phaseTicks;
+    private long ticks;
+    private long startedAt;
+    private boolean started;
+    private boolean ended;
+    private boolean recycleRequested;
+    private int publishedSlots = -1;
+
+    /** Creates a session with no admitted players or active phase. */
+    public UhcSession(Plugin plugin, NexusApi api, UhcSettings rules, GameDefinition definition) {
+        this.plugin = plugin;
+        this.api = api;
+        this.rules = rules;
+        this.definition = definition;
+        spectators = new DefaultSpectatorService(plugin);
+        teams = new UhcTeams(rules, () -> alive().stream().map(Participant::uuid).toList(), this::inContention);
+    }
+
+    /** Applies validated lobby edits and publishes available capacity. */
+    public void configure(UhcSettings updated) {
+        rules = updated;
+        teams.configure(updated);
+        api.status().metadata("mode", mode());
+        publishSlots();
+    }
+
+    /** Drives the active phase. The owning match registers the tick callback. */
+    public void tick() {
+        ticks++;
+        if (ticks % 20 == 0) publishSlots();
+        phase.onTick(++phaseTicks);
+    }
+
+    @Override public Plugin plugin() { return plugin; }
+    @Override public GameDefinition definition() { return definition; }
+    @Override public String mode() { return rules.modeId(); }
+    @Override public Phase currentPhase() { return phase; }
+    @Override public GameState state() { return phase == null ? GAME_STATE_UNSPECIFIED : phase.gameState(); }
+    @Override public long phaseTicks() { return phaseTicks; }
+    @Override public Collection<Participant> participants() { return List.copyOf(roster.values()); }
+    @Override public Collection<Participant> alive() { return roster.values().stream().filter(WinnerDecider::active).<Participant>map(p -> p).toList(); }
+    @Override public Optional<Participant> participant(UUID uuid) { return Optional.ofNullable(roster.get(uuid)); }
+    @Override public UhcTeams teams() { return teams; }
+    @Override public SpectatorService spectators() { return spectators; }
+
+    @Override
+    public void transition(Phase next) {
+        Phase previous = phase;
+        if (previous != null) {
+            previous.onExit();
+            previous.listeners().forEach(HandlerList::unregisterAll);
+        }
+        phase = next;
+        phaseTicks = 0;
+        next.listeners().forEach(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin));
+        api.status().gameState(state());
+        publishSlots();
+        next.onEnter();
+        new PhaseChangeEvent(this, previous, next).callEvent();
+        if (!started && state() == GAME_STATE_IN_GAME) {
+            started = true;
+            startedAt = ticks;
+            new GameStartEvent(this).callEvent();
+        }
+    }
+
+    @Override
+    public Participant join(Player player) {
+        UUID id = player.getUniqueId();
+        Entrant entrant = roster.computeIfAbsent(id, ignored -> new Entrant(player));
+        if (entrant.state == ALIVE) {
+            spectators.syncViewer(player);
+        } else if (!ended && entrant.state == DISCONNECTED && !deadlines.expired(id, System.nanoTime())) {
+            activate(player, entrant);
+        } else if (entrant.state == SPECTATING && openForAdmission() && alive().size() < rules.maxPlayers()) {
+            activate(player, entrant);
+        } else {
+            spectators.makeSpectator(player);
+        }
+        return entrant;
+    }
+
+    private void activate(Player player, Entrant entrant) {
+        deadlines.clear(entrant.uuid);
+        entrant.state = ALIVE;
+        spectators.remove(player);
+        publishSlots();
+        new ParticipantJoinEvent(this, entrant).callEvent();
+    }
+
+    /** Admits a spectator after the start, or restores an eliminated entrant. */
+    public boolean admit(Player player, boolean revive) {
+        Entrant entrant = roster.computeIfAbsent(player.getUniqueId(), ignored -> new Entrant(player));
+        if (ended || (revive ? entrant.state != ELIMINATED : entrant.state != SPECTATING)
+                || (!revive && alive().size() >= rules.maxPlayers())) {
+            return false;
+        }
+        activate(player, entrant);
+        return true;
+    }
+
+    /** Records departure, using deadlines only after entrants have locked for scatter. */
+    public void quit(Player player, boolean matchLocked) {
+        UUID id = player.getUniqueId();
+        Entrant entrant = roster.get(id);
+        spectators.remove(player);
+        if (entrant == null) return;
+        if (entrant.state == SPECTATING || (!matchLocked && !ended)) {
+            roster.remove(id);
+            teams.leave(id);
+        } else if (entrant.state == ALIVE && !ended) {
+            entrant.state = DISCONNECTED;
+            deadlines.disconnect(id, System.nanoTime(), rules.number(Rule.DQ));
+        }
+        publishSlots();
+    }
+
+    /** Participants whose offline grace has expired. */
+    public List<UUID> expiredDisconnects() { return deadlines.expired(System.nanoTime()); }
+
+    /** Whether a player is alive or waiting to reconnect. */
+    public boolean inContention(UUID id) {
+        return participant(id).map(WinnerDecider::active).orElse(false);
+    }
+
+    /** Whether a player is currently active on the server. */
+    public boolean active(UUID id) {
+        return participant(id).map(p -> p.state() == ALIVE).orElse(false);
+    }
+
+    /** Records fractional damage and recent attackers for elimination credit. */
+    public void damage(UUID victim, UUID attacker, double amount) {
+        Entrant target = roster.get(victim);
+        if (target == null || !WinnerDecider.active(target) || amount <= 0) return;
+        target.damageTaken += amount;
+        if (attacker != null && !victim.equals(attacker) && roster.containsKey(attacker)) {
+            Entrant source = roster.get(attacker);
+            target.hits.remove(attacker);
+            target.hits.put(attacker, ticks);
+            source.damageDealt += amount;
+        }
+    }
+
+    @Override
+    public void eliminate(Participant participant, EliminationCause cause) {
+        Entrant entrant = roster.get(participant.uuid());
+        if (entrant != participant || ended || !WinnerDecider.active(entrant)) return;
+        entrant.state = ELIMINATED;
+        deadlines.clear(entrant.uuid);
+        stat(entrant.uuid, "deaths", 1);
+        Optional<Participant> killer = Optional.empty();
+        if (cause != EliminationCause.DISQUALIFIED && cause != EliminationCause.DISCONNECTED) {
+            List<UUID> attackers = entrant.hits.reversed().entrySet().stream()
+                    .filter(entry -> ticks - entry.getValue() <= KILL_CREDIT_TICKS)
+                    .map(Map.Entry::getKey).toList();
+            if (!attackers.isEmpty()) {
+                killer = participant(attackers.getFirst());
+                stat(attackers.getFirst(), "kills", 1);
+                attackers.subList(1, attackers.size()).forEach(id -> stat(id, "assists", 1));
+            }
+        }
+        entrant.hits.clear();
+        entrant.player().filter(p -> !p.isDead()).ifPresent(spectators::makeSpectator);
+        publishSlots();
+        new ParticipantEliminatedEvent(this, entrant, cause, killer).callEvent();
+    }
+
+    @Override
+    public void stat(UUID player, String key, long delta) {
+        Entrant entrant = roster.get(player);
+        if (!ended && entrant != null && entrant.state != SPECTATING) {
+            entrant.stats.merge(key, delta, Long::sum);
+        }
+    }
+
+    @Override
+    public void end(Collection<Participant> winners) {
+        if (ended) return;
+        List<Participant> awarded = winners.stream().distinct().filter(p -> roster.get(p.uuid()) == p).toList();
+        awarded.forEach(p -> stat(p.uuid(), "wins", 1));
+        ended = true;
+        publishSlots();
+        var result = MatchResult.newBuilder().setGameType(definition.id()).setMode(mode())
+                .setDurationSeconds(started ? (ticks - startedAt) / 20 : 0);
+        for (Entrant entrant : roster.values()) {
+            if (entrant.state == SPECTATING) continue;
+            result.addParticipants(entrant.ref());
+            if (!rules.enabled(Rule.STATELESS)) {
+                result.putStats(entrant.uuid.toString(), StatDeltas.newBuilder()
+                        .putAllDeltas(entrant.stats)
+                        .putDeltas("damage_dealt", (long) entrant.damageDealt)
+                        .putDeltas("damage_taken", (long) entrant.damageTaken).build());
+            }
+        }
+        awarded.forEach(p -> result.addWinners(roster.get(p.uuid()).ref()));
+        MatchResult report = result.build();
+        if (started) {
+            api.status().reportMatchResult(report).whenComplete((ignored, error) -> {
+                if (error != null) plugin.getLogger().warning("Could not report UHC result: " + error.getMessage());
+            });
+        }
+        new GameEndEvent(this, awarded, report).callEvent();
+    }
+
+    @Override
+    public void recycle(Duration delay) {
+        if (recycleRequested) return;
+        recycleRequested = true;
+        if (api.standalone()) {
+            return;
+        }
+        api.status().requestShutdown("UHC match ended", delay).whenComplete((ignored, error) -> {
+            if (error != null) plugin.getLogger().warning("Could not recycle UHC server: " + error.getMessage());
+        });
+    }
+
+    private boolean openForAdmission() { return !ended && (state() == GAME_STATE_WAITING || phase.id().equals("countdown")) && !api.status().drainRequested(); }
+
+    private void publishSlots() {
+        int slots = openForAdmission() ? Math.max(0, rules.maxPlayers() - alive().size()) : 0;
+        if (slots != publishedSlots) {
+            api.status().openSlots(slots);
+            publishedSlots = slots;
+        }
+    }
+
+    private final class Entrant implements Participant {
+        private final UUID uuid;
+        private final String name;
+        private final Map<String, Long> stats = new LinkedHashMap<>();
+        private final LinkedHashMap<UUID, Long> hits = new LinkedHashMap<>();
+        private State state = SPECTATING;
+        private double damageDealt;
+        private double damageTaken;
+
+        private Entrant(Player player) {
+            uuid = player.getUniqueId();
+            name = player.getName();
+        }
+
+        @Override public UUID uuid() { return uuid; }
+        @Override public String name() { return name; }
+        @Override public Optional<Player> player() {
+            return state == DISCONNECTED ? Optional.empty() : Optional.ofNullable(Bukkit.getPlayer(uuid));
+        }
+        @Override public State state() { return state; }
+        @Override public Optional<us.jcedeno.nexus.game.team.Team> team() { return teams.teamOf(uuid); }
+        @Override public int kills() { return Math.toIntExact(stats.getOrDefault("kills", 0L)); }
+
+        private PlayerRef ref() { return PlayerRef.newBuilder().setUuid(uuid.toString()).setName(name).build(); }
+    }
+}
