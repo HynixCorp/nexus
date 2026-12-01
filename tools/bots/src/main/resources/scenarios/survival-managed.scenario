@@ -1,0 +1,44 @@
+# Managed world served by the development control plane: NexusBot01 owns the catalog's Persistent server
+# and NexusBot02 is a member. The roster comes from GetServer and is read-only in the world.
+join
+command server
+wait 20 menu Survival server
+slot 22 Members and admins
+click 22
+wait 10 menu Members and admins
+slot 0 NexusBot02
+slot 0 Member
+# The owner gets directions to the lobby and the dashboard instead of an editor.
+slot 39 Change members and admins
+slot 39 My Servers
+click 39
+wait 10 chat My Servers → Members & whitelist
+wait 10 chat manage this world's members on the web dashboard
+# A member has no delegated moderation tools.
+actor 2
+command ban NexusBot01 managed-overreach
+wait 12 chat Unknown or incomplete command|command.unknown
+# A trusted caller promotes the member through UpdateServer, and the world picks it up on refresh.
+actor 1
+command server
+wait 12 menu Survival server
+click 22
+wait 10 menu Members and admins
+slot 0 Member
+fixture promote NexusBot02
+wait 30 chat E2E fixture promoted NexusBot02
+slot 0 Admin
+close
+# The new admin sees the roster read-only and can now moderate, but not against the owner.
+actor 2
+command server
+wait 12 menu Survival server
+slot 22 Members and admins
+click 22
+wait 10 menu Members and admins
+slot 39 Members and admins are read-only here
+slot 39 Only the owner can change them
+slot 0 Admin
+close
+command kick NexusBot01 managed-admin-overreach
+wait 12 chat owner cannot be removed

@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import signal
@@ -16,6 +17,7 @@ import subprocess
 import tempfile
 import sys
 import time
+import urllib.error
 import urllib.request
 import uuid
 import zlib
@@ -47,18 +49,29 @@ SETTINGS.update({
     "uhc-host": dict(SETTINGS["uhc"], **{"auto-start": False, "combat-log-body": True,
                                          "disconnect-dq-seconds": 90}),
     "spectators": dict(SETTINGS["uhc"]),
-    "survival": {}, "survival-moderation": {}, "equipment": {}, "moderation": {},
+    "survival": {}, "survival-moderation": {}, "survival-managed": {}, "equipment": {}, "moderation": {},
 })
 # Scenarios whose assertions need more than the default two clients.
 MIN_BOTS = {"spectators": 3, "survival-moderation": 3, "moderation": 3}
 # Scenarios played through Velocity with NexusProxy and a JetStream broker.
 PROXIED = ("proxy", "moderation")
+# Scenarios backed by the control plane's development mode (and therefore a JetStream broker).
+CONTROLLED = ("moderation", "survival-managed")
 # The moderation fixture's identities: the Paper server ID, the proxy ID, and the profile roles
 # set through SetPlayerRoles before the clients join. STAFF also get Velocity's moderation permissions.
 MODERATION_SERVER = "e2e-paper"
 MODERATION_PROXY = "e2e"
 MODERATION_ROLES = {"NexusBot01": "moderator", "NexusBot03": "admin"}
 MODERATION_STAFF = ("NexusBot01",)
+# The managed survival fixture: a Persistent MinecraftServer in the static catalog, owned by the first bot,
+# with these members. The Paper server runs with that server's identity.
+MANAGED_WORLD = "e2e-world"
+MANAGED_MEMBERS = ("NexusBot02",)
+MANAGED_SURVIVAL_CONFIG = """play-domain: play.nexus.example.test
+dashboard-url: https://nexus.example.test/plans
+members-url: https://nexus.example.test/servers/{id}
+refresh-seconds: 5
+"""
 GO_TOOLS = {"controlplane": "./cmd/controlplane", "nexusctl": "./cmd/nexusctl",
             "moderation-token": "./internal/moderation/cmd/moderation-token"}
 
@@ -158,6 +171,20 @@ def offline_uuid(player):
     return str(uuid.UUID(bytes=hashlib.md5(f"OfflinePlayer:{player}".encode()).digest(), version=3))
 
 
+def managed_catalog(work, owner, port):
+    """The chart's templates plus one Persistent MinecraftServer owned by the first bot, Ready on the Paper port."""
+    catalog = work / "catalog"
+    catalog.mkdir()
+    shutil.copy(ROOT / "deploy/helm/nexus/values.yaml", catalog / "00-chart-values.yaml")
+    (catalog / "10-e2e-world.yaml").write_text(f"""apiVersion: nexus.jcedeno.us/v1alpha1
+kind: MinecraftServer
+metadata: {{name: {MANAGED_WORLD}}}
+spec: {{serverID: {MANAGED_WORLD}, kind: Persistent, gameType: survival, templateRef: survival-vanilla, displayName: E2E World, ownerUUID: {owner}}}
+status: {{phase: Ready, podIP: {HOST}, port: {port}}}
+""")
+    return catalog
+
+
 def build_go_tools():
     """Build the control plane and the admin CLIs into the module's build directory."""
     for name, package in GO_TOOLS.items():
@@ -182,7 +209,7 @@ def permissions_plugin(velocity_jar, plugins, work):
 class ControlPlane:
     """The control plane in its Kubernetes-free development mode, with the credentials the fixture needs."""
 
-    def __init__(self, stack, work, reports, env, nats_url, fixture):
+    def __init__(self, stack, work, reports, env, nats_url, fixture, catalog=ROOT / "deploy/helm/nexus/values.yaml"):
         self.tools = BUILD / "bin"
         self.key = work / "jwt.key"
         # A base64 Ed25519 seed, one of the key formats the control plane accepts.
@@ -191,7 +218,6 @@ class ControlPlane:
         self.env = {k: v for k, v in env.items() if k != "KUBECONFIG"}
         self.url = f"http://{HOST}:{port()}"
         self.log = reports / "controlplane.log"
-        catalog = ROOT / "deploy/helm/nexus/values.yaml"
         command = [self.tools / "controlplane", "--kube=false", "--store=memory", f"--static-catalog={catalog}",
                    f"--jwt-private-key-file={self.key}", f"--nats-url={nats_url}", f"--addr={self.url[7:]}",
                    f"--metrics-addr={HOST}:{port()}", "--namespace=nexus", "--paper-moderation"]
@@ -202,7 +228,8 @@ class ControlPlane:
                 raise RuntimeError(f"Control plane did not become ready:\n{self.log.read_text(errors='replace')[-4000:]}")
             time.sleep(.2)
         fixture["controlplane"] = {"mode": "--kube=false --store=memory",
-                                   "catalog": str(catalog.relative_to(ROOT)), "roles": {}}
+                                   "catalog": str(catalog.relative_to(ROOT)) if catalog.is_relative_to(ROOT) else catalog.name,
+                                   "roles": {}}
         self.fixture = fixture["controlplane"]
 
     def ready(self):
@@ -233,6 +260,28 @@ class ControlPlane:
                      offline_uuid(player), role, token=admin)
             self.fixture["roles"][player] = role
 
+    def call(self, method, payload, token, attempts=1):
+        """One Connect JSON call on ServerService, retried while the catalog object is not yet projected."""
+        request = urllib.request.Request(f"{self.url}/nexus.v1.ServerService/{method}", data=json.dumps(payload).encode(),
+                                         headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
+        for attempt in range(attempts):
+            try:
+                with urllib.request.urlopen(request, timeout=15) as response:
+                    return json.loads(response.read() or b"{}")
+            except urllib.error.HTTPError as error:
+                detail = error.read().decode(errors="replace")
+                if attempt + 1 == attempts or '"not_found"' not in detail:
+                    raise RuntimeError(f"{method} failed with HTTP {error.code}: {detail}") from None
+            time.sleep(.5)
+
+    def update_server(self, server_id, actor, **changes):
+        """UpdateServer as a trusted caller (an admin token), the way the lobby or dashboard changes a roster."""
+        admin = self.token("admin", "admin:e2e-fixture")
+        self.call("GetServer", {"id": server_id}, admin, attempts=60)
+        server = self.call("UpdateServer", {"id": server_id, "actorUuid": actor, **changes}, admin)["server"]
+        self.fixture.setdefault("updates", []).append({"server": server_id, **changes})
+        return server
+
     def verify_log(self):
         text = self.log.read_text(errors="replace")
         if "DEVELOPMENT MODE" not in text:
@@ -251,9 +300,10 @@ def verify_plugin_lifecycle(paper_log):
 
 
 def run(name, count, reports, built_plugins, fixture):
-    game = {"proxy": "lobby", "equipment": "survival", "survival-moderation": "survival",
+    game = {"proxy": "lobby", "equipment": "survival", "survival-moderation": "survival", "survival-managed": "survival",
             "spectators": "uhc", "uhc-host": "uhc"}.get(name, name)
-    proxied, moderated = name in PROXIED, name == "moderation"
+    proxied, moderated, controlled = name in PROXIED, name == "moderation", name in CONTROLLED
+    managed = name == "survival-managed"
     # Moderation runs NexusCore alone: its /report, mute enforcement and events are the subject.
     module = None if moderated else "lobby" if game == "lobby" else f"games/{game}"
     if game == "survival":
@@ -266,7 +316,7 @@ def run(name, count, reports, built_plugins, fixture):
     if built_plugins:
         tasks = [":tools:bots:installDist"]
     subprocess.run([ROOT / "gradlew", "--console=plain", *tasks], cwd=ROOT, check=True)
-    if moderated:
+    if controlled:
         build_go_tools()
     report = reports / "report.json"
     with tempfile.TemporaryDirectory(prefix="nexus-e2e-") as temp, ExitStack() as stack:
@@ -279,6 +329,9 @@ def run(name, count, reports, built_plugins, fixture):
             plugin(module, plugins, fixture)
         backend = port()
         (paper / "eula.txt").write_text("eula=true\n")
+        if managed:
+            (plugins / "NexusSurvival").mkdir()
+            (plugins / "NexusSurvival/config.yml").write_text(MANAGED_SURVIVAL_CONFIG)
         players = [f"NexusBot{i:02}" for i in range(1, count + 1)]
         whitelist = [{"name": player, "uuid": offline_uuid(player)} for player in players]
         (paper / "whitelist.json").write_text(json.dumps(whitelist))
@@ -306,6 +359,7 @@ def run(name, count, reports, built_plugins, fixture):
             (paper / "config").mkdir()
             (paper / "config/paper-global.yml").write_text(
                 f"proxies:\n  velocity:\n    enabled: true\n    online-mode: false\n    secret: {secret}\n")
+        if proxied or controlled:
             broker = shutil.which("nats-server") or str(BUILD / "bin/nats-server")
             nats_port = port()
             nats_log = reports / "nats.log"
@@ -313,6 +367,7 @@ def run(name, count, reports, built_plugins, fixture):
                          work, nats_log, env)
             wait_for(nats, nats_log, "Server is ready", 15)
             nats_url = f"nats://{HOST}:{nats_port}"
+        if proxied:
             # The proxy scenario keeps the control plane offline to exercise the static fallback lobby.
             proxy_env.update(NEXUS_NATS_URL=nats_url, NEXUS_METRICS_PORT="0",
                              NEXUS_CONTROLPLANE_URL=f"http://{HOST}:{port()}")
@@ -331,6 +386,16 @@ def run(name, count, reports, built_plugins, fixture):
                              NEXUS_MODERATION_ENABLED="true",
                              NEXUS_MODERATION_STAFF_TOKEN=control.staff_token(f"proxy/{MODERATION_PROXY}"),
                              E2E_STAFF_PLAYERS=",".join(MODERATION_STAFF))
+        if managed:
+            control = ControlPlane(stack, work, reports, env, nats_url, fixture,
+                                   catalog=managed_catalog(work, whitelist[0]["uuid"], backend))
+            owner = whitelist[0]["uuid"]
+            control.update_server(MANAGED_WORLD, owner, addMemberUuids=[offline_uuid(p) for p in MANAGED_MEMBERS])
+            # An unbound server:<id> token reads its own server. A token bound to the catalog object's UID would be
+            # checked against the revocation generation that development-mode issuance advances at startup.
+            paper_env.update(NEXUS_SERVER_ID=MANAGED_WORLD, NEXUS_CONTROLPLANE_URL=control.url,
+                             NEXUS_TOKEN=control.token("server", f"server:{MANAGED_WORLD}"),
+                             NEXUS_NATS_URL=nats_url, NEXUS_AGENT_URL=f"http://{HOST}:{port()}")
         jvm = ["java", "-XX:ActiveProcessorCount=2", "-Xms128m"]
         paper_log = reports / "paper.log"
         proc = start(stack, [*jvm, "-Xmx950m", f"-DbundlerRepoDir={BUILD / 'paper-libraries'}",
@@ -367,6 +432,7 @@ def run(name, count, reports, built_plugins, fixture):
         # Keep arena generation, cages, scatter, PvP protection, damage and elimination real.
         # Move the two combatants into melee range once the client observes the start of combat.
         staged = False
+        handled = set()
         while clients.poll() is None:
             if time.monotonic() >= deadline:
                 raise RuntimeError("Client deadline expired")
@@ -375,6 +441,18 @@ def run(name, count, reports, built_plugins, fixture):
                     proc.stdin.write(f"minecraft:execute at NexusBot01 run minecraft:tp {player} ~1 ~ ~\n")
                 proc.stdin.flush()
                 staged = True
+            if managed:
+                for request in re.findall(r"^E2E fixture (promote \w+)$", client_log.read_text(), re.M):
+                    if request in handled:
+                        continue
+                    handled.add(request)
+                    player = request.split()[1]
+                    server = control.update_server(MANAGED_WORLD, whitelist[0]["uuid"],
+                                                   addAdminMemberUuids=[offline_uuid(player)])
+                    if offline_uuid(player) not in server.get("adminMemberUuids", []):
+                        raise RuntimeError(f"UpdateServer did not confirm {player} as an admin: {server}")
+                    proc.stdin.write(f"say E2E fixture promoted {player}\n")
+                    proc.stdin.flush()
             if not staged and name == "equipment" and "E2E equipment setup" in client_log.read_text():
                 proc.stdin.write("execute at NexusBot01 run setblock ~1 ~ ~ minecraft:chest replace\n"
                                  "execute at NexusBot01 run item replace block ~1 ~ ~ container.0 with iron_helmet\n"
@@ -395,7 +473,7 @@ def run(name, count, reports, built_plugins, fixture):
             shutdown = paper_log.read_text(errors="replace").partition("Stopping server")[2]
             if "I/O tasks" not in shutdown or "Exception" in shutdown:
                 raise RuntimeError("Missing or exceptional shutdown sequence: " + shutdown[-2000:])
-        if moderated:
+        if controlled:
             control.verify_log()
             result = json.loads(report.read_text())
             result["tests"].append({"action": "control plane development mode log check", "status": "PASS",

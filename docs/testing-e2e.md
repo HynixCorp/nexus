@@ -25,7 +25,7 @@ The script runs one fixture at a time within a shared time budget (default 3600 
 
 ### Proxy prerequisites
 
-For `proxy` and `moderation`, put `nats-server` on PATH or install it in the module's build directory. The fixture starts an isolated JetStream broker, Velocity with NexusProxy and modern forwarding, and one Paper server. For `proxy`, the registry's control-plane endpoint is deliberately offline to exercise the static fallback lobby. `moderation` also needs Go and `javac` (see [Moderation through the proxy](#moderation-through-the-proxy)).
+For `proxy` and `moderation`, put `nats-server` on PATH or install it in the module's build directory. The fixture starts an isolated JetStream broker, Velocity with NexusProxy and modern forwarding, and one Paper server. For `proxy`, the registry's control-plane endpoint is deliberately offline to exercise the static fallback lobby. `moderation` also needs Go and `javac` (see [Moderation through the proxy](#moderation-through-the-proxy)). `survival-managed` needs `nats-server` and Go but no Velocity (see [Managed survival roster](#managed-survival-roster)).
 
 ```sh
 mkdir -p tools/bots/build/bin
@@ -54,6 +54,7 @@ The direct CLI has no server console. It performs no fixture setup (chests, plac
 | `uhc`, `spectators` | UHC | `auto-start`, 3 s PvP grace, no pregeneration or nether, 32-block border shrinking to 16, 3 s end delay |
 | `uhc-host` | UHC | Custom game owned by `NexusBot01`, manual start, combat-log bodies, 90 s disconnect grace |
 | `survival`, `equipment`, `survival-moderation` | NexusSurvival | Persistent world owned by `NexusBot01`, standalone (no control plane) |
+| `survival-managed` | NexusSurvival | Managed world `e2e-world` from the control plane's development mode, owned by `NexusBot01` with member `NexusBot02`. See [Managed survival roster](#managed-survival-roster). |
 | `lobby`, `proxy` | NexusLobby | Standalone lobby, plus Velocity and NATS for `proxy` |
 | `moderation` | NexusCore only | Control plane in development mode, Velocity with moderation and a staff permission plugin. See [Moderation through the proxy](#moderation-through-the-proxy). |
 
@@ -77,6 +78,7 @@ The built-ins are text files in `tools/bots/src/main/resources/scenarios/`. Supp
 | `actor N` | Make bot N the actor and witness for the following steps |
 | `wait SECONDS CHANNEL REGEX` | Find the next match (case-insensitive) on `chat`, `title`, `subtitle`, `actionbar`, `boss`, `sidebar`, `menu`, `dialog`, `spawn`, `position`, `effect`, `projectile`, `body-added`, `body-removed`, `disconnect` or `any`. A `disconnect` match marks the actor as expected offline. |
 | `mark` | Move the actor's cursor to now, so only later packets match |
+| `fixture REQUEST` | Ask the local fixture for an out-of-band step, such as `promote NexusBot02` in `survival-managed`. The client prints `E2E fixture REQUEST` and continues. Wait for the step's in-world effect next. |
 | `command TEXT`, `chat TEXT` | Send an unsigned command or offline chat message |
 | `move DX DY DZ`, `jump`, `look YAW PITCH`, `attack` | Relative movement, a jump arc, rotation, or one melee attack on the nearest player within 3 blocks |
 | `use SLOT`, `click SLOT`, `close` | Use a hotbar slot (0–8), left-click a synchronized menu slot, or close the menu |
@@ -107,6 +109,7 @@ Any step fails when a bot that is not expected to be offline has disconnected. T
 | `uhc-host` | Owner opens `/host`, toggles CutClean in **UHC Scenarios**, starts from the checklist's confirmation, sees scatter and PvP. A contender disconnects and leaves a combat body, then reconnects within the disqualification grace, and the body despawns. The match finishes. |
 | `survival` | A visitor cannot use `/gamerule`. The owner toggles PvP in **World settings**, sets the MOTD through a dialog and adds a member by username. |
 | `survival-moderation` | Owner promotes `NexusBot02` member → admin. The admin's `/ban` and `/kick` against the owner are refused. The admin kicks visitor `NexusBot03`, who rejoins. The owner bans the visitor, and the ban is enforced at login. After `/pardon` the visitor rejoins and cannot see `/ban`. |
+| `survival-managed` | The owner's `/server` roster comes from `GetServer`: `NexusBot02` is listed as a member, and **Change members and admins** points to **My Servers → Members & whitelist** in the lobby and sends the dashboard link. The member cannot see `/ban`. After the fixture promotes `NexusBot02` through `UpdateServer` with an admin token, the owner's open roster shows **Admin** within a refresh. The new admin sees **Members and admins are read-only here** and gets `/kick`, which refuses to target the owner. |
 | `equipment` | Chest menu, looting, equipping a helmet, eating a golden apple (absorption effect), shooting an arrow |
 | `lobby` | Sidebar, chat echo, `/link` graceful standalone message, play menu and mode queue, template dialog, paged and searchable server browser |
 | `proxy` | Login through Velocity modern forwarding, `/join` usage from NexusProxy, `/nexus info` from NexusCore |
@@ -179,6 +182,18 @@ The bots reach Paper through Velocity's static server list, because the chart's 
 
 The control plane logged only the development-mode warning and the unset `NEXUS_S3_BUCKET` notice at WARN. Every RPC, including `SetPlayerRoles`, `TouchProfile`, `ListServers`, moderation calls and the refused rank check, completed without an `ERROR` record. All processes stopped and the temporary directory was removed. `tools/bots/release-smoke.sh` runs every built-in scenario, so it now runs `moderation` instead of reporting `SKIP`.
 
+## Managed survival roster
+
+`survival-managed` covers the managed world's read-only roster, which standalone worlds cannot show ([finding 9](#findings)). The fixture:
+
+1. Builds the Go tools as for `moderation`, then starts the JetStream broker and `controlplane --kube=false --store=memory` with a temporary static catalog directory: the chart's `values.yaml` plus one MinecraftServer, `e2e-world` (Persistent, template `survival-vanilla`, owner `NexusBot01`, status `Ready` on the Paper port).
+2. Waits for `GetServer` to project the catalog object, then adds `NexusBot02` as a member with `UpdateServer` and an admin token, a trusted roster caller like the lobby or the dashboard.
+3. Starts Paper with NexusCore and NexusSurvival as that world: `NEXUS_SERVER_ID=e2e-world`, `NEXUS_SERVER_KIND=PERSISTENT`, the owner UUID, the control-plane URL and broker, and an unbound `server:e2e-world` token. NexusSurvival's `config.yml` sets HTTPS `dashboard-url` and `members-url` values and `refresh-seconds: 5`.
+4. When the client prints `E2E fixture promote NexusBot02`, calls `UpdateServer` with `add_admin_member_uuids`, requires the response to list the admin, and announces `E2E fixture promoted NexusBot02` with the console's `say`.
+5. After the scenario, it stops Paper from the console and checks the shutdown sequence, then requires the development-mode warning and no `ERROR` record in `controlplane.log`.
+
+The token is unbound because development-mode credential issuance gives the catalog object a revocation generation (1) at startup, and `controlplane token --server-uid` signs only generation 0. A bound token would be refused once issuance runs ([finding 13](#findings)). The unbound token can read its own server, which is all the roster needs. Visibility and MOTD changes from the world need the bound, world-scoped credential and are not part of this scenario.
+
 ## Findings
 
 | # | Component | Status | Summary |
@@ -191,7 +206,8 @@ The control plane logged only the development-mode warning and the unset `NEXUS_
 | 6 | servers/survival | Not reproduced | Console `stop` at survival shutdown was reported to raise an exception, and one run exited 143. Fresh runs: console `stop` with two players online, `stop` within a second of a settings save, SIGTERM with players online, and SIGTERM with an empty server. Every variant shut down cleanly: plugins disabled, players saved, worlds and `RegionFile I/O tasks` completed, no exception. Console stops exited 0 in 1.3–1.4 s. Status 143 is SIGTERM semantics, not an error. The JVM exits with 128+15 after running Paper's shutdown hook, and `local.py` maps its own SIGTERM to 143. An outer timeout (agent tool limit, release budget, Ctrl-C) explains the 143 run. The fixture now unwinds with console `stop` first. |
 | 7 | servers/survival | Open, low risk (code review) | `ConfigWriter.close()` calls `ExecutorService.shutdown()` without `awaitTermination`. A settings write submitted just before shutdown can race JVM exit and be lost or leave a `settings-*.tmp`. A `persist()` after `onDisable` would throw `RejectedExecutionException`. Suggested fix: `shutdown()` followed by `awaitTermination(5, SECONDS)` in `onDisable`, with a warning on timeout. Not observed in runs. |
 | 8 | games/uhc | Resolved | The earlier `IllegalArgumentException: Plugin (NexusUHC) cannot be disabled` from `DefaultSpectatorService.sync` during `UhcMatch.close` no longer reproduces. The `uhc`, `uhc-host` and `spectators` fixtures passed the plugin lifecycle log check. |
-| 9 | servers/survival | Not testable standalone | The managed roster's read-only view (**Members and admins are read-only here** for admins, **Change members and admins** for the owner) is shown only when `api.standalone()` is false, which requires `GetServer` from a control plane. In standalone mode only the owner sees the roster, and it is editable. Now unblocked: the control plane's development mode can seed a Persistent MinecraftServer and answer `GetServer` for a bound token. No scenario covers it yet. |
+| 9 | servers/survival | Covered by `survival-managed` | The managed roster's read-only view (**Members and admins are read-only here** for admins, **Change members and admins** for the owner) is shown only when `api.standalone()` is false, which requires `GetServer` from a control plane. `survival-managed` seeds a Persistent MinecraftServer in the development mode's static catalog, runs Paper as that world and promotes a member through `UpdateServer`. See [Managed survival roster](#managed-survival-roster). |
 | 10 | games/meetup | Note | `meetup.border-radius` is clamped to 100–150. A test fixture cannot shrink the arena, so Meetup always exercises roughly 60 blocks of walking per bot. |
 | 11 | games/hungergames | Note | With `deathmatch-players` at 4 or more and two tributes, deathmatch starts as soon as grace ends. Players who stay still are eliminated by the border on the same tick, and the documented draw follows. This is expected but makes idle-bot failures look like game results. |
-| 12 | proxy/velocity | Open, cosmetic | Staff confirmations name the target by UUID, for example `Issued mute for 827a9d10-dcdb-3541-b7fb-fc63105384cf.`, even when the command used an online player's name. `ModerationCommands.issue` passes the resolved UUID as `<player>`. The username would be clearer. |
+| 12 | proxy/velocity | Fixed (`512f499`) | Staff confirmations named the target by UUID, for example `Issued mute for 827a9d10-dcdb-3541-b7fb-fc63105384cf.`, even when the command used an online player's name. Issue and revoke confirmations now show the username (online player, network heartbeats, then stored profile) with the UUID on hover and click-to-copy, and fall back to the UUID. |
+| 13 | services (controlplane) | Open, test tooling | `controlplane token --server-uid` cannot mint a token for a MinecraftServer that exists in the development mode's static catalog. Credential issuance stamps the object with token generation 1 at startup, and the command signs generation 0, so `isCurrentServerCredential` refuses it. `survival-managed` uses an unbound `server:<id>` token instead, which can read its own server but cannot call the world-scoped `UpdateServer`. Suggested fix: a `--generation` flag on `controlplane token`, or a development-mode issuance that keeps generation 0 for catalog objects. |

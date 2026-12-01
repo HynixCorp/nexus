@@ -176,6 +176,14 @@ public final class Main {
                     return bots.get(actor).name + " entered spectator mode";
                 }
                 case "mark" -> cursors.put(witness, witness.journal.mark());
+                case "fixture" -> {
+                    // The local fixture watches the client log and performs the named setup step out of band,
+                    // such as a control-plane call. The scenario then waits for its in-world effect.
+                    if (arg.isBlank()) throw new IllegalArgumentException("fixture needs a request");
+                    System.out.println("E2E fixture " + arg);
+                    System.out.flush();
+                    return "Requested fixture step: " + arg;
+                }
                 case "slot" -> {
                     var parts = arg.split(" +", 2);
                     await(12, () -> witness.slotMatches(Integer.parseInt(parts[0]), parts[1]), true);
