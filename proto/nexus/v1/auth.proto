@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "google/protobuf/timestamp.proto";
+import "nexus/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+message WebSession {
+  PlayerRef player = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message BeginMicrosoftLoginRequest {}
+message BeginMicrosoftLoginResponse { string authorization_url = 1; }
+
+message CompleteMicrosoftLoginRequest {
+  string code = 1;
+  string state = 2;
+}
+message CompleteMicrosoftLoginResponse { WebSession session = 1; }
+
+// Issued only by an authenticated lobby or proxy for a player on its connection.
+message CreateLinkCodeRequest { PlayerRef player = 1; }
+message CreateLinkCodeResponse {
+  string code = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message RedeemLinkCodeRequest { string code = 1; }
+message RedeemLinkCodeResponse { WebSession session = 1; }
+
+message GetSessionRequest {}
+message GetSessionResponse {
+  WebSession session = 1;
+  bool microsoft_enabled = 2;
+}
+
+message LogoutRequest {}
+message LogoutResponse {}
+
+message ResolveMinecraftPlayerRequest { string name = 1; }
+message ResolveMinecraftPlayerResponse { PlayerRef player = 1; }
+
+service AuthService {
+  rpc BeginMicrosoftLogin(BeginMicrosoftLoginRequest) returns (BeginMicrosoftLoginResponse);
+  rpc CompleteMicrosoftLogin(CompleteMicrosoftLoginRequest) returns (CompleteMicrosoftLoginResponse);
+  rpc CreateLinkCode(CreateLinkCodeRequest) returns (CreateLinkCodeResponse);
+  rpc RedeemLinkCode(RedeemLinkCodeRequest) returns (RedeemLinkCodeResponse);
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+  rpc ResolveMinecraftPlayer(ResolveMinecraftPlayerRequest) returns (ResolveMinecraftPlayerResponse);
+}
+
+message GetBillingStatusRequest {}
+message GetBillingStatusResponse { bool enabled = 1; }
+message CreateCheckoutRequest { string plan = 1; }
+message CreateCheckoutResponse { string checkout_url = 1; }
+
+service BillingService {
+  rpc GetBillingStatus(GetBillingStatusRequest) returns (GetBillingStatusResponse);
+  rpc CreateCheckout(CreateCheckoutRequest) returns (CreateCheckoutResponse);
+}
