@@ -1,0 +1,43 @@
+#cloud-config
+package_update: true
+packages: [curl, ca-certificates, iproute2, unattended-upgrades{{if eq .Iface "wg0"}}, wireguard-tools{{end}}]
+ssh_pwauth: false
+disable_root: true
+write_files:
+  - path: /etc/rancher/k3s/config.yaml
+    permissions: '0600'
+    encoding: b64
+    content: {{.Config}}
+  - path: /etc/rancher/k3s/agent-token
+    permissions: '0600'
+    encoding: b64
+    content: {{.Token}}
+  - path: {{.Path}}
+    permissions: '0600'
+    encoding: b64
+    content: {{.NetworkConfig}}
+  - path: /etc/sysctl.d/90-nexus.conf
+    content: |
+      net.ipv4.ip_forward=1
+      net.core.somaxconn=4096
+      vm.swappiness=1
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+runcmd:
+  - |
+    set -eu
+    swapoff -a
+    sed -i '/^[^#].*[[:space:]]swap[[:space:]]/s/^/#/' /etc/fstab
+    sysctl --system
+{{if eq .Iface "wg0"}}    systemctl enable --now wg-quick@wg0
+{{else}}    curl -fsSL --retry 4 https://tailscale.com/install.sh -o /run/install-tailscale.sh
+    sh /run/install-tailscale.sh
+    tailscale up --auth-key=file:{{.Path}} --accept-dns=false
+    rm -f {{.Path}}
+{{end}}    addr=$(ip -o -4 addr show dev {{.Iface}} scope global | awk 'NR==1 {split($4,a,"/"); print a[1]}')
+    test -n "$addr"
+    curl -fsSL --retry 4 https://get.k3s.io -o /run/install-k3s.sh
+    INSTALL_K3S_VERSION='{{.Version}}' sh /run/install-k3s.sh agent --node-ip "$addr"
+
