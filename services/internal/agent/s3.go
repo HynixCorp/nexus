@@ -125,11 +125,16 @@ func (s *s3Store) list(ctx context.Context, bucket, prefix string) ([]string, er
 	return keys, nil
 }
 
+// delete permanently removes one object. On a versioned bucket a plain delete
+// only adds a delete marker and every earlier version stays billable, so each
+// version of the key is deleted by its ID.
 func (s *s3Store) delete(ctx context.Context, bucket, key string) error {
 	return s.purge(ctx, bucket, key, true)
 }
 
-// SnapshotPurger permanently removes objects beneath a retired world's prefix.
+// SnapshotPurger returns a function that permanently removes every object
+// version beneath a deleted world's prefix and confirms that none remains.
+// With nil credentials it uses the ambient AWS identity.
 func SnapshotPurger(ctx context.Context, endpoint, region string, credentials aws.CredentialsProvider) (func(context.Context, string, string) error, error) {
 	var options []func(*awsconfig.LoadOptions) error
 	if credentials != nil {
@@ -140,7 +145,9 @@ func SnapshotPurger(ctx context.Context, endpoint, region string, credentials aw
 		return nil, err
 	}
 	return func(ctx context.Context, bucket, prefix string) error {
-		if bucket == "" || !strings.HasPrefix(prefix, "servers/") || prefix == "servers/" || !strings.HasSuffix(prefix, "/") {
+		id, found := strings.CutPrefix(prefix, "servers/")
+		id, slash := strings.CutSuffix(id, "/")
+		if bucket == "" || !found || !slash || id == "" || strings.Contains(id, "/") {
 			return errors.New("snapshot cleanup requires a bucket and a single server prefix")
 		}
 		return store.purge(ctx, bucket, prefix, false)
@@ -148,54 +155,100 @@ func SnapshotPurger(ctx context.Context, endpoint, region string, credentials aw
 }
 
 type objectVersion struct {
-	key, version *string
+	key, version string
 	latest       bool
 }
 
+// purge deletes every version and delete marker of one key (exact) or of all
+// keys beneath a prefix. Stores without object versions get plain deletes.
 func (s *s3Store) purge(ctx context.Context, bucket, prefix string, exact bool) error {
-	var versions []objectVersion
-	pages := s3.NewListObjectVersionsPaginator(s.client, &s3.ListObjectVersionsInput{Bucket: &bucket, Prefix: &prefix})
-	for pages.HasMorePages() {
-		page, err := pages.NextPage(ctx)
-		if err != nil {
-			var apiError smithy.APIError
-			var responseError *smithyhttp.ResponseError
-			if len(versions) == 0 && (errors.As(err, &apiError) && apiError.ErrorCode() == "NotImplemented" ||
-				errors.As(err, &responseError) && responseError.HTTPStatusCode() == http.StatusNotImplemented) {
-				return s.purgeUnversioned(ctx, bucket, prefix, exact)
-			}
-			return err
-		}
-		for _, version := range page.Versions {
-			versions = append(versions, objectVersion{version.Key, version.VersionId, aws.ToBool(version.IsLatest)})
-		}
-		for _, marker := range page.DeleteMarkers {
-			versions = append(versions, objectVersion{marker.Key, marker.VersionId, aws.ToBool(marker.IsLatest)})
-		}
+	versions, err := s.versions(ctx, bucket, prefix, 0)
+	switch {
+	case err == nil:
+	case unsupported(err), exact && denied(err):
+		// A scoped writer may lack permission to list versions. Its retention
+		// delete still hides the object, and the bucket's lifecycle rule
+		// expires hidden versions. A prefix purge instead reports the denial.
+		return s.purgeUnversioned(ctx, bucket, prefix, exact)
+	default:
+		return err
 	}
-	// Keep the current version or delete marker until older versions are gone.
+	// Remove the current version or delete marker last, so an interrupted
+	// purge leaves the key listed for the next attempt.
 	slices.SortStableFunc(versions, func(a, b objectVersion) int {
-		if a.latest == b.latest {
+		switch {
+		case a.latest == b.latest:
 			return 0
-		}
-		if a.latest {
+		case a.latest:
 			return 1
+		default:
+			return -1
 		}
-		return -1
 	})
 	for _, version := range versions {
-		key := aws.ToString(version.key)
-		if !strings.HasPrefix(key, prefix) || exact && key != prefix {
+		if exact && version.key != prefix {
 			continue
 		}
-		if aws.ToString(version.version) == "" {
-			return fmt.Errorf("object %s has no version ID", key)
+		id := &version.version
+		if version.version == "" {
+			id = nil
 		}
-		if err := s.deleteVersion(ctx, bucket, key, version.version); err != nil {
+		err := s.deleteVersion(ctx, bucket, version.key, id)
+		if err != nil && exact && id != nil && denied(err) {
+			err = s.deleteVersion(ctx, bucket, version.key, nil)
+		}
+		if err != nil {
 			return err
 		}
 	}
-	return nil
+	if exact {
+		return nil
+	}
+	remaining, err := s.versions(ctx, bucket, prefix, 1)
+	if err == nil && len(remaining) > 0 {
+		err = fmt.Errorf("objects remain beneath %s", prefix)
+	}
+	return err
+}
+
+// versions lists object versions and delete markers beneath a prefix. A
+// positive limit stops after the first page that returns anything.
+func (s *s3Store) versions(ctx context.Context, bucket, prefix string, limit int32) ([]objectVersion, error) {
+	input := &s3.ListObjectVersionsInput{Bucket: &bucket, Prefix: &prefix}
+	if limit > 0 {
+		input.MaxKeys = &limit
+	}
+	var versions []objectVersion
+	pages := s3.NewListObjectVersionsPaginator(s.client, input)
+	for pages.HasMorePages() && (limit == 0 || len(versions) == 0) {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, version := range page.Versions {
+			versions = append(versions, objectVersion{aws.ToString(version.Key), aws.ToString(version.VersionId), aws.ToBool(version.IsLatest)})
+		}
+		for _, marker := range page.DeleteMarkers {
+			versions = append(versions, objectVersion{aws.ToString(marker.Key), aws.ToString(marker.VersionId), aws.ToBool(marker.IsLatest)})
+		}
+	}
+	// A store may match the prefix loosely. Never touch a key outside it.
+	return slices.DeleteFunc(versions, func(version objectVersion) bool { return !strings.HasPrefix(version.key, prefix) }), nil
+}
+
+// unsupported reports that the store has no object-version listing (for example R2).
+func unsupported(err error) bool {
+	var apiError smithy.APIError
+	var response *smithyhttp.ResponseError
+	return errors.As(err, &apiError) && apiError.ErrorCode() == "NotImplemented" ||
+		errors.As(err, &response) && response.HTTPStatusCode() == http.StatusNotImplemented
+}
+
+func denied(err error) bool {
+	var apiError smithy.APIError
+	var response *smithyhttp.ResponseError
+	return errors.As(err, &apiError) && apiError.ErrorCode() == "AccessDenied" ||
+		errors.As(err, &response) && response.HTTPStatusCode() == http.StatusForbidden
 }
 
 func (s *s3Store) purgeUnversioned(ctx context.Context, bucket, prefix string, exact bool) error {
@@ -213,7 +266,11 @@ func (s *s3Store) purgeUnversioned(ctx context.Context, bucket, prefix string, e
 			}
 		}
 	}
-	return nil
+	remaining, err := s.list(ctx, bucket, prefix)
+	if err == nil && len(remaining) > 0 {
+		err = fmt.Errorf("objects remain beneath %s", prefix)
+	}
+	return err
 }
 
 func (s *s3Store) deleteVersion(ctx context.Context, bucket, key string, version *string) error {

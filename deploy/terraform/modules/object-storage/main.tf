@@ -14,6 +14,15 @@ variable "b2_region" {
   type    = string
   default = null
 }
+variable "hidden_version_days" {
+  description = "Days a superseded or deleted world object version is kept on B2 before it is removed for good."
+  type        = number
+  default     = 7
+  validation {
+    condition     = var.hidden_version_days >= 1 && floor(var.hidden_version_days) == var.hidden_version_days
+    error_message = "Keep hidden versions for a whole number of days, at least one."
+  }
+}
 
 resource "cloudflare_r2_bucket" "worlds" {
   count      = var.backend == "r2" ? 1 : 0
@@ -33,6 +42,16 @@ resource "b2_bucket" "worlds" {
   count       = var.backend == "b2" ? 1 : 0
   bucket_name = var.bucket_name
   bucket_type = "allPrivate"
+
+  # B2 keeps every version of a file. The agent and the control plane delete
+  # exact versions, and this rule removes whatever was only hidden: superseded
+  # latest.json manifests and archives deleted without a version ID. Current
+  # versions are never expired. R2 has no object versions, so deletes there
+  # are already final.
+  lifecycle_rules {
+    file_name_prefix             = "servers/"
+    days_from_hiding_to_deleting = var.hidden_version_days
+  }
 
   lifecycle {
     prevent_destroy = true
