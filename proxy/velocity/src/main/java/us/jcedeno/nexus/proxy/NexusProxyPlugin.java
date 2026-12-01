@@ -1,5 +1,7 @@
 package us.jcedeno.nexus.proxy;
 
+import com.github.benmanes.caffeine.cache.AsyncCache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Ticker;
 import com.google.inject.Inject;
 import com.velocitypowered.api.event.EventTask;
@@ -46,6 +48,8 @@ public final class NexusProxyPlugin {
     private WakeQueue wakes;
     private PlayerLocations locations;
     private volatile HostResolver resolver;
+    private final AsyncCache<String, Server> transferRecords = Caffeine.newBuilder()
+            .maximumSize(4096).expireAfterWrite(Duration.ofMillis(250)).buildAsync();
     private Metrics metrics;
     private ProxyModeration moderation;
     private ScheduledTask maintenance;
@@ -166,6 +170,7 @@ public final class NexusProxyPlugin {
         subscriptions.add(events.subscribe(SUBJECT_SERVER_LIFECYCLE, ServerLifecycleEvent.parser(), e -> {
             registry.lifecycle(e);
             resolver.invalidate();
+            transferRecords.synchronous().invalidate(e.getServer().getId());
             wakes.lifecycle(e, messages);
         }));
         subscriptions.add(events.subscribe(SUBJECT_PLAYER_ASSIGN, PlayerAssignmentEvent.parser(), e -> {
@@ -376,28 +381,32 @@ public final class NexusProxyPlugin {
     }
 
     private CompletableFuture<Void> authorize(ServerPreConnectEvent e, Server server, RegisteredServer ready) {
-        if (server.getVisibility() != Visibility.VISIBILITY_PRIVATE) {
+        boolean fleet = switch (server.getKind()) {
+            case SERVER_KIND_LOBBY, SERVER_KIND_MINIGAME, SERVER_KIND_LIMBO -> true;
+            default -> false;
+        };
+        if (fleet && server.getVisibility() != Visibility.VISIBILITY_PRIVATE && server.getOwnerUuid().isEmpty()) {
             e.setResult(ServerPreConnectEvent.ServerResult.allowed(ready));
             return CompletableFuture.completedFuture(null);
         }
-        String host = server.getHostnamesCount() > 0 ? server.getHostnames(0) : server.getSlug() + "." + settings.domains().getFirst();
         RoutingSession session = routes.get(e.getPlayer());
         long generation = session == null ? 0 : session.generation();
-        return resolver.login(HostRouting.normalize(host), e.getPlayer().getUniqueId())
-                .handle((reply, error) -> {
+        return transferRecords.get(server.getId(), (id, executor) -> api.getServer(id))
+                .handle((record, error) -> {
                     synchronized (this) {
                         if (session == null || routes.get(e.getPlayer()) != session || !session.current(generation)) {
                             e.setResult(ServerPreConnectEvent.ServerResult.denied());
                             return null;
                         }
-                        var current = registry.ready(server.getId());
-                        if (error == null && current.isPresent() && HostRouting.action(reply) == HostRouting.Action.CONNECT
-                                && reply.getServer().getId().equals(server.getId())) {
+                        var current = error == null && routingReady() && registry.ready(server.getId()).isPresent()
+                                ? registry.assignment(server.getId(), record, e.getPlayer().getUniqueId())
+                                : Optional.<RegisteredServer>empty();
+                        if (current.isPresent()) {
                             e.setResult(ServerPreConnectEvent.ServerResult.allowed(current.get()));
                         } else {
                             e.setResult(ServerPreConnectEvent.ServerResult.denied());
-                            e.getPlayer().sendMessage(reply != null && !reply.getDenyReason().isEmpty()
-                                    ? messages.remote(reply.getDenyReason()) : messages.get("unavailable"));
+                            e.getPlayer().sendMessage(messages.get(record != null && record.getVisibility() == Visibility.VISIBILITY_PRIVATE
+                                    ? "private-world" : "unavailable"));
                         }
                     }
                     return null;

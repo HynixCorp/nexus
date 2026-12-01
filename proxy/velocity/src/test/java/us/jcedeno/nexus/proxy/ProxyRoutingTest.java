@@ -3,6 +3,7 @@ package us.jcedeno.nexus.proxy;
 import com.velocitypowered.api.event.connection.PostLoginEvent;
 import com.velocitypowered.api.event.player.PlayerChooseInitialServerEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
+import com.velocitypowered.api.event.player.ServerPreConnectEvent;
 import com.velocitypowered.api.proxy.ConnectionRequestBuilder;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
@@ -148,6 +149,27 @@ class ProxyRoutingTest {
         verify(player, never()).disconnect(any());
         plugin.onSwitch(new ServerPostConnectEvent(player, null));
         verify(locations).refresh(player);
+    }
+
+    @Test void publicCatalogCannotAdmitANonMemberAfterWorldBecomesPrivate() throws Exception {
+        start();
+        var handle = mock(RegisteredServer.class);
+        when(proxy.registerServer(any())).thenAnswer(call -> {
+            ServerInfo info = call.getArgument(0);
+            when(handle.getServerInfo()).thenReturn(info);
+            when(proxy.getServer(info.getName())).thenReturn(Optional.of(handle));
+            return handle;
+        });
+        for (var kind : List.of(ServerKind.SERVER_KIND_PERSISTENT, ServerKind.SERVER_KIND_CUSTOM_GAME)) {
+            var world = server.toBuilder().setKind(kind).build();
+            bus.publish(SUBJECT_SERVER_LIFECYCLE, ServerLifecycleEvent.newBuilder().setServer(world).build());
+            var restricted = world.toBuilder().setVisibility(Visibility.VISIBILITY_PRIVATE).build();
+            when(api.getServer(world.getId())).thenReturn(CompletableFuture.completedFuture(restricted));
+            var event = new ServerPreConnectEvent(player, handle);
+            plugin.onPreConnect(event);
+            assertThat(event.getResult().isAllowed()).isFalse();
+        }
+        verify(player, times(2)).sendMessage(plugin.messages.get("private-world"));
     }
 
     @Test void inSessionDenialIsAMessageAndInitialDenialDisconnects() throws Exception {

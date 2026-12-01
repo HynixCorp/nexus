@@ -68,3 +68,4 @@ moderation-report-resolution: "<gray>Resolution:</gray> <resolution>"
 moderation-report-line: "<gray><name>:</gray> <message>"
 moderation-report-claimed: "<green>Claimed report <id>.</green>"
 moderation-report-resolved: "<green>Resolved report <id>.</green>"
+private-world: '<red>This world is private or unavailable. Ask the owner about access.</red>'
