@@ -3,7 +3,7 @@ tasks.register("pluginJars") {
     group = "nexus"
     description = "Builds every deployable plugin jar into build/plugins/."
     val deployables = listOf(
-        ":platform:paper-core", ":proxy:velocity", ":lobby",
+        ":platform:paper-core", ":proxy:velocity", ":lobby", ":servers:survival",
         ":games:uhc", ":games:meetup", ":games:hungergames", ":games:skywars", ":games:fightclub",
     )
     dependsOn(deployables.map { "$it:shadowJar" })

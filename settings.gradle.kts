@@ -32,6 +32,7 @@ include(":proxy:velocity")      // Velocity plugin: dynamic registry, host routi
 
 // ---- Servers -------------------------------------------------------------------
 include(":lobby")
+include(":servers:survival")   // Owner tools for player-hosted persistent servers
 include(":games:uhc")
 include(":games:meetup")
 include(":games:hungergames")

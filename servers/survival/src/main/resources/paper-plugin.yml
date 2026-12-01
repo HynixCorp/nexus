@@ -1,0 +1,11 @@
+name: NexusSurvival
+version: '${version}'
+main: us.jcedeno.nexus.survival.SurvivalPlugin
+api-version: '26.3'
+description: Owner tools and sleep/wake UX for player-hosted Nexus servers
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
