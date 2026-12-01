@@ -10,7 +10,7 @@ import us.jcedeno.nexus.game.phase.Phase;
  * <pre>{@code
  * public final class SkyWarsPlugin extends JavaPlugin {
  *   public void onEnable() {
- *     GameBootstrap.start(this, DEFINITION, session -> new WaitingPhase(session));
+ *     GameBootstrap.start(this, DEFINITION, session -> new WaitingPhase(session, () -> new BattlePhase(session)));
  *   }
  * }
  * }</pre>
@@ -22,6 +22,8 @@ public final class GameBootstrap {
     private GameBootstrap() {}
 
     public static GameSession start(JavaPlugin plugin, GameDefinition definition, Function<GameSession, Phase> initialPhase) {
-        throw new UnsupportedOperationException("TODO(game-api): implement DefaultGameSession");
+        var session = new DefaultGameSession(plugin, definition);
+        session.start(initialPhase.apply(session));
+        return session;
     }
 }

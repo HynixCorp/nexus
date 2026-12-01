@@ -1,0 +1,7 @@
+game:
+  prefix: '<dark_gray>[<gold>Game</gold>]</dark_gray> '
+  countdown: '<yellow><seconds>'
+  winners: '<gold>Victory for <names>!'
+  draw: '<yellow>Match drawn.'
+  eliminated: '<gray><victim> was eliminated.'
+  killed: '<gray><killer> eliminated <victim>.'

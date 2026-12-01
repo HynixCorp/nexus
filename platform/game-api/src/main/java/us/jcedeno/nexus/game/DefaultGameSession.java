@@ -1,0 +1,252 @@
+package us.jcedeno.nexus.game;
+
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.logging.Level;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.*;
+import org.bukkit.event.entity.*;
+import org.bukkit.event.player.*;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.game.event.*;
+import us.jcedeno.nexus.game.participant.Participant;
+import us.jcedeno.nexus.game.participant.Participant.State;
+import us.jcedeno.nexus.game.phase.*;
+import us.jcedeno.nexus.game.spectator.*;
+import us.jcedeno.nexus.game.team.*;
+import us.jcedeno.nexus.proto.v1.*;
+
+/** One main-thread match. Gameplay phases decide when deaths count as eliminations. */
+final class DefaultGameSession implements GameSession, Listener {
+    private final JavaPlugin plugin;
+    private final GameDefinition definition;
+    private final NexusApi api;
+    private final String mode;
+    private final int capacity;
+    private final long grace;
+    private final Map<UUID, SessionPlayer> roster = new LinkedHashMap<>();
+    private final DefaultSpectatorService spectators;
+    private final DefaultTeamService teams;
+    private final PhaseDriver phases;
+    private final HitHistory hits;
+    private final GameMessages messages;
+    private long tick;
+    private long startedAt;
+    private boolean started, ended, recycling;
+    private int publishedSlots = -1;
+
+    DefaultGameSession(JavaPlugin plugin, GameDefinition definition) {
+        this.plugin = plugin;
+        this.definition = definition;
+        api = Bukkit.getServicesManager().load(NexusApi.class);
+        GameSettings settings = GameSettings.of(this);
+        mode = settings.string("game.mode", definition.modes().isEmpty() ? "solo" : definition.modes().getFirst());
+        int limit = api == null ? definition.maxPlayers() : api.context().maxPlayers();
+        capacity = settings.integer("game.max-players", definition.maxPlayers(), 1,
+            limit > 0 ? Math.min(limit, definition.maxPlayers()) : definition.maxPlayers());
+        grace = 20L * settings.integer("game.disconnect-grace-seconds", 60, 0, 86400);
+        hits = new HitHistory(20L * settings.integer("game.kill-credit-seconds", 10, 0, 3600));
+        teams = new DefaultTeamService(mode, () -> alive().stream().map(Participant::uuid).toList(),
+            id -> participant(id).map(DefaultGameSession::inContention).orElse(false));
+        teams.friendlyFire(settings.bool("game.friendly-fire", false));
+        spectators = new DefaultSpectatorService(plugin);
+        messages = new GameMessages(plugin);
+        phases = new PhaseDriver(listener -> Bukkit.getPluginManager().registerEvents(listener, plugin),
+            HandlerList::unregisterAll, this::changed);
+    }
+
+    void start(Phase first) {
+        transition(first);
+        Bukkit.getPluginManager().registerEvents(this, plugin);
+        Bukkit.getOnlinePlayers().forEach(this::join);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
+        if (api != null) api.status().metadata("mode", mode);
+    }
+
+    private void changed(Phase previous, Phase next) {
+        if (api != null) api.status().gameState(next.gameState());
+        updateSlots();
+        boolean begins = !started && state() == GameState.GAME_STATE_IN_GAME;
+        if (begins) {
+            started = true;
+            startedAt = System.nanoTime();
+            teams.autoAssign();
+        }
+        new PhaseChangeEvent(this, previous, next).callEvent();
+        if (begins) new GameStartEvent(this).callEvent();
+    }
+
+    private boolean accepting() {
+        return !ended && (api == null || !api.status().drainRequested()) &&
+            (state() == GameState.GAME_STATE_WAITING || state() == GameState.GAME_STATE_STARTING);
+    }
+
+    private void updateSlots() {
+        if (api == null) return;
+        int slots = accepting() ? Math.max(0, capacity - (int) roster.values().stream().filter(DefaultGameSession::inContention).count()) : 0;
+        if (slots != publishedSlots) {
+            api.status().openSlots(slots);
+            publishedSlots = slots;
+        }
+    }
+
+    private static boolean inContention(Participant p) {
+        return p.state() == State.ALIVE || p.state() == State.DISCONNECTED;
+    }
+
+    private void tick() {
+        tick++;
+        for (var p : List.copyOf(roster.values())) {
+            if (p.state != State.DISCONNECTED || p.deadline > tick || ended) continue;
+            if (started) eliminate(p, EliminationCause.DISCONNECTED);
+            else {
+                teams.leave(p.uuid());
+                roster.remove(p.uuid());
+            }
+            updateSlots();
+        }
+        if (tick % 20 == 0) updateSlots();
+        phases.tick();
+    }
+
+    public JavaPlugin plugin() { return plugin; }
+    public GameDefinition definition() { return definition; }
+    public String mode() { return mode; }
+    public GameState state() { return currentPhase() == null ? GameState.GAME_STATE_UNSPECIFIED : currentPhase().gameState(); }
+    public Phase currentPhase() { return phases.current(); }
+    public void transition(Phase next) {
+        if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("transition off server thread");
+        if (ended && next.gameState() != GameState.GAME_STATE_ENDING) throw new IllegalStateException("match has ended");
+        phases.transition(next);
+    }
+    public long phaseTicks() { return phases.ticks(); }
+    public Collection<Participant> participants() { return List.copyOf(roster.values()); }
+    public Collection<Participant> alive() { return roster.values().stream().filter(DefaultGameSession::inContention).<Participant>map(p -> p).toList(); }
+    public Optional<Participant> participant(UUID uuid) { return Optional.ofNullable(roster.get(uuid)); }
+    public TeamService teams() { return teams; }
+    public SpectatorService spectators() { return spectators; }
+
+    public Participant join(Player player) {
+        UUID id = player.getUniqueId();
+        var p = roster.get(id);
+        if (p != null && p.state == State.ALIVE && !ended) {
+            spectators.syncViewer(player);
+            return p;
+        }
+        boolean restore = p != null && p.state == State.DISCONNECTED && !ended;
+        boolean admit = (p == null || p.state == State.SPECTATING) && accepting() && alive().size() < capacity;
+        if (p == null) {
+            p = new SessionPlayer(player, teams, State.SPECTATING);
+            roster.put(id, p);
+        }
+        if (restore || admit) {
+            p.state = State.ALIVE;
+            spectators.remove(player);
+            new ParticipantJoinEvent(this, p).callEvent();
+        } else spectators.makeSpectator(player);
+        updateSlots();
+        return p;
+    }
+
+    @EventHandler public void onJoin(PlayerJoinEvent event) { join(event.getPlayer()); }
+    @EventHandler public void onQuit(PlayerQuitEvent event) {
+        Player player = event.getPlayer();
+        var p = roster.get(player.getUniqueId());
+        spectators.remove(player);
+        if (p == null) return;
+        if (p.state == State.SPECTATING) roster.remove(p.uuid());
+        else if (p.state == State.ALIVE && !ended) {
+            p.state = State.DISCONNECTED;
+            p.deadline = tick + grace;
+        }
+        updateSlots();
+    }
+
+    @EventHandler public void onDisable(PluginDisableEvent event) {
+        if (plugin.equals(event.getPlugin()))
+            Bukkit.getOnlinePlayers().forEach(spectators::remove);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void protectTeam(EntityDamageByEntityEvent e) {
+        if (!(e.getDamageSource().getCausingEntity() instanceof Player attacker) || !(e.getEntity() instanceof Player target)) return;
+        if (!attacker.equals(target) && !teams.friendlyFire() && teams.teamOf(attacker.getUniqueId())
+                .map(t -> t.members().contains(target.getUniqueId())).orElse(false)) e.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void recordHit(EntityDamageByEntityEvent e) {
+        if (state() != GameState.GAME_STATE_IN_GAME || e.getFinalDamage() <= 0 ||
+            !(e.getEntity() instanceof Player victim) || !(e.getDamageSource().getCausingEntity() instanceof Player source)) return;
+        var attacker = roster.get(source.getUniqueId());
+        var target = roster.get(victim.getUniqueId());
+        if (attacker == null || target == null || attacker == target || attacker.state != State.ALIVE || target.state != State.ALIVE) return;
+        hits.record(target.uuid(), attacker.uuid(), tick);
+        attacker.damage += e.getFinalDamage();
+        attacker.stats.put("damage_dealt", (long) attacker.damage);
+    }
+
+    public void eliminate(Participant participant, EliminationCause cause) {
+        var victim = roster.get(participant.uuid());
+        if (victim != participant || !inContention(victim) || ended) return;
+        victim.state = State.ELIMINATED;
+        stat(victim.uuid(), "deaths", 1);
+        var attackers = hits.consume(victim.uuid(), tick);
+        Optional<Participant> killer = Optional.empty();
+        if (!attackers.isEmpty() && cause != EliminationCause.DISQUALIFIED) {
+            killer = participant(attackers.getFirst());
+            stat(attackers.getFirst(), "kills", 1);
+            for (UUID id : attackers.subList(1, attackers.size())) stat(id, "assists", 1);
+        }
+        victim.player().ifPresent(spectators::makeSpectator);
+        updateSlots();
+        messages.death(victim.name(), killer.map(Participant::name));
+        new ParticipantEliminatedEvent(this, victim, cause, killer).callEvent();
+    }
+
+    public void stat(UUID player, String key, long delta) {
+        var p = roster.get(player);
+        if (!ended && p != null && p.state != State.SPECTATING) p.stats.merge(key, delta, Long::sum);
+    }
+
+    private PlayerRef ref(Participant p) {
+        return PlayerRef.newBuilder().setUuid(p.uuid().toString()).setName(p.name()).build();
+    }
+
+    public void end(Collection<Participant> winners) {
+        if (ended) return;
+        var awarded = winners.stream().distinct().filter(p -> roster.get(p.uuid()) == p && p.state() != State.SPECTATING).toList();
+        for (var p : awarded) stat(p.uuid(), "wins", 1);
+        ended = true;
+        var result = MatchResult.newBuilder().setGameType(definition.id()).setMode(mode)
+            .setDurationSeconds(started ? Duration.ofNanos(System.nanoTime() - startedAt).toSeconds() : 0);
+        for (var p : roster.values()) {
+            if (p.state == State.SPECTATING) continue;
+            result.addParticipants(ref(p)).putStats(p.uuid().toString(), StatDeltas.newBuilder().putAllDeltas(p.stats).build());
+        }
+        awarded.forEach(p -> result.addWinners(ref(p)));
+        MatchResult report = result.build();
+        if (api != null) observe("report match result", api.status().reportMatchResult(report));
+        new GameEndEvent(this, awarded, report).callEvent();
+        transition(new EndingPhase(this, awarded));
+    }
+
+    public void recycle(Duration delay) {
+        if (delay.isNegative()) throw new IllegalArgumentException("negative recycle delay");
+        if (recycling) return;
+        recycling = true;
+        if (api == null || api.standalone()) {
+            Bukkit.getScheduler().runTaskLater(plugin, (Runnable) Bukkit::shutdown, Math.ceilDiv(delay.toMillis(), 50L));
+        } else observe("request shutdown", api.status().requestShutdown("match ended", delay));
+    }
+
+    private void observe(String operation, CompletableFuture<Void> future) {
+        future.whenComplete((ignored, error) -> {
+            if (error != null) plugin.getLogger().log(Level.SEVERE, "Failed to " + operation, error);
+        });
+    }
+}
