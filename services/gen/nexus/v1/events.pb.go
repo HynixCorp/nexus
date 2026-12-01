@@ -517,6 +517,66 @@ func (x *PlayerLocation) GetAt() *timestamppb.Timestamp {
 	return nil
 }
 
+type MatchResultEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ServerId      string                 `protobuf:"bytes,1,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	Result        *MatchResult           `protobuf:"bytes,2,opt,name=result,proto3" json:"result,omitempty"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MatchResultEvent) Reset() {
+	*x = MatchResultEvent{}
+	mi := &file_nexus_v1_events_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MatchResultEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MatchResultEvent) ProtoMessage() {}
+
+func (x *MatchResultEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_events_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MatchResultEvent.ProtoReflect.Descriptor instead.
+func (*MatchResultEvent) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_events_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *MatchResultEvent) GetServerId() string {
+	if x != nil {
+		return x.ServerId
+	}
+	return ""
+}
+
+func (x *MatchResultEvent) GetResult() *MatchResult {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+func (x *MatchResultEvent) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
 var File_nexus_v1_events_proto protoreflect.FileDescriptor
 
 const file_nexus_v1_events_proto_rawDesc = "" +
@@ -560,7 +620,11 @@ const file_nexus_v1_events_proto_rawDesc = "" +
 	"\x06player\x18\x01 \x01(\v2\x13.nexus.v1.PlayerRefR\x06player\x12\x19\n" +
 	"\bproxy_id\x18\x02 \x01(\tR\aproxyId\x12\x1b\n" +
 	"\tserver_id\x18\x03 \x01(\tR\bserverId\x12*\n" +
-	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02atB\x98\x01\n" +
+	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\x8a\x01\n" +
+	"\x10MatchResultEvent\x12\x1b\n" +
+	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12-\n" +
+	"\x06result\x18\x02 \x01(\v2\x15.nexus.v1.MatchResultR\x06result\x12*\n" +
+	"\x02at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02atB\x98\x01\n" +
 	"\fcom.nexus.v1B\vEventsProtoP\x01Z:github.com/InfinityZ25/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
 
 var (
@@ -575,7 +639,7 @@ func file_nexus_v1_events_proto_rawDescGZIP() []byte {
 	return file_nexus_v1_events_proto_rawDescData
 }
 
-var file_nexus_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_nexus_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_nexus_v1_events_proto_goTypes = []any{
 	(*ServerLifecycleEvent)(nil),  // 0: nexus.v1.ServerLifecycleEvent
 	(*ServerHeartbeatEvent)(nil),  // 1: nexus.v1.ServerHeartbeatEvent
@@ -584,32 +648,36 @@ var file_nexus_v1_events_proto_goTypes = []any{
 	(*BroadcastEvent)(nil),        // 4: nexus.v1.BroadcastEvent
 	(*PartyEvent)(nil),            // 5: nexus.v1.PartyEvent
 	(*PlayerLocation)(nil),        // 6: nexus.v1.PlayerLocation
-	(*Server)(nil),                // 7: nexus.v1.Server
-	(ServerPhase)(0),              // 8: nexus.v1.ServerPhase
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
-	(*InstanceHeartbeat)(nil),     // 10: nexus.v1.InstanceHeartbeat
-	(*Address)(nil),               // 11: nexus.v1.Address
-	(ServerKind)(0),               // 12: nexus.v1.ServerKind
-	(*PlayerRef)(nil),             // 13: nexus.v1.PlayerRef
+	(*MatchResultEvent)(nil),      // 7: nexus.v1.MatchResultEvent
+	(*Server)(nil),                // 8: nexus.v1.Server
+	(ServerPhase)(0),              // 9: nexus.v1.ServerPhase
+	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
+	(*InstanceHeartbeat)(nil),     // 11: nexus.v1.InstanceHeartbeat
+	(*Address)(nil),               // 12: nexus.v1.Address
+	(ServerKind)(0),               // 13: nexus.v1.ServerKind
+	(*PlayerRef)(nil),             // 14: nexus.v1.PlayerRef
+	(*MatchResult)(nil),           // 15: nexus.v1.MatchResult
 }
 var file_nexus_v1_events_proto_depIdxs = []int32{
-	7,  // 0: nexus.v1.ServerLifecycleEvent.server:type_name -> nexus.v1.Server
-	8,  // 1: nexus.v1.ServerLifecycleEvent.previous_phase:type_name -> nexus.v1.ServerPhase
-	9,  // 2: nexus.v1.ServerLifecycleEvent.at:type_name -> google.protobuf.Timestamp
-	10, // 3: nexus.v1.ServerHeartbeatEvent.heartbeat:type_name -> nexus.v1.InstanceHeartbeat
-	11, // 4: nexus.v1.ServerHeartbeatEvent.address:type_name -> nexus.v1.Address
-	9,  // 5: nexus.v1.ServerHeartbeatEvent.at:type_name -> google.protobuf.Timestamp
-	12, // 6: nexus.v1.ServerHeartbeatEvent.kind:type_name -> nexus.v1.ServerKind
-	13, // 7: nexus.v1.PlayerAssignmentEvent.players:type_name -> nexus.v1.PlayerRef
-	11, // 8: nexus.v1.PlayerAssignmentEvent.address:type_name -> nexus.v1.Address
-	13, // 9: nexus.v1.PartyEvent.actor:type_name -> nexus.v1.PlayerRef
-	13, // 10: nexus.v1.PlayerLocation.player:type_name -> nexus.v1.PlayerRef
-	9,  // 11: nexus.v1.PlayerLocation.at:type_name -> google.protobuf.Timestamp
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	8,  // 0: nexus.v1.ServerLifecycleEvent.server:type_name -> nexus.v1.Server
+	9,  // 1: nexus.v1.ServerLifecycleEvent.previous_phase:type_name -> nexus.v1.ServerPhase
+	10, // 2: nexus.v1.ServerLifecycleEvent.at:type_name -> google.protobuf.Timestamp
+	11, // 3: nexus.v1.ServerHeartbeatEvent.heartbeat:type_name -> nexus.v1.InstanceHeartbeat
+	12, // 4: nexus.v1.ServerHeartbeatEvent.address:type_name -> nexus.v1.Address
+	10, // 5: nexus.v1.ServerHeartbeatEvent.at:type_name -> google.protobuf.Timestamp
+	13, // 6: nexus.v1.ServerHeartbeatEvent.kind:type_name -> nexus.v1.ServerKind
+	14, // 7: nexus.v1.PlayerAssignmentEvent.players:type_name -> nexus.v1.PlayerRef
+	12, // 8: nexus.v1.PlayerAssignmentEvent.address:type_name -> nexus.v1.Address
+	14, // 9: nexus.v1.PartyEvent.actor:type_name -> nexus.v1.PlayerRef
+	14, // 10: nexus.v1.PlayerLocation.player:type_name -> nexus.v1.PlayerRef
+	10, // 11: nexus.v1.PlayerLocation.at:type_name -> google.protobuf.Timestamp
+	15, // 12: nexus.v1.MatchResultEvent.result:type_name -> nexus.v1.MatchResult
+	10, // 13: nexus.v1.MatchResultEvent.at:type_name -> google.protobuf.Timestamp
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_events_proto_init() }
@@ -626,7 +694,7 @@ func file_nexus_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexus_v1_events_proto_rawDesc), len(file_nexus_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

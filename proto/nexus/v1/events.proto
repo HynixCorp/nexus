@@ -19,6 +19,7 @@ option java_package = "us.jcedeno.nexus.proto.v1";
 //   nexus.player.message              PlayerMessageEvent     (any -> proxies)
 //   nexus.broadcast                   BroadcastEvent         (any -> proxies)
 //   nexus.party.<party_id>            PartyEvent             (control plane -> proxies)
+//   nexus.match.result                MatchResultEvent       (agent -> control plane, stats ingestion)
 //
 // JetStream KV buckets:
 //   nexus_servers   key=<server id>     value=ServerHeartbeatEvent (TTL 30s)
@@ -77,4 +78,10 @@ message PlayerLocation {
   string proxy_id = 2;
   string server_id = 3;
   google.protobuf.Timestamp at = 4;
+}
+
+message MatchResultEvent {
+  string server_id = 1;
+  MatchResult result = 2;
+  google.protobuf.Timestamp at = 3;
 }

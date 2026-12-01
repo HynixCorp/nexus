@@ -29,8 +29,24 @@ const (
 
 	TaintBurst = "nexus.jcedeno.us/burst" // value "true", effect NoSchedule
 
-	// Annotation set by the agent/control plane to request a graceful hibernate/drain.
-	AnnotationDrainRequested = "nexus.jcedeno.us/drain-requested"
-	// Annotation updated on each activity (players online) for idle tracking.
+	// --- Agent -> operator handoff. The operator is the ONLY writer of .status; the agent only patches
+	// these annotations on its own MinecraftServer and the operator folds them into status. ---
+
+	// RFC3339 time of the last moment players were online (patched at most every 60s while players > 0).
 	AnnotationLastActivity = "nexus.jcedeno.us/last-activity"
+	// restoring | starting | ready | draining | stopping | uploading | stopped (agent's view of the process).
+	AnnotationAgentState = "nexus.jcedeno.us/agent-state"
+	// nexus.v1.GameState name without prefix: WAITING | STARTING | IN_GAME | ENDING (debounced 5s).
+	AnnotationGameState = "nexus.jcedeno.us/game-state"
+	// Online player count (debounced 5s).
+	AnnotationPlayers = "nexus.jcedeno.us/players"
+	// JSON-encoded SnapshotRef of the last successful upload.
+	AnnotationLastSnapshot = "nexus.jcedeno.us/last-snapshot"
+	// "true" when the game asked to be recycled (ephemeral servers): operator terminates after pod exit.
+	AnnotationShutdownRequested = "nexus.jcedeno.us/shutdown-requested"
+
+	// --- Operator/control plane -> agent ---
+
+	// "true" asks the agent/game to drain (stop accepting new games / players) before hibernation or scale-down.
+	AnnotationDrainRequested = "nexus.jcedeno.us/drain-requested"
 )

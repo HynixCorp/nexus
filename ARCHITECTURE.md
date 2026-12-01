@@ -66,7 +66,9 @@ Infra phase (`ServerPhase`): `PENDING → RESTORING → STARTING → READY → (
 Game state (`GameState`): `WAITING → STARTING → IN_GAME → ENDING` (reported by the game via nexus-core).
 
 ### 2.1 Hibernation (persistent servers)
-1. Agent sees 0 players for `lifecycle.idleTimeoutSeconds` (from plugin heartbeats) → sets annotation `nexus.jcedeno.us/drain-requested` on its MinecraftServer **or** control plane calls `StopServer`; operator sets `desiredState=Hibernated`.
+1. The agent patches `nexus.jcedeno.us/last-activity` on its MinecraftServer while players are online. The **operator**
+   (single lifecycle decision maker) sees it older than `lifecycle.idleTimeoutSeconds`, or the control plane calls
+   `StopServer` (sets `desiredState=Hibernated`).
 2. Operator marks phase `HIBERNATING` and deletes the pod with a long grace period (`terminationGracePeriodSeconds: 600`).
 3. Agent (SIGTERM handler): `save-all flush` → `stop` via stdin → waits for JVM exit → `tar | zstd` `/data` (excluding caches/logs/plugins jars) → uploads `servers/<id>/snapshots/<RFC3339>.tar.zst` → writes `servers/<id>/latest.json` → prunes to `retainSnapshots` → exits 0.
 4. Operator observes pod gone + new `latest.json`/status snapshot → phase `HIBERNATED`.
@@ -131,6 +133,10 @@ One image for every server type keeps node image caches warm (cheap + fast boots
 `maps/<game>/<map>.tar.zst`, `templates/<template>/...`.
 
 ### 3.6 Labels / annotations / CRDs
+The operator is the **only writer of `.status`**. The agent reports via annotations on its own MinecraftServer
+(`last-activity`, `agent-state`, `game-state`, `players`, `last-snapshot`, `shutdown-requested`); the operator/control
+plane request draining via `drain-requested`. Agents' ServiceAccount may only get/watch/patch MinecraftServers in their namespace.
+
 Group `nexus.jcedeno.us/v1alpha1`: `MinecraftServer` (mcs), `ServerTemplate` (mct), `ServerFleet` (mcf), `NodePool` (np, cluster-scoped).
 Constants in `services/api/v1alpha1/groupversion_info.go`. Generated CRDs in `deploy/helm/nexus/crds/`.
 
