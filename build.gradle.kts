@@ -1,19 +1,20 @@
 // Root project: aggregate tasks only. Module configuration lives in build-logic convention plugins.
-tasks.register("pluginJars") {
+val deployablePlugins = listOf(
+    ":platform:paper-core", ":proxy:velocity", ":lobby", ":servers:survival",
+    ":games:uhc", ":games:meetup", ":games:hungergames", ":games:skywars", ":games:fightclub",
+)
+
+// Sync keeps build/plugins/ to exactly one jar per plugin, which the runtime images require.
+// Inputs are the shadowJar task outputs, so the task carries its own dependencies and its
+// execution needs no Project reference (configuration-cache safe).
+tasks.register<Sync>("pluginJars") {
     group = "nexus"
     description = "Builds every deployable plugin jar into build/plugins/."
-    val deployables = listOf(
-        ":platform:paper-core", ":proxy:velocity", ":lobby", ":servers:survival",
-        ":games:uhc", ":games:meetup", ":games:hungergames", ":games:skywars", ":games:fightclub",
-    )
-    dependsOn(deployables.map { "$it:shadowJar" })
-    doLast {
-        val out = layout.buildDirectory.dir("plugins").get().asFile
-        out.mkdirs()
-        deployables.forEach { path ->
-            project(path).layout.buildDirectory.dir("libs").get().asFile
-                .listFiles { f -> f.name.endsWith("-all.jar") }
-                ?.forEach { it.copyTo(out.resolve(it.name.replace("-all", "")), overwrite = true) }
-        }
-    }
+    deployablePlugins.forEach { path -> from(project(path).tasks.named("shadowJar")) }
+    into(layout.buildDirectory.dir("plugins"))
+    // nexus-core-<version>-all.jar -> nexus-core-<version>.jar
+    rename("""(.+)-all\.jar""", "$1.jar")
+    // The images run as UID 1000. Do not inherit a restrictive umask from the build host.
+    filePermissions { unix("rw-r--r--") }
+    dirPermissions { unix("rwxr-xr-x") }
 }

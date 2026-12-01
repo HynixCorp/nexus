@@ -18,13 +18,15 @@ FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.23.4@sha256:5b10f432ef
 ARG PAPER_BUILD=273
 RUN apk add --no-cache ca-certificates curl jq
 COPY deploy/docker/paper-runtime/download.sh /download.sh
-COPY build/plugins/*.jar /artifacts/
-RUN mkdir -p /out/plugins && sh /download.sh paper 26.3 "$PAPER_BUILD" /out/paper.jar \
+# Build hosts with a private umask produce 0600 jars. The runtime user is not their owner.
+COPY --chmod=0644 build/plugins/*.jar /artifacts/
+RUN install -d -m 0755 /out /out/plugins && sh /download.sh paper 26.3 "$PAPER_BUILD" /out/paper.jar \
+    && chmod 0644 /out/paper.jar \
     && for plugin in nexus-core nexus-lobby nexus-uhc nexus-meetup nexus-hungergames nexus-skywars nexus-fightclub nexus-survival; do \
          if [ -f "/artifacts/$plugin.jar" ]; then set -- "/artifacts/$plugin.jar"; \
          else set -- "/artifacts/$plugin"-*.jar; fi; \
          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "Expected one artifact for $plugin" >&2; exit 1; fi; \
-         cp "$1" "/out/plugins/$plugin.jar"; \
+         install -m 0644 "$1" "/out/plugins/$plugin.jar"; \
        done
 
 FROM docker.io/library/eclipse-temurin:25.0.5_8-jre-noble@sha256:23481dc33a759b79d62814ceb1ec27a0d1a84da9d7aab0609577427176fbb1b7
@@ -33,6 +35,11 @@ COPY --from=artifacts /out/ /opt/nexus/
 RUN install -d -o 1000 -g 1000 -m 0750 /data
 ENV HOME=/data
 USER 1000:1000
+# Fail the build when the runtime user cannot open the server jar or a plugin.
+RUN set -eu; test -x /opt/nexus/plugins; \
+    for jar in /opt/nexus/paper.jar /opt/nexus/plugins/*.jar; do \
+      if ! head -c 4 "$jar" > /dev/null; then echo "UID $(id -u) cannot read $jar" >&2; exit 1; fi; \
+    done
 WORKDIR /data
 EXPOSE 25565/tcp 9101/tcp
 STOPSIGNAL SIGTERM
