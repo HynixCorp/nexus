@@ -834,7 +834,8 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         for (Player player : Bukkit.getOnlinePlayers()) {
             release(player);
             player.hideBossBar(bar);
-            session.spectators().remove(player);
+            // Paper releases plugin-scoped visibility on disable. Resyncing would hide players again.
+            if (plugin.isEnabled()) session.spectators().remove(player);
         }
         if (worlds != null && !cleaned) worlds.shutdown();
     }
