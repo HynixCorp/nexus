@@ -79,12 +79,16 @@ control() {
     wait_until 120 'control-plane Service endpoint' controlplane_ready || return
     forward controlplane svc/nexus-controlplane 8080 || return
     control_url=$forwarded_url
-    wait_until 60 'control plane /readyz' http "$control_url/readyz" || return
+    wait_until 60 'control plane /readyz' probe "$control_url/readyz" || return
   fi
 }
 
 controlplane_ready() {
   k get deploy nexus-controlplane -o json | jq -e '.status.readyReplicas // 0 >= 1' >/dev/null
+}
+
+probe() {
+  http "$@" >/dev/null
 }
 
 cli() {
@@ -131,9 +135,9 @@ platform() {
   k wait --for=condition=Established crd "${crds[@]}" --timeout=30s || return
   forward controlplane svc/nexus-controlplane 8080 || return
   control_url=$forwarded_url
-  wait_until 30 'control plane /readyz' http "$control_url/readyz" || return
+  wait_until 30 'control plane /readyz' probe "$control_url/readyz" || return
   forward operator deployment/nexus-operator 8081 || return
-  http "$forwarded_url/healthz" && http "$forwarded_url/readyz" || return
+  probe "$forwarded_url/healthz" && probe "$forwarded_url/readyz" || return
   forward nats pod/nexus-nats-0 8222 || return
   http "$forwarded_url/jsz?accounts=true&streams=true" >"$artifacts/nats-jsz.json" || return
   jq -e '[.. | objects | .name // empty] | index("KV_nexus_servers") != null and index("KV_nexus_players") != null' \

@@ -15,6 +15,7 @@ fi
 exec > >(tee "$artifacts/bot.log") 2>&1
 
 restore() {
+  k logs deployment/nexus-proxy --tail=300 >"$artifacts/bot-proxy.log" 2>&1 || true
   k rollout undo deployment/nexus-proxy >/dev/null 2>&1 || true
   k rollout status deployment/nexus-proxy --timeout=180s >/dev/null 2>&1 || true
 }
@@ -29,6 +30,15 @@ k patch deployment nexus-proxy --type strategic -p "$patch"
 k rollout status deployment/nexus-proxy --timeout=240s
 k wait --for=condition=Ready pod -l "nexus.jcedeno.us/fleet=lobby" --timeout=300s
 started=$SECONDS
-"$bots" scenario e2e-bot-join --host 127.0.0.1 --port 25565 --bots 1 \
-  --script "$e2e/bot-join.scenario" --report "$artifacts/bot-report.json"
-printf 'PASS F headless client joined a managed lobby through Velocity (%ss)\n' "$((SECONDS - started))"
+# The ServiceLB endpoint and Velocity's registry can lag the rollout briefly; allow a few attempts.
+for attempt in 1 2 3; do
+  if "$bots" scenario e2e-bot-join --host 127.0.0.1 --port 25565 --bots 1 \
+      --script "$e2e/bot-join.scenario" --report "$artifacts/bot-report.json"; then
+    printf 'PASS F headless client joined a managed lobby through Velocity (attempt %s, %ss)\n' \
+      "$attempt" "$((SECONDS - started))"
+    exit 0
+  fi
+  sleep 15
+done
+printf 'FAIL F headless client could not join through Velocity; see %s\n' "$artifacts/bot-proxy.log"
+exit 1

@@ -4,6 +4,9 @@ metadata:
   name: nexus-e2e-world
 data:
   server.properties: |
+    # Workaround (see Findings): Paper 26.3 defaults white-list=true and the agent does not
+    # override it, so managed servers would refuse every player arriving through Velocity.
+    white-list=false
     level-type=minecraft:flat
     generate-structures=false
     allow-nether=false
