@@ -20,7 +20,7 @@ RUN apk add --no-cache ca-certificates curl jq
 COPY deploy/docker/paper-runtime/download.sh /download.sh
 COPY build/plugins/*.jar /artifacts/
 RUN mkdir -p /out/plugins && sh /download.sh paper 26.3 "$PAPER_BUILD" /out/paper.jar \
-    && for plugin in nexus-core nexus-lobby nexus-uhc nexus-meetup nexus-hungergames nexus-skywars nexus-fightclub; do \
+    && for plugin in nexus-core nexus-lobby nexus-uhc nexus-meetup nexus-hungergames nexus-skywars nexus-fightclub nexus-survival; do \
          if [ -f "/artifacts/$plugin.jar" ]; then set -- "/artifacts/$plugin.jar"; \
          else set -- "/artifacts/$plugin"-*.jar; fi; \
          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "Expected one artifact for $plugin" >&2; exit 1; fi; \
