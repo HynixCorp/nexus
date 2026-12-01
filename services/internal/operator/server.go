@@ -62,6 +62,8 @@ type retirement struct {
 	ID, Bucket, Prefix string
 	DeleteAfter        time.Time
 	Drift              bool
+	// NeverStarted records a fenced delete of a pod that was never bound to a node.
+	NeverStarted bool `json:",omitempty"`
 }
 
 // Reconcile advances one server from its observed state toward the requested lifecycle state.
@@ -71,11 +73,9 @@ func (r *ServerReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 	if reader == nil {
 		reader = r.Client
 	}
-	if err := reader.Get(ctx, req.NamespacedName, s); err != nil {
-		return ctrl.Result{}, client.IgnoreNotFound(err)
-	}
-	if s.DeletionTimestamp != nil {
-		return ctrl.Result{}, nil
+	serverErr := reader.Get(ctx, req.NamespacedName, s)
+	if serverErr != nil && !kerrors.IsNotFound(serverErr) {
+		return ctrl.Result{}, serverErr
 	}
 	p := &core.Pod{}
 	err := reader.Get(ctx, req.NamespacedName, p)
@@ -83,6 +83,16 @@ func (r *ServerReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 		p = nil
 	} else if err != nil {
 		return ctrl.Result{}, err
+	}
+	// Owner deletion ends every retirement. It must not strand a pod behind the proof finalizer.
+	ownerGone := serverErr != nil || s.DeletionTimestamp != nil
+	if ownerGone || (p != nil && p.DeletionTimestamp != nil && !metav1.IsControlledBy(p, s)) {
+		if p != nil && hasProofFinalizer(p) {
+			return ctrl.Result{}, releaseProofFinalizer(ctx, r.Client, p)
+		}
+		if ownerGone {
+			return ctrl.Result{}, nil
+		}
 	}
 	now := time.Now()
 	if r.Now != nil {
@@ -118,6 +128,9 @@ func (x *serverRun) report(phase api.ServerPhase, msg string, after time.Duratio
 	setCondition(&st.Conditions, "Scheduled", scheduled, reason, detail, s.Generation, x.now)
 	setCondition(&st.Conditions, "Hibernated", phase == api.PhaseHibernated, string(phase), msg, s.Generation, x.now)
 	setCondition(&st.Conditions, "Terminated", phase == api.PhaseTerminated, string(phase), msg, s.Generation, x.now)
+	// x.pod is nil only when the uncached read found no pod with the server's name.
+	confirmed := x.pod == nil && (phase == api.PhaseHibernated || phase == api.PhaseTerminated)
+	setCondition(&st.Conditions, ConditionRetirementConfirmed, confirmed, string(phase), msg, s.Generation, x.now)
 	if !equality.Semantic.DeepEqual(s.Status, *st) {
 		old := s.Status.Phase
 		s.Status = *st.DeepCopy()
@@ -148,6 +161,10 @@ func (x *serverRun) edit(fn func(*api.MinecraftServer)) (ctrl.Result, error) {
 
 func (x *serverRun) reconcile() (ctrl.Result, error) {
 	s, p := x.server, x.pod
+	if p != nil && hasProofFinalizer(p) && s.Annotations[retirementKey] == "" {
+		// The retirement that placed the finalizer was cancelled.
+		return ctrl.Result{RequeueAfter: time.Millisecond}, releaseProofFinalizer(x.ctx, x.Client, p)
+	}
 	if s.Annotations[api.AnnotationSaveRequest] == "" && s.Annotations[fleetScaleDown] == "true" && p != nil && p.DeletionTimestamp == nil && s.Annotations[api.AnnotationShutdownRequested] != "true" {
 		n, g := memberState(s)
 		if n > 0 || s.Status.Players > 0 || activeMatch(g) || activeMatch(s.Status.GameState) {
@@ -188,10 +205,11 @@ func (x *serverRun) reconcile() (ctrl.Result, error) {
 	}
 	if stopping && p == nil {
 		if desired == api.DesiredHibernated {
-			if s.Status.Phase != api.PhaseHibernated || s.Status.LastSnapshot == nil {
+			// A world retired before its first boot is Hibernated with no snapshot.
+			if s.Status.Phase != api.PhaseHibernated || (s.Status.LastSnapshot == nil && !meta.IsStatusConditionTrue(s.Status.Conditions, ConditionRetirementConfirmed)) {
 				return x.report(api.PhaseFailed, "no snapshot recorded for hibernation", 0)
 			}
-			return x.report(api.PhaseHibernated, "world saved and pod removed", 0)
+			return x.report(api.PhaseHibernated, "world hibernated and pod removed", 0)
 		}
 		return x.terminated()
 	}
@@ -295,7 +313,7 @@ func (x *serverRun) mayReplace() bool {
 		return true
 	}
 	n, g := memberState(x.server)
-	return n == 0 && !activeMatch(g) && (!isSnapshot(x.pod) || x.empty())
+	return n == 0 && !activeMatch(g) && (!isSnapshot(x.pod) || x.empty() || x.neverStarted())
 }
 
 func (x *serverRun) empty() bool {
@@ -373,15 +391,18 @@ func (x *serverRun) confirmSave(r retirement) error {
 func (x *serverRun) finishRetirement(r retirement) (ctrl.Result, error) {
 	s, p := x.server, x.pod
 	if p == nil {
-		if r.Snapshot || (r.ID == "" && (s.Spec.Kind == api.KindPersistent || s.Spec.Persistence.Mode == api.PersistenceSnapshot)) {
+		if (r.Snapshot && !r.NeverStarted) || (r.ID == "" && (s.Spec.Kind == api.KindPersistent || s.Spec.Persistence.Mode == api.PersistenceSnapshot)) {
 			if err := x.confirmSave(r); err != nil {
-				return x.report(api.PhaseFailed, "pod gone before verified save: "+err.Error(), 15*time.Second)
+				return x.report(api.PhaseFailed, "pod gone before verified save: "+err.Error(), r.retryAfter(x.now, 15*time.Second))
 			}
 		}
-		phase := api.PhasePending
+		phase, msg := api.PhasePending, "pod removed"
+		if r.NeverStarted {
+			msg = "never-started pod removed; the previous snapshot stays current"
+		}
 		switch s.Spec.Lifecycle.DesiredState {
 		case api.DesiredHibernated:
-			if r.Snapshot && x.status.LastSnapshot != nil {
+			if r.Snapshot && (r.NeverStarted || x.status.LastSnapshot != nil) {
 				phase = api.PhaseHibernated
 			} else {
 				phase = api.PhaseFailed
@@ -389,7 +410,7 @@ func (x *serverRun) finishRetirement(r retirement) (ctrl.Result, error) {
 		case api.DesiredTerminated:
 			phase = api.PhaseTerminated
 		}
-		if _, err := x.report(phase, "pod removed", 0); err != nil {
+		if _, err := x.report(phase, msg, 0); err != nil {
 			return ctrl.Result{}, err
 		}
 		return x.edit(clearRun)
@@ -406,6 +427,12 @@ func (x *serverRun) finishRetirement(r retirement) (ctrl.Result, error) {
 		// Upgrade an in-flight legacy drain while the original volume is still available.
 		return x.beginRetirement(r.Drift)
 	}
+	// A pod without a node binding has no players and no agent that could acknowledge a drain.
+	unstarted := x.neverStarted()
+	if hasProofFinalizer(p) && (!r.Snapshot || !unstarted) {
+		// The scheduler bound the pod before the fenced delete. Continue on the receipt path.
+		return ctrl.Result{RequeueAfter: time.Millisecond}, releaseProofFinalizer(x.ctx, x.Client, p)
+	}
 	if r.Drift && s.Annotations[api.AnnotationSaveRequest] == "" && p.DeletionTimestamp == nil && !x.mayReplace() && s.Spec.Lifecycle.DesiredState != api.DesiredHibernated && s.Spec.Lifecycle.DesiredState != api.DesiredTerminated {
 		return x.edit(clearDrain)
 	}
@@ -413,16 +440,19 @@ func (x *serverRun) finishRetirement(r retirement) (ctrl.Result, error) {
 		return x.report(api.PhaseDraining, "agent asked to drain", d)
 	}
 	requiresEmpty := s.Annotations[fleetScaleDown] == "true" || x.policyRequiresEmpty() || (r.Drift && s.Annotations[api.AnnotationForceUpdate] != "true")
-	if requiresEmpty && p.DeletionTimestamp == nil && s.Annotations[api.AnnotationSaveRequest] == "" && (r.ID == "" || s.Annotations[api.AnnotationDrainAck] != r.ID || !x.empty()) {
+	if requiresEmpty && !unstarted && p.DeletionTimestamp == nil && s.Annotations[api.AnnotationSaveRequest] == "" && (r.ID == "" || s.Annotations[api.AnnotationDrainAck] != r.ID || !x.empty()) {
 		return x.report(api.PhaseDraining, "waiting for Paper to close admission and report zero players", drainInterval)
 	}
 	phase := api.PhaseStopping
 	if r.Snapshot {
+		if unstarted {
+			return x.retireUnscheduled(r)
+		}
 		if s.Annotations[api.AnnotationSaveRequest] != r.ID {
 			return x.edit(func(s *api.MinecraftServer) { s.Annotations[api.AnnotationSaveRequest] = r.ID })
 		}
 		if err := x.confirmSave(r); err != nil {
-			return x.report(api.PhaseHibernating, "retaining pod until save verified: "+err.Error(), drainInterval)
+			return x.report(api.PhaseHibernating, "retaining pod until save verified: "+err.Error(), r.retryAfter(x.now, drainInterval))
 		}
 		phase = api.PhaseHibernating
 	}
@@ -434,6 +464,20 @@ func (x *serverRun) finishRetirement(r retirement) (ctrl.Result, error) {
 	}
 	return ctrl.Result{}, nil
 }
+
+// retryAfter backs off receipt polling while storage is unavailable or the agent is
+// still uploading. The delay doubles from initial up to one minute. It derives from the
+// persisted drain deadline, so a new leader continues the same schedule. An agent
+// annotation update still triggers an immediate reconcile.
+func (r retirement) retryAfter(now time.Time, initial time.Duration) time.Duration {
+	delay := initial
+	for waited := now.Sub(r.DeleteAfter); waited >= delay && delay < time.Minute; {
+		waited -= delay
+		delay = min(2*delay, time.Minute)
+	}
+	return delay
+}
+
 func (x *serverRun) removePod() error {
 	p := x.pod
 	return client.IgnoreNotFound(x.Delete(x.ctx, p, client.Preconditions{UID: &p.UID, ResourceVersion: &p.ResourceVersion}))
