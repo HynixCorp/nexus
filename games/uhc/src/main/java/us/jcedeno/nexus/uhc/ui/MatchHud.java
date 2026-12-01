@@ -27,6 +27,9 @@ import us.jcedeno.nexus.uhc.match.UhcMatch;
 public final class MatchHud implements AutoCloseable {
     private final UhcMatch match;
     private final Set<Scoreboard> initialized = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<java.util.Locale, Map<String, Component>> rendered = new HashMap<>();
+    private us.jcedeno.nexus.uhc.match.UhcStage renderedStage;
+    private long renderedSecond = -1;
     private Map<String, Subject> subjects = Map.of();
     private Facts facts = new Facts(0, 0, Map.of());
 
@@ -49,28 +52,43 @@ public final class MatchHud implements AutoCloseable {
 
     private List<Component> lines(Player player) {
         var text = match.text();
-        List<Component> lines = new ArrayList<>();
-        lines.add(text.get(player, "stage." + match.stage().id()));
+        long second = match.elapsedSeconds();
+        if (match.stage() != renderedStage || second != renderedSecond) {
+            rendered.clear();
+            renderedStage = match.stage();
+            renderedSecond = second;
+        }
+        // Most lines are identical for every viewer of a locale, so 100 sidebars parse each of them once a second.
+        var cache = rendered.computeIfAbsent(player.locale(), ignored -> new HashMap<>());
+        List<Component> lines = new ArrayList<>(7);
+        lines.add(cache.computeIfAbsent("stage", ignored -> text.get(player, "stage." + match.stage().id())));
         if (!match.stage().locked()) {
-            lines.add(text.get(player, "hud.roster", "players", facts.alive(), "minimum", match.rules().number(MIN_PLAYERS)));
-            lines.add(text.get(player, "hud.mode", "mode", match.rules().modeId()));
-            lines.add(text.get(player, "hud.scenarios", "count", match.scenarios().enabledCount()));
-            return List.copyOf(lines);
+            lines.add(cache.computeIfAbsent("roster", ignored -> text.get(player, "hud.roster",
+                    "players", facts.alive(), "minimum", match.rules().number(MIN_PLAYERS))));
+            lines.add(cache.computeIfAbsent("mode", ignored -> text.get(player, "hud.mode", "mode", match.rules().modeId())));
+            lines.add(cache.computeIfAbsent("scenarios", ignored -> text.get(player, "hud.scenarios",
+                    "count", match.scenarios().enabledCount())));
+            return lines;
         }
         int kills = match.session().participant(player.getUniqueId()).map(Participant::kills).orElse(0);
         int teamKills = match.session().teams().teamOf(player.getUniqueId())
                 .map(team -> facts.teamKills().getOrDefault(team.id(), 0)).orElse(kills);
-        var world = match.worlds() == null ? null : match.worlds().overworld();
-        long border = world == null ? match.rules().number(BORDER_START) : Math.round(world.getWorldBorder().getSize());
-        lines.add(text.get(player, "hud.timer", "time", UhcMatch.formatTime(match.elapsedSeconds())));
-        match.nextMilestone().ifPresent(next -> lines.add(text.get(player, "hud.next",
+        lines.add(cache.computeIfAbsent("timer", ignored -> text.get(player, "hud.timer", "time", UhcMatch.formatTime(second))));
+        match.nextMilestone().ifPresent(next -> lines.add(cache.computeIfAbsent("next", ignored -> text.get(player, "hud.next",
                 "milestone", text.get(player, UhcMatch.milestoneKey(next)),
-                "time", UhcMatch.formatTime(Math.max(0, next.second() - match.elapsedSeconds())))));
-        lines.add(text.get(player, "hud.alive", "players", facts.alive(), "teams", facts.sides()));
-        lines.add(text.get(player, "hud.kills", "kills", kills, "teamkills", teamKills));
-        lines.add(text.get(player, "hud.border", "size", border));
-        lines.add(text.get(player, "hud.pvp", "status", text.get(player, match.pvpEnabled() ? "value.enabled" : "value.disabled")));
-        return List.copyOf(lines);
+                "time", UhcMatch.formatTime(Math.max(0, next.second() - second))))));
+        lines.add(cache.computeIfAbsent("alive", ignored -> text.get(player, "hud.alive",
+                "players", facts.alive(), "teams", facts.sides())));
+        lines.add(cache.computeIfAbsent(kills == 0 && teamKills == 0 ? "kills" : "kills:" + kills + ":" + teamKills,
+                ignored -> text.get(player, "hud.kills", "kills", kills, "teamkills", teamKills)));
+        lines.add(cache.computeIfAbsent("border", ignored -> {
+            var world = match.worlds() == null ? null : match.worlds().overworld();
+            long border = world == null ? match.rules().number(BORDER_START) : Math.round(world.getWorldBorder().getSize());
+            return text.get(player, "hud.border", "size", border);
+        }));
+        lines.add(cache.computeIfAbsent("pvp", ignored -> text.get(player, "hud.pvp",
+                "status", text.get(player, match.pvpEnabled() ? "value.enabled" : "value.disabled"))));
+        return lines;
     }
 
     private void sampleRoster() {
@@ -93,6 +111,7 @@ public final class MatchHud implements AutoCloseable {
     private void update() {
         long start = System.nanoTime();
         sampleRoster();
+        rendered.clear();
         var online = Bukkit.getOnlinePlayers();
         var current = new HashMap<String, Subject>();
         var changed = new ArrayList<String>();

@@ -61,7 +61,7 @@ public final class ScatterBatch {
                 completed++;
             }
         }
-        int budget = rules.number(SCATTER_RATE);
+        int budget = budget(rules.number(SCATTER_RATE), Bukkit.getAverageTickTime(), rules.number(PREGEN_MSPT));
         while (budget-- > 0 && !pendingTeleports.isEmpty() && teleports.size() < rules.number(SCATTER_RATE) * 4) {
             UUID id = pendingTeleports.remove();
             Player player = Bukkit.getPlayer(id);
@@ -72,6 +72,15 @@ public final class ScatterBatch {
             }
         }
         return pendingTeleports.isEmpty() && teleports.isEmpty();
+    }
+
+    /**
+     * Teleports allowed this tick. Each one loads the chunks around a new position, so the rate halves when the
+     * server nears the pregeneration MSPT limit and drops to one above it. Scatter always keeps moving.
+     */
+    public static int budget(int perTick, double mspt, int msptLimit) {
+        if (mspt >= msptLimit) return 1;
+        return mspt >= msptLimit * 0.8 ? Math.max(1, perTick / 2) : perTick;
     }
 
     private void planTeam() {

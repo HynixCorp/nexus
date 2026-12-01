@@ -21,10 +21,26 @@ public final class UhcSettings {
     private final List<BorderStep> borderSteps;
     private final Set<Long> blockedSeeds;
     private final Set<Integer> warningSeconds;
+    private final int[] numbers = new int[Rule.values().length];
+    private final boolean[] numeric = new boolean[Rule.values().length];
+    private final boolean[] flags = new boolean[Rule.values().length];
+    private final TeamMode teamMode;
 
     private UhcSettings(Map<Rule, String> values, int capacity) {
         this.values = Map.copyOf(values);
         this.capacity = capacity;
+        // Event handlers read rules on every hit, break and move. Parse each value once.
+        for (Rule rule : Rule.values()) {
+            String value = this.values.get(rule);
+            flags[rule.ordinal()] = Boolean.parseBoolean(value);
+            try {
+                numbers[rule.ordinal()] = Integer.parseInt(value);
+                numeric[rule.ordinal()] = true;
+            } catch (NumberFormatException text) {
+                numeric[rule.ordinal()] = false;
+            }
+        }
+        teamMode = TeamMode.valueOf(value(TEAM_MODE).replace('-', '_').toUpperCase(Locale.ROOT));
         if (number(MIN_PLAYERS) > maxPlayers()) {
             throw new IllegalArgumentException("Minimum players exceeds effective capacity (" + maxPlayers() + ")");
         }
@@ -145,16 +161,19 @@ public final class UhcSettings {
     public String value(Rule rule) { return values.get(rule); }
 
     /** Reads an integer rule. */
-    public int number(Rule rule) { return Integer.parseInt(value(rule)); }
+    public int number(Rule rule) {
+        if (!numeric[rule.ordinal()]) throw new NumberFormatException(rule.key() + " is not a number");
+        return numbers[rule.ordinal()];
+    }
 
     /** Reads a boolean rule. */
-    public boolean enabled(Rule rule) { return Boolean.parseBoolean(value(rule)); }
+    public boolean enabled(Rule rule) { return flags[rule.ordinal()]; }
 
     /** Player limit capped at the capacity provisioned by the platform. */
     public int maxPlayers() { return Math.min(capacity, number(MAX_PLAYERS)); }
 
     /** Selected team mode. */
-    public TeamMode teamMode() { return TeamMode.valueOf(value(TEAM_MODE).replace('-', '_').toUpperCase(Locale.ROOT)); }
+    public TeamMode teamMode() { return teamMode; }
 
     /** Effective limit of one team, including Red vs Blue sides. */
     public int teamSize() {

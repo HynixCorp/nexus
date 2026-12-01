@@ -85,6 +85,9 @@ public final class WorldPreparation {
         return completed == total;
     }
 
+    /** Chunk requests currently admitted per tick. Zero means pregeneration is paused for server health. */
+    public int admissionPerTick() { return admissionPerTick; }
+
     /** Number of in-flight border chunk requests. */
     public int inFlight() { return generation.size(); }
 

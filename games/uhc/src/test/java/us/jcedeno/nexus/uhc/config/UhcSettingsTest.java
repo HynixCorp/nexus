@@ -84,6 +84,20 @@ class UhcSettingsTest {
     }
 
     @Test
+    void cachedValuesFollowEditsAndTextRulesAreNotNumbers() {
+        var rules = SettingsFixtures.rules(Map.of());
+        var edited = rules.edit(Map.of(TEAM_MODE, "red-vs-blue", HORSES, "true", APPLES, "7"));
+        assertThat(edited.teamMode()).isEqualTo(TeamMode.RED_VS_BLUE);
+        assertThat(edited.enabled(HORSES)).isTrue();
+        assertThat(edited.number(APPLES)).isEqualTo(7);
+        assertThat(rules.teamMode()).isEqualTo(TeamMode.FFA);
+        assertThat(rules.enabled(HORSES)).isFalse();
+        assertThat(rules.number(APPLES)).isEqualTo(2);
+        assertThat(rules.enabled(APPLES)).isFalse();
+        assertThatThrownBy(() -> rules.number(BORDER_SCHEDULE)).isInstanceOf(NumberFormatException.class);
+    }
+
+    @Test
     void parsesMilestoneWarningsAndRejectsMalformedLists() {
         var rules = SettingsFixtures.rules(Map.of());
         assertThat(rules.warningSeconds()).containsExactlyInAnyOrder(300, 60, 30, 10, 5, 4, 3, 2, 1);

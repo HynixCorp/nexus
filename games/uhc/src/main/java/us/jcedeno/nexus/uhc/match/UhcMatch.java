@@ -90,8 +90,13 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     private final HostPresets presets;
     private final CheckpointStore checkpoints;
     private final MatchTimings tickTimings = new MatchTimings();
-    private long checkpointCaptureNanos;
-    private long hudNanos;
+    private final MatchTimings arrivalTimings = new MatchTimings();
+    private final MatchTimings secondTimings = new MatchTimings();
+    private final MatchTimings hudTimings = new MatchTimings();
+    private final MatchTimings checkpointTimings = new MatchTimings();
+    private static final long DIRTY_CHECKPOINT_TICKS = 100;
+    private long slowTickLoggedAt;
+    private long checkpointedAt;
     private final String owner;
     private UhcSettings rules;
     private UhcSettings lobbyRules;
@@ -217,8 +222,9 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         checkpoints.save(new MatchCheckpoint(MatchCheckpoint.VERSION, stage, matchTicks, pvp, preset.rules(),
                 preset.allowlist(), worlds.snapshot(), session.snapshot(), session.teams().snapshot(),
                 inventories, deaths, backpacks.snapshot(), scenarios.snapshot()));
-        checkpointCaptureNanos = System.nanoTime() - start;
+        checkpointTimings.add(System.nanoTime() - start);
         checkpointDirty = false;
+        checkpointedAt = matchTicks;
     }
 
     @Override public Plugin plugin() { return plugin; }
@@ -304,7 +310,12 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     /** Whether a player has opted into spectator moderation. */
     public boolean moderator(Player player) { return moderators.contains(player.getUniqueId()); }
     /** Whether the player is immobilized by scatter or moderation. */
-    public boolean frozen(Player player) { return paused.contains(player.getUniqueId()) || frozen.contains(player.getUniqueId()); }
+    public boolean frozen(Player player) {
+        // Queried for every movement packet, and both sets are empty for most of a match.
+        if (paused.isEmpty() && frozen.isEmpty()) return false;
+        UUID id = player.getUniqueId();
+        return paused.contains(id) || frozen.contains(id);
+    }
     /** Whether lobby PvP practice is enabled for admitted, nonstaff-mode players. */
     public boolean practicing(Player player) { return !stage.locked() && player.getWorld() == lobby && !frozen(player)
                 && rules.enabled(PRACTICE) && session.active(player.getUniqueId()); }
@@ -434,7 +445,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     public Optional<String> startBlocker() {
         if (stage != LOBBY) return Optional.of("host.stage-blocked");
         if (api.status().drainRequested()) return Optional.of("host.draining");
-        if (session.alive().size() < rules.number(MIN_PLAYERS)) return Optional.of("host.roster-blocked");
+        if (session.contenders() < rules.number(MIN_PLAYERS)) return Optional.of("host.roster-blocked");
         if (scenarios.enabled("moles") && rules.teamSize() < 2) return Optional.of("host.moles-teams");
         return Optional.empty();
     }
@@ -471,7 +482,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     }
 
     private void applyRules(UhcSettings updated, boolean selectScenarios, boolean applyWhitelist) {
-        if (updated.maxPlayers() < session.alive().size()) {
+        if (updated.maxPlayers() < session.contenders()) {
             throw new IllegalArgumentException("Maximum players is below the current roster");
         }
         if (selectScenarios) scenarios.select(updated.value(SCENARIOS));
@@ -556,7 +567,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         var state = session.participant(id).map(Participant::state).orElse(Participant.State.SPECTATING);
         if (revive ? state != Participant.State.ELIMINATED
                 : state != Participant.State.SPECTATING || !session.teams().canAssign()
-                || session.alive().size() + queuedEntrants() >= rules.maxPlayers()) {
+                || session.contenders() + queuedEntrants() >= rules.maxPlayers()) {
             return false;
         }
         PlayerSnapshot snapshot = restore ? deathSnapshots.get(id) : null;
@@ -624,17 +635,30 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         text.send(sender, "host.debug-tick", "stage", text.get(sender, "stage." + stage.id()),
                 "tps", decimal(Bukkit.getTPS()[0]), "mspt", decimal(Bukkit.getAverageTickTime()),
                 "mean", decimal(tickTimings.meanMillis()), "max", decimal(tickTimings.maxMillis()));
-        text.send(sender, "host.debug-work", "hud", decimal(hudNanos / 1_000_000.0),
-                "capture", decimal(checkpointCaptureNanos / 1_000_000.0),
-                "write", decimal(checkpoints.lastWriteNanos() / 1_000_000.0), "bodies", bodies.bodyCount(),
+        text.send(sender, "host.debug-sections", "arrivals", span(arrivalTimings), "second", span(secondTimings),
+                "hud", span(hudTimings), "capture", span(checkpointTimings),
+                "write", decimal(checkpoints.lastWriteNanos() / 1_000_000.0));
+        text.send(sender, "host.debug-work", "bodies", bodies.bodyCount(),
                 "pregen", preparation == null ? 0 : preparation.inFlight(),
+                "rate", preparation == null ? 0 : preparation.admissionPerTick(),
                 "scatter", scatter == null ? 0 : scatter.inFlight(), "arrivals", arrivals.size(),
                 "scenarios", scenarios.enabledCount(), "online", Bukkit.getOnlinePlayers().size(),
-                "players", session.alive().size());
+                "players", session.contenders());
     }
 
-    /** Records the latest time spent updating tab health and team names. */
-    public void hudTiming(long nanos) { hudNanos = nanos; }
+    /** Starts a fresh measurement window, for example right before meetup. */
+    public void resetTimings() {
+        for (MatchTimings timings : List.of(tickTimings, arrivalTimings, secondTimings, hudTimings, checkpointTimings)) {
+            timings.reset();
+        }
+    }
+
+    /** Records the time spent updating tab health and team names. */
+    public void hudTiming(long nanos) { hudTimings.add(nanos); }
+
+    private static String span(MatchTimings timings) {
+        return decimal(timings.meanMillis()) + "/" + decimal(timings.maxMillis());
+    }
 
     private static String decimal(double value) { return String.format(java.util.Locale.ROOT, "%.2f", value); }
 
@@ -649,7 +673,14 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                 finish(List.of(), false);
             }
         } finally {
-            tickTimings.add(System.nanoTime() - start);
+            long spent = System.nanoTime() - start;
+            tickTimings.add(spent);
+            int limit = rules.number(SLOW_TICK);
+            if (limit > 0 && spent >= limit * 1_000_000L && start - slowTickLoggedAt >= 10_000_000_000L) {
+                slowTickLoggedAt = start;
+                plugin.getLogger().warning("Slow UHC tick: " + decimal(spent / 1_000_000.0) + " ms in " + stage.id()
+                        + " with " + Bukkit.getOnlinePlayers().size() + " online. Run /uhc debug for a breakdown.");
+            }
         }
     }
 
@@ -663,14 +694,18 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     }
 
     private void step(UhcStage current, long ticks) {
-        if (current.locked() && current != ENDING) tickArrivals();
+        if (current.locked() && current != ENDING && !arrivals.isEmpty()) {
+            long start = System.nanoTime();
+            tickArrivals();
+            arrivalTimings.add(System.nanoTime() - start);
+        }
         switch (current) {
             case LOBBY -> {
                 if (rules.enabled(AUTO_START) && !autoStartPaused && (ticks == 1 || ticks % 20 == 0)) requestStart();
-                if (ticks % 20 == 0) display("boss.lobby", 0, "players", session.alive().size(), "minimum", rules.number(MIN_PLAYERS));
+                if (ticks % 20 == 0) display("boss.lobby", 0, "players", session.contenders(), "minimum", rules.number(MIN_PLAYERS));
             }
             case COUNTDOWN -> {
-                if (session.alive().size() < rules.number(MIN_PLAYERS) || api.status().drainRequested()) {
+                if (session.contenders() < rules.number(MIN_PLAYERS) || api.status().drainRequested()) {
                     switchTo(LOBBY);
                     text.broadcast("match.countdown-cancelled");
                 } else if (ticks >= countdownTicks) {
@@ -695,7 +730,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                 } else if (api.status().drainRequested()) {
                     finish(List.of(), false);
                 } else if (preparation.tick()) {
-                    if (session.alive().size() < rules.number(MIN_PLAYERS)) {
+                    if (session.contenders() < rules.number(MIN_PLAYERS)) {
                         if (worlds.unload()) returnToLobby();
                     } else {
                         session.teams().autoAssign();
@@ -730,6 +765,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
             case GRACE, PVP, MEETUP, DEATHMATCH -> {
                 matchTicks++;
                 if (matchTicks % 20 == 0) {
+                    long second = System.nanoTime();
                     advanceClock();
                     if (stage == ENDING) return;
                     announcer.warn(clock.upcoming(), clock.elapsed());
@@ -757,7 +793,10 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                                 "time", formatTime(remaining));
                     });
                     decideWinner(false).ifPresent(winners -> finish(winners, true));
-                    if (checkpointDirty || matchTicks % (20L * rules.number(CHECKPOINT)) == 0) checkpoint();
+                    secondTimings.add(System.nanoTime() - second);
+                    // Capturing 100 inventories costs milliseconds, so a burst of deaths shares one checkpoint.
+                    if (matchTicks % (20L * rules.number(CHECKPOINT)) == 0
+                            || (checkpointDirty && matchTicks - checkpointedAt >= DIRTY_CHECKPOINT_TICKS)) checkpoint();
                 }
             }
             case ENDING -> {
@@ -943,7 +982,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
 
     private void tickArrivals() {
         if (arrivals.isEmpty()) return;
-        int budget = rules.number(SCATTER_RATE);
+        int budget = ScatterBatch.budget(rules.number(SCATTER_RATE), Bukkit.getAverageTickTime(), rules.number(PREGEN_MSPT));
         int inFlight = (int) arrivals.values().stream().filter(arrival -> !arrival.idle()).count();
         for (var iterator = arrivals.entrySet().iterator(); iterator.hasNext();) {
             var entry = iterator.next();

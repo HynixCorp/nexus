@@ -15,6 +15,14 @@ public final class MatchTimings {
         count = Math.min(count + 1, samples.length);
     }
 
+    /** Discards every retained sample. */
+    public void reset() {
+        java.util.Arrays.fill(samples, 0);
+        total = 0;
+        cursor = 0;
+        count = 0;
+    }
+
     /** Mean of the retained samples in milliseconds. */
     public double meanMillis() { return count == 0 ? 0 : total / (count * 1_000_000.0); }
 

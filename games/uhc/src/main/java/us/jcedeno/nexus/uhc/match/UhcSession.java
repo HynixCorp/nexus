@@ -146,6 +146,15 @@ public final class UhcSession implements GameSession {
     @Override public long phaseTicks() { return phaseTicks; }
     @Override public Collection<Participant> participants() { return List.copyOf(roster.values()); }
     @Override public Collection<Participant> alive() { return roster.values().stream().filter(WinnerDecider::active).<Participant>map(p -> p).toList(); }
+    /** Number of entrants alive or in disconnect grace, without copying the roster. */
+    public int contenders() {
+        int count = 0;
+        for (Entrant entrant : roster.values()) {
+            if (WinnerDecider.active(entrant)) count++;
+        }
+        return count;
+    }
+
     @Override public Optional<Participant> participant(UUID uuid) { return Optional.ofNullable(roster.get(uuid)); }
     @Override public UhcTeams teams() { return teams; }
     @Override public SpectatorService spectators() { return spectators; }
@@ -205,7 +214,7 @@ public final class UhcSession implements GameSession {
             spectators.syncViewer(player);
         } else if (!ended && entrant.state == DISCONNECTED && !deadlines.expired(id, System.nanoTime())) {
             activate(player, entrant);
-        } else if (entrant.state == SPECTATING && openForAdmission() && alive().size() < rules.maxPlayers()) {
+        } else if (entrant.state == SPECTATING && openForAdmission() && contenders() < rules.maxPlayers()) {
             activate(player, entrant);
         } else {
             spectators.makeSpectator(player);
@@ -226,7 +235,7 @@ public final class UhcSession implements GameSession {
     public boolean admit(Player player, boolean revive) {
         Entrant entrant = roster.computeIfAbsent(player.getUniqueId(), ignored -> new Entrant(player));
         if (ended || (revive ? entrant.state != ELIMINATED : entrant.state != SPECTATING)
-                || (!revive && alive().size() >= rules.maxPlayers())) {
+                || (!revive && contenders() >= rules.maxPlayers())) {
             return false;
         }
         activate(player, entrant);
@@ -254,12 +263,14 @@ public final class UhcSession implements GameSession {
 
     /** Whether a player is alive or waiting to reconnect. */
     public boolean inContention(UUID id) {
-        return participant(id).map(WinnerDecider::active).orElse(false);
+        Entrant entrant = roster.get(id);
+        return entrant != null && WinnerDecider.active(entrant);
     }
 
     /** Whether a player is currently active on the server. */
     public boolean active(UUID id) {
-        return participant(id).map(p -> p.state() == ALIVE).orElse(false);
+        Entrant entrant = roster.get(id);
+        return entrant != null && entrant.state == ALIVE;
     }
 
     /** Records fractional damage and recent attackers for elimination credit. */
@@ -390,7 +401,7 @@ public final class UhcSession implements GameSession {
     }
 
     private void publishSlots() {
-        int slots = advertised && openForAdmission() ? Math.max(0, rules.maxPlayers() - alive().size()) : 0;
+        int slots = advertised && openForAdmission() ? Math.max(0, rules.maxPlayers() - contenders()) : 0;
         if (slots != publishedSlots) {
             api.status().openSlots(slots);
             publishedSlots = slots;

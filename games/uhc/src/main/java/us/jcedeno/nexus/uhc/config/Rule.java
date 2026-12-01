@@ -61,6 +61,7 @@ public enum Rule {
     END_DELAY("end-delay-seconds", "Ending duration (seconds)", 1, 300),
     ANNOUNCEMENTS("announcement-titles", "Titles and sounds for milestones"),
     WARNINGS("milestone-warning-seconds", "Milestone warnings (seconds before, comma-separated)", ""),
+    SLOW_TICK("slow-tick-log-millis", "Log UHC ticks slower than (ms, 0 disables)", 0, 1000),
     STAFF_RADIUS("staff-near-radius", "Staff proximity radius (blocks)", 8, 512),
     SCENARIOS("scenarios", "Scenarios (comma-separated IDs)", "");
 

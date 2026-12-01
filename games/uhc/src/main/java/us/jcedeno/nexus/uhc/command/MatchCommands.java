@@ -171,7 +171,12 @@ public final class MatchCommands {
             }
             case "debug" -> {
                 requireHost(sender);
-                match.debug(sender);
+                if (args.length > 1 && args[1].equalsIgnoreCase("reset")) {
+                    match.resetTimings();
+                    match.text().send(sender, "host.debug-reset");
+                } else {
+                    match.debug(sender);
+                }
             }
             case "pvp" -> {
                 requireHost(sender);

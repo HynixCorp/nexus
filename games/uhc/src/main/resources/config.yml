@@ -59,6 +59,7 @@ ore-alert-window-seconds: 90
 end-delay-seconds: 20
 announcement-titles: true
 milestone-warning-seconds: "300,60,30,10,5,4,3,2,1"
+slow-tick-log-millis: 50
 staff-near-radius: 100
 scenarios: ""
 
