@@ -50,8 +50,8 @@ final class LobbyIdentity {
             return CompletableFuture.completedFuture(Optional.of(PlayerRef.newBuilder()
                 .setUuid(cached.getUniqueId().toString()).setName(cached.getName()).build()));
         }
-        return Bukkit.createPlayerProfile(name).update().thenApply(profile ->
-            profile.getUniqueId() == null || profile.getName() == null ? Optional.empty()
-                : Optional.of(PlayerRef.newBuilder().setUuid(profile.getUniqueId().toString()).setName(profile.getName()).build()));
+        return Bukkit.createProfile(name).update().thenApply(profile ->
+            profile.getId() == null || profile.getName() == null ? Optional.empty()
+                : Optional.of(PlayerRef.newBuilder().setUuid(profile.getId().toString()).setName(profile.getName()).build()));
     }
 }

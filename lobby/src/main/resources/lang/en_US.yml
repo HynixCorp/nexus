@@ -115,6 +115,7 @@ lobby:
   phase:
     ready: "Online"
     sleeping: "Sleeping 💤 · join to wake"
+    waking: "Wake requested…"
     starting: "Starting…"
     restoring: "Restoring world…"
     stopping: "Stopping…"
@@ -132,6 +133,7 @@ lobby:
     dev: "<gray>Standalone Paper · would connect to <white><target>"
     connect: "<#68e5dd>Connecting to <white><target></white>…"
     queue-first: "<#f4bd6a>Leave your current queue before joining a different server."
+    address-fallback: "<#f4bd6a>Join through the server's dedicated address to wake it. <white><host></white> <gray>[copy]"
   visibility:
     public: "Public"
     unlisted: "Unlisted"

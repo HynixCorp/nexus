@@ -10,6 +10,7 @@ import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput.OptionEntry;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import java.io.File;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -171,7 +172,7 @@ final class LobbyUi {
         UUID viewer = player.getUniqueId();
         Object token = new Object();
         dialogs.put(viewer, token);
-        DialogBase base = DialogBase.builder(title).pause(false)
+        DialogBase base = DialogBase.builder(title).pause(false).afterAction(DialogBase.DialogAfterAction.CLOSE)
             .body(body.stream().map(DialogBody::plainMessage).toList()).inputs(inputs).build();
         ActionButton accept = button(player, "dialog.apply", viewer, token, submit);
         ActionButton cancel = button(player, "dialog.back", viewer, token, answer -> back.run());
@@ -194,13 +195,14 @@ final class LobbyUi {
     }
 
     private ActionButton button(Player player, String label, UUID viewer, Object token, Consumer<DialogResponseView> apply) {
+        Duration lifetime = Duration.ofSeconds(Math.clamp(layout.getLong("dialog-seconds", 120), 15, 600));
         return ActionButton.builder(text(player, label))
             .action(DialogAction.customClick((response, audience) -> {
                 if (!(audience instanceof Player clicker) || !viewer.equals(clicker.getUniqueId())) return;
                 plugin.main(() -> {
                     if (clicker.isOnline() && dialogs.remove(viewer, token)) apply.accept(response);
                 });
-            }, ClickCallback.Options.builder().build())).build();
+            }, ClickCallback.Options.builder().uses(1).lifetime(lifetime).build())).build();
     }
 
     Screen screen(Player player, String id, Runnable back, Consumer<Screen> render) {

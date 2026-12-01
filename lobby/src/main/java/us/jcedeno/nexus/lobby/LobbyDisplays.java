@@ -58,7 +58,7 @@ final class LobbyDisplays implements Listener {
             }
             int players = 0;
             int queued = 0;
-            for (String mode : selected.modes()) {
+            for (String mode : plugin.network.modes(selected)) {
                 var counts = plugin.network.queue(game, mode);
                 players += counts.getPlayersInGame();
                 queued += counts.getPlayersQueued();

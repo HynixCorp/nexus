@@ -55,7 +55,7 @@ final class ServerManagement {
                         .setId(id).setReason("lobby-owner-stop").build()), reopen));
             }
             screen.action("settings", 23, Material.COMPARATOR, "server.settings",
-                () -> plugin.forms.settings(player, server, reopen));
+                () -> plugin.forms.settings(player, server, screen, reopen));
             screen.action("members", 24, Material.PLAYER_HEAD, "server.members", () -> members(player, server, reopen, 0));
             screen.action("visibility", 29, Material.SPYGLASS, "server.visibility", () -> visibility(player, server, reopen),
                 "visibility", ui.visibility(player, server.getVisibility()));
@@ -170,9 +170,15 @@ final class ServerManagement {
     }
 
     private void edit(Player player, UpdateServerRequest.Builder request, Runnable back) {
-        plugin.mutate(player, () -> plugin.backend.rpc().updateServer(request.build()), server ->
-            ui.say(player, "server.saved"), error -> plugin.error(player, error));
-        back.run();
+        LobbyUi.Screen processing = ui.screen(player, "manage", back, screen -> screen.notice(Material.CLOCK, "nav.working"));
+        ui.open(player, processing);
+        if (!plugin.mutate(player, () -> plugin.backend.rpc().updateServer(request.build()), server -> {
+            ui.say(player, "server.saved");
+            if (processing.active()) back.run();
+        }, error -> {
+            plugin.error(player, error);
+            if (processing.active()) back.run();
+        })) back.run();
     }
 
     private <T> void execute(Player player, LobbyUi.Screen screen, Supplier<CompletableFuture<T>> call, Runnable back) {

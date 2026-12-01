@@ -3,6 +3,7 @@ package us.jcedeno.nexus.lobby;
 import static us.jcedeno.nexus.client.NexusEvents.*;
 import static us.jcedeno.nexus.proto.v1.GameState.GAME_STATE_IN_GAME;
 import static us.jcedeno.nexus.proto.v1.ServerPhase.SERVER_PHASE_READY;
+import static us.jcedeno.nexus.proto.v1.ServerPhase.SERVER_PHASE_TERMINATED;
 
 import com.google.protobuf.Timestamp;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import us.jcedeno.nexus.client.NexusEvents.Subscription;
 import us.jcedeno.nexus.proto.v1.*;
@@ -28,15 +30,18 @@ final class LobbyNetwork implements AutoCloseable {
     private final LobbyBackend backend;
     private final List<Subscription> subscriptions = new ArrayList<>();
     private final Map<String, Live> live = new HashMap<>();
+    private final Map<String, ServerHeartbeatEvent> inbox = new ConcurrentHashMap<>();
     private final Map<String, Timestamp> departures = new HashMap<>();
     private final Map<String, Changed> changes = new java.util.LinkedHashMap<>();
     private Map<Mode, QueueStatus> queues = Map.of();
     private Map<Mode, Count> gameCounts = Map.of();
+    private Set<String> runningMatches = Set.of();
     private int players;
     private long revision;
     private int directoryRevision;
     private boolean pollingKv;
     private boolean pollingQueues;
+    private boolean loadedQueues;
 
     LobbyNetwork(LobbyPlugin plugin, LobbyBackend backend) {
         this.plugin = plugin;
@@ -45,9 +50,8 @@ final class LobbyNetwork implements AutoCloseable {
 
     void subscribe(Consumer<ServerLifecycleEvent> lifecycle, Consumer<PlayerAssignmentEvent> assignment) {
         subscriptions.add(backend.events().subscribe(SUBJECT_SERVER_HEARTBEAT_PREFIX + "*", ServerHeartbeatEvent.parser(),
-            event -> plugin.main(() -> {
-                if (accept(event)) recount();
-            })));
+            event -> inbox.merge(event.getServerId(), event, (old, latest) ->
+                compare(old.getAt(), latest.getAt()) >= 0 ? old : latest)));
         subscriptions.add(backend.events().subscribe(SUBJECT_SERVER_LIFECYCLE, ServerLifecycleEvent.parser(),
             event -> plugin.main(() -> {
                 String id = event.getServer().getId();
@@ -83,6 +87,7 @@ final class LobbyNetwork implements AutoCloseable {
                             .setOpenServers(a.getOpenServers() + b.getOpenServers()).build());
                     }
                     queues = Map.copyOf(updated);
+                    loadedQueues = true;
                 }
             }));
         }
@@ -109,12 +114,29 @@ final class LobbyNetwork implements AutoCloseable {
     int directoryRevision() { return directoryRevision; }
     void invalidateDirectory() { directoryRevision++; }
 
+    void applyHeartbeats() {
+        boolean changed = false;
+        for (ServerHeartbeatEvent status : inbox.values()) {
+            if (inbox.remove(status.getServerId(), status)) changed |= accept(status);
+        }
+        if (changed) recount();
+    }
+
+    List<String> modes(LobbyUi.Game game) {
+        if (backend.standalone() || !loadedQueues) return game.modes();
+        var available = new java.util.LinkedHashSet<>(game.modes());
+        queues.keySet().stream().filter(key -> key.game().equals(game.id())).map(Mode::mode).sorted().forEach(available::add);
+        return available.stream().filter(mode -> queues.containsKey(new Mode(game.id(), mode))).toList();
+    }
+
+    Set<String> runningMatches() { return runningMatches; }
+
     Server server(Server initial, int since) {
         Changed changed = changes.get(initial.getId());
         if (changed == null || changed.revision() <= since) return present(initial);
         ServerLifecycleEvent event = changed.event();
         Server server = event.getChange().equals("deleted")
-            ? event.getServer().toBuilder().setPhase(us.jcedeno.nexus.proto.v1.ServerPhase.SERVER_PHASE_TERMINATED).build()
+            ? event.getServer().toBuilder().setPhase(SERVER_PHASE_TERMINATED).build()
             : event.getServer();
         return present(server);
     }
@@ -153,6 +175,7 @@ final class LobbyNetwork implements AutoCloseable {
 
     private void recount() {
         Set<String> online = new HashSet<>();
+        Set<String> matches = new HashSet<>();
         Map<Mode, Count> newCounts = new HashMap<>();
         for (Live entry : live.values()) {
             ServerHeartbeatEvent event = entry.event();
@@ -161,15 +184,17 @@ final class LobbyNetwork implements AutoCloseable {
                 if (!player.getUuid().isBlank()) online.add(player.getUuid());
             }
             if (event.getKind() != ServerKind.SERVER_KIND_MINIGAME) continue;
+            boolean running = heartbeat.getGameState() == GAME_STATE_IN_GAME;
+            if (running) matches.add(event.getServerId());
             String mode = heartbeat.getMetadataOrDefault("mode", "");
             String prefix = event.getGameType() + "-";
             if (mode.isBlank() && event.getFleet().startsWith(prefix)) mode = event.getFleet().substring(prefix.length());
             if (mode.isBlank()) continue;
-            boolean running = heartbeat.getGameState() == GAME_STATE_IN_GAME;
             Count count = new Count(running ? heartbeat.getPlayersCount() : 0, !running && heartbeat.getOpenSlots() > 0 ? 1 : 0);
             newCounts.merge(new Mode(event.getGameType(), mode), count, Count::plus);
         }
         gameCounts = Map.copyOf(newCounts);
+        runningMatches = Set.copyOf(matches);
         players = online.size();
     }
 

@@ -1,7 +1,6 @@
 package us.jcedeno.nexus.lobby;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.util.LinkedHashSet;
 import us.jcedeno.nexus.proto.v1.GetTicketResponse;
 
 /** Main-thread state for one queue session, including RPC and assignment races. */
@@ -10,8 +9,7 @@ final class QueueState {
 
     private Phase phase = Phase.IDLE;
     private GetTicketResponse ticket = GetTicketResponse.getDefaultInstance();
-    private final Set<String> assignedWhileJoining = new HashSet<>();
-    private String lastAssignment = "";
+    private final LinkedHashSet<String> assignments = new LinkedHashSet<>();
     private long revision;
 
     Phase phase() { return phase; }
@@ -34,8 +32,7 @@ final class QueueState {
 
     void joined(GetTicketResponse result) {
         if (phase != Phase.JOINING) return;
-        if (assignedWhileJoining.contains(result.getTicketId())) result = GetTicketResponse.getDefaultInstance();
-        assignedWhileJoining.clear();
+        if (assignments.contains(result.getTicketId())) result = GetTicketResponse.getDefaultInstance();
         set(result);
     }
 
@@ -47,9 +44,8 @@ final class QueueState {
     boolean assigned(String id) {
         // Invalidate in-flight ticket reads even when this lobby has not seen the player's ticket yet.
         if (id.isEmpty()) return false;
-        lastAssignment = id;
+        if (assignments.add(id) && assignments.size() > 16) assignments.removeFirst();
         revision++;
-        if (phase == Phase.JOINING) assignedWhileJoining.add(id);
         if (!id.equals(ticket.getTicketId())) return false;
         set(GetTicketResponse.getDefaultInstance());
         return true;
@@ -57,8 +53,7 @@ final class QueueState {
 
     void sync(long requestedRevision, GetTicketResponse result) {
         if (revision != requestedRevision || phase == Phase.JOINING || phase == Phase.LEAVING) return;
-        set(!lastAssignment.isEmpty() && lastAssignment.equals(result.getTicketId())
-            ? GetTicketResponse.getDefaultInstance() : result);
+        set(assignments.contains(result.getTicketId()) ? GetTicketResponse.getDefaultInstance() : result);
     }
 
     private void set(GetTicketResponse result) {

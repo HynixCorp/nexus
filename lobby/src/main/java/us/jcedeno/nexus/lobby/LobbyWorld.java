@@ -137,6 +137,7 @@ final class LobbyWorld implements Listener {
     void tick() {
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (plugin.players.session(player) == null) continue;
+            updateFlight(player);
             var status = plugin.players.queueLine(player);
             if (!status.key().equals("queue.idle")) {
                 player.sendActionBar(ui.text(player, status.key(), status.arguments()));
@@ -207,24 +208,32 @@ final class LobbyWorld implements Listener {
     }
 
     Location spawn() {
-        Location configured = location(plugin.getConfig().getConfigurationSection("spawn"));
+        var section = plugin.getConfig().getConfigurationSection("spawn");
+        Location configured = section == null ? null : absoluteLocation(section, configuredWorld(section));
         if (configured != null) return configured;
         return Bukkit.getWorlds().getFirst().getSpawnLocation();
     }
 
     Location location(ConfigurationSection section) {
         if (section == null) return null;
-        String worldName = section.getString("world", "");
-        World world = worldName.isBlank() ? Bukkit.getWorlds().stream().findFirst().orElse(null) : Bukkit.getWorld(worldName);
-        if (world == null) return null;
         if (section.getBoolean("relative", false)) {
             Location origin = spawn();
-            if (!worldName.isBlank() && world != origin.getWorld()) return null;
-            return origin.add(section.getDouble("x"), section.getDouble("y"), section.getDouble("z"))
-                .setDirection(new Location(origin.getWorld(), 0, 0, 0,
-                    (float) section.getDouble("yaw"), (float) section.getDouble("pitch")).getDirection());
+            if (!section.getString("world", "").isBlank() && configuredWorld(section) != origin.getWorld()) return null;
+            origin.add(section.getDouble("x"), section.getDouble("y"), section.getDouble("z"));
+            origin.setYaw((float) section.getDouble("yaw"));
+            origin.setPitch((float) section.getDouble("pitch"));
+            return origin;
         }
-        if (!section.contains("x") || !section.contains("y") || !section.contains("z")) return null;
+        return absoluteLocation(section, configuredWorld(section));
+    }
+
+    private static World configuredWorld(ConfigurationSection section) {
+        String name = section.getString("world", "");
+        return name.isBlank() ? Bukkit.getWorlds().stream().findFirst().orElse(null) : Bukkit.getWorld(name);
+    }
+
+    private static Location absoluteLocation(ConfigurationSection section, World world) {
+        if (world == null || !section.contains("x") || !section.contains("y") || !section.contains("z")) return null;
         return new Location(world, section.getDouble("x"), section.getDouble("y"), section.getDouble("z"),
             (float) section.getDouble("yaw"), (float) section.getDouble("pitch"));
     }
@@ -266,7 +275,7 @@ final class LobbyWorld implements Listener {
     private void updateFlight(Player player) {
         if (player.getGameMode() != GameMode.ADVENTURE) return;
         Movement state = movement.get(player.getUniqueId());
-        if (state != null && doubleJump(player) && player.isOnGround() && System.nanoTime() >= state.rearmAt) {
+        if (state != null && doubleJump(player) && onGround(player) && System.nanoTime() >= state.rearmAt) {
             state.mustLand = false;
             if (!player.getAllowFlight()) player.setAllowFlight(true);
         } else if (!doubleJump(player) && player.getAllowFlight()) {
@@ -304,7 +313,7 @@ final class LobbyWorld implements Listener {
             return;
         }
         updateFlight(player);
-        if (builder(player) || !player.isOnGround() || pads.isEmpty()) return;
+        if (builder(player) || pads.isEmpty() || !onGround(player)) return;
         Movement state = movement.get(player.getUniqueId());
         long now = System.nanoTime();
         if (state == null || now < state.nextPad) return;
@@ -343,6 +352,12 @@ final class LobbyWorld implements Listener {
         ui.sound(player, "launch");
     }
 
+    // Paper exposes the client's ground state here. It only controls lobby movement effects.
+    @SuppressWarnings("deprecation")
+    private static boolean onGround(Player player) {
+        return player.isOnGround();
+    }
+
     @EventHandler void onDamage(EntityDamageEvent event) {
         if (event.getEntity() instanceof Player player) {
             event.setCancelled(true);
@@ -354,6 +369,9 @@ final class LobbyWorld implements Listener {
     @EventHandler void onPlace(BlockPlaceEvent event) { if (!builder(event.getPlayer())) event.setCancelled(true); }
     @EventHandler void onDrop(PlayerDropItemEvent event) { if (!builder(event.getPlayer())) event.setCancelled(true); }
     @EventHandler void onSwap(PlayerSwapHandItemsEvent event) { if (!builder(event.getPlayer())) event.setCancelled(true); }
+    @EventHandler void onInteractEntity(PlayerInteractEntityEvent event) { if (!builder(event.getPlayer())) event.setCancelled(true); }
+    @EventHandler void onInteractAtEntity(PlayerInteractAtEntityEvent event) { if (!builder(event.getPlayer())) event.setCancelled(true); }
+    @EventHandler void onPortal(PlayerPortalEvent event) { event.setCancelled(true); }
     @EventHandler void onPickup(EntityPickupItemEvent event) {
         if (event.getEntity() instanceof Player player && !builder(player)) event.setCancelled(true);
     }

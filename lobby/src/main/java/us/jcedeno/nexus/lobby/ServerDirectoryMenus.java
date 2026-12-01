@@ -4,6 +4,7 @@ import static us.jcedeno.nexus.proto.v1.GameState.GAME_STATE_IN_GAME;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
@@ -52,13 +53,15 @@ final class ServerDirectoryMenus {
             if (!loading && !error && (System.nanoTime() >= nextPoll
                 || requestedNetworkRevision != plugin.network.directoryRevision())) fetch();
             if (scope != DirectoryQuery.Scope.PERSONAL) filters();
-            List<Server> entries = page == null ? List.of() : visible(page);
+            Set<String> matches = scope == DirectoryQuery.Scope.SPECTATE ? plugin.network.runningMatches() : Set.of();
+            List<Server> entries = page == null ? List.of() : visible(page, matches);
             if (error) action("retry", 22, Material.REDSTONE, "nav.retry", this::navigate);
             else if (page == null) notice(Material.CLOCK, "nav.loading");
             else if (entries.isEmpty()) notice(Material.MAP, "server.empty");
             else {
                 for (int i = 0; i < entries.size(); i++) {
                     Server server = plugin.network.present(entries.get(i));
+                    if (scope == DirectoryQuery.Scope.SPECTATE && server.getGameState() != GAME_STATE_IN_GAME) continue;
                     put(LobbyUi.GRID.get(i), "server", ui.gameIcon(server.getGameType(), Material.GRASS_BLOCK),
                         ui.text(player, "server.name", "server", server.getDisplayName()), lore(player, server), () -> select(server));
                 }
@@ -141,7 +144,8 @@ final class ServerDirectoryMenus {
             nextPoll = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(
                 Math.max(3, plugin.getConfig().getLong("refresh.directory-seconds", 10)));
             ListServersRequest request = query.request(viewer, LobbyUi.GRID.size());
-            plugin.receive(player, fetchPage(request, 8), result -> {
+            Set<String> matches = scope == DirectoryQuery.Scope.SPECTATE ? plugin.network.runningMatches() : Set.of();
+            plugin.receive(player, fetchPage(request, matches, 8), result -> {
                 if (requestSerial != serial) return;
                 loading = false;
                 page = result;
@@ -160,22 +164,21 @@ final class ServerDirectoryMenus {
             });
         }
 
-        private CompletableFuture<ListServersResponse> fetchPage(ListServersRequest request, int budget) {
+        private CompletableFuture<ListServersResponse> fetchPage(ListServersRequest request, Set<String> matches, int budget) {
             return plugin.backend.rpc().listServers(request).thenCompose(result -> {
                 String next = result.getNextPageToken();
-                if (budget <= 1 || next.isBlank() || next.equals(request.getPage().getPageToken()) || !visible(result).isEmpty()) {
+                if (budget <= 1 || next.isBlank() || next.equals(request.getPage().getPageToken()) || !visible(result, matches).isEmpty()) {
                     return CompletableFuture.completedFuture(result);
                 }
-                return fetchPage(request.toBuilder().setPage(request.getPage().toBuilder().setPageToken(next)).build(), budget - 1);
+                return fetchPage(request.toBuilder().setPage(request.getPage().toBuilder().setPageToken(next)).build(), matches, budget - 1);
             });
         }
 
-        private List<Server> visible(ListServersResponse response) {
+        private List<Server> visible(ListServersResponse response, Set<String> matches) {
             return response.getServersList().stream().filter(server -> switch (scope) {
                 case PUBLIC -> server.getVisibility() == Visibility.VISIBILITY_PUBLIC;
                 case PERSONAL -> server.getOwnerUuid().equals(viewer) || server.getMemberUuidsList().contains(viewer);
-                // Live game state is overlaid when rendering on the server thread.
-                case SPECTATE -> server.getGameState() == GAME_STATE_IN_GAME;
+                case SPECTATE -> matches.contains(server.getId()) || server.getGameState() == GAME_STATE_IN_GAME;
             }).limit(LobbyUi.GRID.size()).toList();
         }
     }

@@ -21,7 +21,7 @@ final class GameMenus {
             for (LobbyUi.Game game : ui.games().stream().limit(LobbyUi.GRID.size()).toList()) {
                 int queued = 0;
                 int playing = 0;
-                for (String mode : game.modes()) {
+                for (String mode : plugin.network.modes(game)) {
                     QueueStatus counts = plugin.network.queue(game.id(), mode);
                     queued += counts.getPlayersQueued();
                     playing += counts.getPlayersInGame();
@@ -46,7 +46,8 @@ final class GameMenus {
 
     private void modes(Player player, LobbyUi.Game game, int page) {
         ui.open(player, ui.screen(player, "modes", () -> home(player), screen -> {
-            List<String> entries = DirectoryQuery.slice(game.modes(), page, LobbyUi.GRID.size());
+            List<String> modes = plugin.network.modes(game);
+            List<String> entries = DirectoryQuery.slice(modes, page, LobbyUi.GRID.size());
             for (int i = 0; i < entries.size(); i++) {
                 String mode = entries.get(i);
                 QueueStatus status = plugin.network.queue(game.id(), mode);
@@ -59,9 +60,9 @@ final class GameMenus {
                     () -> plugin.players.enqueue(player, game.id(), mode));
             }
             if (entries.isEmpty()) screen.notice(Material.BARRIER, "game.no-modes");
-            if (game.modes().size() > LobbyUi.GRID.size()) screen.pager(page + 1,
+            if (page > 0 || modes.size() > LobbyUi.GRID.size()) screen.pager(page + 1,
                 page > 0 ? () -> modes(player, game, page - 1) : null,
-                (page + 1) * LobbyUi.GRID.size() < game.modes().size() ? () -> modes(player, game, page + 1) : null);
+                (page + 1) * LobbyUi.GRID.size() < modes.size() ? () -> modes(player, game, page + 1) : null);
         }));
     }
 

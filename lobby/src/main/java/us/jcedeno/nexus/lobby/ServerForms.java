@@ -61,16 +61,20 @@ final class ServerForms {
         ui.open(player, ui.screen(player, "templates", back, screen -> renderTemplates(player, screen, entries, onlyGames, back, page)));
     }
 
-    void settings(Player player, Server server, Runnable back) {
+    void settings(Player player, Server server, LobbyUi.Screen origin, Runnable back) {
         plugin.receive(player, plugin.backend.rpc().listTemplates(ListTemplatesRequest.newBuilder()
             .setViewerUuid(LobbyPlayers.id(player)).build()), response -> {
+                if (!origin.active()) return;
                 Optional<Template> template = response.getTemplatesList().stream()
                     .filter(value -> value.getId().equals(server.getTemplateId())).findFirst();
                 if (template.isEmpty() || template.get().getOptionsCount() == 0) {
                     ui.say(player, "template.no-settings");
                     return;
                 }
-                edit(player, server, template.get(), server.getSettingsMap(), back);
+                TemplateForm base = model(player, template.get(), server.getSettingsMap());
+                if (base == null) return;
+                Map<String, String> original = base.read(ignored -> null);
+                edit(player, server, template.get(), original, original, back);
             }, error -> plugin.error(player, error));
     }
 
@@ -122,7 +126,8 @@ final class ServerForms {
         }, back);
     }
 
-    private void edit(Player player, Server server, Template template, Map<String, String> values, Runnable back) {
+    private void edit(Player player, Server server, Template template, Map<String, String> original,
+                      Map<String, String> values, Runnable back) {
         TemplateForm form = model(player, template, values);
         if (form == null) return;
         List<DialogInput> inputs = new ArrayList<>();
@@ -130,15 +135,21 @@ final class ServerForms {
         ui.dialog(player, ui.text(player, "screen.settings"), instructions(player, form), inputs, response -> {
             Map<String, String> settings = read(player, form, response);
             if (settings == null) {
-                edit(player, server, template, values, back);
+                edit(player, server, template, original, values, back);
+                return;
+            }
+            Map<String, String> changed = new java.util.LinkedHashMap<>(settings);
+            changed.entrySet().removeIf(setting -> setting.getValue().equals(original.get(setting.getKey())));
+            if (changed.isEmpty()) {
+                back.run();
                 return;
             }
             var request = UpdateServerRequest.newBuilder().setId(server.getId()).setActorUuid(LobbyPlayers.id(player))
-                .putAllSettings(settings).build();
+                .putAllSettings(changed).build();
             mutateFromDialog(player, "settings", () -> plugin.backend.rpc().updateServer(request), updated -> {
                 ui.say(player, "server.saved");
                 back.run();
-            }, () -> edit(player, server, template, settings, back), back);
+            }, () -> edit(player, server, template, original, settings, back), back);
         }, back);
     }
 

@@ -155,6 +155,7 @@ public final class LobbyPlugin extends JavaPlugin {
 
     private void tick() {
         long now = System.nanoTime();
+        network.applyHeartbeats();
         if (now >= nextNetworkPoll) {
             nextNetworkPoll = nextPoll(now, "refresh.network-seconds", 5);
             network.poll();

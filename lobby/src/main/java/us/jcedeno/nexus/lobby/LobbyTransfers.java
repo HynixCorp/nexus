@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -43,6 +45,7 @@ final class LobbyTransfers {
     }
 
     void join(Player player, Server server, Runnable back) {
+        if (!canTransfer(player)) return;
         if (server.getPhase() == SERVER_PHASE_READY) {
             cancel(player, false);
             connect(player, server.getId());
@@ -118,10 +121,7 @@ final class LobbyTransfers {
             plugin.ui.say(player, "transfer.ended");
             return;
         }
-        if (plugin.players.session(player).queue.phase() != QueueState.Phase.IDLE) {
-            plugin.ui.say(player, "transfer.queue-first");
-            return;
-        }
+        if (!canTransfer(player)) return;
         plugin.ui.sound(player, "success");
         if (plugin.backend.standalone()) {
             plugin.ui.say(player, "transfer.dev", "target", serverId);
@@ -150,6 +150,14 @@ final class LobbyTransfers {
         return server.getHostnamesCount() > 0 ? server.getHostnames(0) : "";
     }
 
+    private boolean canTransfer(Player player) {
+        var session = plugin.players.session(player);
+        if (session == null) return false;
+        if (session.queue.phase() == QueueState.Phase.IDLE) return true;
+        plugin.ui.say(player, "transfer.queue-first");
+        return false;
+    }
+
     private CompletableFuture<Server> start(Player player, Server server) {
         String actor = LobbyPlayers.id(player);
         String host = address(server);
@@ -176,7 +184,9 @@ final class LobbyTransfers {
             boolean active = current(player, pending);
             screen.tile("status", 22, active ? Material.CLOCK : Material.PAPER,
                 plugin.ui.text(player, "server.name", "server", pending.server.getDisplayName()),
-                List.of(plugin.ui.text(player, "transfer.status", "phase", plugin.ui.phase(player, pending.server.getPhase()))),
+                List.of(plugin.ui.text(player, "transfer.status", "phase",
+                    active && pending.server.getPhase() == SERVER_PHASE_HIBERNATED
+                        ? plugin.ui.plain(player, "phase.waking") : plugin.ui.phase(player, pending.server.getPhase()))),
                 null);
             if (active) screen.action("cancel", 49, Material.BARRIER, "transfer.cancel", () -> {
                 cancel(player, true);
@@ -219,6 +229,16 @@ final class LobbyTransfers {
     private void fail(Player player, Pending pending, Throwable error) {
         if (!waiting.remove(player.getUniqueId(), pending)) return;
         pending.screen.refresh();
+        if (LobbyPlugin.cause(error) instanceof NexusRpcException rpc && rpc.code().equals("permission_denied")
+            && pending.server.getVisibility() == Visibility.VISIBILITY_PUBLIC) {
+            String address = address(pending.server);
+            if (!address.isBlank()) {
+                player.sendMessage(plugin.ui.text(player, "transfer.address-fallback", "host", address)
+                    .clickEvent(ClickEvent.copyToClipboard(address))
+                    .hoverEvent(HoverEvent.showText(plugin.ui.text(player, "server.copy-help"))));
+                return;
+            }
+        }
         plugin.error(player, error);
     }
 

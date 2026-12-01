@@ -1,5 +1,6 @@
 # Slot numbers start at zero. Missing entries inherit the screen's layout.
 refresh-ticks: 20
+dialog-seconds: 120
 hotbar:
   games: {slot: 0}
   browser: {slot: 1}

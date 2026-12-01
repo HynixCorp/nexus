@@ -14,7 +14,7 @@ import us.jcedeno.nexus.proto.v1.TemplateOption;
 
 /** Builds a typed form and translates a submission back to template setting keys. */
 final class TemplateForm {
-    static final int TEXT_LIMIT = 256;
+    static final int TEXT_LIMIT = 4096;
 
     enum Type { BOOLEAN, INTEGER, TEXT, CHOICE, MULTIPLE }
 
