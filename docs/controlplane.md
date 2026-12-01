@@ -22,7 +22,7 @@ Flags override environment variables. Durations use Go syntax such as `30s` or `
 | `NEXUS_SNAPSHOT_ISSUER` | `--snapshot-issuer` | `disabled`. Choose `minio`, `b2`, or explicitly opt in to `shared` |
 | `NEXUS_S3_ENDPOINT`, `NEXUS_S3_BUCKET` | `--s3-endpoint`, `--s3-bucket` | MinIO issuer endpoint and bucket. The environment variables also name the snapshot store for new worlds and for deletion cleanup |
 | `NEXUS_S3_REGION` | | Region of the snapshot store used by deletion cleanup. Defaults to `us-east-1` |
-| `NEXUS_SNAPSHOT_CLEANUP_ACCESS_KEY_ID`, `NEXUS_SNAPSHOT_CLEANUP_SECRET_ACCESS_KEY` | | Key pair that lists and deletes object versions beneath `servers/`. Defaults to the ambient AWS identity |
+| `NEXUS_SNAPSHOT_CLEANUP_ACCESS_KEY_ID`, `NEXUS_SNAPSHOT_CLEANUP_SECRET_ACCESS_KEY` | | Key pair that lists and deletes object versions beneath `servers/`. Defaults to the MinIO administrator with the `minio` issuer, and otherwise to the ambient AWS identity |
 | `NEXUS_REGION_PLANS` | | Placement catalog as `region=plan` pairs, such as `ewr=free,fra=plus`. A bare region is open to every plan. Empty disables region selection by players |
 | `NEXUS_MINIO_ADMIN_ACCESS_KEY_ID`, `NEXUS_MINIO_ADMIN_SECRET_ACCESS_KEY` | | MinIO administrative issuer credentials |
 | `NEXUS_B2_BUCKET_ID` | | Native B2 ID for the S3 bucket configured in the operator |

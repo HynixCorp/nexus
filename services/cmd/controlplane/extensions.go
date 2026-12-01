@@ -153,8 +153,9 @@ func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.
 // function that purges a deleted world's archives. The store comes from
 // NEXUS_S3_ENDPOINT, NEXUS_S3_REGION and NEXUS_S3_BUCKET. The purge uses
 // NEXUS_SNAPSHOT_CLEANUP_ACCESS_KEY_ID and NEXUS_SNAPSHOT_CLEANUP_SECRET_ACCESS_KEY
-// when both are set and the ambient AWS identity otherwise. That identity
-// needs to list and delete object versions beneath servers/.
+// when both are set, then the MinIO issuer's administrator, then the ambient
+// AWS identity. That identity needs to list and delete object versions beneath
+// servers/.
 func snapshotCleanup(log *slog.Logger) (cp.SnapshotTarget, cp.SnapshotPurgeFunc) {
 	target := cp.SnapshotTarget{
 		Endpoint: os.Getenv("NEXUS_S3_ENDPOINT"), Bucket: os.Getenv("NEXUS_S3_BUCKET"),
@@ -167,8 +168,13 @@ func snapshotCleanup(log *slog.Logger) (cp.SnapshotTarget, cp.SnapshotPurgeFunc)
 		}
 		return target, nil
 	}
+	id, secret := os.Getenv("NEXUS_SNAPSHOT_CLEANUP_ACCESS_KEY_ID"), os.Getenv("NEXUS_SNAPSHOT_CLEANUP_SECRET_ACCESS_KEY")
+	if (id == "" || secret == "") && os.Getenv("NEXUS_SNAPSHOT_ISSUER") == "minio" {
+		// The MinIO issuer's administrator can already delete any object in the bucket.
+		id, secret = os.Getenv("NEXUS_MINIO_ADMIN_ACCESS_KEY_ID"), os.Getenv("NEXUS_MINIO_ADMIN_SECRET_ACCESS_KEY")
+	}
 	var identity aws.CredentialsProvider
-	if id, secret := os.Getenv("NEXUS_SNAPSHOT_CLEANUP_ACCESS_KEY_ID"), os.Getenv("NEXUS_SNAPSHOT_CLEANUP_SECRET_ACCESS_KEY"); id != "" && secret != "" {
+	if id != "" && secret != "" {
 		identity = credentials.NewStaticCredentialsProvider(id, secret, "")
 	}
 	// A world records its store at creation, so a purge may address an earlier endpoint.
