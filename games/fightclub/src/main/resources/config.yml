@@ -1,0 +1,14 @@
+game:
+  mode: solo
+  disconnect-grace-seconds: 0
+  recycle-seconds: 15
+
+fightclub:
+  min-players: 2
+  max-players: 24
+  countdown-seconds: 15
+  preparation-seconds: 20
+  duel-seconds: 90
+  sudden-death-seconds: 15
+  build-blocks-per-tick: 512
+  kit: classic
