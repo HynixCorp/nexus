@@ -1,0 +1,47 @@
+# Apply in the game namespace. Use one RoleBinding per watched namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: nexus-operator
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nexus-operator
+rules:
+  - apiGroups: [nexus.jcedeno.us]
+    resources: [minecraftservers]
+    verbs: [get, list, watch, create, patch, delete]
+  - apiGroups: [nexus.jcedeno.us]
+    resources: [serverfleets, servertemplates]
+    verbs: [get, list, watch]
+  - apiGroups: [nexus.jcedeno.us]
+    resources: [minecraftservers/status, serverfleets/status]
+    verbs: [get, update, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch, create, patch, delete]
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    verbs: [get, list, watch, create]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, rolebindings]
+    verbs: [get, list, watch, create, update, delete]
+  - apiGroups: [events.k8s.io, ""]
+    resources: [events]
+    verbs: [create, patch, update]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, watch, create, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nexus-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: nexus-operator
+subjects:
+  - kind: ServiceAccount
+    name: nexus-operator

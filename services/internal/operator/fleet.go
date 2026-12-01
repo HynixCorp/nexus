@@ -104,6 +104,7 @@ func planFleet(f *api.ServerFleet, members []api.MinecraftServer, demand int32) 
 	return p
 }
 
+// Reconcile aggregates live members, maintains warm capacity and requests delayed scale-down.
 func (r *FleetReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	reader := r.Reader
 	if reader == nil {
@@ -181,6 +182,11 @@ func (r *FleetReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		for _, s := range p.remove[:min(len(p.remove), 8)] {
 			base := s.DeepCopy()
 			s.Spec.Lifecycle.DesiredState = api.DesiredTerminated
+			if s.Annotations == nil {
+				s.Annotations = map[string]string{}
+			}
+			s.Annotations[fleetScaleDown] = "true"
+			s.Annotations[api.AnnotationDrainRequested] = "true"
 			if err := r.Patch(ctx, s, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
 				return ctrl.Result{}, err
 			}

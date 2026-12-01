@@ -37,8 +37,17 @@ func validateTemplate(t *api.ServerTemplate) error {
 	}
 	for _, f := range s.Files {
 		u, err := url.Parse(f.Source)
-		if err != nil || u.Host == "" || (u.Scheme != "s3" && u.Scheme != "https" && u.Scheme != "configmap") {
+		if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" || (u.Scheme != "s3" && u.Scheme != "https" && u.Scheme != "configmap") {
 			return fmt.Errorf("unsupported template file source %q", f.Source)
+		}
+		if u.Scheme == "configmap" {
+			key := strings.TrimPrefix(u.Path, "/")
+			if len(validation.IsDNS1123Subdomain(u.Host)) > 0 || len(validation.IsConfigMapKey(key)) > 0 || u.RawQuery != "" {
+				return fmt.Errorf("invalid ConfigMap template reference %q", f.Source)
+			}
+		}
+		if u.Scheme == "s3" && (len(strings.TrimPrefix(u.Path, "/")) == 0 || u.RawQuery != "") {
+			return fmt.Errorf("S3 template source requires a bucket and key")
 		}
 		if f.Path == "" || path.IsAbs(f.Path) || strings.Contains("/"+f.Path+"/", "/../") || strings.Contains(f.Path, "\\") {
 			return fmt.Errorf("invalid template file destination %q", f.Path)

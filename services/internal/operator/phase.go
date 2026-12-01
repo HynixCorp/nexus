@@ -129,7 +129,7 @@ func setCondition(cs *[]metav1.Condition, kind string, value bool, reason, msg s
 	meta.SetStatusCondition(cs, metav1.Condition{Type: kind, Status: b, Reason: reason, Message: msg, ObservedGeneration: gen, LastTransitionTime: *timestamp(now)})
 }
 
-func runPolicy(s *api.MinecraftServer, p *core.Pod, st api.MinecraftServerStatus, now time.Time) (due bool, next time.Duration) {
+func runPolicy(p *core.Pod, st api.MinecraftServerStatus, now time.Time) (due bool, next time.Duration) {
 	if p == nil || len(p.Spec.Containers) == 0 {
 		return
 	}

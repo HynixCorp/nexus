@@ -1,0 +1,24 @@
+apiVersion: nexus.jcedeno.us/v1alpha1
+kind: ServerTemplate
+metadata:
+  name: example-lobby
+spec:
+  displayName: Lobby
+  kind: Lobby
+  gameType: lobby
+  image: ghcr.io/infinityz25/nexus-paper:main
+  plugins: [nexus-core.jar, nexus-lobby.jar]
+  memoryMB: 1024
+  maxPlayers: 100
+---
+apiVersion: nexus.jcedeno.us/v1alpha1
+kind: ServerFleet
+metadata:
+  name: example-lobby
+spec:
+  templateRef: example-lobby
+  minReplicas: 1
+  maxReplicas: 4
+  buffer: 1
+  softCapacity: 80
+  scaleDownDelaySeconds: 120

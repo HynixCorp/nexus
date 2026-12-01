@@ -1,0 +1,29 @@
+apiVersion: nexus.jcedeno.us/v1alpha1
+kind: ServerTemplate
+metadata:
+  name: example-survival
+spec:
+  displayName: Survival
+  kind: Persistent
+  gameType: survival
+  image: ghcr.io/infinityz25/nexus-paper:main
+  plugins: [nexus-core.jar]
+  memoryMB: 2048
+  maxPlayers: 12
+  persistence:
+    mode: Snapshot
+    retainSnapshots: 5
+  lifecycle:
+    idleTimeoutSeconds: 600
+  placement:
+    priorityClassName: nexus-free
+---
+apiVersion: nexus.jcedeno.us/v1alpha1
+kind: MinecraftServer
+metadata:
+  name: example-island
+spec:
+  serverID: example-island
+  templateRef: example-survival
+  kind: Persistent
+  gameType: survival

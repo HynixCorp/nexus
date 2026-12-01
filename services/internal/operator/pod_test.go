@@ -1,0 +1,131 @@
+package operator
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+
+	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+var testConfig = PodConfig{Secret: "runtime", DataSize: "10Gi", ControlPlaneURL: "http://cp:8080", NATSURL: "nats://bus:4222", S3Endpoint: "http://store:9000", S3Bucket: "nexus", S3Region: "local"}
+
+func objects() (*api.MinecraftServer, *api.ServerTemplate) {
+	t := &api.ServerTemplate{ObjectMeta: meta.ObjectMeta{Name: "lobby", Namespace: "games"}, Spec: api.ServerTemplateSpec{Kind: api.KindLobby, GameType: "lobby", Image: "example/paper:1", Plugins: []string{"core.jar"}, MemoryMB: 2048, DefaultSettings: map[string]string{"a": "1", "b": "2"}}}
+	s := &api.MinecraftServer{ObjectMeta: meta.ObjectMeta{Name: "test-01", Namespace: "games", UID: "server-uid"}, Spec: api.MinecraftServerSpec{ServerID: "test-01", TemplateRef: t.Name, Settings: map[string]string{"b": "3"}}}
+	return s, t
+}
+func TestBuildPod(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		kind     api.ServerKind
+		mode     api.PersistenceMode
+		grace    int64
+		priority string
+	}{
+		{"lobby", api.KindLobby, api.PersistenceEphemeral, 30, "nexus-lobby"}, {"snapshot", api.KindPersistent, api.PersistenceSnapshot, 600, "nexus-persistent"}, {"custom", api.KindCustomGame, api.PersistenceEphemeral, 30, "nexus-minigame"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, tpl := objects()
+			s.Spec.Kind = tc.kind
+			s.Spec.Persistence.Mode = tc.mode
+			tpl.Spec.Placement = api.PlacementSpec{NodeSelector: map[string]string{"storage": "ssd"}, NodePool: "premium", Region: "nyc"}
+			s.Spec.Placement.Region = "fra"
+			s.Spec.Env = []core.EnvVar{{Name: "EXTRA", Value: "local"}, {Name: "NEXUS_TOKEN", Value: "override"}}
+			tpl.Spec.Env = []core.EnvVar{{Name: "EXTRA", Value: "template"}}
+			tpl.Spec.Files = []api.TemplateFile{{Source: "s3://bucket/arena.tar.zst", Path: "world"}}
+			s.Spec.Resources.Limits = core.ResourceList{core.ResourceMemory: resource.MustParse("1536Mi")}
+			p, err := buildPod(s, tpl, testConfig)
+			if err != nil {
+				t.Fatal(err)
+			}
+			spec := p.Spec
+			c := spec.Containers[0]
+			if len(spec.Containers) != 1 || c.Image != tpl.Spec.Image || len(c.Command)+len(c.Args) != 0 || spec.RestartPolicy != core.RestartPolicyNever {
+				t.Fatal("runtime entrypoint", spec.Containers)
+			}
+			if !meta.IsControlledBy(p, s) || p.Labels[api.LabelServerID] != s.Name || spec.ServiceAccountName != agentName(s.Name) {
+				t.Fatal("pod identity")
+			}
+			if spec.NodeSelector[api.LabelNodeGroup] != "premium" || spec.NodeSelector[api.LabelRegion] != "fra" || spec.NodeSelector["storage"] != "ssd" {
+				t.Fatal(spec.NodeSelector)
+			}
+			pref := spec.Affinity.NodeAffinity.PreferredDuringSchedulingIgnoredDuringExecution[0]
+			expr := pref.Preference.MatchExpressions[0]
+			if pref.Weight != 100 || expr.Key != api.LabelNodePool || expr.Values[0] != "dedicated" || spec.Tolerations[0].Key != api.TaintBurst || spec.Tolerations[0].Effect != core.TaintEffectNoSchedule || spec.PriorityClassName != tc.priority {
+				t.Fatal("placement")
+			}
+			if (spec.Affinity.PodAntiAffinity != nil) != (tc.kind == api.KindLobby) {
+				t.Fatal("spread")
+			}
+			if *spec.TerminationGracePeriodSeconds != tc.grace || c.ReadinessProbe.HTTPGet.Path != "/readyz" || c.LivenessProbe.HTTPGet.Port.IntVal != 9101 || c.Ports[0].ContainerPort != 25565 {
+				t.Fatal("probes/grace")
+			}
+			if !*spec.SecurityContext.RunAsNonRoot || !*c.SecurityContext.ReadOnlyRootFilesystem || *c.SecurityContext.AllowPrivilegeEscalation || spec.Volumes[0].EmptyDir.SizeLimit.String() != "10Gi" {
+				t.Fatal("security/storage")
+			}
+			env := map[string]core.EnvVar{}
+			for _, e := range c.Env {
+				env[e.Name] = e
+			}
+			for k, v := range map[string]string{"NEXUS_SETTINGS": `{"a":"1","b":"3"}`, "NEXUS_PLUGINS": "core.jar", "NEXUS_MEMORY_MB": "1536", "JAVA_TOOL_OPTIONS": "-Xmx1228m", "NEXUS_SNAPSHOT_PREFIX": "servers/test-01/", "EXTRA": "local", "NEXUS_PERSISTENCE_MODE": string(tc.mode)} {
+				if env[k].Value != v {
+					t.Fatalf("%s=%q want %q", k, env[k].Value, v)
+				}
+			}
+			for _, k := range []string{"NEXUS_TOKEN", "NEXUS_VELOCITY_SECRET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"} {
+				ref := env[k].ValueFrom.SecretKeyRef
+				if ref.Name != "runtime" || ref.Key != k {
+					t.Fatal(ref)
+				}
+			}
+			var files []api.TemplateFile
+			if json.Unmarshal([]byte(env["NEXUS_TEMPLATE_FILES"].Value), &files) != nil || !reflect.DeepEqual(files, tpl.Spec.Files) {
+				t.Fatal(files)
+			}
+			again, err := buildPod(s, tpl, testConfig)
+			if err != nil || again.Annotations[podHash] != p.Annotations[podHash] {
+				t.Fatal("unstable hash")
+			}
+		})
+	}
+}
+
+func TestTemplateValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(*api.ServerTemplateSpec)
+	}{
+		{"missing image", func(s *api.ServerTemplateSpec) { s.Image = "" }}, {"plugin path", func(s *api.ServerTemplateSpec) { s.Plugins = []string{"../core.jar"} }}, {"escaping file", func(s *api.ServerTemplateSpec) {
+			s.Files = []api.TemplateFile{{Source: "s3://maps/foo", Path: "../world"}}
+		}}, {"option", func(s *api.ServerTemplateSpec) { s.Options = []api.TemplateOption{{Key: "mode", Type: "enum"}} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, tpl := objects()
+			tc.edit(&tpl.Spec)
+			if validateTemplate(tpl) == nil {
+				t.Fatal("invalid template accepted")
+			}
+		})
+	}
+}
+
+func TestConfigMapProjection(t *testing.T) {
+	s, tpl := objects()
+	tpl.Spec.Files = []api.TemplateFile{
+		{Source: "configmap://example/ops.json", Path: "ops.json"},
+		{Source: "configmap://example/ops.json", Path: "previous/ops.json"},
+		{Source: "configmap://example/rules.txt", Path: "rules.txt"},
+	}
+	p, err := buildPod(s, tpl, testConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := p.Spec.Volumes[2].Projected.Sources
+	if len(sources) != 2 || sources[1].ConfigMap.Items[0].Path != "example/rules.txt" || !p.Spec.Containers[0].VolumeMounts[2].ReadOnly {
+		t.Fatal(sources)
+	}
+}
