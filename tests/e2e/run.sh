@@ -9,8 +9,9 @@ load_state
 wake_method="${NEXUS_E2E_WAKE:-ping}"
 # On a shared Docker Desktop VM only one Paper JVM fits beside the platform. By default the run
 # is serial: the E2E values start FightClub paused, scenario A checks the lobby and then FightClub
-# one at a time, and survival runs with both fleets paused. NEXUS_E2E_SERIAL=0 keeps both fleets
-# warm throughout and adds the two-lobby scale-up check (needs ~3 GiB free in the Docker VM).
+# one at a time, survival runs with both fleets paused and is deleted before the lobby backfill
+# check. NEXUS_E2E_SERIAL=0 keeps both fleets warm throughout and adds the two-lobby scale-up check
+# (needs roughly 3 GiB free in the Docker VM).
 serial="${NEXUS_E2E_SERIAL:-1}"
 lobby_spec='{"spec":{"minReplicas":1,"maxReplicas":2,"buffer":1}}'
 fightclub_spec='{"spec":{"minReplicas":0,"maxReplicas":1,"buffer":1}}'
@@ -138,6 +139,171 @@ platform() {
 }
 
 warm_fleet() {
+  local name=$1 count=$2 start=$SECONDS member
+  wait_until 420 "$name joinable replica" fleet_status "$name" "$count" || return
+  member=$(check_fleet_member "$name") || return
+  printf 'Fleet %s has %s Ready, joinable replica(s) (%s), observed after %ss\n' "$name" "$count" "$member" "$((SECONDS - start))"
+}
+
+pause_fleet() {
+  local start=$SECONDS
+  k patch serverfleet "$1" --type merge -p "$paused_spec" || return
+  wait_until 240 "$1 fleet drained to zero" fleet_drained "$1" || return
+  printf 'Fleet %s paused in %ss to stay within the memory budget\n' "$1" "$((SECONDS - start))"
+}
+
+fleet_drained() {
+  fleet_members "$1" | jq -e '.items | length == 0' >/dev/null &&
+    [[ -z "$(k get pods -l "nexus.jcedeno.us/fleet=$1" -o name)" ]]
+}
+
+slp() {
+  python3 "$e2e/status_ping.py" "$hostname"
+}
+
+ready_motd() {
+  local actual
+  actual=$(slp) || return
+  printf 'Velocity status for %s: %s\n' "$hostname" "$actual"
+  [[ "$actual" == "$display_name"$'\n'"$motd" ]]
+}
+
+ready_route() {
+  cli servers resolve -ping "$hostname" >"$artifacts/resolve.json" || return
+  jq -e --arg id "$server" --arg motd "$motd" \
+    '.server.id == $id and .server.phase == "SERVER_PHASE_READY" and .server.motd == $motd and (.denyReason // "") == ""' \
+    "$artifacts/resolve.json" >/dev/null
+}
+
+server_ready() {
+  local object pod
+  object=$(k get minecraftserver "$server" -o json) || return
+  pod=$(jq -er 'select(.status.phase == "Ready") | .status.podName' <<<"$object") || return
+  [[ -n "$pod" ]] && pod_ready "$pod"
+}
+
+create_survival() {
+  local nonce slug actor created start template
+  [[ -n "${control_url:-}" ]] || { forward controlplane svc/nexus-controlplane 8080 || return; control_url=$forwarded_url; }
+  admin_token=$("$state/nexusctl" tokens mint -role admin -id e2e -ttl 1h -key "$state/jwt.pem") || return
+  nonce=$(openssl rand -hex 4) || return
+  actor=$(uuidgen | tr '[:upper:]' '[:lower:]') || return
+  slug="e2e-survival-$nonce"
+  display_name="Nexus E2E Survival $nonce"
+  motd="Snapshot smoke test $nonce"
+  marker="Nexus restored $nonce"
+  template=$(k get servertemplate survival-vanilla -o json) || return
+  idle=$(jq -er '.spec.lifecycle.idleTimeoutSeconds | select(. > 0)' <<<"$template") || return
+  start=$SECONDS
+  cli servers create -template survival-vanilla -name "$display_name" -slug "$slug" \
+    -visibility public -actor "$actor" >"$artifacts/create.json" || return
+  created=$(cat "$artifacts/create.json") || return
+  server=$(jq -er '.server.id' <<<"$created") || return
+  hostname=$(jq -er --arg host "$slug.play.localhost" '.server.hostnames[] | select(. == $host)' <<<"$created") || return
+  jq -e --arg actor "$actor" '.server.ownerUuid == $actor and .server.kind == "SERVER_KIND_PERSISTENT"' \
+    <<<"$created" >/dev/null || return
+
+  # Capture short-lived phases and their retirement IDs in API watch order.
+  kubectl -n "$namespace" get minecraftserver "$server" --watch -o go-template='{{with .status}}{{.phase}}{{end}}{{"\t"}}{{with .metadata.annotations}}{{index . "nexus.jcedeno.us/retirement-id"}}{{end}}{{"\n"}}' \
+    >"$trace" 2>"$artifacts/survival-watch.log" &
+  pids+=("$!")
+  jq -n --arg id "$server" --arg motd "$motd" '{id:$id,motd:$motd}' |
+    http "$control_url/nexus.v1.ServerService/UpdateServer" -H "Authorization: Bearer $admin_token" \
+      -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' --data-binary @- \
+      >"$artifacts/update.json" || return
+  wait_until 300 'survival Ready and agent probe passing' server_ready || return
+  ready_at=$SECONDS
+  printf 'Survival boot from CreateServer to Ready took %ss\n' "$((ready_at - start))"
+  original_uid=$(k get pod "$server" -o jsonpath='{.metadata.uid}') || return
+  # Prove this file is restored from a different pod's emptyDir.
+  k exec "$server" -- sh -c 'printf "%s\n" "$1" > /data/e2e-marker' sh "$marker" || return
+  survival_seeded=1
+  wait_until 30 'ResolveHost projects the Ready survival world and its MOTD' ready_route || return
+  wait_until 30 'dedicated Velocity status MOTD' ready_motd || return
+  resources survival-ready
+}
+
+has_phase() {
+  [[ "$(k get minecraftserver "$server" -o jsonpath='{.status.phase}')" == "$1" ]]
+}
+
+seen_phase() {
+  awk -F '\t' -v phase="$1" -v after="${2:-0}" 'NR > after && $1 == phase {seen=1} END {exit !seen}' "$trace"
+}
+
+mc() {
+  k exec nexus-minio-0 -- sh -eu -c '
+    export MC_CONFIG_DIR=/tmp/nexus-e2e-mc
+    mc alias set test http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+    mc "$@"
+  ' sh "$@"
+}
+
+hibernate() {
+  local retirement_id key size pod
+  wait_until "$((idle + 120))" 'idle hibernation (no StopServer call)' has_phase Hibernated || return
+  survival_hibernated=1
+  printf 'Survival hibernated %ss after first observed Ready (configured idle %ss)\n' \
+    "$((SECONDS - ready_at))" "$idle"
+  wait_until 5 'Hibernating phase in API watch' seen_phase Hibernating || return
+  retirement_id=$(awk -F '\t' '$1 == "Hibernating" && $2 != "" {print $2; exit}' "$trace") || return
+  [[ -n "$retirement_id" ]] || return
+  pod=$(k get pod "$server" --ignore-not-found -o name) || return
+  [[ -z "$pod" ]] || return
+  k get minecraftserver "$server" -o json >"$artifacts/hibernated.json" || return
+  mc cat "test/nexus/servers/$server/latest.json" >"$artifacts/latest.json" || return
+  jq -e --arg uid "$original_uid" --arg rid "$retirement_id" --arg prefix "servers/$server/snapshots/" \
+    '.pod_uid == $uid and .retirement_id == $rid and .kind == "final"
+      and (.key | startswith($prefix) and endswith(".tar.zst"))
+      and (.sha256 | test("^[0-9a-f]{64}$")) and .size > 0' "$artifacts/latest.json" >/dev/null || return
+  key=$(jq -er '.key' "$artifacts/latest.json") || return
+  size=$(jq -er '.size' "$artifacts/latest.json") || return
+  jq -e --slurpfile manifest "$artifacts/latest.json" '.spec.lifecycle.desiredState == "Hibernated"
+    and (.status.lastSnapshot | .key == $manifest[0].key and .sha256 == $manifest[0].sha256
+      and .retirement_id == $manifest[0].retirement_id and .pod_uid == $manifest[0].pod_uid)' \
+    "$artifacts/hibernated.json" >/dev/null || return
+  # The control plane stops charging quota only once the operator confirms retirement for this generation.
+  wait_until 30 'RetirementConfirmed=True for the current generation' retirement_confirmed || return
+  mc stat --json "test/nexus/$key" >"$artifacts/archive-stat.json" || return
+  jq -e --argjson size "$size" '.status == "success" and .size == $size' "$artifacts/archive-stat.json" >/dev/null || return
+  printf 'Verified MinIO final receipt for pod %s, retirement %s, archive %s (%s bytes)\n' \
+    "$original_uid" "$retirement_id" "$key" "$size"
+  resources survival-hibernated
+}
+
+wake() {
+  local start=$SECONDS new_uid restored response previous_lines
+  previous_lines=$(awk 'END {print NR}' "$trace") || return
+  if [[ "$wake_method" == api ]]; then
+    cli servers start "$server" >"$artifacts/wake.json" || return
+  else
+    response=$(slp) || return
+    printf 'Wake status from Velocity: %s\n' "$response"
+    wait_until 20 'wake-on-ping sets desired state Running' running_requested || return
+  fi
+  wait_until 300 'restored survival Ready' server_ready || return
+  printf 'Survival wake via %s to Ready took %ss\n' "$wake_method" "$((SECONDS - start))"
+  new_uid=$(k get pod "$server" -o jsonpath='{.metadata.uid}') || return
+  [[ -n "$new_uid" && "$new_uid" != "$original_uid" ]] || return
+  restored=$(k exec "$server" -- cat /data/e2e-marker) || return
+  [[ "$restored" == "$marker" ]] || return
+  printf 'Verified restored /data marker in new pod %s\n' "$new_uid"
+  wait_until 5 'Restoring phase in API watch' seen_phase Restoring "$previous_lines" || return
+  wait_until 30 'restored Velocity status MOTD' ready_motd || return
+  resources survival-wake
+}
+
+retirement_confirmed() {
+  k get minecraftserver "$server" -o json | jq -e '.metadata.generation as $generation |
+    any(.status.conditions[]?; .type == "RetirementConfirmed" and .status == "True" and .observedGeneration == $generation)' \
+    >/dev/null
+}
+
+running_requested() {
+  [[ "$(k get minecraftserver "$server" -o jsonpath='{.spec.lifecycle.desiredState}')" == Running ]]
+}
+
+fleet() {
   local first old_uid backfill new_uid start
   if [[ "$serial" == 1 ]]; then
     k patch serverfleet lobby --type merge -p "$lobby_spec" || return
@@ -167,11 +333,6 @@ warm_fleet() {
   fleet_status fightclub-solo 1 || return
   resources fleet-scaled-down
   return "$scale_result"
-}
-
-fleet_drained() {
-  fleet_members "$1" | jq -e '.items | length == 0' >/dev/null &&
-    [[ -z "$(k get pods -l "nexus.jcedeno.us/fleet=$1" -o name)" ]]
 }
 
 delete_survival() {
