@@ -9,3 +9,7 @@ dependencies:
       load: BEFORE
       required: true
       join-classpath: true
+permissions:
+  nexus.skywars.host:
+    description: Manage a custom SkyWars lobby alongside its owner
+    default: op

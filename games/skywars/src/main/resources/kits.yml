@@ -1,0 +1,39 @@
+default-kit: default
+kits:
+  default:
+    icon: WOODEN_SWORD
+    items:
+      - {item: WOODEN_SWORD}
+      - {item: OAK_PLANKS, amount: 16}
+  archer:
+    icon: BOW
+    items:
+      - {item: BOW}
+      - {item: ARROW, amount: 12}
+  builder:
+    icon: BRICKS
+    items:
+      - {item: BRICKS, amount: 40}
+      - {item: STONE_PICKAXE}
+  knight:
+    icon: STONE_SWORD
+    items:
+      - {item: STONE_SWORD, enchants: {sharpness: 1}}
+      - {item: LEATHER_HELMET}
+  enchanter:
+    icon: ENCHANTING_TABLE
+    items:
+      - {item: ENCHANTING_TABLE}
+      - {item: EXPERIENCE_BOTTLE, amount: 12}
+      - {item: LAPIS_LAZULI, amount: 10}
+  pyro:
+    icon: FLINT_AND_STEEL
+    items:
+      - {item: FLINT_AND_STEEL}
+      - {item: LAVA_BUCKET}
+  armorer:
+    icon: GOLDEN_CHESTPLATE
+    items:
+      - {item: GOLDEN_CHESTPLATE}
+      - {item: LEATHER_LEGGINGS}
+      - {item: LEATHER_BOOTS}

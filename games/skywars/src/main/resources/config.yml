@@ -1,0 +1,39 @@
+game:
+  mode: solo
+  disconnect-grace-seconds: 30
+  kill-credit-seconds: 10
+  recycle-seconds: 15
+skywars:
+  loot-mode: normal
+  seed: random
+  countdown-seconds: 10
+  spawn-islands:
+    solo: 12
+    doubles: 8
+    teams-4: 6
+  min-players:
+    solo: 2
+    doubles: 2
+    teams-4: 2
+  arena:
+    height: 80
+    spawn-radius: 7
+    side-radius: 4
+    center-radius: 12
+    side-islands: 4
+    island-gap: 7
+    blocks-per-tick: 1400
+  events:
+    first-refill-seconds: 90
+    second-refill-seconds: 180
+    sudden-death-seconds: 270
+    match-limit-seconds: 540
+  sudden-death:
+    type: border-shrink
+    void-base-y: 35
+    void-rise-per-second: 0.9
+    border-shrink-seconds: 90
+    final-border-size: 12
+  projectiles:
+    knockback: 0.65
+    lift: 0.22
