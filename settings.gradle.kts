@@ -25,6 +25,7 @@ include(":platform:protocol")   // Generated protobuf messages (contract with Go
 include(":platform:client")     // Pure-Java control-plane / agent / NATS clients (no Minecraft deps)
 include(":platform:paper-core") // "nexus-core" Paper plugin: GUIs, sidebar, commands, i18n, agent bridge
 include(":platform:game-api")   // Minigame framework (shaded into each game plugin)
+include(":platform:testing")    // Shared test fixtures (MockBukkit 26.3 compat, fakes)
 
 // ---- Edge ----------------------------------------------------------------------
 include(":proxy:velocity")      // Velocity plugin: dynamic registry, host routing, wake-on-join
@@ -36,3 +37,6 @@ include(":games:meetup")
 include(":games:hungergames")
 include(":games:skywars")
 include(":games:fightclub")
+
+// ---- Tooling -------------------------------------------------------------------
+include(":tools:bots")          // Headless client harness for end-to-end game tests
