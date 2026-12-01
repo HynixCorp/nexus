@@ -22,7 +22,7 @@ final class HostRouting {
 
     static Optional<String> dedicated(String input, Set<String> defaults) {
         String host = normalize(input);
-        if (!host.contains(".") || host.length() > 253 || defaults.contains(host)
+        if (!host.contains(".") || host.endsWith(".") || host.length() > 253 || defaults.contains(host)
                 || host.matches("(?i)(?:[0-9]+|0x[0-9a-f]+)(?:\\.(?:[0-9]+|0x[0-9a-f]+))*")) {
             return Optional.empty();
         }

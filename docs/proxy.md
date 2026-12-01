@@ -35,7 +35,7 @@ On first launch, the plugin installs `plugins/nexus-proxy/config.yml` and `plugi
 | `proxy-id` | Pod hostname (`HOSTNAME`), then `velocity` | Unique proxy identity for profiles and player locations |
 | `play-domains` | `play.localhost` | Comma-separated network entry hostnames. The first expands a slug for `/join`. The chart's `NEXUS_PLAY_DOMAIN` also works. |
 | `controlplane-url` | `http://127.0.0.1:8080` | Connect API base URL |
-| `token` | empty | Proxy-role bearer token |
+| `token` | empty | Proxy-role bearer token with subject `proxy:<proxy-id>` |
 | `nats-url` | `nats://127.0.0.1:4222` | NATS endpoint or comma-separated endpoints |
 | `lobby-fleet`, `lobby-game` | `lobby`, `lobby` | Preferred fleet and game type |
 | `soft-capacity` | 80 | Preferred upper occupancy for a lobby |
@@ -44,6 +44,8 @@ On first launch, the plugin installs `plugins/nexus-proxy/config.yml` and `plugi
 | `ping-cache-seconds`, `login-cache-seconds` | 5, 2 | Per-host status cache and per-player READY authorization cache |
 | `wake-timeout-seconds`, `wake-estimate-seconds` | 120, 30 | Maximum wait and fallback ETA when ResolveHost omits one |
 | `metrics-bind`, `metrics-port` | `0.0.0.0`, 9090 | Prometheus listener. Port 0 disables it. |
+
+The control plane verifies the proxy ID on TouchProfile. Give each replica a token matching its configured ID. A single token with a fixed proxy subject cannot cover multiple pod names.
 
 `/nexusproxy reload` rereads routing settings, timing, caches and MiniMessage translations. Restart Velocity to change service connections, proxy identity or the metrics listener. An invalid or restart-only change leaves the previous configuration active.
 

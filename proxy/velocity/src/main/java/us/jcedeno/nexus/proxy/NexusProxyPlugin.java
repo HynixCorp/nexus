@@ -31,6 +31,7 @@ public final class NexusProxyPlugin {
     final ProxyServer proxy;
     final Logger log;
     private final Path dir;
+    private final Map<Player, net.kyori.adventure.text.Component> arrivalNotices = new ConcurrentHashMap<>();
     private final List<NexusEvents.Subscription> subscriptions = new ArrayList<>();
     private final Map<Player, Set<String>> kicked = new ConcurrentHashMap<>();
     // Each asynchronous /join is valid only until the next routing intent for this session.
@@ -214,7 +215,7 @@ public final class NexusProxyPlugin {
         return resolver.login(host, p.getUniqueId()).handle((reply, failure) -> {
             if (!online || !p.isActive() || intents.get(p) != intent) return null;
             if (failure != null) {
-                p.sendMessage(messages.get("error"));
+                notice(p, initial, messages.get("error"));
                 if (initial != null) lobby(p, initial);
                 return null;
             }
@@ -227,12 +228,12 @@ public final class NexusProxyPlugin {
                     var server = registry.resolved(reply.getServer());
                     if (server.isPresent()) route(p, server.get(), initial);
                     else {
-                        p.sendMessage(messages.get("unavailable"));
+                        notice(p, initial, messages.get("unavailable"));
                         if (initial != null) lobby(p, initial);
                     }
                 }
                 case UNKNOWN, UNAVAILABLE -> {
-                    p.sendMessage(messages.get(reply.hasServer() ? "unavailable" : "unknown", "host", host));
+                    notice(p, initial, messages.get(reply.hasServer() ? "unavailable" : "unknown", "host", host));
                     lobby(p, initial);
                 }
                 case WAIT -> {
@@ -243,13 +244,19 @@ public final class NexusProxyPlugin {
                         if (initial != null) { initial.setInitialServer(null); p.disconnect(text); }
                         else p.sendMessage(text);
                     } else {
-                        wakes.begin(p, host, reply, settings, messages);
+                        boolean inLobby = initial == null && currentId(p).equals(lobby.get().getServerInfo().getName());
+                        wakes.begin(p, host, reply, settings, messages, inLobby);
                         route(p, lobby.get(), initial);
                     }
                 }
             }
             return null;
         });
+    }
+
+    private void notice(Player p, PlayerChooseInitialServerEvent initial, net.kyori.adventure.text.Component text) {
+        if (initial != null) arrivalNotices.put(p, text);
+        else p.sendMessage(text);
     }
 
     void cancelIntent(Player p) {
@@ -290,11 +297,12 @@ public final class NexusProxyPlugin {
         if (server.getKind() == ServerKind.SERVER_KIND_UNSPECIFIED && !assignments.remove(e.getPlayer(), requested)) {
             // A trusted assignment supplied an address before the directory supplied its access policy.
             return EventTask.resumeWhenComplete(api.getServer(id).thenCompose(metadata -> {
-                if (registry.resolved(metadata).isEmpty()) {
+                var updated = registry.resolved(metadata);
+                if (!metadata.getId().equals(id) || updated.isEmpty()) {
                     e.setResult(ServerPreConnectEvent.ServerResult.denied());
                     return CompletableFuture.completedFuture(null);
                 }
-                return authorize(e, metadata, ready.get());
+                return authorize(e, metadata, updated.get());
             }).exceptionally(error -> {
                 e.setResult(ServerPreConnectEvent.ServerResult.denied());
                 e.getPlayer().sendMessage(messages.get("unavailable"));
@@ -383,7 +391,9 @@ public final class NexusProxyPlugin {
         if (!online) return;
         kicked.remove(e.getPlayer());
         locations.refresh(e.getPlayer());
-        wakes.advance(e.getPlayer(), messages);
+        var notice = arrivalNotices.remove(e.getPlayer());
+        if (notice != null) e.getPlayer().sendMessage(notice);
+        wakes.arrived(e.getPlayer(), messages);
     }
 
     /** Releases pending transfers and conditionally removes the disconnected session's KV key. */
@@ -393,6 +403,7 @@ public final class NexusProxyPlugin {
         cancelIntent(p);
         kicked.remove(p);
         assignments.remove(p);
+        arrivalNotices.remove(p);
         locations.disconnect(p);
     }
 
@@ -413,5 +424,6 @@ public final class NexusProxyPlugin {
         kicked.clear();
         intents.clear();
         assignments.clear();
+        arrivalNotices.clear();
     }
 }

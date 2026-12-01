@@ -12,7 +12,7 @@ import static us.jcedeno.nexus.proto.v1.ServerPhase.*;
 
 class RoutingTest {
     @ParameterizedTest
-    @ValueSource(strings = {"", "127.0.0.1", "192.168.1.1.", "0x7f.0.0.1", "::1", "[2001:db8::20]",
+    @ValueSource(strings = {"", "127.0.0.1", "127.0.0.1..", "192.168.1.1.", "0x7f.0.0.1", "::1", "[2001:db8::20]",
             "localhost", "PLAY.EXAMPLE.COM.", "2130706433", "1.2.3", "bad..host", "bad host.test"})
     void networkHostsAndAddressesNeverReachResolveHost(String host) {
         assertThat(HostRouting.dedicated(host, Set.of("play.example.com"))).isEmpty();
