@@ -15,6 +15,31 @@ var (
 	ErrConflict = errors.New("moderation record state conflict")
 )
 
+// ErrReportLimited means the reporter reached ReportPolicy.Limit and ErrReportDuplicate
+// means the same report was already filed within ReportPolicy.DuplicateWindow.
+var (
+	ErrReportLimited   = errors.New("moderation report rate limit reached")
+	ErrReportDuplicate = errors.New("moderation report already filed")
+)
+
+// ReportPolicy bounds how often one player can file reports. Stores enforce it in the
+// transaction that inserts the report, so concurrent submissions cannot exceed it.
+type ReportPolicy struct {
+	// Limit is the number of reports one reporter may file within Window. Zero disables it.
+	Limit  int
+	Window time.Duration
+	// DuplicateWindow rejects another report with the same reporter, target, server
+	// and category. Zero disables it.
+	DuplicateWindow time.Duration
+}
+
+// DefaultReportPolicy allows five reports per reporter in ten minutes and one report
+// per target, server and category in thirty minutes.
+var DefaultReportPolicy = ReportPolicy{Limit: 5, Window: 10 * time.Minute, DuplicateWindow: 30 * time.Minute}
+
+func (p ReportPolicy) limited() bool      { return p.Limit > 0 && p.Window > 0 }
+func (p ReportPolicy) deduplicated() bool { return p.DuplicateWindow > 0 }
+
 // Page selects a bounded descending page by UUIDv7.
 type Page struct {
 	Before string
@@ -41,9 +66,14 @@ type Event struct {
 
 // Transaction contains the writes that may be committed together with an audit entry and event.
 type Transaction interface {
-	InsertPunishment(context.Context, *v1.Punishment, string) error
-	Revoke(context.Context, Selection, string, string, time.Time) ([]*v1.Punishment, error)
-	InsertReport(context.Context, *v1.Report) error
+	// InsertPunishment stores a punishment with its optional IP digest and issuer rank.
+	InsertPunishment(context.Context, *v1.Punishment, string, rank) error
+	// Revoke lifts the selected active punishments, or none of them when the actor's
+	// rank is below the rank that issued any one of them.
+	Revoke(context.Context, Selection, string, string, time.Time, rank) ([]*v1.Punishment, error)
+	// InsertReport stores a report unless the policy rejects it with ErrReportLimited
+	// or ErrReportDuplicate, measured from the report's creation time.
+	InsertReport(context.Context, *v1.Report, ReportPolicy) error
 	ChangeReport(context.Context, string, v1.ReportState, string, string, bool, time.Time) (*v1.Report, error)
 	AppendAudit(context.Context, Audit) error
 	Enqueue(context.Context, Event) error

@@ -25,11 +25,11 @@ if cfg.store == "memory" {
 }
 ```
 
-Pass `moderationStore` into `serve`. Use the existing `*controlplane.NATSBus` as the publisher and the existing errgroup context for the worker. Give the outer mux to `httpAPI.Handler`.
+Pass `moderationStore` into `serve`. Use the existing `*controlplane.NATSBus` as the publisher and the existing errgroup context for the worker. Give the outer mux to `httpAPI.Handler`. The fourth argument is a `moderation.ProfileReader`, which supplies player roles for the [staff hierarchy](#staff-hierarchy). The control-plane service implements it with `GetProfile`. An optional `moderation.WithReportPolicy(...)` replaces the default [report limits](#report-limits).
 
 ```go
 mux := http.NewServeMux()
-mux.Handle(moderation.NewHandler(moderationStore, key, log))
+mux.Handle(moderation.NewHandler(moderationStore, key, log, service))
 mux.Handle("/", service.Handler(key, synced.Load))
 group.Go(func() error {
     return moderation.RunEvents(ctx, moderationStore, bus, log)
@@ -86,6 +86,34 @@ A scoped ban blocks entry to its server. A player already connected there is dis
 
 The proxy hashes connection addresses using HMAC-SHA256 over four IPv4 or sixteen IPv6 address bytes. IPv4-mapped IPv6 addresses use the four IPv4 bytes. Raw connection addresses stay at the proxy. The API validates lowercase hex digests and returns match flags or associated player UUIDs. Keep the key stable across replicas. A key rotation changes future matches and affects existing explicit IP bans. `FindAlts` returns recent shared-IP accounts as investigative leads. Applying a ban by IP requires an explicit digest on the staff RPC.
 
+## Staff hierarchy
+
+The API ranks every actor and target and applies the hierarchy to online and offline players alike. Player ranks come from the `roles` on the stored profile, so a target does not have to be connected.
+
+| Rank | Who holds it |
+| --- | --- |
+| Operator | A direct `admin:<name>` credential |
+| Admin | A player whose profile has the `admin` role |
+| Moderator | A player whose profile has the `moderator` role, a direct `moderator:<name>` credential, or the proxy console |
+| Player | Everyone else, including a UUID with no profile |
+
+- `IssuePunishment` returns `permission_denied` when the target's rank equals or exceeds the actor's. This covers bans, mutes, kicks and warnings at network or server scope. A moderator cannot punish a moderator or an admin, and an admin cannot punish another admin. Only an operator credential can act against an admin.
+- Each punishment stores the rank it was issued with. `RevokePunishment` requires that rank or a higher one, whether the request names a punishment ID or a player, kind and scope. A request that selects several punishments lifts all of them or none. A later promotion or demotion of the issuer does not change the stored rank.
+- A staff player acting through a trusted proxy has passed that proxy's command permission check and acts as at least a moderator. Admin authority always requires the `admin` profile role. Give every staff member the matching profile role. Without it the hierarchy treats them as a regular player when someone targets them.
+- When roles cannot be read, the request fails with `unavailable` and changes nothing.
+- Punishments that predate the rank column and were issued for a staff player need an admin to revoke. Those issued with a direct credential keep that credential's rank.
+
+## Report limits
+
+`CreateReport` enforces two bounds in the transaction that stores the report, so concurrent requests and several replicas cannot exceed them.
+
+| Bound | Default | Error |
+| --- | --- | --- |
+| Reports per reporter, across all servers and targets | 5 in a rolling 10 minutes | `resource_exhausted` |
+| Same reporter, target, server and category | 1 in 30 minutes | `already_exists` |
+
+A rejected report is not stored and produces no staff notification. Paper shows `moderation.report.cooldown` for the rate limit and `moderation.report.duplicate` for a repeated report. Other failures keep the generic `moderation.report.failed` message. Change the bounds with `moderation.WithReportPolicy(moderation.ReportPolicy{...})` when mounting the handler. A zero `Limit` or `DuplicateWindow` disables that bound.
+
 ## Commands and permissions
 
 Velocity staff commands accept an online name or a UUID. Use a UUID for offline players. Scope is network-wide by default. Use one duration unit from `s`, `m`, `h`, `d`, or `w`, such as `30m`. Supply flags before the reason. Enter `--` to start a reason that begins with `--`. The evidence flag accepts a single reference without spaces.
@@ -109,7 +137,7 @@ Velocity staff commands accept an online name or a UUID. Use a UUID for offline 
 | Paper `/report <local-player> <reason>` | `nexus.moderation.report` (default true) |
 | Paper staff report notifications | `nexus.moderation.reports.notify` (default op) |
 
-The report menu offers cheating, chat abuse, griefing, and other. The report claimant (or a direct admin) can resolve the report. Successful and rejected authenticated staff RPCs are audited with their signed principal, actor, action, target ID when available, timestamp, and result. The audit row omits staff chat text.
+Staff commands are also subject to the [staff hierarchy](#staff-hierarchy), and `/report` to the [report limits](#report-limits). The report menu offers cheating, chat abuse, griefing, and other. The report claimant (or a direct admin) can resolve the report. Successful and rejected authenticated staff RPCs are audited with their signed principal, actor, action, target ID when available, timestamp, and result. The audit row omits staff chat text.
 
 ## Verification
 

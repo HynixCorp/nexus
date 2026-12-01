@@ -35,24 +35,90 @@ const (
 	digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 )
 
-type fixture struct {
-	client nexusv1connect.ModerationServiceClient
-	ctx    context.Context
-	clock  *time.Time
-	key    ed25519.PrivateKey
+// testProfiles is a concurrency-safe role directory. A player without an entry has an
+// empty profile, and "missing" and "broken" simulate an absent profile and an outage.
+type testProfiles struct {
+	mu    sync.Mutex
+	roles map[string][]string
 }
+
+func profilesOf(roles map[string][]string) *testProfiles { return &testProfiles{roles: roles} }
+
+func (p *testProfiles) set(player string, roles ...string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.roles[player] = roles
+}
+
+func (p *testProfiles) GetProfile(_ context.Context, req *connect.Request[v1.GetProfileRequest]) (*connect.Response[v1.GetProfileResponse], error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	roles := p.roles[req.Msg.Uuid]
+	switch {
+	case slices.Contains(roles, "missing"):
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no profile"))
+	case slices.Contains(roles, "broken"):
+		return nil, errors.New("profile store offline")
+	}
+	return connect.NewResponse(&v1.GetProfileResponse{Profile: &v1.PlayerProfile{Uuid: req.Msg.Uuid, Roles: roles}}), nil
+}
+
+type fixture struct {
+	client   nexusv1connect.ModerationServiceClient
+	ctx      context.Context
+	clock    *time.Time
+	key      ed25519.PrivateKey
+	profiles *testProfiles
+}
+
+// testReportPolicy keeps both windows well inside a one-hour test credential.
+var testReportPolicy = ReportPolicy{Limit: 3, Window: 10 * time.Minute, DuplicateWindow: 20 * time.Minute}
 
 func newFixture(t *testing.T, store Store) fixture {
 	t.Helper()
 	pub, key, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
 	now := time.Now().UTC().Truncate(time.Second)
-	svc := &service{store: store, now: func() time.Time { return now }, log: slog.Default()}
+	profiles := profilesOf(map[string][]string{staff1: {"moderator"}, staff2: {"moderator"}})
+	svc := &service{profiles: profiles, store: store, reports: testReportPolicy, now: func() time.Time { return now }, log: slog.Default()}
 	mux := http.NewServeMux()
 	mux.Handle(nexusv1connect.NewModerationServiceHandler(svc, connect.WithInterceptors(svc.authorize(pub))))
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	return fixture{nexusv1connect.NewModerationServiceClient(server.Client(), server.URL), t.Context(), &now, key}
+	return fixture{nexusv1connect.NewModerationServiceClient(server.Client(), server.URL), t.Context(), &now, key, profiles}
+}
+
+// eachStore runs a contract against memory and, when NEXUS_TEST_POSTGRES_URL is set,
+// against a migrated PostgreSQL schema that is dropped afterwards.
+func eachStore(t *testing.T, contract func(*testing.T, Store)) {
+	t.Run("memory", func(t *testing.T) { contract(t, NewMemoryStore()) })
+	t.Run("postgres", func(t *testing.T) {
+		url := os.Getenv("NEXUS_TEST_POSTGRES_URL")
+		if url == "" {
+			t.Skip("NEXUS_TEST_POSTGRES_URL is not set")
+		}
+		pool, err := pgxpool.New(t.Context(), url)
+		require.NoError(t, err)
+		t.Cleanup(pool.Close)
+		name := pgx.Identifier{"moderation_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")}.Sanitize()
+		_, err = pool.Exec(t.Context(), "CREATE SCHEMA "+name)
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			_, err := pool.Exec(context.Background(), "DROP SCHEMA "+name+" CASCADE")
+			require.NoError(t, err)
+		})
+		cfg, err := pgxpool.ParseConfig(url)
+		require.NoError(t, err)
+		cfg.ConnConfig.RuntimeParams["search_path"] = name
+		isolated, err := pgxpool.NewWithConfig(t.Context(), cfg)
+		require.NoError(t, err)
+		t.Cleanup(isolated.Close)
+		store, err := NewPostgresStore(t.Context(), isolated)
+		require.NoError(t, err)
+		_, err = NewPostgresStore(t.Context(), isolated)
+		require.NoError(t, err)
+		contract(t, store)
+	})
 }
 
 func (f fixture) token(t *testing.T, role, subject string) string {
@@ -66,6 +132,14 @@ func (f fixture) token(t *testing.T, role, subject string) string {
 	}
 	require.NoError(t, err)
 	return token
+}
+
+// codeOf is connect.CodeOf with zero for success.
+func codeOf(err error) connect.Code {
+	if err == nil {
+		return 0
+	}
+	return connect.CodeOf(err)
 }
 
 func bearer[T any](msg *T, token string) *connect.Request[T] {
@@ -119,36 +193,7 @@ func TestModerationAuthorization(t *testing.T) {
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
 }
 
-func TestModerationStoreContracts(t *testing.T) {
-	t.Run("memory", func(t *testing.T) { storeContracts(t, NewMemoryStore()) })
-	t.Run("postgres", func(t *testing.T) {
-		url := os.Getenv("NEXUS_TEST_POSTGRES_URL")
-		if url == "" {
-			t.Skip("NEXUS_TEST_POSTGRES_URL is not set")
-		}
-		pool, err := pgxpool.New(t.Context(), url)
-		require.NoError(t, err)
-		t.Cleanup(pool.Close)
-		name := pgx.Identifier{"moderation_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")}.Sanitize()
-		_, err = pool.Exec(t.Context(), "CREATE SCHEMA "+name)
-		require.NoError(t, err)
-		t.Cleanup(func() {
-			_, err := pool.Exec(context.Background(), "DROP SCHEMA "+name+" CASCADE")
-			require.NoError(t, err)
-		})
-		cfg, err := pgxpool.ParseConfig(url)
-		require.NoError(t, err)
-		cfg.ConnConfig.RuntimeParams["search_path"] = name
-		isolated, err := pgxpool.NewWithConfig(t.Context(), cfg)
-		require.NoError(t, err)
-		t.Cleanup(isolated.Close)
-		store, err := NewPostgresStore(t.Context(), isolated)
-		require.NoError(t, err)
-		_, err = NewPostgresStore(t.Context(), isolated)
-		require.NoError(t, err)
-		storeContracts(t, store)
-	})
-}
+func TestModerationStoreContracts(t *testing.T) { eachStore(t, storeContracts) }
 
 func storeContracts(t *testing.T, store Store) {
 	f := newFixture(t, store)
@@ -332,7 +377,7 @@ func storeContracts(t *testing.T, store Store) {
 		require.Len(t, list.Msg.Reports, 1)
 		require.True(t, proto.Equal(req.ChatContext[0], list.Msg.Reports[0].ChatContext[0]))
 
-		req.ChatContext = nil
+		req.ChatContext, req.Category = nil, v1.ReportCategory_REPORT_CATEGORY_OTHER
 		withoutContext, err := f.client.CreateReport(f.ctx, bearer(req, lobby))
 		require.NoError(t, err)
 		adminResolved, err := f.client.ResolveReport(f.ctx, bearer(&v1.ResolveReportRequest{
@@ -380,7 +425,7 @@ func TestStaffChatPublishesAndAuditsThroughPublicHandler(t *testing.T) {
 	pub, key, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
 	mux := http.NewServeMux()
-	mux.Handle(NewHandler(store, pub, nil))
+	mux.Handle(NewHandler(store, pub, nil, profilesOf(nil)))
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	client := nexusv1connect.NewModerationServiceClient(server.Client(), server.URL)
@@ -406,4 +451,254 @@ func TestStaffChatPublishesAndAuditsThroughPublicHandler(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.True(t, ok)
+}
+
+func TestStaffHierarchy(t *testing.T) { eachStore(t, hierarchyContracts) }
+
+func hierarchyContracts(t *testing.T, store Store) {
+	const (
+		moderator = staff1
+		admin     = staff2
+		peer      = "55555555-5555-4555-8555-555555555555"
+		vouched   = "66666666-6666-4666-8666-666666666666"
+		unknown   = "77777777-7777-4777-8777-777777777777"
+		outage    = "88888888-8888-4888-8888-888888888888"
+	)
+	f := newFixture(t, store)
+	// None of these players is online anywhere: ranks come from stored profile roles.
+	f.profiles.set(moderator, "host", "moderator")
+	f.profiles.set(admin, "admin", "moderator")
+	f.profiles.set(peer, "moderator")
+	f.profiles.set(unknown, "missing")
+	f.profiles.set(outage, "broken")
+	proxy := f.token(t, "moderator", "proxy/edge")
+	direct := f.token(t, "moderator", "alice")
+	operator := f.token(t, "admin", "admin:root")
+	banKind := v1.PunishmentKind_PUNISHMENT_KIND_BAN
+	issue := func(token, actor, target string, kind v1.PunishmentKind) (*v1.Punishment, error) {
+		res, err := f.client.IssuePunishment(f.ctx, bearer(&v1.IssuePunishmentRequest{
+			PlayerUuid: target, ActorUuid: actor, Kind: kind, Reason: "conduct",
+		}, token))
+		if err != nil {
+			return nil, err
+		}
+		return res.Msg.Punishment, nil
+	}
+
+	t.Run("targets", func(t *testing.T) {
+		for _, tt := range []struct {
+			name, token, actor, target string
+			kind                       v1.PunishmentKind
+			code                       connect.Code
+		}{
+			{name: "moderator cannot ban an admin", token: proxy, actor: moderator, target: admin, kind: banKind, code: connect.CodePermissionDenied},
+			{name: "moderator cannot kick an admin", token: proxy, actor: moderator, target: admin, kind: v1.PunishmentKind_PUNISHMENT_KIND_KICK, code: connect.CodePermissionDenied},
+			{name: "moderator cannot mute a peer", token: proxy, actor: moderator, target: peer, kind: v1.PunishmentKind_PUNISHMENT_KIND_MUTE, code: connect.CodePermissionDenied},
+			{name: "moderator cannot punish themselves", token: proxy, actor: moderator, target: moderator, kind: v1.PunishmentKind_PUNISHMENT_KIND_WARN, code: connect.CodePermissionDenied},
+			{name: "admin cannot ban an admin", token: proxy, actor: admin, target: admin, kind: banKind, code: connect.CodePermissionDenied},
+			{name: "proxy console cannot ban a moderator", token: proxy, target: peer, kind: banKind, code: connect.CodePermissionDenied},
+			{name: "direct moderator cannot ban a moderator", token: direct, target: peer, kind: banKind, code: connect.CodePermissionDenied},
+			{name: "permission-only staff cannot ban a moderator", token: proxy, actor: vouched, target: peer, kind: banKind, code: connect.CodePermissionDenied},
+			{name: "unavailable target roles fail closed", token: proxy, actor: admin, target: outage, kind: banKind, code: connect.CodeUnavailable},
+			{name: "unavailable actor roles fail closed", token: proxy, actor: outage, target: player, kind: banKind, code: connect.CodeUnavailable},
+			{name: "moderator warns a player", token: proxy, actor: moderator, target: player, kind: v1.PunishmentKind_PUNISHMENT_KIND_WARN},
+			{name: "permission-only staff acts as a moderator", token: proxy, actor: vouched, target: player, kind: v1.PunishmentKind_PUNISHMENT_KIND_WARN},
+			{name: "a player without a profile can be punished", token: proxy, actor: moderator, target: unknown, kind: v1.PunishmentKind_PUNISHMENT_KIND_WARN},
+			{name: "admin kicks a moderator", token: proxy, actor: admin, target: moderator, kind: v1.PunishmentKind_PUNISHMENT_KIND_KICK},
+			{name: "operator warns an admin", token: operator, target: admin, kind: v1.PunishmentKind_PUNISHMENT_KIND_WARN},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				_, err := issue(tt.token, tt.actor, tt.target, tt.kind)
+				require.Equal(t, tt.code, codeOf(err), "%v", err)
+			})
+		}
+	})
+
+	t.Run("revocation", func(t *testing.T) {
+		revoke := func(token, actor string, selection *v1.RevokePunishmentRequest) ([]*v1.Punishment, error) {
+			request := proto.CloneOf(selection)
+			request.ActorUuid, request.Reason = actor, "appeal"
+			res, err := f.client.RevokePunishment(f.ctx, bearer(request, token))
+			if err != nil {
+				return nil, err
+			}
+			return res.Msg.Punishments, nil
+		}
+		activeIDs := func(target string) []string {
+			found, err := store.Active(f.ctx, target, "", "", *f.clock)
+			require.NoError(t, err)
+			var ids []string
+			for _, p := range found {
+				ids = append(ids, p.Id)
+			}
+			return ids
+		}
+		byModerator, err := issue(proxy, moderator, player, banKind)
+		require.NoError(t, err)
+		byAdmin, err := issue(proxy, admin, player, banKind)
+		require.NoError(t, err)
+		byOperator, err := issue(operator, "", alt, banKind)
+		require.NoError(t, err)
+
+		// The admin later loses the role. The ban keeps the rank it was issued with.
+		f.profiles.set(admin, "moderator")
+		for name, selection := range map[string]*v1.RevokePunishmentRequest{
+			"by ID":     {PunishmentId: byAdmin.Id},
+			"by player": {PlayerUuid: player, Kind: banKind},
+		} {
+			for actor, token := range map[string]string{moderator: proxy, vouched: proxy, "": direct} {
+				_, err := revoke(token, actor, selection)
+				require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "%s as %q: %v", name, actor, err)
+			}
+		}
+		// A denied selection lifts nothing, including the ban a moderator issued.
+		require.ElementsMatch(t, []string{byModerator.Id, byAdmin.Id}, activeIDs(player))
+		_, err = revoke(proxy, admin, &v1.RevokePunishmentRequest{PunishmentId: byAdmin.Id})
+		require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "a demoted admin keeps no admin authority")
+
+		lifted, err := revoke(proxy, peer, &v1.RevokePunishmentRequest{PunishmentId: byModerator.Id})
+		require.NoError(t, err, "a moderator can lift a peer's punishment")
+		require.Len(t, lifted, 1)
+		f.profiles.set(admin, "admin")
+		_, err = revoke(proxy, admin, &v1.RevokePunishmentRequest{PunishmentId: byOperator.Id})
+		require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "an admin cannot lift an operator ban")
+		lifted, err = revoke(proxy, admin, &v1.RevokePunishmentRequest{PlayerUuid: player, Kind: banKind})
+		require.NoError(t, err)
+		require.Equal(t, byAdmin.Id, lifted[0].Id)
+		require.Empty(t, activeIDs(player))
+		lifted, err = revoke(operator, "", &v1.RevokePunishmentRequest{PunishmentId: byOperator.Id})
+		require.NoError(t, err)
+		require.Len(t, lifted, 1)
+		require.Empty(t, activeIDs(alt))
+	})
+}
+
+func TestReportLimits(t *testing.T) { eachStore(t, reportLimitContracts) }
+
+func reportLimitContracts(t *testing.T, store Store) {
+	f := newFixture(t, store)
+	lobby := f.token(t, "lobby", "server:lobby")
+	survival := f.token(t, "server", "server:survival")
+	chat, cheating := v1.ReportCategory_REPORT_CATEGORY_CHAT, v1.ReportCategory_REPORT_CATEGORY_CHEATING
+	newPlayer := func() string { return uuid.NewString() }
+	file := func(token, reporter, target string, category v1.ReportCategory) error {
+		_, err := f.client.CreateReport(f.ctx, bearer(&v1.CreateReportRequest{
+			ReporterUuid: reporter, TargetUuid: target, Category: category, Message: "please review",
+		}, token))
+		return err
+	}
+	stored := func(reporter string) int {
+		found, err := store.Reports(f.ctx, "", 0, Page{Limit: 100})
+		require.NoError(t, err)
+		count := 0
+		for _, report := range found {
+			if report.ReporterUuid == reporter {
+				count++
+			}
+		}
+		return count
+	}
+
+	t.Run("duplicate window is keyed by reporter, target, server and category", func(t *testing.T) {
+		reporter, target := newPlayer(), newPlayer()
+		require.NoError(t, file(lobby, reporter, target, chat))
+		require.Equal(t, connect.CodeAlreadyExists, connect.CodeOf(file(lobby, reporter, target, chat)))
+		require.NoError(t, file(lobby, reporter, target, cheating), "another category")
+		require.NoError(t, file(survival, reporter, target, chat), "another server")
+		require.NoError(t, file(lobby, newPlayer(), target, chat), "another reporter")
+		require.Equal(t, 3, stored(reporter))
+
+		*f.clock = f.clock.Add(testReportPolicy.DuplicateWindow - time.Second)
+		require.Equal(t, connect.CodeAlreadyExists, connect.CodeOf(file(lobby, reporter, target, chat)))
+		*f.clock = f.clock.Add(time.Second)
+		require.NoError(t, file(lobby, reporter, target, chat), "the window has passed")
+	})
+
+	t.Run("each reporter has a rolling limit", func(t *testing.T) {
+		reporter, other := newPlayer(), newPlayer()
+		for range testReportPolicy.Limit {
+			require.NoError(t, file(lobby, reporter, newPlayer(), chat))
+			*f.clock = f.clock.Add(time.Minute)
+		}
+		// The limit follows the reporter across servers and targets.
+		for _, token := range []string{lobby, survival} {
+			require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(file(token, reporter, newPlayer(), cheating)))
+		}
+		require.NoError(t, file(lobby, other, newPlayer(), chat), "another reporter is unaffected")
+		require.Equal(t, testReportPolicy.Limit, stored(reporter))
+
+		// The oldest report leaves the window, freeing exactly one slot.
+		*f.clock = f.clock.Add(testReportPolicy.Window - time.Duration(testReportPolicy.Limit)*time.Minute)
+		require.NoError(t, file(lobby, reporter, newPlayer(), chat))
+		require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(file(lobby, reporter, newPlayer(), chat)))
+	})
+
+	t.Run("concurrent submissions cannot exceed either bound", func(t *testing.T) {
+		lobby = f.token(t, "lobby", "server:lobby")
+		race := func(reporter string, target func() string) map[connect.Code]int {
+			var group sync.WaitGroup
+			var mu sync.Mutex
+			codes := make(map[connect.Code]int)
+			for range 12 {
+				to := target()
+				group.Go(func() {
+					code := codeOf(file(lobby, reporter, to, chat))
+					mu.Lock()
+					defer mu.Unlock()
+					codes[code]++
+				})
+			}
+			group.Wait()
+			return codes
+		}
+		reporter, target := newPlayer(), newPlayer()
+		require.Equal(t, map[connect.Code]int{0: 1, connect.CodeAlreadyExists: 11}, race(reporter, func() string { return target }))
+		require.Equal(t, 1, stored(reporter))
+
+		reporter = newPlayer()
+		limit := testReportPolicy.Limit
+		require.Equal(t, map[connect.Code]int{0: limit, connect.CodeResourceExhausted: 12 - limit}, race(reporter, newPlayer))
+		require.Equal(t, limit, stored(reporter))
+	})
+
+	t.Run("a rejected report publishes nothing", func(t *testing.T) {
+		for {
+			ok, err := store.Deliver(f.ctx, func(Event) error { return nil })
+			require.NoError(t, err)
+			if !ok {
+				break
+			}
+		}
+		reporter, target := newPlayer(), newPlayer()
+		require.NoError(t, file(lobby, reporter, target, chat))
+		require.Error(t, file(lobby, reporter, target, chat))
+		var events int
+		for {
+			ok, err := store.Deliver(f.ctx, func(Event) error { events++; return nil })
+			require.NoError(t, err)
+			if !ok {
+				break
+			}
+		}
+		require.Equal(t, 1, events)
+	})
+}
+
+func TestReportPolicyCanBeDisabled(t *testing.T) {
+	store := NewMemoryStore()
+	pub, key, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	mux := http.NewServeMux()
+	mux.Handle(NewHandler(store, pub, nil, profilesOf(nil), WithReportPolicy(ReportPolicy{})))
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	client := nexusv1connect.NewModerationServiceClient(server.Client(), server.URL)
+	token, err := platform.SignToken(key, platform.Claims{Role: "lobby", Subject: "server:lobby"})
+	require.NoError(t, err)
+	for range DefaultReportPolicy.Limit + 2 {
+		_, err := client.CreateReport(t.Context(), bearer(&v1.CreateReportRequest{
+			ReporterUuid: player, TargetUuid: alt, Category: v1.ReportCategory_REPORT_CATEGORY_CHAT, Message: "spam",
+		}, token))
+		require.NoError(t, err)
+	}
 }

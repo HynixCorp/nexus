@@ -61,7 +61,7 @@ func (s *service) CreateReport(ctx context.Context, req *connect.Request[v1.Crea
 		Category: r.Category, Message: r.Message, ChatContext: r.ChatContext, CreatedAt: timestamppb.New(now),
 		State: v1.ReportState_REPORT_STATE_OPEN}
 	err = s.mutate(ctx, now, func(tx Transaction) error {
-		if err := tx.InsertReport(ctx, report); err != nil {
+		if err := tx.InsertReport(ctx, report, s.reports); err != nil {
 			return err
 		}
 		return enqueue(ctx, tx, SubjectReport, &v1.ReportEvent{

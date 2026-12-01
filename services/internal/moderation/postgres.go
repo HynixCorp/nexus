@@ -63,23 +63,30 @@ const punishmentColumns = `id::text, player_uuid::text, kind, server_id, reason,
 
 const activePredicate = `kind IN (1,2,3,4) AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > $4)`
 
-func (s postgresTx) InsertPunishment(ctx context.Context, p *v1.Punishment, hash string) error {
+func (s postgresTx) InsertPunishment(ctx context.Context, p *v1.Punishment, hash string, issuer rank) error {
 	_, err := s.Exec(ctx, `INSERT INTO moderation_punishments
-		(id, player_uuid, kind, server_id, reason, evidence, issued_by, issued_at, expires_at, ip_hash)
-		VALUES ($1::text::uuid,$2::text::uuid,$3,$4,$5,$6,$7,$8,$9,NULLIF($10,''))`,
-		p.Id, p.PlayerUuid, int32(p.Kind), p.ServerId, p.Reason, p.Evidence, p.IssuedBy, p.IssuedAt.AsTime(), asTime(p.ExpiresAt), hash)
+		(id, player_uuid, kind, server_id, reason, evidence, issued_by, issued_at, expires_at, ip_hash, issuer_rank)
+		VALUES ($1::text::uuid,$2::text::uuid,$3,$4,$5,$6,$7,$8,$9,NULLIF($10,''),$11)`,
+		p.Id, p.PlayerUuid, int32(p.Kind), p.ServerId, p.Reason, p.Evidence, p.IssuedBy, p.IssuedAt.AsTime(), asTime(p.ExpiresAt), hash, int16(issuer))
 	return err
 }
 
-func (s postgresTx) Revoke(ctx context.Context, sel Selection, actor, reason string, now time.Time) ([]*v1.Punishment, error) {
+func (s postgresTx) Revoke(ctx context.Context, sel Selection, actor, reason string, now time.Time, actorRank rank) ([]*v1.Punishment, error) {
 	kind := int32(sel.Kind)
 	rows, err := s.Query(ctx, `UPDATE moderation_punishments
 		SET revoked_at=$4, revoked_by=$5, revoke_reason=$6
 		WHERE `+activePredicate+` AND
 			(id=NULLIF($1,'')::uuid OR ($1='' AND player_uuid=NULLIF($2,'')::uuid AND server_id=$3
 			AND (($7 IN (1,2) AND kind IN (1,2)) OR ($7 IN (3,4) AND kind IN (3,4)))))
-		RETURNING `+punishmentColumns, sel.ID, sel.Player, sel.Server, now, actor, reason, kind)
-	found, err := collect(rows, err, scanPunishment)
+		RETURNING `+punishmentColumns+`, issuer_rank`, sel.ID, sel.Player, sel.Server, now, actor, reason, kind)
+	found, err := collect(rows, err, func(row pgx.CollectableRow) (*v1.Punishment, error) {
+		var issuer int16
+		p, err := readPunishment(row, &issuer)
+		if err == nil && actorRank < rank(issuer) {
+			return nil, higherIssuer()
+		}
+		return p, err
+	})
 	if err == nil && len(found) == 0 {
 		return nil, ErrNotFound
 	}
@@ -101,12 +108,17 @@ func (s *PostgresStore) History(ctx context.Context, player string, page Page) (
 }
 
 func scanPunishment(row pgx.CollectableRow) (*v1.Punishment, error) {
+	return readPunishment(row)
+}
+
+func readPunishment(row pgx.Row, extra ...any) (*v1.Punishment, error) {
 	var issued time.Time
 	var expires, revoked *time.Time
 	var kind int32
 	p := new(v1.Punishment)
-	err := row.Scan(&p.Id, &p.PlayerUuid, &kind, &p.ServerId, &p.Reason, &p.Evidence, &p.IssuedBy,
-		&issued, &expires, &revoked, &p.RevokedBy, &p.RevokeReason, &p.MatchesIp)
+	fields := []any{&p.Id, &p.PlayerUuid, &kind, &p.ServerId, &p.Reason, &p.Evidence, &p.IssuedBy,
+		&issued, &expires, &revoked, &p.RevokedBy, &p.RevokeReason, &p.MatchesIp}
+	err := row.Scan(append(fields, extra...)...)
 	p.Kind, p.IssuedAt, p.ExpiresAt, p.RevokedAt = v1.PunishmentKind(kind), timestamppb.New(issued), timestamp(expires), timestamp(revoked)
 	return p, err
 }
@@ -134,12 +146,47 @@ func (s *PostgresStore) Alts(ctx context.Context, player string, since time.Time
 const reportColumns = `id::text, reporter_uuid::text, target_uuid::text, category, message, server_id, chat_context,
 	state, created_at, claimed_by, claimed_at, resolved_by, resolved_at, resolution`
 
-func (s postgresTx) InsertReport(ctx context.Context, r *v1.Report) error {
+// reportLockClass namespaces the per-reporter advisory lock in the two-key lock space.
+const reportLockClass int32 = 1308925203
+
+func (s postgresTx) InsertReport(ctx context.Context, r *v1.Report, policy ReportPolicy) error {
+	if policy.limited() || policy.deduplicated() {
+		if err := s.checkReportPolicy(ctx, r, policy); err != nil {
+			return err
+		}
+	}
 	_, err := s.Exec(ctx, `INSERT INTO moderation_reports
 		(id,reporter_uuid,target_uuid,category,message,server_id,chat_context,state,created_at)
 		VALUES ($1::text::uuid,$2::text::uuid,$3::text::uuid,$4,$5,$6,COALESCE($7,'[]'::jsonb),$8,$9)`, r.Id, r.ReporterUuid, r.TargetUuid, int32(r.Category), r.Message,
 		r.ServerId, r.ChatContext, int32(r.State), r.CreatedAt.AsTime())
 	return err
+}
+
+// checkReportPolicy serializes one reporter's submissions until commit, then counts
+// their recent reports. Without the lock two concurrent requests could both pass.
+func (s postgresTx) checkReportPolicy(ctx context.Context, r *v1.Report, policy ReportPolicy) error {
+	if _, err := s.Exec(ctx, `SELECT pg_advisory_xact_lock($1::integer, hashtext($2::text))`, reportLockClass, r.ReporterUuid); err != nil {
+		return err
+	}
+	created := r.CreatedAt.AsTime()
+	var recent int
+	var duplicate bool
+	err := s.QueryRow(ctx, `SELECT count(*) FILTER (WHERE created_at > $2),
+			COALESCE(bool_or(created_at > $3 AND target_uuid=$4::text::uuid AND server_id=$5 AND category=$6), false)
+		FROM moderation_reports
+		WHERE reporter_uuid=$1::text::uuid AND created_at > LEAST($2::timestamptz, $3::timestamptz)`,
+		r.ReporterUuid, created.Add(-policy.Window), created.Add(-policy.DuplicateWindow),
+		r.TargetUuid, r.ServerId, int32(r.Category)).Scan(&recent, &duplicate)
+	switch {
+	case err != nil:
+		return err
+	case policy.deduplicated() && duplicate:
+		return ErrReportDuplicate
+	case policy.limited() && recent >= policy.Limit:
+		return ErrReportLimited
+	default:
+		return nil
+	}
 }
 
 func (s postgresTx) ChangeReport(ctx context.Context, id string, state v1.ReportState, actor, resolution string, admin bool, now time.Time) (*v1.Report, error) {

@@ -36,18 +36,32 @@ var (
 )
 
 type service struct {
-	store Store
-	now   func() time.Time
-	log   *slog.Logger
+	profiles ProfileReader
+	store    Store
+	reports  ReportPolicy
+	now      func() time.Time
+	log      *slog.Logger
+}
+
+// Option adjusts the moderation handler.
+type Option func(*service)
+
+// WithReportPolicy replaces DefaultReportPolicy.
+func WithReportPolicy(policy ReportPolicy) Option {
+	return func(s *service) { s.reports = policy }
 }
 
 // NewHandler returns the authenticated ModerationService mount path and handler.
-// Run RunEvents with the same store to publish the durable outbox.
-func NewHandler(store Store, key ed25519.PublicKey, log *slog.Logger) (string, http.Handler) {
+// Profiles supplies durable player roles for the staff hierarchy; the control-plane
+// service implements it. Run RunEvents with the same store to publish the durable outbox.
+func NewHandler(store Store, key ed25519.PublicKey, log *slog.Logger, profiles ProfileReader, options ...Option) (string, http.Handler) {
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &service{store: store, now: time.Now, log: log}
+	s := &service{profiles: profiles, store: store, reports: DefaultReportPolicy, now: time.Now, log: log}
+	for _, option := range options {
+		option(s)
+	}
 	return nexusv1connect.NewModerationServiceHandler(s,
 		connect.WithReadMaxBytes(64<<10), connect.WithInterceptors(s.authorize(key)))
 }
@@ -174,6 +188,10 @@ func (s *service) rpcFailure(ctx context.Context, err error) error {
 		return err
 	case errors.Is(err, ErrNotFound):
 		return rpcError(connect.CodeNotFound, "no matching moderation record")
+	case errors.Is(err, ErrReportLimited):
+		return rpcError(connect.CodeResourceExhausted, "too many recent reports from this player")
+	case errors.Is(err, ErrReportDuplicate):
+		return rpcError(connect.CodeAlreadyExists, "this player was already reported for this recently")
 	case errors.Is(err, ErrConflict):
 		return rpcError(connect.CodeFailedPrecondition, "report cannot be changed from its current state or by this actor")
 	case errors.Is(err, context.Canceled):

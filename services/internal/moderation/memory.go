@@ -15,6 +15,7 @@ import (
 )
 
 type storedPunishment struct {
+	issuer rank
 	record *v1.Punishment
 	hash   string
 }
@@ -65,12 +66,12 @@ func (s *MemoryStore) Transact(ctx context.Context, apply func(Transaction) erro
 	return nil
 }
 
-func (s *memoryData) InsertPunishment(_ context.Context, p *v1.Punishment, hash string) error {
-	s.punishments[p.Id] = storedPunishment{record: proto.CloneOf(p), hash: hash}
+func (s *memoryData) InsertPunishment(_ context.Context, p *v1.Punishment, hash string, issuer rank) error {
+	s.punishments[p.Id] = storedPunishment{record: proto.CloneOf(p), hash: hash, issuer: issuer}
 	return nil
 }
 
-func (s *memoryData) Revoke(_ context.Context, sel Selection, actor, reason string, now time.Time) ([]*v1.Punishment, error) {
+func (s *memoryData) Revoke(_ context.Context, sel Selection, actor, reason string, now time.Time, actorRank rank) ([]*v1.Punishment, error) {
 	var changes []*v1.Punishment
 	for _, record := range s.punishments {
 		p := record.record
@@ -82,9 +83,12 @@ func (s *memoryData) Revoke(_ context.Context, sel Selection, actor, reason stri
 		if !active(p, now) {
 			continue
 		}
+		if actorRank < record.issuer {
+			return nil, higherIssuer()
+		}
 		p = proto.CloneOf(p)
 		p.RevokedAt, p.RevokedBy, p.RevokeReason = timestamppb.New(now), actor, reason
-		s.punishments[p.Id] = storedPunishment{record: p, hash: record.hash}
+		s.punishments[p.Id] = storedPunishment{record: p, hash: record.hash, issuer: record.issuer}
 		changes = append(changes, proto.CloneOf(p))
 	}
 	if len(changes) == 0 {
@@ -94,7 +98,24 @@ func (s *memoryData) Revoke(_ context.Context, sel Selection, actor, reason stri
 	return changes, nil
 }
 
-func (s *memoryData) InsertReport(_ context.Context, report *v1.Report) error {
+func (s *memoryData) InsertReport(_ context.Context, report *v1.Report, policy ReportPolicy) error {
+	now, recent := report.CreatedAt.AsTime(), 0
+	for _, earlier := range s.reports {
+		if earlier.ReporterUuid != report.ReporterUuid {
+			continue
+		}
+		age := now.Sub(earlier.CreatedAt.AsTime())
+		if policy.deduplicated() && age < policy.DuplicateWindow && earlier.TargetUuid == report.TargetUuid &&
+			earlier.ServerId == report.ServerId && earlier.Category == report.Category {
+			return ErrReportDuplicate
+		}
+		if age < policy.Window {
+			recent++
+		}
+	}
+	if policy.limited() && recent >= policy.Limit {
+		return ErrReportLimited
+	}
 	s.reports[report.Id] = proto.CloneOf(report)
 	return nil
 }

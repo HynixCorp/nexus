@@ -42,6 +42,18 @@ func (s *service) IssuePunishment(ctx context.Context, req *connect.Request[v1.I
 			return nil, invalid("this punishment kind does not take a duration")
 		}
 	}
+	issuer, err := s.actorRank(ctx)
+	if err != nil {
+		return nil, err
+	}
+	target, err := s.playerRank(ctx, player)
+	if err != nil {
+		return nil, err
+	}
+	if err := outranked(issuer, target); err != nil {
+		return nil, err
+	}
+
 	id, err := uuid.NewV7()
 	if err != nil {
 		return nil, err
@@ -51,7 +63,7 @@ func (s *service) IssuePunishment(ctx context.Context, req *connect.Request[v1.I
 		IssuedBy: caller(ctx).actor, IssuedAt: timestamppb.New(now), ExpiresAt: expires, MatchesIp: r.IpHash != "",
 	}
 	err = s.mutate(ctx, now, func(tx Transaction) error {
-		if err := tx.InsertPunishment(ctx, p, r.IpHash); err != nil {
+		if err := tx.InsertPunishment(ctx, p, r.IpHash, issuer); err != nil {
 			return err
 		}
 		return emitPunishment(ctx, tx, p)
@@ -82,9 +94,13 @@ func (s *service) RevokePunishment(ctx context.Context, req *connect.Request[v1.
 	}
 
 	now := s.now().UTC()
+	issuer, err := s.actorRank(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var changes []*v1.Punishment
 	err = s.mutate(ctx, now, func(tx Transaction) error {
-		rows, err := tx.Revoke(ctx, sel, caller(ctx).actor, r.Reason, now)
+		rows, err := tx.Revoke(ctx, sel, caller(ctx).actor, r.Reason, now, issuer)
 		if err != nil {
 			return err
 		}
