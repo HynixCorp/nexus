@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
 	core "k8s.io/api/core/v1"
@@ -27,6 +28,8 @@ const inputHash = domain + "server-input-hash"
 
 // PodConfig supplies cluster-specific defaults for runtime pods.
 type PodConfig struct {
+	CredentialWait                                                                                  time.Duration
+	LobbyNATSSecret, SnapshotWriterSecret, TemplateReaderSecret                                     string
 	Secret, ControlPlaneURL, NATSURL, NATSSecret, NATSKey, S3Endpoint, S3Bucket, S3Region, DataSize string
 }
 
@@ -121,18 +124,39 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 		"NEXUS_MAX_LIFETIME_SECONDS":    envInt(s.Lifecycle.MaxLifetimeSeconds),
 	}
 	env := make([]core.EnvVar, 0, len(vals)+7)
-	if c.NATSSecret != "" {
+	natsSecret := c.NATSSecret
+	if s.Kind == api.KindLobby && c.LobbyNATSSecret != "" {
+		natsSecret = c.LobbyNATSSecret
+	}
+	if natsSecret != "" {
 		delete(vals, "NEXUS_NATS_URL")
-		env = append(env, core.EnvVar{Name: "NEXUS_NATS_URL", ValueFrom: &core.EnvVarSource{SecretKeyRef: &core.SecretKeySelector{LocalObjectReference: core.LocalObjectReference{Name: c.NATSSecret}, Key: c.NATSKey}}})
+		env = append(env, core.EnvVar{Name: "NEXUS_NATS_URL", ValueFrom: &core.EnvVarSource{SecretKeyRef: &core.SecretKeySelector{LocalObjectReference: core.LocalObjectReference{Name: natsSecret}, Key: c.NATSKey}}})
 	}
 	for k, v := range vals {
 		env = append(env, core.EnvVar{Name: k, Value: strings.ReplaceAll(v, "$", "$$")})
 	}
-	for _, key := range []string{"NEXUS_TOKEN", "NEXUS_VELOCITY_SECRET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"} {
-		optional := strings.HasPrefix(key, "AWS_") && s.Persistence.Mode != api.PersistenceSnapshot
-		env = append(env, core.EnvVar{Name: key, ValueFrom: &core.EnvVarSource{SecretKeyRef: &core.SecretKeySelector{LocalObjectReference: core.LocalObjectReference{Name: c.Secret}, Key: key, Optional: ptr.To(optional)}}})
+	addSecret := func(name, secret, key string, optional bool) {
+		env = append(env, core.EnvVar{Name: name, ValueFrom: &core.EnvVarSource{SecretKeyRef: &core.SecretKeySelector{LocalObjectReference: core.LocalObjectReference{Name: secret}, Key: key, Optional: ptr.To(optional)}}})
 	}
-	for name, field := range map[string]string{"NEXUS_POD_IP": "status.podIP", "NEXUS_POD_NAMESPACE": "metadata.namespace"} {
+	addSecret("NEXUS_VELOCITY_SECRET", c.Secret, "NEXUS_VELOCITY_SECRET", false)
+	if s.Kind == api.KindLobby || s.Kind == api.KindPersistent {
+		addSecret("NEXUS_TOKEN", "nexus-token-"+s.ServerID, "NEXUS_TOKEN", true)
+	}
+	if s.Persistence.Mode == api.PersistenceSnapshot {
+		writer := strings.ReplaceAll(cmp.Or(c.SnapshotWriterSecret, "nexus-snapshot-{serverID}"), "{serverID}", s.ServerID)
+		for _, key := range []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"} {
+			addSecret(key, writer, key, false)
+		}
+	}
+	for _, file := range t.Spec.Files {
+		if u, err := url.Parse(file.Source); err == nil && u.Scheme == "s3" {
+			for _, key := range []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"} {
+				addSecret("NEXUS_TEMPLATE_"+key, cmp.Or(c.TemplateReaderSecret, "nexus-template-reader"), key, false)
+			}
+			break
+		}
+	}
+	for name, field := range map[string]string{"NEXUS_POD_UID": "metadata.uid", "NEXUS_POD_IP": "status.podIP", "NEXUS_POD_NAMESPACE": "metadata.namespace"} {
 		env = append(env, core.EnvVar{Name: name, ValueFrom: &core.EnvVarSource{FieldRef: &core.ObjectFieldSelector{FieldPath: field}}})
 	}
 	grace := "30"
@@ -142,7 +166,7 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 	env = append(env, core.EnvVar{Name: "NEXUS_TERMINATION_GRACE_PERIOD_SECONDS", Value: grace})
 	slices.SortFunc(env, func(a, b core.EnvVar) int { return strings.Compare(a.Name, b.Name) })
 	// Preserve the declaration order of custom variables for Kubernetes $(VAR) expansion.
-	reserved := map[string]bool{}
+	reserved := map[string]bool{"NEXUS_REQUIRE_SNAPSHOT": true, "NEXUS_TOKEN": true, "AWS_ACCESS_KEY_ID": true, "AWS_SECRET_ACCESS_KEY": true, "NEXUS_TEMPLATE_AWS_ACCESS_KEY_ID": true, "NEXUS_TEMPLATE_AWS_SECRET_ACCESS_KEY": true}
 	for _, v := range env {
 		reserved[v.Name] = true
 	}
@@ -168,6 +192,9 @@ func buildPod(server *api.MinecraftServer, t *api.ServerTemplate, c PodConfig) (
 		return nil, err
 	}
 	s := resolve(server, t)
+	if err := validatePersistence(s.Kind, s.Persistence.Mode); err != nil {
+		return nil, err
+	}
 	if s.ServerID != server.Name || len(validation.IsDNS1123Label(s.ServerID)) != 0 {
 		return nil, fmt.Errorf("serverID must equal metadata.name and be a DNS label")
 	}
@@ -252,6 +279,9 @@ func buildPod(server *api.MinecraftServer, t *api.ServerTemplate, c PodConfig) (
 			},
 			Volumes: volumes, Containers: []core.Container{container},
 		},
+	}
+	if s.Persistence.Mode == api.PersistenceSnapshot {
+		pod.Spec.RestartPolicy = core.RestartPolicyOnFailure
 	}
 	pod.Annotations[podHash] = digest(pod.Spec)
 	return pod, nil

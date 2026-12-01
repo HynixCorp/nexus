@@ -21,6 +21,9 @@ func validateTemplate(t *api.ServerTemplate) error {
 	default:
 		return fmt.Errorf("unsupported server kind %q", s.Kind)
 	}
+	if err := validatePersistence(s.Kind, cmp.Or(s.Persistence.Mode, api.PersistenceEphemeral)); err != nil {
+		return err
+	}
 	if strings.TrimSpace(s.Image) == "" || strings.TrimSpace(s.GameType) == "" {
 		return fmt.Errorf("image and gameType are required")
 	}
@@ -72,6 +75,13 @@ func validateTemplate(t *api.ServerTemplate) error {
 	return nil
 }
 
+func validatePersistence(kind api.ServerKind, mode api.PersistenceMode) error {
+	if (kind == api.KindPersistent && mode != api.PersistenceSnapshot) || (kind != api.KindPersistent && mode != api.PersistenceEphemeral) {
+		return fmt.Errorf("server kind %s cannot use persistence %s", kind, mode)
+	}
+	return nil
+}
+
 func overlay(base, override map[string]string) map[string]string {
 	m := map[string]string{}
 	maps.Copy(m, base)
@@ -114,9 +124,18 @@ func resolve(server *api.MinecraftServer, t *api.ServerTemplate) api.MinecraftSe
 	s.Persistence.Mode = cmp.Or(s.Persistence.Mode, d.Persistence.Mode, api.PersistenceEphemeral)
 	s.Persistence.SnapshotPrefix = cmp.Or(s.Persistence.SnapshotPrefix, d.Persistence.SnapshotPrefix, "servers/"+server.Name+"/")
 	s.Persistence.RetainSnapshots = cmp.Or(s.Persistence.RetainSnapshots, d.Persistence.RetainSnapshots, 5)
-	s.Persistence.BackupIntervalSeconds = cmp.Or(s.Persistence.BackupIntervalSeconds, d.Persistence.BackupIntervalSeconds)
-	s.Lifecycle.IdleTimeoutSeconds = cmp.Or(s.Lifecycle.IdleTimeoutSeconds, d.Lifecycle.IdleTimeoutSeconds)
-	s.Lifecycle.MaxLifetimeSeconds = cmp.Or(s.Lifecycle.MaxLifetimeSeconds, d.Lifecycle.MaxLifetimeSeconds)
+	if !s.Persistence.BackupIntervalSecondsSet && s.Persistence.BackupIntervalSeconds == 0 {
+		s.Persistence.BackupIntervalSeconds = d.Persistence.BackupIntervalSeconds
+		if s.Persistence.Mode == api.PersistenceSnapshot && s.Persistence.BackupIntervalSeconds == 0 && !d.Persistence.BackupIntervalSecondsSet {
+			s.Persistence.BackupIntervalSeconds = 900
+		}
+	}
+	if !s.Lifecycle.IdleTimeoutSecondsSet && s.Lifecycle.IdleTimeoutSeconds == 0 {
+		s.Lifecycle.IdleTimeoutSeconds = d.Lifecycle.IdleTimeoutSeconds
+	}
+	if !s.Lifecycle.MaxLifetimeSecondsSet && s.Lifecycle.MaxLifetimeSeconds == 0 {
+		s.Lifecycle.MaxLifetimeSeconds = d.Lifecycle.MaxLifetimeSeconds
+	}
 	s.Placement = placement(d.Placement, s.Placement)
 	return *s
 }

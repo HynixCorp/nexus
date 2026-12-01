@@ -26,6 +26,7 @@ const (
 
 // Config describes a single Paper instance and its runtime dependencies.
 type Config struct {
+	RequireSnapshot                              bool
 	Identity                                     *pb.ServerIdentity
 	DataDir, PluginDir, Namespace, PodIP, PodUID string
 	VelocitySecret, ControlToken                 string
@@ -43,7 +44,11 @@ func LoadConfig() (Config, error) {
 	return readConfig(os.Getenv)
 }
 
-// LocalIdentity supplies platform API credentials only to lobby plugins.
+func acceptsControlToken(kind pb.ServerKind) bool {
+	return kind == pb.ServerKind_SERVER_KIND_LOBBY || kind == pb.ServerKind_SERVER_KIND_PERSISTENT
+}
+
+// LocalIdentity supplies the issued lobby or world-scoped identity to Paper.
 func (c Config) LocalIdentity() *pb.ServerIdentity {
 	id := c.Identity
 	local := &pb.ServerIdentity{
@@ -51,14 +56,14 @@ func (c Config) LocalIdentity() *pb.ServerIdentity {
 		Region: id.Region, Fleet: id.Fleet, MaxPlayers: id.MaxPlayers, Settings: maps.Clone(id.Settings),
 		OwnerUuid: id.OwnerUuid, DisplayName: id.DisplayName, NatsUrl: id.NatsUrl,
 	}
-	if id.Kind == pb.ServerKind_SERVER_KIND_LOBBY {
+	if acceptsControlToken(id.Kind) {
 		local.ControlplaneUrl, local.ControlplaneToken = id.ControlplaneUrl, c.ControlToken
 	}
 	return local
 }
 
 func readConfig(env func(string) string) (Config, error) {
-	cfg := Config{
+	cfg := Config{RequireSnapshot: env("NEXUS_REQUIRE_SNAPSHOT") == "true",
 		Identity: &pb.ServerIdentity{
 			ServerId: env("NEXUS_SERVER_ID"), GameType: env("NEXUS_GAME_TYPE"), TemplateId: env("NEXUS_TEMPLATE"),
 			Region: env("NEXUS_REGION"), Fleet: env("NEXUS_FLEET"), OwnerUuid: env("NEXUS_OWNER_UUID"),

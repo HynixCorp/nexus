@@ -15,8 +15,6 @@ import (
 	"sync"
 	"syscall"
 	"time"
-
-	pb "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
 )
 
 type paperProcess interface {
@@ -42,7 +40,7 @@ func startPaper(cfg Config, args []string) (paperProcess, error) {
 	child.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		key, _, _ := strings.Cut(entry, "=")
 		return key == "NEXUS_VELOCITY_SECRET" || strings.HasPrefix(key, "AWS_") || strings.HasPrefix(key, "NEXUS_TEMPLATE_AWS_") ||
-			(key == "NEXUS_TOKEN" && cfg.Identity.Kind != pb.ServerKind_SERVER_KIND_LOBBY)
+			(key == "NEXUS_TOKEN" && !acceptsControlToken(cfg.Identity.Kind))
 	})
 	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	child.WaitDelay = 2 * time.Second

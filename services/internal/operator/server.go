@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	"github.com/google/uuid"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
@@ -34,6 +36,7 @@ const (
 // ServerReconciler owns MinecraftServer status, runtime pods and per-server agent identities.
 type ServerReconciler struct {
 	client.Client
+	Manifest  func(context.Context, string, string) (api.SnapshotRef, error)
 	Reader    client.Reader
 	PodConfig PodConfig
 	Events    recorder.EventRecorder
@@ -49,13 +52,13 @@ type serverRun struct {
 	now    time.Time
 }
 
-// retirement persists the snapshot visible before SIGTERM, including across leadership changes.
+// retirement pins the retiring pod and the manifest location across spec changes and leader elections.
 type retirement struct {
-	PodUID      types.UID
-	Snapshot    bool
-	PreviousKey string
-	DeleteAfter time.Time
-	Drift       bool
+	PodUID             types.UID
+	Snapshot           bool
+	ID, Bucket, Prefix string
+	DeleteAfter        time.Time
+	Drift              bool
 }
 
 // Reconcile advances one server from its observed state toward the requested lifecycle state.
@@ -142,24 +145,22 @@ func (x *serverRun) edit(fn func(*api.MinecraftServer)) (ctrl.Result, error) {
 
 func (x *serverRun) reconcile() (ctrl.Result, error) {
 	s, p := x.server, x.pod
-	if s.Annotations[fleetScaleDown] == "true" && p != nil && p.DeletionTimestamp == nil && s.Annotations[api.AnnotationShutdownRequested] != "true" {
+	if s.Annotations[api.AnnotationSaveRequest] == "" && s.Annotations[fleetScaleDown] == "true" && p != nil && p.DeletionTimestamp == nil && s.Annotations[api.AnnotationShutdownRequested] != "true" {
 		n, g := memberState(s)
-		if n > 0 || s.Status.Players > 0 || g == "IN_GAME" || s.Status.GameState == "IN_GAME" {
+		if n > 0 || s.Status.Players > 0 || activeMatch(g) || activeMatch(s.Status.GameState) {
 			return x.edit(func(s *api.MinecraftServer) {
 				s.Spec.Lifecycle.DesiredState = api.DesiredRunning
 				delete(s.Annotations, fleetScaleDown)
-				delete(s.Annotations, retirementKey)
-				delete(s.Annotations, api.AnnotationDrainRequested)
+				clearDrain(s)
 			})
 		}
 	}
-	if p != nil && p.DeletionTimestamp == nil && s.Annotations[policyStop] != "" && s.Annotations[policyStop] == string(s.Spec.Lifecycle.DesiredState) && s.Annotations[api.AnnotationShutdownRequested] != "true" {
+	if s.Annotations[api.AnnotationSaveRequest] == "" && p != nil && p.DeletionTimestamp == nil && s.Annotations[policyStop] != "" && s.Annotations[policyStop] == string(s.Spec.Lifecycle.DesiredState) && s.Annotations[api.AnnotationShutdownRequested] != "true" {
 		if due, _ := runPolicy(p, x.status, x.now); !due {
 			return x.edit(func(s *api.MinecraftServer) {
 				s.Spec.Lifecycle.DesiredState = api.DesiredRunning
 				delete(s.Annotations, policyStop)
-				delete(s.Annotations, retirementKey)
-				delete(s.Annotations, api.AnnotationDrainRequested)
+				clearDrain(s)
 			})
 		}
 	}
@@ -179,7 +180,7 @@ func (x *serverRun) reconcile() (ctrl.Result, error) {
 	stopping := desired == api.DesiredHibernated || desired == api.DesiredTerminated
 	if stopping && p == nil {
 		if desired == api.DesiredHibernated {
-			if x.status.LastSnapshot == nil {
+			if s.Status.Phase != api.PhaseHibernated || s.Status.LastSnapshot == nil {
 				return x.report(api.PhaseFailed, "no snapshot recorded for hibernation", 0)
 			}
 			return x.report(api.PhaseHibernated, "world saved and pod removed", 0)
@@ -187,6 +188,9 @@ func (x *serverRun) reconcile() (ctrl.Result, error) {
 		return x.terminated()
 	}
 	if stopping {
+		if desired == api.DesiredHibernated && !isSnapshot(p) {
+			return x.report(api.PhaseFailed, "only Snapshot servers can hibernate", 0)
+		}
 		return x.beginRetirement(false)
 	}
 	if p == nil {
@@ -228,7 +232,7 @@ func (x *serverRun) reconcileRuntime(next time.Duration) (ctrl.Result, error) {
 	imageChanged := p.Annotations[admittedHash] == "" && len(p.Spec.Containers) > 0 && p.Annotations[launchImage] != "" && p.Annotations[launchImage] != p.Spec.Containers[0].Image
 	liveChanged := imageChanged || (p.Annotations[admittedHash] != "" && p.Annotations[admittedHash] != liveHash(p))
 	changed := p.Annotations[inputHash] != serverHash(s, x.PodConfig) || liveChanged || p.Annotations[podHash] == ""
-	if changed && s.Annotations[api.AnnotationDrainRequested] != "true" && (!isSnapshot(p) || x.empty()) {
+	if changed && s.Annotations[api.AnnotationDrainRequested] != "true" && x.mayReplace() {
 		want, err := x.desiredPod()
 		if err != nil {
 			return x.report(observedPhase(s, p), "runtime update deferred: "+err.Error(), sooner(next, 30*time.Second))
@@ -261,6 +265,16 @@ func sooner(d, cap time.Duration) time.Duration {
 	return d
 }
 
+func activeMatch(state string) bool { return state == "STARTING" || state == "IN_GAME" }
+
+func (x *serverRun) mayReplace() bool {
+	if x.server.Annotations[api.AnnotationForceUpdate] == "true" {
+		return true
+	}
+	n, g := memberState(x.server)
+	return n == 0 && !activeMatch(g) && (!isSnapshot(x.pod) || x.empty())
+}
+
 func (x *serverRun) empty() bool {
 	n, err := strconv.ParseInt(x.server.Annotations[api.AnnotationPlayers], 10, 32)
 	return err == nil && n == 0
@@ -281,32 +295,70 @@ func isSnapshot(p *core.Pod) bool {
 	return false
 }
 func (x *serverRun) beginRetirement(drift bool) (ctrl.Result, error) {
-	r := retirement{PodUID: x.pod.UID, Snapshot: isSnapshot(x.pod) && (drift || x.server.Spec.Lifecycle.DesiredState == api.DesiredHibernated), DeleteAfter: x.now.Add(drainInterval), Drift: drift}
-	if ref := x.status.LastSnapshot; ref != nil {
-		r.PreviousKey = ref.Key
+	r := retirement{ID: uuid.NewString(), PodUID: x.pod.UID, Snapshot: isSnapshot(x.pod), DeleteAfter: x.now.Add(drainInterval), Drift: drift}
+	if r.Snapshot {
+		for _, e := range x.pod.Spec.Containers[0].Env {
+			switch e.Name {
+			case "NEXUS_S3_BUCKET":
+				r.Bucket = strings.ReplaceAll(e.Value, "$$", "$")
+			case "NEXUS_SNAPSHOT_PREFIX":
+				r.Prefix = strings.TrimSuffix(strings.ReplaceAll(e.Value, "$$", "$"), "/")
+			}
+		}
 	}
 	b, _ := json.Marshal(r)
 	return x.edit(func(s *api.MinecraftServer) {
+		clearDrain(s)
 		s.Annotations[retirementKey] = string(b)
+		s.Annotations[api.AnnotationRetirementID] = r.ID
 		s.Annotations[api.AnnotationDrainRequested] = "true"
 	})
 }
-func clearRun(s *api.MinecraftServer) {
-	for _, k := range []string{retirementKey, policyStop, fleetScaleDown, api.AnnotationDrainRequested, api.AnnotationPlayers, api.AnnotationAgentState, api.AnnotationGameState, api.AnnotationShutdownRequested} {
+
+func clearDrain(s *api.MinecraftServer) {
+	for _, k := range []string{retirementKey, api.AnnotationDrainRequested, api.AnnotationDrainAck, api.AnnotationRetirementID, api.AnnotationSaveRequest} {
 		delete(s.Annotations, k)
 	}
+}
+
+func clearRun(s *api.MinecraftServer) {
+	clearDrain(s)
+	for _, k := range []string{policyStop, fleetScaleDown, api.AnnotationPlayers, api.AnnotationAgentState, api.AnnotationGameState, api.AnnotationShutdownRequested, api.AnnotationLastSnapshot} {
+		delete(s.Annotations, k)
+	}
+}
+
+// confirmSave only accepts a final manifest for this pod and this retirement.
+// A pod annotation can be delayed, lost, or refer to a successful periodic backup.
+func (x *serverRun) confirmSave(r retirement) error {
+	if r.ID == "" || r.PodUID == "" || x.Manifest == nil {
+		return fmt.Errorf("missing retirement identity or manifest reader")
+	}
+	ctx, cancel := context.WithTimeout(x.ctx, 5*time.Second)
+	defer cancel()
+	ref, err := x.Manifest(ctx, r.Bucket, r.Prefix)
+	if err != nil {
+		return err
+	}
+	if ref.Key == "" || ref.PodUID != string(r.PodUID) || ref.RetirementID != r.ID || (ref.Kind != "final" && ref.Kind != "restore-unchanged") {
+		return fmt.Errorf("waiting for final manifest for pod %s, retirement %s", r.PodUID, r.ID)
+	}
+	x.status.LastSnapshot = &ref
+	return nil
 }
 
 func (x *serverRun) finishRetirement(r retirement) (ctrl.Result, error) {
 	s, p := x.server, x.pod
 	if p == nil {
-		if r.Snapshot && (x.status.LastSnapshot == nil || x.status.LastSnapshot.Key == r.PreviousKey) && s.Spec.Lifecycle.DesiredState != api.DesiredTerminated {
-			return x.report(api.PhaseFailed, "pod gone without a fresh final snapshot", 0)
+		if r.Snapshot {
+			if err := x.confirmSave(r); err != nil {
+				return x.report(api.PhaseFailed, "pod gone before verified save: "+err.Error(), 15*time.Second)
+			}
 		}
 		phase := api.PhasePending
 		switch s.Spec.Lifecycle.DesiredState {
 		case api.DesiredHibernated:
-			if x.status.LastSnapshot != nil {
+			if r.Snapshot && x.status.LastSnapshot != nil {
 				phase = api.PhaseHibernated
 			} else {
 				phase = api.PhaseFailed
@@ -327,23 +379,26 @@ func (x *serverRun) finishRetirement(r retirement) (ctrl.Result, error) {
 	if p.UID != r.PodUID {
 		return x.report(api.PhaseFailed, "retiring pod UID changed unexpectedly", time.Minute)
 	}
-	if r.Drift && r.Snapshot && p.DeletionTimestamp == nil && !x.empty() && s.Spec.Lifecycle.DesiredState != api.DesiredHibernated && s.Spec.Lifecycle.DesiredState != api.DesiredTerminated {
-		return x.edit(func(s *api.MinecraftServer) {
-			delete(s.Annotations, retirementKey)
-			delete(s.Annotations, api.AnnotationDrainRequested)
-		})
+	if r.Drift && s.Annotations[api.AnnotationSaveRequest] == "" && p.DeletionTimestamp == nil && !x.mayReplace() && s.Spec.Lifecycle.DesiredState != api.DesiredHibernated && s.Spec.Lifecycle.DesiredState != api.DesiredTerminated {
+		return x.edit(clearDrain)
 	}
 	if d := r.DeleteAfter.Sub(x.now); d > 0 && p.DeletionTimestamp == nil {
 		return x.report(api.PhaseDraining, "agent asked to drain", d)
 	}
-	// A periodic backup can finish while draining. Capture it before requesting deletion.
-	if p.DeletionTimestamp == nil && r.Snapshot && x.status.LastSnapshot != nil && x.status.LastSnapshot.Key != r.PreviousKey {
-		r.PreviousKey = x.status.LastSnapshot.Key
-		b, _ := json.Marshal(r)
-		return x.edit(func(s *api.MinecraftServer) { s.Annotations[retirementKey] = string(b) })
+	if s.Annotations[fleetScaleDown] == "true" && (r.ID == "" || s.Annotations[api.AnnotationDrainAck] != r.ID || !x.empty()) {
+		return x.report(api.PhaseDraining, "waiting for Paper to close admission and report zero players", drainInterval)
 	}
 	phase := api.PhaseStopping
 	if r.Snapshot {
+		if r.ID == "" && p.DeletionTimestamp == nil {
+			return x.beginRetirement(r.Drift)
+		}
+		if s.Annotations[api.AnnotationSaveRequest] != r.ID {
+			return x.edit(func(s *api.MinecraftServer) { s.Annotations[api.AnnotationSaveRequest] = r.ID })
+		}
+		if err := x.confirmSave(r); err != nil {
+			return x.report(api.PhaseHibernating, "retaining pod until save verified: "+err.Error(), drainInterval)
+		}
 		phase = api.PhaseHibernating
 	}
 	if _, err := x.report(phase, "waiting for agent exit and pod removal", 0); err != nil {
@@ -394,11 +449,18 @@ func (x *serverRun) boot() (ctrl.Result, error) {
 	if err := ensureAccess(x.ctx, x.Client, s); err != nil {
 		return ctrl.Result{}, err
 	}
+	if waiting, res, err := x.awaitCredentials(p); waiting || err != nil {
+		return res, err
+	}
 	// Clear per-run clocks before creating a new pod. Never reuse idle time from the sleeping run.
 	x.status.ReadyTime = nil
 	x.status.StartedTime = nil
 	if _, err := x.report(api.PhasePending, "creating runtime pod", 0); err != nil {
 		return ctrl.Result{}, err
+	}
+	if isSnapshot(p) && s.Status.LastSnapshot != nil {
+		// Pin the fact that this is an existing world even across a container restart.
+		p.Spec.Containers[0].Env = append(p.Spec.Containers[0].Env, core.EnvVar{Name: "NEXUS_REQUIRE_SNAPSHOT", Value: "true"})
 	}
 	if err := x.Create(x.ctx, p); err != nil {
 		return ctrl.Result{}, err
@@ -417,6 +479,9 @@ func (x *serverRun) pinAdmitted(p *core.Pod) error {
 
 func (x *serverRun) failedPod(reason string) (ctrl.Result, error) {
 	s := x.server
+	if isSnapshot(x.pod) {
+		return x.report(api.PhaseFailed, reason+": retaining world volume for recovery", 30*time.Second)
+	}
 	count, _ := strconv.Atoi(s.Annotations[failureCount])
 	if s.Annotations[failureUID] != string(x.pod.UID) || s.Annotations[retryTime] == "" {
 		count = min(max(1, count+1), 7)

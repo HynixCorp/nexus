@@ -49,6 +49,9 @@ func TestRunPolicy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, tpl := objects()
 			s.Spec.Kind = tc.kind
+			if tc.kind == api.KindPersistent {
+				s.Spec.Persistence.Mode = api.PersistenceSnapshot
+			}
 			s.Spec.Lifecycle.IdleTimeoutSeconds = 60
 			s.Spec.Lifecycle.MaxLifetimeSeconds = tc.life
 			p, err := buildPod(s, tpl, testConfig)

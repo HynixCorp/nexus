@@ -1,6 +1,8 @@
 package operator
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -9,6 +11,7 @@ import (
 	core "k8s.io/api/core/v1"
 	rbac "k8s.io/api/rbac/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -26,6 +29,9 @@ func fakeAPI(t *testing.T, objects ...client.Object) client.Client {
 		}
 	}
 	return fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&api.MinecraftServer{}, &api.ServerFleet{}, &core.Pod{}).WithObjects(objects...).Build()
+}
+func writerSecret(s *api.MinecraftServer) *core.Secret {
+	return &core.Secret{ObjectMeta: metav1.ObjectMeta{Name: "nexus-snapshot-" + s.Name, Namespace: s.Namespace}, Data: map[string][]byte{"AWS_ACCESS_KEY_ID": []byte("test"), "AWS_SECRET_ACCESS_KEY": []byte("test")}}
 }
 func step(t *testing.T, r reconcile.Reconciler, key client.ObjectKey) ctrl.Result {
 	t.Helper()
@@ -68,7 +74,7 @@ func TestHibernateWake(t *testing.T) {
 	s.Spec.Kind = api.KindPersistent
 	s.Spec.Persistence.Mode = api.PersistenceSnapshot
 	s.Spec.Lifecycle.IdleTimeoutSeconds = 60
-	c := fakeAPI(t, s, tpl)
+	c := fakeAPI(t, s, tpl, writerSecret(s))
 	key := client.ObjectKeyFromObject(s)
 	r := &ServerReconciler{Client: c, PodConfig: testConfig, Now: func() time.Time { return now }}
 	step(t, r, key)
@@ -79,6 +85,10 @@ func TestHibernateWake(t *testing.T) {
 	}
 	pod := &core.Pod{}
 	fetch(t, c, key, pod)
+	pod.UID = "pod-1"
+	if err := c.Update(t.Context(), pod); err != nil {
+		t.Fatal(err)
+	}
 	pod.Status = core.PodStatus{PodIP: "10.1.1.2", Phase: core.PodRunning, Conditions: []core.PodCondition{{Type: core.PodReady, Status: core.ConditionTrue}}}
 	if err := c.Status().Update(t.Context(), pod); err != nil {
 		t.Fatal(err)
@@ -105,15 +115,40 @@ func TestHibernateWake(t *testing.T) {
 	editServer(t, c, key, func(s *api.MinecraftServer) { s.Annotations[api.AnnotationLastSnapshot] = `{"key":"periodic"}` })
 	r = &ServerReconciler{Client: c, PodConfig: testConfig, Now: func() time.Time { return now }}
 	now = now.Add(drainInterval)
-	step(t, r, key)
-	step(t, r, key)
-	assertPhase(t, c, key, api.PhaseHibernating)
-	step(t, r, key)
-	assertPhase(t, c, key, api.PhaseFailed)
-	if err := c.Get(t.Context(), key, &core.Pod{}); !kerrors.IsNotFound(err) {
-		t.Fatal("missing snapshot must hold the pod offline", err)
+	step(t, r, key) // start the final save
+	current := &api.MinecraftServer{}
+	fetch(t, c, key, current)
+	id := current.Annotations[api.AnnotationRetirementID]
+	if id == "" || current.Annotations[api.AnnotationSaveRequest] != id {
+		t.Fatal(current.Annotations)
 	}
-	editServer(t, c, key, func(s *api.MinecraftServer) { s.Annotations[api.AnnotationLastSnapshot] = `{"key":"final"}` })
+	// No annotation is delivered. The operator must independently prove the commit.
+	for _, tc := range []struct {
+		name string
+		ref  api.SnapshotRef
+		err  error
+	}{
+		{"storage unavailable", api.SnapshotRef{}, errors.New("unavailable")},
+		{"periodic after last read", api.SnapshotRef{Key: "periodic", Kind: "periodic", RetirementID: id, PodUID: "pod-1"}, nil},
+		{"stale retirement", api.SnapshotRef{Key: "previous", Kind: "final", RetirementID: "old", PodUID: "pod-1"}, nil},
+		{"wrong pod", api.SnapshotRef{Key: "wrong", Kind: "final", RetirementID: id, PodUID: "pod-2"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r.Manifest = func(context.Context, string, string) (api.SnapshotRef, error) { return tc.ref, tc.err }
+			if step(t, r, key).RequeueAfter <= 0 {
+				t.Fatal("did not retry")
+			}
+			assertPhase(t, c, key, api.PhaseHibernating)
+			fetch(t, c, key, &core.Pod{})
+		})
+	}
+	r.Manifest = func(_ context.Context, bucket, prefix string) (api.SnapshotRef, error) {
+		if bucket != "nexus" || prefix != "servers/test-01" {
+			t.Fatalf("wrong manifest: %s %s", bucket, prefix)
+		}
+		return api.SnapshotRef{Key: "final", Kind: "final", RetirementID: id, PodUID: "pod-1"}, nil
+	}
+	step(t, r, key)
 	step(t, r, key)
 	step(t, r, key)
 	sleeping := assertPhase(t, c, key, api.PhaseHibernated)
@@ -125,15 +160,25 @@ func TestHibernateWake(t *testing.T) {
 	step(t, r, key)
 	step(t, r, key)
 	wake := assertPhase(t, c, key, api.PhasePending)
-	fetch(t, c, key, &core.Pod{})
+	fetch(t, c, key, pod)
+	required := false
+	for _, e := range pod.Spec.Containers[0].Env {
+		if e.Name == "NEXUS_REQUIRE_SNAPSHOT" && e.Value == "true" {
+			required = true
+		}
+	}
+	if !required {
+		t.Fatal("wake could initialize a blank world")
+	}
 	if wake.Status.ReadyTime != nil || wake.Annotations[api.AnnotationDrainRequested] != "" || wake.Status.LastSnapshot.Key != "final" {
 		t.Fatal(wake.Status)
 	}
 }
 func TestDriftAndTemplateIsolation(t *testing.T) {
 	s, tpl := objects()
+	s.Spec.Kind = api.KindPersistent
 	s.Spec.Persistence.Mode = api.PersistenceSnapshot
-	c := fakeAPI(t, s, tpl)
+	c := fakeAPI(t, s, tpl, writerSecret(s))
 	r := &ServerReconciler{Client: c, PodConfig: testConfig}
 	key := client.ObjectKeyFromObject(s)
 	step(t, r, key)
@@ -287,7 +332,7 @@ func TestPlayerArrivalDuringIdleDrain(t *testing.T) {
 	s.Spec.Kind = api.KindPersistent
 	s.Spec.Persistence.Mode = api.PersistenceSnapshot
 	s.Spec.Lifecycle.IdleTimeoutSeconds = 60
-	c := fakeAPI(t, s, tpl)
+	c := fakeAPI(t, s, tpl, writerSecret(s))
 	now := time.Unix(10000, 0)
 	r := &ServerReconciler{Client: c, PodConfig: testConfig, Now: func() time.Time { return now }}
 	key := client.ObjectKeyFromObject(s)

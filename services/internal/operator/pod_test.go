@@ -3,6 +3,7 @@ package operator
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
@@ -44,7 +45,7 @@ func TestBuildPod(t *testing.T) {
 			}
 			spec := p.Spec
 			c := spec.Containers[0]
-			if len(spec.Containers) != 1 || c.Image != tpl.Spec.Image || len(c.Command)+len(c.Args) != 0 || spec.RestartPolicy != core.RestartPolicyNever {
+			if len(spec.Containers) != 1 || c.Image != tpl.Spec.Image || len(c.Command)+len(c.Args) != 0 {
 				t.Fatal("runtime entrypoint", spec.Containers)
 			}
 			if !meta.IsControlledBy(p, s) || p.Labels[api.LabelServerID] != s.Name || spec.ServiceAccountName != agentName(s.Name) {
@@ -76,10 +77,25 @@ func TestBuildPod(t *testing.T) {
 					t.Fatalf("%s=%q want %q", k, env[k].Value, v)
 				}
 			}
-			for _, k := range []string{"NEXUS_TOKEN", "NEXUS_VELOCITY_SECRET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"} {
-				ref := env[k].ValueFrom.SecretKeyRef
-				if ref.Name != "runtime" || ref.Key != k {
-					t.Fatal(ref)
+			wantRestart := core.RestartPolicyNever
+			if tc.mode == api.PersistenceSnapshot {
+				wantRestart = core.RestartPolicyOnFailure
+			}
+			if spec.RestartPolicy != wantRestart {
+				t.Fatal(spec.RestartPolicy)
+			}
+			refs := map[string]string{"NEXUS_VELOCITY_SECRET": "runtime", "NEXUS_TEMPLATE_AWS_ACCESS_KEY_ID": "nexus-template-reader", "NEXUS_TEMPLATE_AWS_SECRET_ACCESS_KEY": "nexus-template-reader"}
+			if tc.kind == api.KindLobby || tc.kind == api.KindPersistent {
+				refs["NEXUS_TOKEN"] = "nexus-token-" + s.Name
+			}
+			if tc.mode == api.PersistenceSnapshot {
+				refs["AWS_ACCESS_KEY_ID"] = "nexus-snapshot-" + s.Name
+				refs["AWS_SECRET_ACCESS_KEY"] = "nexus-snapshot-" + s.Name
+			}
+			for _, k := range []string{"NEXUS_TOKEN", "NEXUS_VELOCITY_SECRET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "NEXUS_TEMPLATE_AWS_ACCESS_KEY_ID", "NEXUS_TEMPLATE_AWS_SECRET_ACCESS_KEY"} {
+				e, ok := env[k]
+				if want := refs[k]; (want != "") != ok || ok && (e.ValueFrom == nil || e.ValueFrom.SecretKeyRef.Name != want || e.ValueFrom.SecretKeyRef.Key != strings.TrimPrefix(k, "NEXUS_TEMPLATE_")) {
+					t.Fatalf("unexpected %s reference: %+v", k, e)
 				}
 			}
 			var files []api.TemplateFile
@@ -127,5 +143,39 @@ func TestConfigMapProjection(t *testing.T) {
 	sources := p.Spec.Volumes[2].Projected.Sources
 	if len(sources) != 2 || sources[1].ConfigMap.Items[0].Path != "example/rules.txt" || !p.Spec.Containers[0].VolumeMounts[2].ReadOnly {
 		t.Fatal(sources)
+	}
+}
+
+func TestLobbyNATSIdentity(t *testing.T) {
+	for _, kind := range []api.ServerKind{api.KindLobby, api.KindLimbo, api.KindMinigame, api.KindCustomGame, api.KindPersistent} {
+		s, tpl := objects()
+		s.Spec.Kind = kind
+		if kind == api.KindPersistent {
+			s.Spec.Persistence.Mode = api.PersistenceSnapshot
+		}
+		cfg := testConfig
+		cfg.NATSSecret = "game-bus"
+		cfg.LobbyNATSSecret = "lobby-bus"
+		cfg.NATSKey = "url"
+		p, err := buildPod(s, tpl, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "game-bus"
+		if kind == api.KindLobby {
+			want = "lobby-bus"
+		}
+		found := false
+		for _, e := range p.Spec.Containers[0].Env {
+			if e.Name == "NEXUS_NATS_URL" {
+				found = true
+				if e.ValueFrom.SecretKeyRef.Name != want || e.ValueFrom.SecretKeyRef.Key != "url" || e.Value != "" {
+					t.Fatal(e)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("missing NATS identity")
+		}
 	}
 }

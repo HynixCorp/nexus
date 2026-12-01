@@ -9,6 +9,7 @@ import (
 	"time"
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -16,12 +17,14 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/recorder"
 )
 
 // FleetReconciler keeps warm capacity and drains eligible surplus members.
 type FleetReconciler struct {
 	client.Client
 	Reader client.Reader
+	Events recorder.EventRecorder
 	Now    func() time.Time
 }
 type fleetPlan struct {
@@ -83,7 +86,7 @@ func planFleet(f *api.ServerFleet, members []api.MinecraftServer, demand int32) 
 		}
 		if joinable(s, f, n, state) {
 			p.status.JoinableReplicas++
-			if n == 0 && s.Status.Players == 0 && s.Status.GameState != "IN_GAME" {
+			if n == 0 && s.Status.Players == 0 && !activeMatch(state) && !activeMatch(s.Status.GameState) {
 				p.remove = append(p.remove, s)
 			}
 		}
@@ -145,6 +148,9 @@ func (r *FleetReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 			invalid = err
 		} else {
 			invalid = validateTemplate(t)
+			if invalid == nil && (t.Spec.Kind == api.KindPersistent || t.Spec.Persistence.Mode == api.PersistenceSnapshot) {
+				invalid = fmt.Errorf("fleet members must be ephemeral; template %s is persistent", t.Name)
+			}
 		}
 	}
 	msg := "fleet configuration accepted"
@@ -155,6 +161,9 @@ func (r *FleetReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	surplus := len(p.remove) > 0 && invalid == nil
 	setCondition(&p.status.Conditions, "Surplus", surplus, "Capacity", "continuous surplus eligible for scale-down", f.Generation, now)
 	if !equality.Semantic.DeepEqual(f.Status, p.status) {
+		if invalid != nil && r.Events != nil {
+			r.Events.Eventf(f, nil, core.EventTypeWarning, "InvalidFleet", "Validate", "%s", msg)
+		}
 		f.Status = p.status
 		if err := r.Status().Update(ctx, f); err != nil {
 			return ctrl.Result{}, err

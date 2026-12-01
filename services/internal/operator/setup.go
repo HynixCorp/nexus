@@ -4,6 +4,7 @@ import (
 	"context"
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	"github.com/InfinityZ25/nexus/services/internal/agent"
 	core "k8s.io/api/core/v1"
 	rbac "k8s.io/api/rbac/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -18,11 +19,15 @@ import (
 func Setup(mgr ctrl.Manager, pods PodConfig, workers int) error {
 	opts := controller.Options{MaxConcurrentReconciles: workers}
 	events := mgr.GetEventRecorder("nexus-operator")
-	server := &ServerReconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), PodConfig: pods, Events: events}
+	reader, err := agent.ManifestReader(context.Background(), pods.S3Endpoint, pods.S3Region)
+	if err != nil {
+		return err
+	}
+	server := &ServerReconciler{Manifest: reader, Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), PodConfig: pods, Events: events}
 	if err := ctrl.NewControllerManagedBy(mgr).For(&api.MinecraftServer{}).Owns(&core.Pod{}).Owns(&core.ServiceAccount{}).Owns(&rbac.Role{}).Owns(&rbac.RoleBinding{}).WithOptions(opts).Complete(server); err != nil {
 		return err
 	}
-	fleet := &FleetReconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader()}
+	fleet := &FleetReconciler{Events: events, Client: mgr.GetClient(), Reader: mgr.GetAPIReader()}
 	if err := ctrl.NewControllerManagedBy(mgr).For(&api.ServerFleet{}).Owns(&api.MinecraftServer{}).WithOptions(opts).Complete(fleet); err != nil {
 		return err
 	}

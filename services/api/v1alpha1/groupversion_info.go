@@ -45,14 +45,19 @@ const (
 	// "true" when the game asked to be recycled (ephemeral servers): operator terminates after pod exit.
 	AnnotationShutdownRequested = "nexus.jcedeno.us/shutdown-requested"
 
+	// Current retirement ID, acknowledged after Paper closed admission with no players.
+	AnnotationDrainAck = "nexus.jcedeno.us/drain-ack"
+
 	// --- Operator/control plane -> agent ---
 
-	// Extra joinable servers requested by the control plane, in addition to the fleet buffer.
-	AnnotationDrainAck     = "nexus.jcedeno.us/drain-ack"
+	// Unique ID of this drain and retirement attempt.
 	AnnotationRetirementID = "nexus.jcedeno.us/retirement-id"
-	AnnotationSaveRequest  = "nexus.jcedeno.us/save-request"
-	AnnotationForceUpdate  = "nexus.jcedeno.us/force-update"
-	AnnotationFleetDemand  = "nexus.jcedeno.us/demand"
+	// A matching retirement ID instructs the snapshot agent to stop and commit.
+	AnnotationSaveRequest = "nexus.jcedeno.us/save-request"
+	// "true" permits a runtime update during a match or with connected players.
+	AnnotationForceUpdate = "nexus.jcedeno.us/force-update"
+	// Extra joinable servers requested by the control plane, in addition to the fleet buffer.
+	AnnotationFleetDemand = "nexus.jcedeno.us/demand"
 
 	// "true" asks the agent/game to drain (stop accepting new games / players) before hibernation or scale-down.
 	AnnotationDrainRequested = "nexus.jcedeno.us/drain-requested"

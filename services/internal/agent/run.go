@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/credentials"
 	"io/fs"
 	"log/slog"
 	"net/url"
@@ -16,6 +14,8 @@ import (
 	"time"
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 	"golang.org/x/sys/unix"
 )
 
@@ -111,10 +111,13 @@ func Run(ctx context.Context, cfg Config, cmd []string, forward <-chan os.Signal
 		u, err := url.Parse(file.Source)
 		if err == nil && u.Scheme == "s3" {
 			key, secret := os.Getenv("NEXUS_TEMPLATE_AWS_ACCESS_KEY_ID"), os.Getenv("NEXUS_TEMPLATE_AWS_SECRET_ACCESS_KEY")
-			if key == "" || secret == "" {
+			if key == "" && secret == "" && cluster == nil {
+				r.templates, err = newS3Store(ctx, cfg)
+			} else if key == "" || secret == "" {
 				return fmt.Errorf("S3 templates require template reader credentials")
+			} else {
+				r.templates, err = newS3Store(ctx, cfg, awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(key, secret, "")))
 			}
-			r.templates, err = newS3Store(ctx, cfg, awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(key, secret, "")))
 			if err != nil {
 				return err
 			}
@@ -179,6 +182,9 @@ func (r *runtime) prepare(ctx context.Context) error {
 			manifest, err := r.store.latest(ctx)
 			switch {
 			case errors.Is(err, errObjectMissing):
+				if r.cfg.RequireSnapshot {
+					return fmt.Errorf("existing world has no snapshot manifest: %w", err)
+				}
 				r.log.Info("no previous snapshot found")
 			case err != nil:
 				return fmt.Errorf("read latest snapshot: %w", err)
@@ -419,6 +425,9 @@ func (r *runtime) retireBeforeStart() error {
 	case !errors.Is(statErr, fs.ErrNotExist):
 		return statErr
 	case errors.Is(err, errObjectMissing):
+		if r.cfg.RequireSnapshot {
+			return fmt.Errorf("cannot retire existing world with missing snapshot manifest: %w", err)
+		}
 		// First boot: represent the never-started world with a valid empty archive.
 		tmp, e := os.MkdirTemp("", "nexus-unstarted-")
 		if e != nil {

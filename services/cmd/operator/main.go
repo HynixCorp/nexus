@@ -47,7 +47,15 @@ func run() error {
 	flag.StringVar(&cfg.ControlPlaneURL, "controlplane-url", cmp.Or(os.Getenv("NEXUS_CONTROLPLANE_URL"), "http://nexus-controlplane:8080"), "Control plane URL for game pods")
 	flag.StringVar(&cfg.NATSURL, "nats-url", cmp.Or(os.Getenv("NEXUS_NATS_URL"), "nats://nexus-nats:4222"), "NATS URL for game pods")
 	flag.StringVar(&cfg.NATSSecret, "nats-secret", os.Getenv("NEXUS_NATS_SECRET"), "Secret containing the game pod NATS URL")
+	flag.StringVar(&cfg.LobbyNATSSecret, "lobby-nats-secret", os.Getenv("NEXUS_LOBBY_NATS_SECRET"), "Secret containing the lobby NATS URL (uses the NATS Secret key)")
 	flag.StringVar(&cfg.NATSKey, "nats-secret-key", cmp.Or(os.Getenv("NEXUS_NATS_SECRET_KEY"), "NEXUS_NATS_URL"), "NATS URL key in the NATS Secret")
+	wait, err := time.ParseDuration(cmp.Or(os.Getenv("NEXUS_CREDENTIAL_WAIT"), "60s"))
+	if err != nil {
+		return fmt.Errorf("NEXUS_CREDENTIAL_WAIT: %w", err)
+	}
+	flag.DurationVar(&cfg.CredentialWait, "credential-wait", wait, "Wait for issued workload credentials before warning (Snapshot pods continue waiting)")
+	flag.StringVar(&cfg.SnapshotWriterSecret, "snapshot-writer-secret", os.Getenv("NEXUS_SNAPSHOT_WRITER_SECRET"), "World writer Secret name; {serverID} expands to the server ID")
+	flag.StringVar(&cfg.TemplateReaderSecret, "template-reader-secret", os.Getenv("NEXUS_TEMPLATE_READER_SECRET"), "Secret containing read-only template storage credentials")
 	flag.StringVar(&cfg.S3Endpoint, "s3-endpoint", os.Getenv("NEXUS_S3_ENDPOINT"), "S3-compatible endpoint")
 	flag.StringVar(&cfg.S3Bucket, "s3-bucket", os.Getenv("NEXUS_S3_BUCKET"), "Snapshot and template bucket")
 	flag.StringVar(&cfg.S3Region, "s3-region", cmp.Or(os.Getenv("NEXUS_S3_REGION"), "us-east-1"), "S3 signing region")
@@ -55,6 +63,9 @@ func run() error {
 	logging.BindFlags(flag.CommandLine)
 	flag.Parse()
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&logging)))
+	if cfg.CredentialWait < 0 {
+		return fmt.Errorf("credential-wait must be nonnegative")
+	}
 	if workers < 1 {
 		return fmt.Errorf("max-concurrent-reconciles must be positive")
 	}

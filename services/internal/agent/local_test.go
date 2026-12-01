@@ -20,7 +20,7 @@ import (
 )
 
 func TestAgentLocalService(t *testing.T) {
-	for _, kind := range []pb.ServerKind{pb.ServerKind_SERVER_KIND_LOBBY, pb.ServerKind_SERVER_KIND_MINIGAME} {
+	for _, kind := range []pb.ServerKind{pb.ServerKind_SERVER_KIND_LOBBY, pb.ServerKind_SERVER_KIND_PERSISTENT, pb.ServerKind_SERVER_KIND_CUSTOM_GAME, pb.ServerKind_SERVER_KIND_MINIGAME} {
 		t.Run(kind.String(), func(t *testing.T) {
 			cfg := Config{Identity: &pb.ServerIdentity{
 				ServerId: "test", Kind: kind, GameType: "uhc", TemplateId: "uhc",
@@ -43,7 +43,7 @@ func TestAgentLocalService(t *testing.T) {
 			if got.Kind != kind || got.Settings["mode"] != "solo" || got.ServerId != "test" {
 				t.Fatalf("unexpected identity: %v", got)
 			}
-			if lobby := kind == pb.ServerKind_SERVER_KIND_LOBBY; (got.ControlplaneToken != "") != lobby || (got.ControlplaneUrl != "") != lobby {
+			if issued := kind == pb.ServerKind_SERVER_KIND_LOBBY || kind == pb.ServerKind_SERVER_KIND_PERSISTENT; (got.ControlplaneToken != "") != issued || (got.ControlplaneUrl != "") != issued {
 				t.Fatal("control plane credentials did not match lobby scope")
 			}
 			request := connect.NewRequest(&pb.HeartbeatRequest{Heartbeat: &pb.InstanceHeartbeat{

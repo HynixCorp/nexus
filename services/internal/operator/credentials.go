@@ -1,0 +1,72 @@
+package operator
+
+import (
+	"fmt"
+	"slices"
+	"time"
+
+	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	core "k8s.io/api/core/v1"
+	kerrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// The issuer observes MinecraftServers independently. Check Secret keys using
+// an uncached GET so the operator does not maintain a cache of namespace Secrets.
+func (x *serverRun) awaitCredentials(p *core.Pod) (bool, ctrl.Result, error) {
+	reader := x.Reader
+	if reader == nil {
+		reader = x.Client
+	}
+	checked := false
+	for _, e := range p.Spec.Containers[0].Env {
+		key := e.Name
+		writer := key == "AWS_ACCESS_KEY_ID"
+		if (!writer && key != "NEXUS_TOKEN") || e.ValueFrom == nil || e.ValueFrom.SecretKeyRef == nil {
+			continue
+		}
+		checked = true
+		name := e.ValueFrom.SecretKeyRef.Name
+		secret := &core.Secret{}
+		err := reader.Get(x.ctx, client.ObjectKey{Name: name, Namespace: p.Namespace}, secret)
+		if err != nil && !kerrors.IsNotFound(err) {
+			return true, ctrl.Result{}, err
+		}
+		foreignOwner := slices.ContainsFunc(secret.OwnerReferences, func(ref metav1.OwnerReference) bool {
+			return ref.Kind == "MinecraftServer" && (ref.Name != x.server.Name || ref.UID != x.server.UID)
+		})
+		if secret.DeletionTimestamp == nil && !foreignOwner && len(secret.Data[key]) > 0 && (!writer || len(secret.Data["AWS_SECRET_ACCESS_KEY"]) > 0) {
+			continue
+		}
+		msg := fmt.Sprintf("waiting for workload Secret %s", name)
+		if foreignOwner {
+			msg += " (belongs to another server incarnation)"
+		}
+		setCondition(&x.status.Conditions, "CredentialsReady", false, "AwaitingIssuer", msg, x.server.Generation, x.now)
+		since := meta.FindStatusCondition(x.status.Conditions, "CredentialsReady").LastTransitionTime
+		timeout := since.Add(x.PodConfig.CredentialWait)
+		if !x.now.Before(timeout) && writer {
+			prior := meta.FindStatusCondition(x.server.Status.Conditions, "CredentialsReady")
+			if x.Events != nil && (prior == nil || prior.Reason != "IssuerDelayed") {
+				x.Events.Eventf(x.server, nil, core.EventTypeWarning, "SnapshotCredentialsMissing", "Launch", "%s", msg)
+			}
+			setCondition(&x.status.Conditions, "CredentialsReady", false, "IssuerDelayed", msg, x.server.Generation, x.now)
+		}
+		if !x.now.Before(timeout) && !writer {
+			p.Spec.Containers[0].Env = slices.DeleteFunc(p.Spec.Containers[0].Env, func(v core.EnvVar) bool { return v.Name == "NEXUS_TOKEN" })
+			if x.Events != nil {
+				x.Events.Eventf(x.server, nil, core.EventTypeWarning, "ControlTokenMissing", "Launch", "%s; starting without a control-plane token", msg)
+			}
+			return false, ctrl.Result{}, nil
+		}
+		res, err := x.report(api.PhasePending, msg, 3*time.Second)
+		return true, res, err
+	}
+	if checked {
+		setCondition(&x.status.Conditions, "CredentialsReady", true, "Issued", "workload credentials issued", x.server.Generation, x.now)
+	}
+	return false, ctrl.Result{}, nil
+}

@@ -1,0 +1,69 @@
+{{- $policy := printf "%s.%s.agent-reports.nexus.jcedeno.us" (include "nexus.fullname" .) .Release.Namespace }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $policy }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["nexus.jcedeno.us"]
+        apiVersions: ["*"]
+        operations: ["*"]
+        resources: ["minecraftservers", "minecraftservers/*"]
+  matchConditions:
+    - name: runtime-agent
+      expression: request.userInfo.username.startsWith('system:serviceaccount:{{ .Release.Namespace }}:nexus-agent-')
+  variables:
+    - name: writable
+      expression: >-
+        ['last-activity', 'agent-state', 'game-state', 'players', 'last-snapshot',
+         'shutdown-requested', 'drain-ack'].map(k, 'nexus.jcedeno.us/' + k)
+    - name: before
+      expression: "has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+    - name: after
+      expression: "has(object.metadata.annotations) ? object.metadata.annotations : {}"
+    - name: previousManagers
+      expression: "has(oldObject.metadata.managedFields) ? oldObject.metadata.managedFields : []"
+    - name: currentManagers
+      expression: "has(object.metadata.managedFields) ? object.metadata.managedFields : []"
+  validations:
+    - expression: >-
+        request.operation == 'UPDATE' && (!has(request.subResource) || request.subResource == '') &&
+        request.userInfo.username == 'system:serviceaccount:' + request.namespace + ':nexus-agent-' + request.name
+      message: Agents may report only on their own MinecraftServer.
+    - expression: >-
+        object.spec == oldObject.spec &&
+        has(object.status) == has(oldObject.status) &&
+        (!has(oldObject.status) || object.status == oldObject.status)
+      message: Server spec and status are protected.
+    - expression: >-
+        dyn(oldObject.metadata).all(k, k in ['annotations', 'managedFields'] ||
+          (k in dyn(object.metadata) && dyn(oldObject.metadata)[k] == dyn(object.metadata)[k])) &&
+        dyn(object.metadata).all(k, k in ['annotations', 'managedFields'] || k in dyn(oldObject.metadata))
+      message: Agents may change only report annotations.
+    # Kubernetes updates the reporting field manager on a legitimate merge patch.
+    # Preserve every other manager and constrain the paths the reporter can own.
+    - expression: >-
+        variables.previousManagers.filter(m, m.manager != 'nexus-agent') ==
+        variables.currentManagers.filter(m, m.manager != 'nexus-agent') &&
+        variables.currentManagers.filter(m, m.manager == 'nexus-agent').all(m,
+          m.operation == 'Update' && !has(m.subresource) && has(m.fieldsV1) &&
+          m.fieldsV1.all(k, k == 'f:metadata') &&
+          (!('f:metadata' in m.fieldsV1) || m.fieldsV1['f:metadata'].all(k,
+            k == 'f:annotations' && m.fieldsV1['f:metadata'][k].all(a,
+              a == '.' || variables.writable.exists(w, a == 'f:' + w)))))
+      message: Only report annotation ownership may change.
+    - expression: >-
+        variables.before.all(k, k in variables.writable ||
+          (k in variables.after && variables.after[k] == variables.before[k])) &&
+        variables.after.all(k, k in variables.writable || k in variables.before)
+      message: An operator-owned or unrelated annotation changed.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $policy }}
+spec:
+  policyName: {{ $policy }}
+  validationActions: [Deny]

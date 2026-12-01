@@ -1,13 +1,16 @@
 package agent
 
 import (
-	"connectrpc.com/connect"
 	"context"
 	"errors"
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
-	pb "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
+	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	pb "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
 )
 
 func TestFinalSaveAndInterruptedRestore(t *testing.T) {
@@ -187,4 +190,48 @@ func TestCommittedManifestSurvivesFailedAnnotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFile(t, restored, "world/level.dat", "last save")
+}
+
+func TestWakeWithMissingManifestCannotCreateBlankWorld(t *testing.T) {
+	store, memory := testStore(3)
+	cfg := Config{Snapshot: true, RequireSnapshot: true, PodUID: "uid", Grace: time.Minute, Identity: &pb.ServerIdentity{}}
+	run := runtime{cfg: cfg, data: testRoot(t), store: store, log: testLogger()}
+	if err := run.prepare(t.Context()); !errors.Is(err, errObjectMissing) {
+		t.Fatal(err)
+	}
+	id := "id"
+	run.saveID.Store(&id)
+	if err := run.retireBeforeStart(); !errors.Is(err, errObjectMissing) {
+		t.Fatal(err)
+	}
+	if len(memory.files) != 0 {
+		t.Fatal("created blank snapshot")
+	}
+}
+
+func TestOperatorManifestReaderUsesOnlyLatestObject(t *testing.T) {
+	store, memory := testStore(2)
+	m, err := store.saveWithReceipt(t.Context(), testRoot(t), testInstant, receipt{"pod", "retirement", "final"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AWS_ACCESS_KEY_ID", "test-reader")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "test-secret")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/worlds/servers/test/latest.json" {
+			t.Errorf("unexpected storage request %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(memory.files["worlds/servers/test/latest.json"])
+	}))
+	defer server.Close()
+	read, err := ManifestReader(t.Context(), server.URL, "us-east-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := read(t.Context(), "worlds", "servers/test/")
+	if err != nil || ref != m.ref() {
+		t.Fatal(ref, err)
+	}
 }
