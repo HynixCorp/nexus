@@ -119,17 +119,13 @@ func cloudError(op string, status int) error {
 	if status == 404 && (op == "Vultr get" || op == "Linode get") {
 		return ErrMissing
 	}
+	if status == 0 {
+		return fmt.Errorf("%s failed without an HTTP response", op)
+	}
 	return fmt.Errorf("%s failed (HTTP %d)", op, status)
 }
 
 type statusKey struct{}
-
-func httpStatus(resp *http.Response) int {
-	if resp == nil {
-		return 0
-	}
-	return resp.StatusCode
-}
 
 func linodeError(op string, err error) error {
 	var e interface{ StatusCode() int }
@@ -149,9 +145,10 @@ func (p *vultrProvider) List(ctx context.Context) ([]Instance, error) {
 	opts := govultr.ListOptions{Tag: p.tag(), PerPage: 100}
 	seen := map[string]bool{}
 	for {
-		items, meta, resp, err := p.api.Instance.List(ctx, &opts)
+		var status int
+		items, meta, _, err := p.api.Instance.List(context.WithValue(ctx, statusKey{}, &status), &opts)
 		if err != nil {
-			return nil, cloudError("Vultr list", httpStatus(resp))
+			return nil, cloudError("Vultr list", status)
 		}
 		for _, i := range items {
 			if p.owns(i.Label, i.Tags) {
@@ -190,8 +187,9 @@ func (p *vultrProvider) Create(ctx context.Context, name string, data []byte) (I
 	if err != nil || os <= 0 {
 		return Instance{}, errors.New("Vultr image must be a numeric OS ID")
 	}
-	i, resp, err := p.api.Instance.Create(
-		ctx,
+	var status int
+	i, _, err := p.api.Instance.Create(
+		context.WithValue(ctx, statusKey{}, &status),
 		&govultr.InstanceCreateReq{
 			Region:          s.Region,
 			Plan:            s.Plan,
@@ -204,7 +202,7 @@ func (p *vultrProvider) Create(ctx context.Context, name string, data []byte) (I
 		},
 	)
 	if err != nil || i == nil {
-		return Instance{}, cloudError("Vultr create", httpStatus(resp))
+		return Instance{}, cloudError("Vultr create", status)
 	}
 	return fromVultr(i), nil
 }
@@ -216,8 +214,9 @@ func (p *vultrProvider) Delete(ctx context.Context, id string) error {
 		}
 		return err
 	}
-	if err := p.api.Instance.Delete(ctx, id); err != nil {
-		return cloudError("Vultr delete", 0)
+	var status int
+	if err := p.api.Instance.Delete(context.WithValue(ctx, statusKey{}, &status), id); err != nil && status != http.StatusNotFound {
+		return cloudError("Vultr delete", status)
 	}
 	return nil
 }

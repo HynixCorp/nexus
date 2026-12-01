@@ -138,3 +138,48 @@ func TestCloudProviders(t *testing.T) {
 		})
 	}
 }
+
+func TestVultrPaginationAndInventoryErrors(t *testing.T) {
+	p := testPool("cheap", 10).pool
+	cloud, err := cloudProvider(p, "test-token", "group")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := cloud.(*vultrProvider)
+	status := http.StatusOK
+	pages := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if status != http.StatusOK {
+			w.WriteHeader(status)
+			w.Write([]byte(`{"error":"secret response fixture"}`))
+			return
+		}
+		pages++
+		if r.URL.Query().Get("tag") != v.tag() {
+			t.Error("inventory request lost owner tag")
+		}
+		next := "next"
+		name := "cheap-first"
+		if r.URL.Query().Get("cursor") == "next" {
+			next = ""
+			name = "cheap-second"
+		}
+		json.NewEncoder(w).Encode(map[string]any{
+			"instances": []map[string]any{{"id": name, "label": name, "tags": v.tags(name)}},
+			"meta":      map[string]any{"total": 2, "links": map[string]string{"next": next}},
+		})
+	}))
+	defer server.Close()
+	if err := v.api.SetBaseURL(server.URL); err != nil {
+		t.Fatal(err)
+	}
+	items, err := v.List(context.Background())
+	if err != nil || pages != 2 || len(items) != 2 {
+		t.Fatalf("incomplete inventory: %v %v", items, err)
+	}
+	status = http.StatusForbidden
+	if _, err := v.List(context.Background()); err == nil || !strings.Contains(err.Error(), "403") || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("unexpected inventory error: %v", err)
+	}
+}

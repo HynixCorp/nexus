@@ -63,4 +63,3 @@
 
 - name: Activate updated configuration before continuing
   ansible.builtin.meta: flush_handlers
-
