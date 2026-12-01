@@ -2,9 +2,11 @@ package us.jcedeno.nexus.core;
 
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.net.URI;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
@@ -12,7 +14,6 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 import us.jcedeno.nexus.client.AgentClient;
 import us.jcedeno.nexus.client.ControlPlaneClient;
 import us.jcedeno.nexus.client.HttpAgentClient;
@@ -43,7 +44,7 @@ public final class NexusCorePlugin extends JavaPlugin {
     private AgentClient agent;
     private CompletableFuture<ServerIdentity> identify = CompletableFuture.completedFuture(ServerIdentity.getDefaultInstance());
     private RuntimeApi api;
-    private BukkitTask heartbeat;
+    private ScheduledTask heartbeat;
 
     @Override
     public void onLoad() {
@@ -65,7 +66,8 @@ public final class NexusCorePlugin extends JavaPlugin {
         identify.thenAccept(runtime::applyIdentity);
         registerCommands();
         if (!standalone) {
-            heartbeat = getServer().getScheduler().runTaskTimer(this, () -> runtime.status.heartbeat(getServer()), 1, 100);
+            heartbeat = getServer().getAsyncScheduler().runAtFixedRate(this, ignored ->
+                Schedulers.sync(this, () -> runtime.status.heartbeat(getServer())), 50, 5000, TimeUnit.MILLISECONDS);
         }
     }
 
@@ -156,7 +158,7 @@ public final class NexusCorePlugin extends JavaPlugin {
         }
 
         private synchronized void applyIdentity(ServerIdentity identity) {
-            if (closed) return;
+            if (closed || identity.equals(this.identity)) return;
             this.identity = identity;
             context = ResolvedServerContext.resolve(identity, environment, System.getProperties(), capacity, getLogger());
         }

@@ -224,8 +224,11 @@ public final class Dialogs implements Listener, AutoCloseable {
 
         private void cancel(boolean closeDialog) {
             boolean wasActive = detach();
-            if (wasActive && closeDialog && player.isOnline()) player.closeDialog();
-            result.complete(Optional.empty());
+            try {
+                if (wasActive && closeDialog && player.isOnline()) player.closeDialog();
+            } finally {
+                result.complete(Optional.empty());
+            }
         }
 
         private boolean detach() {

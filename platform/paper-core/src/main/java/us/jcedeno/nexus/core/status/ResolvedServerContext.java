@@ -98,7 +98,7 @@ public record ResolvedServerContext(
                 result.put(entry.getKey(), text);
             }
             return result;
-        } catch (InvalidProtocolBufferException e) {
+        } catch (InvalidProtocolBufferException | NumberFormatException e) {
             logger.warning("Invalid settings JSON in " + source);
             return Map.of();
         }

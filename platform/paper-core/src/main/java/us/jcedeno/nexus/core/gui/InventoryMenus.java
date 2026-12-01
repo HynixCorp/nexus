@@ -113,7 +113,7 @@ public final class InventoryMenus implements MenuService, Listener, AutoCloseabl
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    private void onClick(InventoryClickEvent event) {
+    void onClick(InventoryClickEvent event) {
         if (!(event.getView().getTopInventory().getHolder(false) instanceof PlayerView view)) return;
         event.setCancelled(true);
         if (!view.current() || event.getWhoClicked() != view.player) return;
@@ -139,7 +139,7 @@ public final class InventoryMenus implements MenuService, Listener, AutoCloseabl
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    private void onDrag(InventoryDragEvent event) {
+    void onDrag(InventoryDragEvent event) {
         if (event.getView().getTopInventory().getHolder(false) instanceof PlayerView) event.setCancelled(true);
     }
 
@@ -190,7 +190,7 @@ public final class InventoryMenus implements MenuService, Listener, AutoCloseabl
             if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Render menus on the Paper thread");
             if (!current()) return;
             inventory.setItem(slot, icon);
-            if (onClick == null || icon == null || icon.getType().isAir()) clicks.remove(slot);
+            if (onClick == null || icon == null || icon.isEmpty()) clicks.remove(slot);
             else clicks.put(slot, onClick);
         }
 
