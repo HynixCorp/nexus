@@ -31,7 +31,7 @@ Archives accept regular files and directories. Extraction rejects traversal, lin
 | `NEXUS_SERVER_ID` | Stable ID and MinecraftServer name. Leave unset for local standalone Paper. |
 | `NEXUS_SERVER_KIND`, `NEXUS_GAME_TYPE`, `NEXUS_TEMPLATE`, `NEXUS_REGION`, `NEXUS_FLEET` | Instance identity. Kind accepts the CRD or protobuf spelling, for example `CustomGame` or `CUSTOM_GAME`. |
 | `NEXUS_DISPLAY_NAME`, `NEXUS_OWNER_UUID`, `NEXUS_MAX_PLAYERS` | Identity and presentation. The display name is the default MOTD and max players defaults to 20. |
-| `NEXUS_MEMORY_MB`, `NEXUS_SETTINGS` | Java memory budget in MiB, default 1024, and a JSON object of string values. The default max heap is 80% of the budget with G1. Set `{"gc":"zgc"}` for ZGC or supply an explicit collector in JVM options. Set `motd` to override the default MOTD. |
+| `NEXUS_MEMORY_MB`, `NEXUS_SETTINGS` | Java memory budget in MiB, default 1024, and a JSON object of string values. The default max heap is the budget minus a native reserve of max(256 MiB, 25%) (minimum 128 MiB) with G1, leaving room for metaspace, code cache, threads and the agent; templates below about 896 MiB leave little headroom. Set `{"gc":"zgc"}` for ZGC or supply an explicit collector in JVM options. Set `motd` to override the default MOTD. |
 | `NEXUS_PLUGINS` | Comma-separated jar basenames from `/opt/nexus/plugins`. Include `nexus-core.jar` for a managed instance. |
 | `NEXUS_TEMPLATE_FILES` | JSON array of `{source,path,initialOnly}` objects. See template source paths below. Defaults to empty. |
 | `NEXUS_VELOCITY_SECRET` | Shared modern forwarding secret. Required for a managed instance. A local instance with no ID or secret uses standalone online mode. |

@@ -69,11 +69,17 @@ Resource samples are in `run4-resources.log` and `run5-resources.log`. With a su
 
 Ordered by severity. "Fixed" means re-verified on this run.
 
-### Blocking: managed Paper servers keep Paper's default whitelist and refuse every player
+### Fixed (after this run): managed Paper servers kept Paper's default whitelist and refused every player
+
+Fixed: the agent now forces `white-list=false` and `enforce-whitelist=false` for ephemeral managed servers and defaults them to false on a persistent world's first boot (keeping the owner's later choice); covered by `TestRenderPaperWhitelistDefaults`. The fixture's `white-list=false` workaround can be removed after re-verification.
+
 
 Through Velocity, the offline bot was routed to `lobby-49dhx` and rejected with `Unable to connect to lobby-49dhx: You are not whitelisted on this server!`. The lobby's `/data/server.properties` contained `white-list=true` and `whitelist.json` was `[]`. To exclude the fixture, the lobby template's `files` were removed and a fresh lobby was created. Paper again generated `white-list=true` with an empty whitelist. The agent forces `online-mode`, `enforce-secure-profile`, port and similar keys, but never `white-list`. NexusCore and the lobby never call `Bukkit.setWhitelist`. Only the survival plugin manages it, through its world option. Online players are not in the file either, so the same denial applies to real logins on lobbies and minigames. Reproduce: remove `white-list=false` from [world.yaml](../tests/e2e/world.yaml), recreate the lobby, run `tests/e2e/bot.sh`. Suggested fix: in `renderProperties`, force `white-list=false` and `enforce-whitelist=false` for managed servers, and let survival enable it at runtime. Add an agent unit test and keep `bot.sh` as the regression check. The E2E fixture sets `white-list=false` as a workaround. [Agent properties](../services/internal/agent/paper_config.go#L91) · [Survival whitelist](../servers/survival/src/main/java/us/jcedeno/nexus/survival/VisitorSafety.java#L97)
 
-### Blocking: the Paper runtime image does not build at HEAD
+### Fixed (after this run): the Paper runtime image did not build at HEAD
+
+Fixed: the agent build stage now also copies `services/internal/platform` (verified by building `./cmd/agent` from exactly the copied directories with `-mod=readonly`). `up.sh`'s patched Dockerfile copy can be dropped.
+
 
 `docker buildx build -f deploy/docker/paper-runtime/Dockerfile .` fails in the agent stage with `internal/agent/events.go:14:2: cannot find module providing package …/services/internal/platform/workload: import lookup disabled by -mod=readonly`. The build stage copies only `api`, `gen`, `cmd/agent` and `internal/agent`, but the agent now imports `internal/platform/workload` (first in `68ce858`, agent JetStream PubAck). Every Paper image build, including `make dev-k3d` and release, is broken until this is fixed. Suggested fix: add `COPY services/internal/platform ./internal/platform` after the agent copy, or copy `services/` as the services Dockerfile does. Add a CI job that builds the runtime images. `up.sh` builds from a patched private copy of the Dockerfile and prints a WARN while the line is missing. [Dockerfile](../deploy/docker/paper-runtime/Dockerfile#L12) · [Agent import](../services/internal/agent/events.go#L14)
 
@@ -81,11 +87,17 @@ Through Velocity, the offline bot was routed to `lobby-49dhx` and rejected with 
 
 With images built before `f972c77`, any API-server stall longer than the 5 s renew deadline logged `Failed to renew lease … control plane stopped: control-plane workers stopped or lost their leadership lease` and exited 1. Kubelet's restart backoff then kept the only replica down for minutes. In run 3 that meant Velocity's ping fell back to the default MOTD `Nexus`, wake-on-ping could not fire, and scenario D failed. `f972c77` makes `RunLeader` re-campaign. In run 4 the control plane restarted only after a VM-wide OOM kill, and D passed. The lease timings remain aggressive (8 s lease, 5 s renew deadline, 1 s retry, against client-go defaults of 15/10/2 s), so a slow API server still restarts the leader-only workers. Consider the defaults. [Lease timings](../services/cmd/controlplane/main.go#L197) · [RunLeader](../services/internal/controlplane/leader.go#L13)
 
-### Medium: Paper heap is 80% of the container limit, which OOM-kills small templates
+### Fixed (after this run): Paper heap was 80% of the container limit, which OOM-killed small templates
+
+Fixed: operator (`HeapMB`) and agent now reserve max(256 MiB, 25%) for native memory (1024 MiB → 768 MiB heap, 704 MiB → 448 MiB).
+
 
 The operator passes `-Xmx` at 80% of `memoryMB` and the agent repeats the calculation. At `memoryMB: 704` (563 MiB heap) every lobby was `OOMKilled` right after `[spark] Starting background profiler`, leaving about 140 MiB for metaspace, code cache, threads, spark and the Go agent in the same cgroup. At 896 MiB, Paper ran at 760–830 MB RSS. The base lobby (1024 MiB) has little margin. Suggested fix: reserve a fixed native budget, for example `heap = limit - max(256 MiB, 25%)`, and reject or warn on templates below about 896 MiB in `validateTemplate`. [Operator flags](../services/internal/operator/pod.go#L101) · [Agent heap](../services/internal/agent/paper.go#L72)
 
-### Medium: the Velocity image hard-codes online mode with no chart override
+### Fixed (after this run): the Velocity image hard-coded online mode with no chart override
+
+Fixed: chart value `proxy.onlineMode` (default true) sets `NEXUS_VELOCITY_ONLINE_MODE=false` for development; the entrypoint rewrites `online-mode`/`force-key-authentication` and logs a warning. `bot.sh` can use it instead of replacing the container command.
+
 
 `velocity.toml` sets `online-mode = true` and `force-key-authentication = true`, and the entrypoint copies it only when absent from the ephemeral working directory. No chart value enables a development or offline edge. Headless clients cannot join a local cluster without replacing the container command, as `bot.sh` does. Suggested fix: add an opt-in environment flag or a `proxy.config` ConfigMap mount for development, kept off in production values. [velocity.toml](../deploy/docker/velocity/velocity.toml#L5) · [Entrypoint](../deploy/docker/velocity/entrypoint.sh)
 
