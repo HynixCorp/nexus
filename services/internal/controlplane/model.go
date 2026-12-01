@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
 	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	"google.golang.org/protobuf/proto"
 	core "k8s.io/api/core/v1"
 )
 
@@ -31,24 +32,35 @@ var defaultPlans = map[string]planRecord{
 }
 
 type serverRecord struct {
-	Server          *v1.Server    `json:"server"`
-	BootTime        time.Duration `json:"boot_time,omitempty"`
-	WakeOnPing      bool          `json:"wake_on_ping,omitempty"`
-	LastPingWake    time.Time     `json:"last_ping_wake,omitempty"`
-	LastGuestWake   time.Time     `json:"last_guest_wake,omitempty"`
-	WakeRequestedAt time.Time     `json:"wake_requested_at,omitempty"`
-	SnapshotPrefix  string        `json:"snapshot_prefix,omitempty"`
-	Managed         bool          `json:"managed,omitempty"`
-	Deleting        bool          `json:"deleting,omitempty"`
-	KubeUID         string        `json:"kube_uid,omitempty"`
-	KubeVersion     string        `json:"kube_version,omitempty"`
+	Server          *v1.Server     `json:"server"`
+	BootTime        time.Duration  `json:"boot_time,omitempty"`
+	WakeOnPing      bool           `json:"wake_on_ping,omitempty"`
+	LastPingWake    time.Time      `json:"last_ping_wake,omitempty"`
+	LastGuestWake   time.Time      `json:"last_guest_wake,omitempty"`
+	WakeRequestedAt time.Time      `json:"wake_requested_at,omitempty"`
+	SnapshotPrefix  string         `json:"snapshot_prefix,omitempty"`
+	Managed         bool           `json:"managed,omitempty"`
+	Deleting        bool           `json:"deleting,omitempty"`
+	Retired         bool           `json:"retired,omitempty"`
+	OverQuota       bool           `json:"over_quota,omitempty"`
+	RequiredPlan    string         `json:"required_plan,omitempty"`
+	TemplateRegion  string         `json:"template_region,omitempty"`
+	SnapshotTarget  snapshotTarget `json:"snapshot_target,omitzero"`
+	KubeUID         string         `json:"kube_uid,omitempty"`
+	KubeVersion     string         `json:"kube_version,omitempty"`
 }
 
 type hostnameRecord struct {
-	Verified  bool   `json:"verified"`
-	Dedicated bool   `json:"dedicated,omitempty"`
-	Token     string `json:"token,omitempty"`
-	Target    string `json:"target,omitempty"`
+	Verified    bool      `json:"verified"`
+	Dedicated   bool      `json:"dedicated,omitempty"`
+	Token       string    `json:"token,omitempty"`
+	Target      string    `json:"target,omitempty"`
+	PlanBlocked bool      `json:"plan_blocked,omitempty"`
+	ClaimedAt   time.Time `json:"claimed_at,omitzero"`
+	LeaseUntil  time.Time `json:"lease_until,omitzero"`
+	VerifiedAt  time.Time `json:"verified_at,omitzero"`
+	CheckAfter  time.Time `json:"check_after,omitzero"`
+	Failures    int       `json:"failures,omitempty"`
 }
 
 type wakeRecord struct {
@@ -60,7 +72,7 @@ type wakeRecord struct {
 var encodedID = base32.NewEncoding("0123456789abcdefghjkmnpqrstvwxyz").WithPadding(base32.NoPadding)
 
 func newServerID() string {
-	var bits [5]byte
+	var bits [16]byte
 	rand.Read(bits[:])
 	return "srv-" + encodedID.EncodeToString(bits[:])
 }
@@ -114,7 +126,8 @@ func reserveSlug(tx transaction, playDomain, explicit, displayName, serverID str
 		if explicit != "" {
 			return "", rpcError(connect.CodeAlreadyExists, "slug is already in use")
 		}
-		candidate = strings.TrimRight(base[:min(54, len(base))], "-") + "-" + newServerID()[4:]
+		suffix := newServerID()[4:12]
+		candidate = strings.TrimRight(base[:min(63-len(suffix)-1, len(base))], "-") + "-" + suffix
 	}
 	return "", rpcError(connect.CodeAlreadyExists, "could not allocate a unique slug")
 }
@@ -187,6 +200,7 @@ func readServer(tx transaction, id string) (serverRecord, error) {
 }
 
 func hydrateServer(tx transaction, record serverRecord) (*v1.Server, error) {
+	record.Server = proto.CloneOf(record.Server)
 	members, err := scan[string](tx, serverMembers, record.Server.Id)
 	if err != nil {
 		return nil, err
@@ -201,10 +215,11 @@ func hydrateServer(tx transaction, record serverRecord) (*v1.Server, error) {
 	}
 	record.Server.Hostnames = make([]string, 0, len(domains))
 	for _, domain := range domains {
-		if domain.value.Verified {
+		if domain.value.routable() {
 			record.Server.Hostnames = append(record.Server.Hostnames, domain.id)
 		}
 	}
+	projectOverQuota(record.Server, record.OverQuota)
 	return record.Server, nil
 }
 
@@ -215,13 +230,22 @@ func ownedCount(tx transaction, owner string) (int32, error) {
 	}
 	var count int32
 	for _, row := range records {
-		if row.value.Deleting || row.value.Server.Phase == v1.ServerPhase_SERVER_PHASE_TERMINATED {
+		if !chargesSlot(row.value) {
 			continue
 		}
 		count++
 	}
 	return count, nil
 }
+
+func chargesSlot(record serverRecord) bool {
+	if record.Deleting {
+		return !record.Retired
+	}
+	return record.Server.Phase != terminated
+}
+
+func (r hostnameRecord) routable() bool { return r.Verified && !r.PlanBlocked }
 
 func playerPlan(tx transaction, player string) (string, planRecord, error) {
 	profile, _, err := get[*v1.PlayerProfile](tx, players, player)
@@ -254,4 +278,14 @@ func allowsGuestWake(server *v1.Server, player string) bool {
 	visibility := server.Visibility
 	return player != "" && (visibility == v1.Visibility_VISIBILITY_PUBLIC ||
 		visibility == v1.Visibility_VISIBILITY_UNLISTED) && server.Settings["wakeOnJoin"] != "false"
+}
+
+func publicServer(server *v1.Server) *v1.Server {
+	return &v1.Server{
+		Id: server.Id, Slug: server.Slug, DisplayName: server.DisplayName,
+		Description: server.Description, Kind: server.Kind, GameType: server.GameType,
+		Visibility: server.Visibility, Hostnames: server.Hostnames, Phase: server.Phase,
+		GameState: server.GameState, Region: server.Region,
+		OnlinePlayers: server.OnlinePlayers, MaxPlayers: server.MaxPlayers,
+	}
 }

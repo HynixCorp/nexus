@@ -353,6 +353,9 @@ func (s *Service) UpdateServer(ctx context.Context, req *connect.Request[v1.Upda
 	scoped := scopedPersistent(identity(ctx))
 	membershipChange := len(msg.AddMemberUuids)+len(msg.RemoveMemberUuids)+
 		len(msg.AddAdminMemberUuids)+len(msg.RemoveAdminMemberUuids) != 0
+	if membershipChange && !trustedRosterActor(ctx) {
+		return nil, rpcError(connect.CodePermissionDenied, "membership changes require a trusted player session")
+	}
 	if scoped && (msg.DisplayName != nil || msg.Description != nil || len(msg.Settings) != 0) {
 		return nil, rpcError(connect.CodePermissionDenied, "that field cannot be updated from the server")
 	}
@@ -384,8 +387,11 @@ func (s *Service) UpdateServer(ctx context.Context, req *connect.Request[v1.Upda
 			return err
 		}
 		v := record.Server
+		if scoped && !s.worldActor(v, player) {
+			return rpcError(connect.CodePermissionDenied, "a current owner or administrator session on this world is required")
+		}
 		if err := authorizeServer(ctx, v, player, false); err != nil &&
-			!(scoped && !membershipChange && isPersistentAdmin(v, player)) {
+			!(scoped && isPersistentAdmin(v, player)) {
 			return err
 		}
 		if msg.DisplayName != nil {
@@ -491,6 +497,12 @@ func isPersistentAdmin(server *v1.Server, player string) bool {
 	return server.Kind == v1.ServerKind_SERVER_KIND_PERSISTENT && slices.Contains(server.AdminMemberUuids, player)
 }
 
+func (s *Service) worldActor(server *v1.Server, player string) bool {
+	return server.Kind == v1.ServerKind_SERVER_KIND_PERSISTENT && player != "" &&
+		(server.OwnerUuid == player || isPersistentAdmin(server, player)) &&
+		s.bus != nil && s.bus.PlayerServer(player) == server.Id
+}
+
 // StartServer requests a running instance. Owners and members can start their server.
 func (s *Service) StartServer(ctx context.Context, req *connect.Request[v1.StartServerRequest]) (*connect.Response[v1.StartServerResponse], error) {
 	server, err := s.changeState(ctx, req.Msg.Id, req.Msg.ActorUuid, true)
@@ -524,11 +536,16 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 		if err != nil {
 			return err
 		}
-		scopedAdminStop := !start && scopedPersistent(identity(ctx)) && isPersistentAdmin(response, player)
+		scoped := scopedPersistent(identity(ctx))
+		if scoped && (start || !s.worldActor(response, player)) {
+			return rpcError(connect.CodePermissionDenied, "a current owner or administrator session on this world is required")
+		}
+		scopedAdminStop := scoped && isPersistentAdmin(response, player)
 		if err := authorizeServer(ctx, response, player, start); err != nil && !scopedAdminStop {
 			if !start || !allowsGuestWake(response, player) {
 				return err
 			}
+			response = publicServer(response)
 			switch response.Phase {
 			case hibernated:
 				now := s.now()

@@ -23,6 +23,7 @@ import (
 // Config configures the namespace, routing and time limits used by the service.
 type Config struct {
 	Namespace       string
+	PaperModeration bool
 	PlayDomain      string
 	PingCooldown    time.Duration
 	DefaultBootTime time.Duration
@@ -60,6 +61,9 @@ type Service struct {
 	hostCache      *hostCache
 	credentials    *serverCredentials
 	browserAuth    bool
+	regionPlans    map[string]string
+	snapshotTarget snapshotTarget
+	purgeSnapshots snapshotPurgeFunc
 	operationLocks [64]chan struct{}
 }
 
@@ -102,18 +106,21 @@ func init() { prometheus.MustRegister(rpcCalls, rpcDuration) }
 // The outer HTTP handler must install the webauth middleware before serving traffic.
 func (s *Service) EnableBrowserAuth() { s.browserAuth = true }
 
-// GuardAuxiliaryRPC applies workload token restrictions to separately authenticated handlers.
-func (s *Service) GuardAuxiliaryRPC(publicKey ed25519.PublicKey, next http.Handler) http.Handler {
+// GuardModerationRPC binds backend enforcement calls to the current workload.
+func (s *Service) GuardModerationRPC(publicKey ed25519.PublicKey, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token := strings.Fields(r.Header.Get("Authorization"))
 		if len(token) == 2 && strings.EqualFold(token[0], "Bearer") {
 			claims, err := platform.VerifyToken(publicKey, token[1], s.now())
-			if err == nil && claims.ServerUID != "" {
-				if !s.isCurrentServerCredential(r.Context(), claims) {
+			if err == nil && (claims.Role == "server" || claims.Role == "lobby" || claims.ServerUID != "") {
+				if claims.ServerUID == "" || !s.isCurrentServerCredential(r.Context(), claims) {
 					http.Error(w, "service credential has no active MinecraftServer", http.StatusUnauthorized)
 					return
 				}
-				if scopedPersistent(claims) {
+				switch r.URL.Path {
+				case nexusv1connect.ModerationServiceGetActivePunishmentsProcedure,
+					nexusv1connect.ModerationServiceCreateReportProcedure:
+				default:
 					http.Error(w, "service role cannot perform this action", http.StatusForbidden)
 					return
 				}
@@ -288,4 +295,13 @@ func actor(ctx context.Context, raw string) (string, error) {
 		return optionalPlayerID(raw)
 	}
 	return playerID(raw)
+}
+
+func trustedRosterActor(ctx context.Context) bool {
+	switch identity(ctx).Role {
+	case "admin", "proxy", "lobby", "player":
+		return true
+	default:
+		return false
+	}
 }

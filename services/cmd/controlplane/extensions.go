@@ -100,8 +100,8 @@ func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Se
 func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced func() bool, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", service.Handler(key, synced))
-	path, handler := moderation.NewHandler(ext.moderation, key, log)
-	mux.Handle(path, service.GuardAuxiliaryRPC(key, handler))
+	path, handler := moderation.NewHandler(ext.moderation, key, log, service)
+	mux.Handle(path, service.GuardModerationRPC(key, handler))
 	if ext.auth == nil {
 		return mux
 	}
