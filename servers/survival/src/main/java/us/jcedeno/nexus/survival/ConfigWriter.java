@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -38,5 +39,19 @@ final class ConfigWriter {
         });
     }
 
-    void close() { worker.shutdown(); }
+    /**
+     * Stops accepting writes and waits briefly for queued snapshots, so a settings change made just before
+     * shutdown is persisted before the agent snapshots {@code /data}.
+     */
+    void close() {
+        worker.shutdown();
+        try {
+            if (!worker.awaitTermination(5, TimeUnit.SECONDS)) {
+                logger.warning("Survival settings writer did not finish within 5s; the latest change may be lost");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            logger.warning("Interrupted while flushing survival settings");
+        }
+    }
 }
