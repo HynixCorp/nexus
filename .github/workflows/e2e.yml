@@ -10,11 +10,7 @@ permissions:
 jobs:
   multiplayer:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
-    strategy:
-      fail-fast: false
-      matrix:
-        scenario: [lobby, proxy, fightclub, meetup, hungergames, skywars, uhc]
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,20 +21,16 @@ jobs:
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/setup-go@v7
-        if: matrix.scenario == 'proxy'
         with:
           go-version-file: services/go.mod
           cache-dependency-path: services/go.sum
       - name: Install local JetStream broker
-        if: matrix.scenario == 'proxy'
         run: go install github.com/nats-io/nats-server/v2@v2.12.4
-      - name: Run multiplayer scenario
-        env:
-          SCENARIO: ${{ matrix.scenario }}
-        run: python3 tools/bots/local.py "$SCENARIO"
+      - name: Run serial release smoke
+        run: tools/bots/release-smoke.sh
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: e2e-${{ matrix.scenario }}
+          name: e2e
           path: tools/bots/build/reports/e2e/
           if-no-files-found: warn
