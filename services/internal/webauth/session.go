@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -191,6 +192,8 @@ func BrowserClaims(ctx context.Context, req connect.AnyRequest) (claims platform
 		msg.Uuid = player
 	case *v1.GetStatsRequest:
 		msg.Uuid = player
+	case *v1.SetPlayerRolesRequest, *v1.ListStaffRequest:
+		// The control plane authorizes these against the session's own admin role.
 	default:
 		return claims, true, denied
 	}
@@ -199,7 +202,9 @@ func BrowserClaims(ctx context.Context, req connect.AnyRequest) (claims platform
 
 // FilterBrowserResponse removes internal routes and private metadata from browser
 // responses. The control plane invokes this only after BrowserClaims handles a call.
+// Pending custom-domain claims are kept only for the server's owner and admins.
 func FilterBrowserResponse(req connect.AnyRequest, response connect.AnyResponse) {
+	player := browserActor(req.Any())
 	switch msg := response.Any().(type) {
 	case *v1.ListServersResponse:
 		list, ok := req.Any().(*v1.ListServersRequest)
@@ -210,38 +215,66 @@ func FilterBrowserResponse(req connect.AnyRequest, response connect.AnyResponse)
 			if list.PublicOnly {
 				msg.Servers[i] = publicServer(server)
 			} else {
-				msg.Servers[i] = withoutPodAddress(server)
+				msg.Servers[i] = privateServer(server, player)
 			}
 		}
 	case *v1.CreateServerResponse:
-		msg.Server = withoutPodAddress(msg.Server)
+		msg.Server = privateServer(msg.Server, player)
 	case *v1.UpdateServerResponse:
-		msg.Server = withoutPodAddress(msg.Server)
+		msg.Server = privateServer(msg.Server, player)
 	case *v1.StartServerResponse:
-		msg.Server = withoutPodAddress(msg.Server)
+		msg.Server = privateServer(msg.Server, player)
 	case *v1.StopServerResponse:
-		msg.Server = withoutPodAddress(msg.Server)
+		msg.Server = privateServer(msg.Server, player)
 	}
 }
 
-func withoutPodAddress(server *v1.Server) *v1.Server {
-	if server == nil || server.Address == nil {
+// browserActor returns the session player that BrowserClaims wrote into the request.
+func browserActor(request any) string {
+	switch msg := request.(type) {
+	case *v1.ListServersRequest:
+		return msg.OwnerUuid
+	case interface{ GetActorUuid() string }:
+		return msg.GetActorUuid()
+	}
+	return ""
+}
+
+// privateServer removes the pod address and, unless the player manages the
+// server, its pending custom-domain claims.
+func privateServer(server *v1.Server, player string) *v1.Server {
+	if server == nil {
+		return nil
+	}
+	manages := player != "" && (server.OwnerUuid == player || slices.Contains(server.AdminMemberUuids, player))
+	if server.Address == nil && (manages || len(server.PendingDomains) == 0) {
 		return server
 	}
 	clean := proto.CloneOf(server)
 	clean.Address = nil
+	if !manages {
+		clean.PendingDomains = nil
+	}
 	return clean
 }
+
+// overQuotaTag marks a server paused by its owner's plan. It is the only tag
+// public projections keep, so directories can explain why a world is asleep.
+const overQuotaTag = "over-quota"
 
 func publicServer(server *v1.Server) *v1.Server {
 	if server == nil {
 		return nil
 	}
-	return &v1.Server{
+	public := &v1.Server{
 		Id: server.Id, Slug: server.Slug, DisplayName: server.DisplayName,
 		Description: server.Description, Kind: server.Kind, GameType: server.GameType,
 		Visibility: server.Visibility, Hostnames: server.Hostnames, Phase: server.Phase,
 		GameState: server.GameState, Region: server.Region,
 		OnlinePlayers: server.OnlinePlayers, MaxPlayers: server.MaxPlayers,
 	}
+	if slices.Contains(server.Tags, overQuotaTag) {
+		public.Tags = []string{overQuotaTag}
+	}
+	return public
 }
