@@ -278,7 +278,7 @@ func TestAnonymousClientIsolation(t *testing.T) {
 	s, _ := testService(t, "http://unused.invalid")
 	now := time.Now()
 	s.now = func() time.Time { return now }
-	s.trustedProxies = []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
+	s.proxies = &proxySet{static: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}}
 	client := authClient(t, s)
 	start := func(ip, agent string) error {
 		req := connect.NewRequest(&v1.BeginMicrosoftLoginRequest{})
@@ -314,7 +314,7 @@ func TestAnonymousClientIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	header := http.Header{"X-Forwarded-For": []string{"192.0.2.2"}}
-	if ip := s.clientIP("192.0.2.1:9999", header); ip != "192.0.2.1" {
+	if ip := s.clientIP("192.0.2.1:9999", header); ip.String() != "192.0.2.1" {
 		t.Fatalf("untrusted forwarding accepted: %s", ip)
 	}
 }

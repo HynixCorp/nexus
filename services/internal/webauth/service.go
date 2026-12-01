@@ -10,13 +10,14 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
@@ -37,8 +38,12 @@ var playerName = regexp.MustCompile(`^[A-Za-z0-9_]{1,16}$`)
 
 // Config configures browser origin, JWT signing, upstreams and challenge storage.
 type Config struct {
-	// TrustedProxyCIDRs lists reverse proxies that append or replace X-Forwarded-For.
+	// TrustedProxyCIDRs lists, comma-separated, the reverse proxies that append
+	// or replace X-Forwarded-For: CIDRs, IP addresses, or DNS names (such as a
+	// headless Service selecting exactly the proxy pods) re-resolved every 30s.
 	TrustedProxyCIDRs string
+	// Logger receives configuration warnings; nil uses slog.Default.
+	Logger *slog.Logger
 	// ValidateLinkIssuer checks the backing workload for scoped lobby tokens.
 	ValidateLinkIssuer                       func(context.Context, platform.Claims) bool
 	Origin                                   string
@@ -62,13 +67,15 @@ func ConfigFromEnv(signingKey ed25519.PrivateKey, serviceKey ed25519.PublicKey, 
 
 // Service serves web authentication and exposes player sessions to the control plane.
 type Service struct {
-	trustedProxies []netip.Prefix
-	config         Config
-	publicKey      ed25519.PublicKey
-	client         *http.Client
-	endpoints      Endpoints
-	secure         bool
-	now            func() time.Time
+	proxies       *proxySet
+	forwardWarned atomic.Int64
+	log           *slog.Logger
+	config        Config
+	publicKey     ed25519.PublicKey
+	client        *http.Client
+	endpoints     Endpoints
+	secure        bool
+	now           func() time.Time
 }
 
 // New validates the auth configuration and creates a service.
@@ -94,17 +101,19 @@ func New(config Config) (*Service, error) {
 		client = *config.HTTPClient
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	var proxies []netip.Prefix
-	if config.TrustedProxyCIDRs != "" {
-		for _, cidr := range strings.Split(config.TrustedProxyCIDRs, ",") {
-			prefix, err := netip.ParsePrefix(strings.TrimSpace(cidr))
-			if err != nil {
-				return nil, errors.New("invalid NEXUS_WEB_TRUSTED_PROXY_CIDRS prefix")
-			}
-			proxies = append(proxies, prefix)
-		}
+	log := config.Logger
+	if log == nil {
+		log = slog.Default()
 	}
-	return &Service{trustedProxies: proxies,
+	proxies, err := parseProxies(config.TrustedProxyCIDRs, systemResolver, log)
+	if err != nil {
+		return nil, err
+	}
+	if len(proxies.hosts) > 0 {
+		proxies.refreshing = true
+		proxies.refresh(time.Now())
+	}
+	return &Service{proxies: proxies, log: log,
 		config: config, publicKey: config.SigningKey.Public().(ed25519.PublicKey),
 		client: &client, endpoints: config.Endpoints.withDefaults(), secure: secure, now: time.Now,
 	}, nil
@@ -301,61 +310,6 @@ func (s *Service) ResolveMinecraftPlayer(ctx context.Context, req *connect.Reque
 		return nil, rpcError(connect.CodeUnavailable, "Minecraft player lookup is unavailable")
 	}
 	return connect.NewResponse(&v1.ResolveMinecraftPlayerResponse{Player: player}), nil
-}
-
-// clientIP walks only through trusted proxy hops, starting with the TCP peer.
-func (s *Service) clientIP(peer string, headers http.Header) string {
-	host, _, err := net.SplitHostPort(peer)
-	if err != nil {
-		host = peer
-	}
-	ip, err := netip.ParseAddr(host)
-	if err != nil {
-		return "unknown"
-	}
-	hops := strings.Split(strings.Join(headers.Values("X-Forwarded-For"), ","), ",")
-	for i := len(hops) - 1; i >= 0; i-- {
-		if !s.trusted(ip.Unmap()) {
-			break
-		}
-		next, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
-		if err != nil {
-			break
-		}
-		ip = next
-	}
-	return ip.Unmap().String()
-}
-
-func (s *Service) trusted(ip netip.Addr) bool {
-	for _, prefix := range s.trustedProxies {
-		if prefix.Contains(ip) {
-			return true
-		}
-	}
-	return false
-}
-
-func (s *Service) clientLimit(ctx context.Context, action, peer string, headers http.Header) error {
-	ip := s.clientIP(peer, headers)
-	take := func(scope, identity string, burst int) error {
-		key := s.proofKey("bucket:"+action+":"+scope+":", identity)
-		ok, err := s.config.Store.AllowToken(ctx, key, s.now(), time.Minute/time.Duration(burst), burst)
-		if err != nil {
-			return storageError()
-		}
-		if !ok {
-			return rpcError(connect.CodeResourceExhausted, "too many attempts, please wait before retrying")
-		}
-		return nil
-	}
-	if err := take("ip", ip, 12); err != nil {
-		return err
-	}
-	if agent := headers.Get("User-Agent"); agent != "" {
-		return take("browser", ip+"|"+agent, 8)
-	}
-	return nil
 }
 
 func (s *Service) limit(ctx context.Context, key string, window time.Duration, max int) error {

@@ -27,6 +27,17 @@ authorized by the control plane.
 {{- end }}
 
 
+{{- if and .Values.auth.web.origin (not (include "nexus.webTrustedProxies" .)) }}
+
+WARNING: auth.web.origin is set but auth.web.trustedProxyCIDRs and
+auth.web.trustedProxyPodSelector are empty. Behind an ingress or the dashboard
+nginx every browser then shares one sign-in rate-limit bucket, and one client can
+block sign-in and /link for everyone. List each proxy hop (or select the
+dashboard pods); never trust the whole pod CIDR, since any pod in a trusted range
+can forge X-Forwarded-For. The control plane logs a warning and counts
+nexus_web_untrusted_forwarded_requests_total while this is misconfigured.
+{{- end }}
+
 {{- if and (not .Values.minio.enabled) (eq .Values.s3.snapshotIssuer "shared") }}
 
 WARNING: s3.snapshotIssuer=shared exposes the same writer key to every snapshot

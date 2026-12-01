@@ -1,0 +1,35 @@
+{{- /*
+Trusted reverse proxies for the web API (NEXUS_WEB_TRUSTED_PROXY_CIDRS): the
+configured entries plus, when auth.web.trustedProxyPodSelector is set, the DNS
+name of a headless Service that selects exactly the dashboard nginx pods.
+*/ -}}
+{{- define "nexus.webTrustedProxies" -}}
+{{- $web := .Values.auth.web }}
+{{- $entries := list }}
+{{- range $web.trustedProxyCIDRs | default list }}
+{{- $entries = append $entries (toString . | trim) }}
+{{- end }}
+{{- if $web.trustedProxyPodSelector }}
+{{- $entries = append $entries (printf "%s-web-proxies.%s.svc" (include "nexus.fullname" .) .Release.Namespace) }}
+{{- end }}
+{{- join "," $entries }}
+{{- end -}}
+{{- if and .Values.auth.web.origin .Values.auth.web.trustedProxyPodSelector }}
+---
+# Headless Service used only for DNS: the control plane trusts X-Forwarded-For
+# from the pods it selects. Not-ready pods stay listed so draining requests keep
+# their client address.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "nexus.fullname" . }}-web-proxies
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web-proxies
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:{{ toYaml .Values.auth.web.trustedProxyPodSelector | nindent 4 }}
+  ports:
+    - {name: http, port: 8080, targetPort: 8080}
+{{- end }}

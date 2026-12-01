@@ -101,6 +101,9 @@ spec:
             {{- with $.Values.auth.web.origin }}
             - {name: NEXUS_WEB_ORIGIN, value: {{ . | quote }}}
             - {name: NEXUS_WEB_JWT_PRIVATE_KEY_FILE, value: /var/run/nexus/web-signing/key.pem}
+            {{- with include "nexus.webTrustedProxies" $ }}
+            - {name: NEXUS_WEB_TRUSTED_PROXY_CIDRS, value: {{ . | quote }}}
+            {{- end }}
             {{- end }}
             {{- $issuer := ternary "minio" $.Values.s3.snapshotIssuer $.Values.minio.enabled }}
             - {name: NEXUS_SNAPSHOT_ISSUER, value: {{ $issuer | quote }}}
