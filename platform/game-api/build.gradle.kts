@@ -10,7 +10,5 @@ dependencies {
     compileOnly(project(":platform:paper-core"))
     compileOnly(project(":platform:client"))
     compileOnly(project(":platform:protocol"))
-    testImplementation(libs.paper.api)
-    testImplementation(libs.mockbukkit)
-    testImplementation(project(":platform:paper-core"))
+    testImplementation(project(":platform:testing"))
 }

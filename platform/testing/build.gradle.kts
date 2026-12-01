@@ -13,6 +13,7 @@ dependencies {
     api(libs.junit.jupiter)
     api(libs.assertj)
     api(libs.mockito)
+    api(project(":platform:game-api"))
     api(project(":platform:paper-core"))
     api(project(":platform:client"))
     api(project(":platform:protocol"))
