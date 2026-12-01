@@ -6,6 +6,8 @@ operator:
   resources:
     requests: {cpu: 50m, memory: 64Mi}
 proxy:
+  env:
+    - {name: JDK_JAVA_OPTIONS, value: "-XX:ActiveProcessorCount=2"}
   resources:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {memory: 384Mi}
@@ -17,14 +19,21 @@ minio:
   storage: {size: 2Gi}
 serverTemplates:
   lobby:
-    spec: {memoryMB: 768}
+    spec:
+      memoryMB: 768
+      jvmFlags: ["-XX:ActiveProcessorCount=2"]
   fightclub:
-    spec: {memoryMB: 768}
+    spec:
+      memoryMB: 768
+      jvmFlags: ["-XX:ActiveProcessorCount=2"]
   survival-vanilla:
     spec:
       memoryMB: 1024
+      jvmFlags: ["-XX:ActiveProcessorCount=2"]
       lifecycle: {idleTimeoutSeconds: 120, wakeOnPing: true}
       persistence: {backupIntervalSeconds: 0}
+      options:
+        - {key: wakeOnJoin, displayName: Wake on player join, type: bool, defaultValue: "true"}
 serverFleets:
   lobby:
     spec: {maxReplicas: 2, scaleDownDelaySeconds: 15}

@@ -22,6 +22,14 @@ for component in "${components[@]}"; do
     docker image rm "$image"
   fi
 done
+if [[ -s "$state/superseded-image-ids" ]]; then
+  while IFS= read -r image; do
+    [[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]] || die "Unexpected image ID in E2E state."
+    if [[ "$(docker image inspect --format '{{len .RepoTags}}' "$image" 2>/dev/null)" == 0 ]]; then
+      docker image rm "$image"
+    fi
+  done <"$state/superseded-image-ids"
+fi
 # State contains the kubeconfig and fixture credentials. Keep only diagnostic artifacts.
 rm -r "$state"
 df -h ~

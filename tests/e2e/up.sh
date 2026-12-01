@@ -28,15 +28,17 @@ exec > >(tee "$artifacts/up.log") 2>&1
 trap 'result=$?; if (( result != 0 )); then diagnostics; fi' EXIT
 
 check_disk
-(cd services && go build -o "$state/nexusctl" ./cmd/nexusctl)
 if [[ $# == 0 ]]; then
-  ./gradlew --no-daemon --no-configuration-cache --max-workers=2 --console=plain pluginJars
+  (cd services && go build -o "$state/nexusctl" ./cmd/nexusctl)
+  # The runtime images copy plugin modes from the assembled jars.
+  (umask 022; ./gradlew --no-daemon --no-configuration-cache --max-workers=2 --console=plain pluginJars)
 
   # Scope the BuildKit container and its cache to this run.
   if ! docker buildx inspect "nexus-$tag" >/dev/null 2>&1; then
     docker buildx create --name "nexus-$tag" --driver docker-container >/dev/null
   fi
 fi
+[[ -x "$state/nexusctl" ]] || die "Missing E2E CLI. Run up.sh without --reuse-images."
 build_image() {
   check_disk
   docker buildx build --builder "nexus-$tag" --load --platform linux/arm64 "$@"
@@ -62,11 +64,14 @@ for component in "${components[@]}"; do
 done
 
 check_disk
-if ! cluster_exists; then
+if cluster_exists; then
+  k3d cluster start "$cluster" --wait --timeout 3m
+else
   k3d cluster create --config "$e2e/k3d.yaml" --runtime-label "nexus.e2e.owner=$tag@server:0" \
     ${cluster_args[@]+"${cluster_args[@]}"} --wait --timeout 3m
 fi
-k3d kubeconfig get "$cluster" >"$KUBECONFIG"
+k3d kubeconfig get "$cluster" >"$KUBECONFIG.tmp"
+mv "$KUBECONFIG.tmp" "$KUBECONFIG"
 kubectl wait --for=condition=Ready node --all --timeout=120s
 check_disk
 k3d image import --cluster "$cluster" "${images[@]}"

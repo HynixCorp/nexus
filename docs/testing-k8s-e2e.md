@@ -32,3 +32,11 @@ Each scenario prints PASS or FAIL. The runner attempts the fleet check even if s
 ### Docker automatic bridge allocation can fail on a shared workstation
 
 On this host, `k3d cluster create --config tests/e2e/k3d.yaml` failed during network preparation with `all predefined address pools have been fully subnetted`. Docker already had bridges in every subnet of its automatic pool. Choosing an unused subnet with `NEXUS_E2E_SUBNET` allowed k3d to create a new bridge and start the fixture. This is a Docker host constraint. The E2E script exposes the subnet override so a retry can reuse the built images.
+
+### Helm 4 rejected the survival template option
+
+With the base chart and development values, `helm upgrade --install` created several workloads but exited 1 with `ServerTemplate ... .spec.options[0].label: field not declared in schema`. The Go type and established CRD require `displayName`. The E2E values use that name for the Wake on player join option. Change the base chart to match and add a server-side dry-run chart check with the CRDs installed. [Chart values](../deploy/helm/nexus/values.yaml) · [ServerTemplate type](../services/api/v1alpha1/servertemplate_types.go)
+
+### Root-owned private build artifacts prevent plugin loading
+
+Run the jar aggregator with `umask 077` as used by the local bootstrap, then build the two runtime images from those artifacts. Inside the resulting pods, the Velocity plugin and the Paper plugins were owned by root with mode `0600`, while the images ran as UID 1000. Velocity reported `java.nio.file.AccessDeniedException: plugins/nexus-proxy.jar` and still passed its TCP readiness probe. The E2E bootstrap now applies a public umask only to jar assembly. Normalize plugin modes when copying them into the final images and add a runtime-user readability check to the image smoke tests. [Local bootstrap](../deploy/local/up.sh) · [Paper Dockerfile](../deploy/docker/paper-runtime/Dockerfile) · [Velocity Dockerfile](../deploy/docker/velocity/Dockerfile)
