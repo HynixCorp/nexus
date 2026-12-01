@@ -115,6 +115,9 @@ func TestHibernateWake(t *testing.T) {
 	editServer(t, c, key, func(s *api.MinecraftServer) { s.Annotations[api.AnnotationLastSnapshot] = `{"key":"periodic"}` })
 	r = &ServerReconciler{Client: c, PodConfig: testConfig, Now: func() time.Time { return now }}
 	now = now.Add(drainInterval)
+	editServer(t, c, key, func(s *api.MinecraftServer) {
+		s.Annotations[api.AnnotationDrainAck] = draining.Annotations[api.AnnotationRetirementID]
+	})
 	step(t, r, key) // start the final save
 	current := &api.MinecraftServer{}
 	fetch(t, c, key, current)

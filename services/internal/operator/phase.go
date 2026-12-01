@@ -129,7 +129,7 @@ func setCondition(cs *[]metav1.Condition, kind string, value bool, reason, msg s
 	meta.SetStatusCondition(cs, metav1.Condition{Type: kind, Status: b, Reason: reason, Message: msg, ObservedGeneration: gen, LastTransitionTime: *timestamp(now)})
 }
 
-func runPolicy(p *core.Pod, st api.MinecraftServerStatus, now time.Time) (due bool, next time.Duration) {
+func runPolicy(p *core.Pod, st api.MinecraftServerStatus, now time.Time, lifetimeWaitForEmpty bool) (due bool, next time.Duration, requiresEmpty bool) {
 	if p == nil || len(p.Spec.Containers) == 0 {
 		return
 	}
@@ -144,8 +144,9 @@ func runPolicy(p *core.Pod, st api.MinecraftServerStatus, now time.Time) (due bo
 		}
 	}
 	var deadline time.Time
-	if life > 0 && st.StartedTime != nil {
+	if life > 0 && st.StartedTime != nil && (!lifetimeWaitForEmpty || st.Players == 0) {
 		deadline = st.StartedTime.Add(life)
+		requiresEmpty = lifetimeWaitForEmpty
 	}
 	kind := api.ServerKind(p.Labels[api.LabelKind])
 	if idle > 0 && (kind == api.KindPersistent || kind == api.KindCustomGame) && st.ReadyTime != nil && st.Players == 0 {
@@ -156,10 +157,11 @@ func runPolicy(p *core.Pod, st api.MinecraftServerStatus, now time.Time) (due bo
 		d := last.Add(idle)
 		if deadline.IsZero() || d.Before(deadline) {
 			deadline = d
+			requiresEmpty = true
 		}
 	}
 	if deadline.IsZero() {
 		return
 	}
-	return !now.Before(deadline), deadline.Sub(now)
+	return !now.Before(deadline), deadline.Sub(now), requiresEmpty
 }

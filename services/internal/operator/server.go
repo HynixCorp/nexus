@@ -22,15 +22,17 @@ import (
 )
 
 const (
-	retirementKey     = domain + "retirement"
-	failureUID        = domain + "failed-pod"
-	failureCount      = domain + "failure-count"
-	retryTime         = domain + "retry-at"
-	drainInterval     = 5 * time.Second
-	terminalRetention = time.Minute
-	policyStop        = domain + "policy-stop"
-	stableInterval    = 5 * time.Minute
-	fleetScaleDown    = domain + "fleet-scale-down"
+	retirementKey        = domain + "retirement"
+	failureUID           = domain + "failed-pod"
+	failureCount         = domain + "failure-count"
+	retryTime            = domain + "retry-at"
+	drainInterval        = 5 * time.Second
+	terminalRetention    = time.Minute
+	policyStop           = domain + "policy-stop"
+	stableInterval       = 5 * time.Minute
+	lifetimeWaitForEmpty = domain + "lifetime-wait-for-empty"
+	hardLifetimeSuffix   = ":hard-lifetime"
+	fleetScaleDown       = domain + "fleet-scale-down"
 )
 
 // ServerReconciler owns MinecraftServer status, runtime pods and per-server agent identities.
@@ -155,8 +157,9 @@ func (x *serverRun) reconcile() (ctrl.Result, error) {
 			})
 		}
 	}
-	if s.Annotations[api.AnnotationSaveRequest] == "" && p != nil && p.DeletionTimestamp == nil && s.Annotations[policyStop] != "" && s.Annotations[policyStop] == string(s.Spec.Lifecycle.DesiredState) && s.Annotations[api.AnnotationShutdownRequested] != "true" {
-		if due, _ := runPolicy(p, x.status, x.now); !due {
+	if s.Annotations[api.AnnotationSaveRequest] == "" && p != nil && p.DeletionTimestamp == nil && s.Annotations[policyStop] != "" && strings.TrimSuffix(s.Annotations[policyStop], hardLifetimeSuffix) == string(s.Spec.Lifecycle.DesiredState) && s.Annotations[api.AnnotationShutdownRequested] != "true" {
+		due, _, _ := x.policy()
+		if !due || (x.policyRequiresEmpty() && x.status.Players > 0) {
 			return x.edit(func(s *api.MinecraftServer) {
 				s.Spec.Lifecycle.DesiredState = api.DesiredRunning
 				delete(s.Annotations, policyStop)
@@ -205,13 +208,19 @@ func (x *serverRun) reconcile() (ctrl.Result, error) {
 	if err := ensureAccess(x.ctx, x.Client, s); err != nil {
 		return ctrl.Result{}, err
 	}
-	due, next := runPolicy(p, x.status, x.now)
+	due, next, requiresEmpty := x.policy()
 	if due {
 		d := api.DesiredTerminated
 		if isSnapshot(p) {
 			d = api.DesiredHibernated
 		}
-		return x.edit(func(s *api.MinecraftServer) { s.Spec.Lifecycle.DesiredState = d; s.Annotations[policyStop] = string(d) })
+		return x.edit(func(s *api.MinecraftServer) {
+			s.Spec.Lifecycle.DesiredState = d
+			s.Annotations[policyStop] = string(d)
+			if !requiresEmpty {
+				s.Annotations[policyStop] += hardLifetimeSuffix
+			}
+		})
 	}
 	if s.Annotations[failureCount] != "" && podCondition(p, core.PodReady) && x.status.ReadyTime != nil {
 		stableIn := x.status.ReadyTime.Add(stableInterval).Sub(x.now)
@@ -225,6 +234,15 @@ func (x *serverRun) reconcile() (ctrl.Result, error) {
 		next = sooner(next, stableIn)
 	}
 	return x.reconcileRuntime(next)
+}
+
+func (x *serverRun) policy() (bool, time.Duration, bool) {
+	return runPolicy(x.pod, x.status, x.now, x.server.Annotations[lifetimeWaitForEmpty] == "true")
+}
+
+func (x *serverRun) policyRequiresEmpty() bool {
+	marker := x.server.Annotations[policyStop]
+	return marker != "" && (!strings.HasSuffix(marker, hardLifetimeSuffix) || x.server.Annotations[lifetimeWaitForEmpty] == "true")
 }
 
 func (x *serverRun) reconcileRuntime(next time.Duration) (ctrl.Result, error) {
@@ -389,7 +407,8 @@ func (x *serverRun) finishRetirement(r retirement) (ctrl.Result, error) {
 	if d := r.DeleteAfter.Sub(x.now); d > 0 && p.DeletionTimestamp == nil {
 		return x.report(api.PhaseDraining, "agent asked to drain", d)
 	}
-	if s.Annotations[fleetScaleDown] == "true" && (r.ID == "" || s.Annotations[api.AnnotationDrainAck] != r.ID || !x.empty()) {
+	requiresEmpty := s.Annotations[fleetScaleDown] == "true" || x.policyRequiresEmpty() || (r.Drift && s.Annotations[api.AnnotationForceUpdate] != "true")
+	if requiresEmpty && p.DeletionTimestamp == nil && s.Annotations[api.AnnotationSaveRequest] == "" && (r.ID == "" || s.Annotations[api.AnnotationDrainAck] != r.ID || !x.empty()) {
 		return x.report(api.PhaseDraining, "waiting for Paper to close admission and report zero players", drainInterval)
 	}
 	phase := api.PhaseStopping

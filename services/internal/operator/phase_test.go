@@ -59,7 +59,7 @@ func TestRunPolicy(t *testing.T) {
 				t.Fatal(err)
 			}
 			st := api.MinecraftServerStatus{ReadyTime: timestamp(now.Add(-2 * time.Minute)), StartedTime: timestamp(now.Add(-2 * time.Minute)), LastActivityTime: timestamp(now.Add(tc.activity)), Players: tc.players}
-			due, delay := runPolicy(p, st, now)
+			due, delay, _ := runPolicy(p, st, now, false)
 			if due != tc.due || delay != tc.delay {
 				t.Fatalf("got %v/%v", due, delay)
 			}
