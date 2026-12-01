@@ -14,6 +14,12 @@ metadata:
   labels:{{ include "nexus.labels" $ | nindent 4 }}
     app.kubernetes.io/component: {{ $name }}
 spec:
+  {{- if eq $name "controlplane" }}
+  {{- if gt (int $config.replicas) 1 }}
+  {{- fail "controlplane.replicas must be at most one while matchmaking state is in memory" }}
+  {{- end }}
+  strategy: {type: Recreate}
+  {{- end }}
   replicas: {{ $config.replicas }}
   selector:
     matchLabels:{{ $selector | nindent 6 }}
@@ -62,7 +68,7 @@ spec:
               valueFrom:
                 fieldRef: {fieldPath: metadata.namespace}
             {{- if eq $name "controlplane" }}
-            {{- include "nexus.natsEnv" $ | nindent 12 }}
+            {{- include "nexus.natsEnv" (dict "root" $ "role" "controlplane") | nindent 12 }}
             - name: NEXUS_NAMESPACE
               value: "$(POD_NAMESPACE)"
             - name: NEXUS_PLAY_DOMAIN
@@ -74,27 +80,43 @@ spec:
                   key: {{ $.Values.postgres.dsnSecret.key | quote }}
             - name: NEXUS_JWT_PRIVATE_KEY_FILE
               value: /var/run/nexus/signing/key.pem
-            {{- else if eq $name "operator" }}
-            {{- if and (not $.Values.nats.enabled) $.Values.nats.existingSecret.name }}
-            - name: NEXUS_NATS_SECRET
-              value: {{ $.Values.nats.existingSecret.name | quote }}
-            - name: NEXUS_NATS_SECRET_KEY
-              value: {{ $.Values.nats.existingSecret.key | quote }}
-            {{- else }}
-            {{- include "nexus.natsEnv" $ | nindent 12 }}
+            {{- $issuer := ternary "minio" $.Values.s3.snapshotIssuer $.Values.minio.enabled }}
+            - {name: NEXUS_SNAPSHOT_ISSUER, value: {{ $issuer | quote }}}
+            - {name: NEXUS_S3_ENDPOINT, value: {{ include "nexus.s3Endpoint" $ | quote }}}
+            - {name: NEXUS_S3_BUCKET, value: {{ $.Values.s3.bucket | quote }}}
+            {{- if eq $issuer "b2" }}
+            - {name: NEXUS_B2_BUCKET_ID, value: {{ required "s3.b2.bucketID is required for the B2 issuer" $.Values.s3.b2.bucketID | quote }}}
             {{- end }}
-            - name: NEXUS_NAMESPACE
-              value: "$(POD_NAMESPACE)"
-            - name: NEXUS_CONTROLPLANE_URL
-              value: {{ include "nexus.controlplaneURL" $ | quote }}
-            - name: NEXUS_RUNTIME_SECRET
-              value: {{ include "nexus.runtimeSecret" $ | quote }}
-            - name: NEXUS_S3_ENDPOINT
-              value: {{ include "nexus.s3Endpoint" $ | quote }}
-            - name: NEXUS_S3_BUCKET
-              value: {{ $.Values.s3.bucket | quote }}
-            - name: NEXUS_S3_REGION
-              value: {{ $.Values.s3.region | quote }}
+            {{- if ne $issuer "disabled" }}
+            {{- $issuerRole := index (dict "minio" "MINIO_ADMIN" "shared" "SNAPSHOT_WRITER" "b2" "B2_ADMIN") $issuer }}
+            {{- $issuerSecret := index (dict "minio" $.Values.minio.adminSecret "shared" $.Values.s3.snapshotWriterSecret "b2" $.Values.s3.b2.adminSecret) $issuer }}
+            {{- range $key := list "ACCESS_KEY_ID" "SECRET_ACCESS_KEY" }}
+            - name: NEXUS_{{ $issuerRole }}_{{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "set the selected snapshot issuer's Secret" $issuerSecret | quote }}
+                  key: AWS_{{ $key }}
+            {{- end }}
+            {{- end }}
+            {{- else if eq $name "operator" }}
+            - {name: NEXUS_NATS_SECRET, value: {{ include "nexus.natsSecret" (dict "root" $ "role" "agent") | quote }}}
+            - {name: NEXUS_LOBBY_NATS_SECRET, value: {{ include "nexus.natsSecret" (dict "root" $ "role" "lobby") | quote }}}
+            - {name: NEXUS_CREDENTIAL_WAIT, value: {{ $config.credentialWait | quote }}}
+            - {name: NEXUS_NAMESPACE, value: "$(POD_NAMESPACE)"}
+            - {name: NEXUS_CONTROLPLANE_URL, value: {{ include "nexus.controlplaneURL" $ | quote }}}
+            - {name: NEXUS_RUNTIME_SECRET, value: {{ include "nexus.runtimeSecret" $ | quote }}}
+            - {name: NEXUS_TEMPLATE_READER_SECRET, value: {{ $.Values.s3.templateReaderSecret | quote }}}
+            - {name: NEXUS_S3_ENDPOINT, value: {{ include "nexus.s3Endpoint" $ | quote }}}
+            - {name: NEXUS_S3_BUCKET, value: {{ $.Values.s3.bucket | quote }}}
+            - {name: NEXUS_S3_REGION, value: {{ $.Values.s3.region | quote }}}
+            {{- range $key := list "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.s3.snapshotReaderSecret | quote }}
+                  key: {{ $key }}
+                  optional: {{ not $.Values.minio.enabled }}
+            {{- end }}
             {{- end }}
             {{- with $config.env }}
             {{- toYaml . | nindent 12 }}

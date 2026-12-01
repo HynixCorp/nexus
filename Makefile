@@ -46,7 +46,9 @@ dev-k3d: ## Build images and start the full local k3d stack
 cli-build: ## Build nexusctl into services/bin
 	cd services && go build -o bin/nexusctl ./cmd/nexusctl
 
-chart-check: ## Lint the Helm chart and render the development and production overlays
+chart-check: ## Render Helm overlays and test the bundled broker permissions
 	helm lint --strict --kube-version 1.35.0 deploy/helm/nexus
-	helm template nexus deploy/helm/nexus --kube-version 1.35.0 -f deploy/helm/nexus/values-dev.yaml >/dev/null
+	@rendered=$$(mktemp); trap 'rm -f "$$rendered"' EXIT; \
+	helm template nexus deploy/helm/nexus --kube-version 1.35.0 -f deploy/helm/nexus/values-dev.yaml > "$$rendered" && \
+	cd services && NEXUS_TEST_RENDERED_CHART="$$rendered" go test ./internal/controlplane -run '^TestChartNATSRoles$$' -count=1
 	helm template nexus deploy/helm/nexus --kube-version 1.35.0 -f deploy/helm/nexus/values-prod.yaml >/dev/null

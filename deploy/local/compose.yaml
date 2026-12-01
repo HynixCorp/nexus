@@ -68,6 +68,11 @@ services:
       NEXUS_DATABASE_URL: postgres://nexus:${NEXUS_LOCAL_POSTGRES_PASSWORD:-}@postgres:5432/nexus?sslmode=disable
       NEXUS_NATS_URL: nats://nats:4222
       NEXUS_JWT_PRIVATE_KEY_FILE: /run/nexus/jwt.pem
+      NEXUS_SNAPSHOT_ISSUER: minio
+      NEXUS_S3_ENDPOINT: http://minio:9000
+      NEXUS_S3_BUCKET: nexus
+      NEXUS_MINIO_ADMIN_ACCESS_KEY_ID: ${NEXUS_LOCAL_MINIO_ACCESS:-}
+      NEXUS_MINIO_ADMIN_SECRET_ACCESS_KEY: ${NEXUS_LOCAL_MINIO_SECRET:-}
       NEXUS_PLAY_DOMAIN: play.localhost
       NEXUS_NAMESPACE: nexus
       KUBECONFIG: /run/nexus/kubeconfig

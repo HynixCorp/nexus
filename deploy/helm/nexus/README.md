@@ -20,15 +20,16 @@ Create the Secrets in the release namespace. Keep secret values in an external s
 | Secret and value | Consumer |
 | --- | --- |
 | `nexus-jwt/private-key.pem` | Control plane. Ed25519 PKCS#8 signing key. Set `auth.jwt.privateKeyPEM` to have Helm create the Secret. |
-| `nexus-proxy-token/NEXUS_TOKEN` | Velocity. A signed proxy token. |
-| `nexus-runtime/NEXUS_TOKEN` | Game pods created by the operator. Supply a signed lobby token for lobby API calls. |
+| `nexus-proxy-token/NEXUS_TOKEN` | Velocity. Use a signed `proxy:*` token for multiple replicas. |
 | `nexus-runtime/NEXUS_VELOCITY_SECRET` | Velocity and Paper modern forwarding. Supply one long random string. |
-| `nexus-runtime/AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Agent snapshot storage. Dev MinIO uses these for its root account. |
 | `nexus-postgres/dsn` | Control plane. A PostgreSQL DSN for the app database, with TLS settings appropriate to your server. |
-| `nexus-nats/NEXUS_NATS_URL` | Control plane, operator and Velocity when using the prod overlay. A client URL for external JetStream. |
+| `nexus-nats-controlplane`, `nexus-nats-proxy`, `nexus-nats-agent`, `nexus-nats-lobby` | Each contains `NEXUS_NATS_URL` for its own broker user. For bundled NATS, add a raw `password` key matching that URL. |
+| `nexus-b2-admin`, `nexus-minio-admin`, or `nexus-snapshot-writer` | Select the issuer with `s3.snapshotIssuer`. Supply `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for the selected issuer. |
+| `nexus-snapshot-reader` | Same AWS key names. Operator manifest reads for `servers/*/latest.json`. Optional when the operator has a suitable AWS workload identity. |
+| `nexus-template-reader` | Same AWS key names. Read-only access to S3 templates and maps. Required for templates with S3 files. |
 | `nexus-postgres-auth/username`, `password` | Optional CNPG cluster bootstrap. Use a `kubernetes.io/basic-auth` Secret. |
 
-Set `auth.runtime.inline.enabled` to have Helm create the runtime Secret from supplied fields. Helm stores rendered Secrets and submitted values in release history. Game pods currently use a shared runtime Secret. Schedule coordinated restarts when rotating forwarding credentials or shared runtime tokens, and hibernate persistent worlds gracefully before recycling their pods.
+Set `auth.runtime.inline.enabled` to have Helm create the forwarding Secret from a supplied value. Helm stores rendered Secrets and submitted values in release history. Schedule coordinated restarts when rotating forwarding or service credentials, and hibernate persistent worlds gracefully before recycling their pods. The control plane issues per-instance API and snapshot Secrets. [Credential setup and permission matrix](../../../docs/deployment.md)
 
 ## Values
 
@@ -39,16 +40,18 @@ Set `auth.runtime.inline.enabled` to have Helm create the runtime Secret from su
 | `global.imageRegistry`, `global.imageTag` | Change the common image prefix and tag for the Nexus service images, Velocity and Paper. Pin a published release in production. |
 | `global.imagePullPolicy`, `global.imagePullSecrets` | Pull policy and Secret references on Helm-managed pods. Operator-managed game pods need a public runtime image, a node registry credential, or an image mirror. |
 | `global.playDomain` | Base address for Minecraft and dedicated server names. Point this and its wildcard at the Velocity edge. |
-| `controlplane`, `operator`, `autoscaler`, `proxy` | Image basename, process arguments, extra environment entries, pods' annotations, placement and resources. Keep the control plane at one replica while matchmaking tickets are in memory. |
+| `controlplane`, `operator`, `autoscaler`, `proxy` | Image basename, process arguments, extra environment entries, pods' annotations, placement and resources. The control-plane Deployment uses Recreate and accepts at most one replica while matchmaking tickets are in memory. |
 | `operator.dataSize` | Maximum size of a game server's ephemeral `/data` volume. Size this for restore staging and accumulated world data. |
+| `operator.credentialWait` | Deadline for warning about missing workload credentials. Snapshot servers wait for a writer before booting. |
 | `operator.pdb`, `proxy.pdb` | Voluntary disruption limits. Proxy budgeting applies to Deployments. |
 | `autoscaler.enabled`, `autoscaler.args` | Run the burst controller. Set `--dry-run`, `--max-burst-nodes` and `--max-hourly-milliusd` to stage and bound spending. |
 | `proxy.kind`, `proxy.hostPort`, `proxy.service` | Use LoadBalancer TCP 25565 or set `DaemonSet` and `hostPort: true` for one listener per selected edge node. HostPort requires namespace admission to allow it. |
 | `proxy.hpa` | Deployment-only CPU autoscaling. Requires Metrics Server and CPU requests. A new proxy affects subsequent connections. |
 | `postgres.dsnSecret`, `postgres.cnpg` | Connect to any PostgreSQL or create a cluster with the separately installed CloudNativePG operator. The CNPG writer Service is `<release>-postgres-rw`. Backups are configured independently of this chart. |
 | `nats.enabled`, `nats.storage` | Single-node JetStream with a persistent volume. The prod overlay uses an external JetStream service. |
-| `nats.externalURL`, `nats.existingSecret` | External URL or Secret reference. Set `nats.existingSecret.name: ""` to use the literal URL. |
-| `s3.endpoint`, `s3.bucket`, `s3.region`, `minio.enabled` | Snapshot and template storage. MinIO creates the dev bucket and overrides the endpoint. The local bootstrap builds and imports the MinIO image from `deploy/local/minio`. |
+| `nats.credentials` | The four named role Secret references used with bundled or external JetStream. |
+| `s3.endpoint`, `s3.bucket`, `s3.region`, `s3.snapshotIssuer` | Configure snapshot and template storage. The external issuer defaults to `disabled`. Set `b2` and `s3.b2.bucketID`, `minio`, or explicitly opt in to `shared`. |
+| `minio.enabled` | Bundled MinIO creates the dev bucket, configures the read-only identities and selects the MinIO issuer. The local bootstrap builds and imports its image from `deploy/local/minio`. |
 | `serverTemplates.<name>.spec` | Template fields from the CRD. Disabled entries use `enabled: false`. `spec.image` can override the shared Paper image. |
 | `serverFleets.<name>.spec` | Fleet caps, buffer, lobby soft capacity and per-mode settings. Disable an entry with `enabled: false`. |
 | `priorityClasses`, `nodePools` | Fixed priority names and optional cluster-scoped NodePools. Install priority classes once per cluster. All example pools start disabled. |

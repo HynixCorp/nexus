@@ -19,7 +19,6 @@ proxy:
 
 nats:
   enabled: false
-  existingSecret: {name: nexus-nats, key: NEXUS_NATS_URL}
 
 s3:
   # Set the endpoint/bucket/region for your account (e.g. auto for R2).

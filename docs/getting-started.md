@@ -19,7 +19,7 @@ Plugin jars are in `build/plugins/` and the CLI is `services/bin/nexusctl`.
 
 ## Control plane and dependencies with Compose
 
-Docker and Docker Compose are required. `make dev-up` creates local database and MinIO credentials under `deploy/local/run/compose`, starts Postgres, JetStream, MinIO and the bucket initialization job, and generates an Ed25519 key using local Go and runs the control plane from source in a Go container when a kubeconfig is supplied. Ports bind to loopback.
+Docker and Docker Compose are required. `make dev-up` creates local database and MinIO credentials under `deploy/local/run/compose`, starts Postgres, JetStream, MinIO and the bucket initialization job, and generates an Ed25519 key using local Go and runs the control plane from source in a Go container when a kubeconfig is supplied. Ports bind to loopback. The Compose broker is an unauthenticated development fixture. The k3d chart uses separate broker users and a per-world MinIO snapshot writer.
 
 | Service | Host address |
 | --- | --- |

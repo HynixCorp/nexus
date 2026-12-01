@@ -9,6 +9,9 @@ minio:
   enabled: true
   imagePullPolicy: Never
 
+s3:
+  snapshotIssuer: minio
+
 # Keep the default laptop cluster small. All templates remain available.
 serverFleets:
   lobby:

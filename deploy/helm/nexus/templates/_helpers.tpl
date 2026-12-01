@@ -35,18 +35,16 @@ app.kubernetes.io/component: {{ .component | quote }}
 {{- end -}}
 {{- end -}}
 
+{{- define "nexus.natsSecret" -}}
+{{- required (printf "nats.credentials.%s is required" .role) (index .root.Values.nats.credentials .role) -}}
+{{- end -}}
+
 {{- define "nexus.natsEnv" -}}
 - name: NEXUS_NATS_URL
-{{- if .Values.nats.enabled }}
-  value: {{ printf "nats://%s-nats:4222" (include "nexus.fullname" .) | quote }}
-{{- else if .Values.nats.existingSecret.name }}
   valueFrom:
     secretKeyRef:
-      name: {{ .Values.nats.existingSecret.name | quote }}
-      key: {{ .Values.nats.existingSecret.key | quote }}
-{{- else }}
-  value: {{ required "nats.externalURL or nats.existingSecret.name is required when nats.enabled=false" .Values.nats.externalURL | quote }}
-{{- end }}
+      name: {{ include "nexus.natsSecret" . | quote }}
+      key: NEXUS_NATS_URL
 {{- end -}}
 
 {{- define "nexus.controlplaneURL" -}}

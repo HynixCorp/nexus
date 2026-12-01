@@ -15,3 +15,10 @@ Find the proxy endpoint with kubectl -n {{ .Release.Namespace }} get svc {{ incl
 {{- end }}
 
 See the chart README for required Secrets, CRD upgrades, and release values.
+
+
+{{- if and (not .Values.minio.enabled) (eq .Values.s3.snapshotIssuer "shared") }}
+
+WARNING: s3.snapshotIssuer=shared exposes the same writer key to every snapshot
+workload. Use B2 or MinIO for per-world write isolation.
+{{- end }}

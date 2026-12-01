@@ -13,6 +13,16 @@ spec:
   ports:
     - {name: clients, port: 4222, targetPort: clients}
 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+data:
+  nats.conf: |-
+    {{- include "nexus.natsConfig" . | nindent 4 }}
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -27,13 +37,23 @@ spec:
   template:
     metadata:
       labels:{{ $selector | nindent 8 }}
+      annotations:
+        checksum/nats-config: {{ include "nexus.natsConfig" . | sha256sum }}
     spec:
       automountServiceAccountToken: false
       securityContext: {runAsUser: 10001, runAsNonRoot: true, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: nats
           image: {{ .Values.nats.image | quote }}
-          args: ["-js", "-sd", "/data", "-m", "8222"]
+          args: ["-c", "/etc/nexus-nats/nats.conf"]
+          env:
+            {{- range $role := list "controlplane" "proxy" "agent" "lobby" }}
+            - name: NATS_{{ upper $role }}_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nexus.natsSecret" (dict "root" $ "role" $role) | quote }}
+                  key: password
+            {{- end }}
           securityContext:{{ include "nexus.restricted" . | nindent 12 }}
           ports:
             - {name: clients, containerPort: 4222}
@@ -45,6 +65,11 @@ spec:
           resources:{{ toYaml .Values.nats.resources | nindent 12 }}
           volumeMounts:
             - {name: data, mountPath: /data}
+            - {name: config, mountPath: /etc/nexus-nats, readOnly: true}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
   volumeClaimTemplates:
     - metadata:
         name: data

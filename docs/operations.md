@@ -37,7 +37,7 @@ There are two state sources. Kubernetes conditions show the operator's infrastru
 | --- | --- |
 | No known route | Check base and wildcard DNS, then run `nexusctl servers resolve HOSTNAME`. For custom domains, check the verification record and target. Resolve with `-ping` or `-login -player UUID` only when testing a request that may wake the server. |
 | Hibernated after a status ping | Inspect `wakeOnPing`, the configured cooldown, the hostname used by the client and the response's deny reason. Test an authorized login through Velocity. |
-| Pending | Describe the CR and game pod. Check schedulable CPU/RAM, image pull events, region and pool labels, burst taints and PriorityClasses. Inspect autoscaler logs for cap or compatibility decisions. |
+| Pending | Describe the CR and game pod. If the pod is absent, check events for missing issued credentials and inspect the control-plane issuer logs. Check schedulable CPU/RAM, image pull events, region and pool labels, burst taints and PriorityClasses. Inspect autoscaler logs for cap or compatibility decisions. |
 | Restoring or Failed | Check the agent logs, object endpoint, credentials, bucket and prefix. Verify a manifest and its snapshot are both present. Check writable /data capacity and stage again after correcting the source. |
 | Starting for a long time | Check Paper startup logs, runtime/template plugin names, readiness probe and the first nexus-core heartbeat. Check the pod's memory limit, OOM events and node pressure. |
 | Ready but cannot transfer | Check the pod IP and port in the API and proxy registry, game ingress NetworkPolicy, JetStream lifecycle updates, matching modern-forwarding values and the lobby's available capacity. |

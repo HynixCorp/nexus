@@ -1,7 +1,7 @@
 {{- if .Values.minio.enabled }}
 {{- $name := printf "%s-minio" (include "nexus.fullname" .) }}
 {{- $selector := include "nexus.selector" (dict "root" . "component" "minio") }}
-{{- $secret := include "nexus.runtimeSecret" . }}
+{{- $secret := .Values.minio.adminSecret }}
 {{- $clientImage := default .Values.minio.image .Values.minio.clientImage }}
 apiVersion: v1
 kind: Service
@@ -76,7 +76,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ $name }}-bucket-{{ list $clientImage .Values.s3.bucket $secret | toJson | sha256sum | trunc 8 }}
+  name: {{ $name }}-bucket-{{ list $clientImage .Values.s3.bucket $secret .Values.s3.snapshotReaderSecret .Values.s3.templateReaderSecret "iam-v1" | toJson | sha256sum | trunc 8 }}
   namespace: {{ .Release.Namespace }}
   labels:{{ include "nexus.labels" . | nindent 4 }}
 spec:
@@ -96,6 +96,23 @@ spec:
             - |
               until mc alias set local "$ENDPOINT" "$ACCESS_KEY" "$SECRET_KEY" >/dev/null 2>&1; do sleep 2; done
               mc mb --ignore-existing "local/$BUCKET"
+              provision_reader() {
+                policy="$1"
+                user="$2"
+                password="$3"
+                objects="$4"
+                printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":%s}]}\n' "$objects" > /tmp/policy.json
+                mc admin policy create local "$policy" /tmp/policy.json
+                mc admin user add local "$user" "$password"
+                if ! result=$(mc admin policy attach local "$policy" --user "$user" 2>&1); then
+                  case "$result" in
+                    *"already in effect"*) ;;
+                    *) printf '%s\n' "Could not attach MinIO policy $policy" >&2; return 1 ;;
+                  esac
+                fi
+              }
+              provision_reader nexus-snapshot-manifests "$SNAPSHOT_ACCESS" "$SNAPSHOT_SECRET" "[\"arn:aws:s3:::$BUCKET/servers/*/latest.json\"]"
+              provision_reader nexus-template-reader "$TEMPLATE_ACCESS" "$TEMPLATE_SECRET" "[\"arn:aws:s3:::$BUCKET/templates/*\",\"arn:aws:s3:::$BUCKET/maps/*\"]"
           env:
             - {name: MC_CONFIG_DIR, value: /tmp/mc}
             - {name: ENDPOINT, value: {{ include "nexus.s3Endpoint" . | quote }}}
@@ -106,6 +123,18 @@ spec:
             - name: SECRET_KEY
               valueFrom:
                 secretKeyRef: {name: {{ $secret | quote }}, key: AWS_SECRET_ACCESS_KEY}
+            - name: SNAPSHOT_ACCESS
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.s3.snapshotReaderSecret | quote }}, key: AWS_ACCESS_KEY_ID}
+            - name: SNAPSHOT_SECRET
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.s3.snapshotReaderSecret | quote }}, key: AWS_SECRET_ACCESS_KEY}
+            - name: TEMPLATE_ACCESS
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.s3.templateReaderSecret | quote }}, key: AWS_ACCESS_KEY_ID}
+            - name: TEMPLATE_SECRET
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.s3.templateReaderSecret | quote }}, key: AWS_SECRET_ACCESS_KEY}
           securityContext:{{ include "nexus.restricted" . | nindent 12 }}
           volumeMounts:
             - {name: tmp, mountPath: /tmp}

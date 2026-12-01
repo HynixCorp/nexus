@@ -94,14 +94,24 @@ jobs:
             --set proxy.hpa.enabled=true,monitoring.enabled=true,nodePools.vultr-ewr.enabled=true \
             > "$RUNNER_TEMP/nexus-prod.yaml"
           helm template nexus "$chart" --kube-version 1.35.0 \
+            -f "$chart/values-prod.yaml" --set s3.snapshotIssuer=b2,s3.b2.bucketID=example-bucket-id \
+            > "$RUNNER_TEMP/nexus-b2.yaml"
+          helm template nexus "$chart" --kube-version 1.35.0 \
             --set proxy.kind=DaemonSet,proxy.hostPort=true > "$RUNNER_TEMP/nexus-edge.yaml"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: services/go.mod
+          cache-dependency-path: services/go.sum
+      - name: Verify rendered broker authorization
+        working-directory: services
+        run: NEXUS_TEST_RENDERED_CHART="$RUNNER_TEMP/nexus-dev.yaml" go test ./internal/controlplane -run '^TestChartNATSRoles$' -count=1
       - name: Lint YAML and validate local Compose and Bash
         run: |
           python3 -m venv "$RUNNER_TEMP/yaml-lint"
           "$RUNNER_TEMP/yaml-lint/bin/pip" install yamllint==1.37.1
           mapfile -d '' -t configs < <(git ls-files -z -- '*.yml' '*.yaml' ':!deploy/helm/nexus/templates/**')
           "$RUNNER_TEMP/yaml-lint/bin/yamllint" -c .github/yamllint.yml \
-            "${configs[@]}" "$RUNNER_TEMP"/nexus-{dev,prod,edge}.yaml
+            "${configs[@]}" "$RUNNER_TEMP"/nexus-{dev,prod,b2,edge}.yaml
           docker compose --profile controlplane -f deploy/local/compose.yaml config --quiet
           bash -n deploy/local/up.sh
           bash -n deploy/local/compose-up.sh

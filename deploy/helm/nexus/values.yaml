@@ -13,14 +13,11 @@ auth:
     # Optional Helm-managed PKCS#8 Ed25519 PEM. An existing Secret keeps the key out of Helm values.
     privateKeyPEM: ""
   runtime:
-    # Required keys: NEXUS_TOKEN, NEXUS_VELOCITY_SECRET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY.
+    # Modern forwarding key shared by Velocity and Paper.
     existingSecret: nexus-runtime
     inline:
       enabled: false
-      token: ""
       forwardingSecret: ""
-      s3AccessKeyID: ""
-      s3SecretAccessKey: ""
   proxy:
     existingSecret: nexus-proxy-token
     key: NEXUS_TOKEN
@@ -42,6 +39,7 @@ operator:
   image: nexus-operator
   args: ["--leader-elect"]
   dataSize: 10Gi
+  credentialWait: 60s
   env: []
   podAnnotations: {}
   nodeSelector: {}
@@ -118,18 +116,29 @@ nats:
   resources:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {memory: 512Mi}
-  # When bundled NATS is disabled, set externalURL or existingSecret (for credentials).
-  externalURL: ""
-  existingSecret: {name: "", key: NEXUS_NATS_URL}
+  # Each Secret holds NEXUS_NATS_URL and, for bundled NATS, password.
+  credentials:
+    controlplane: nexus-nats-controlplane
+    proxy: nexus-nats-proxy
+    agent: nexus-nats-agent
+    lobby: nexus-nats-lobby
 
 s3:
   endpoint: ""
   bucket: nexus
   region: us-east-1
+  snapshotIssuer: disabled
+  b2:
+    bucketID: ""
+    adminSecret: nexus-b2-admin
+  snapshotWriterSecret: nexus-snapshot-writer
+  snapshotReaderSecret: nexus-snapshot-reader
+  templateReaderSecret: nexus-template-reader
 
 minio:
-  # Development only. Reuses auth.runtime.existingSecret AWS credential keys.
+  # Bundled development MinIO automatically selects the per-server issuer.
   enabled: false
+  adminSecret: nexus-minio-admin
   image: nexus.local/nexus-minio:dev
   imagePullPolicy: IfNotPresent
   # Optional separate image with the mc CLI. The default server image includes it.
@@ -230,13 +239,15 @@ serverTemplates:
       kind: Persistent
       gameType: survival
       icon: GRASS_BLOCK
-      plugins: [nexus-core.jar]
+      plugins: [nexus-core.jar, nexus-survival.jar]
       memoryMB: 2048
       maxPlayers: 12
       playerCreatable: true
       requiredPlan: free
       lifecycle: {idleTimeoutSeconds: 600, wakeOnPing: true}
       persistence: {mode: Snapshot, retainSnapshots: 5}
+      options:
+        - {key: wakeOnJoin, label: Wake on player join, type: bool, defaultValue: "true"}
       placement: {priorityClassName: nexus-free}
 
 serverFleets:
@@ -282,7 +293,7 @@ nodePools:
         nexus.jcedeno.us/node-pool: vultr-ewr
       taints: [{key: nexus.jcedeno.us/burst, value: "true", effect: NoSchedule}]
       credentialsSecretRef: {name: nexus-vultr}
-      bootstrap: {joinURL: "https://k3s.example.com:6443", tokenSecretRef: {name: nexus-k3s-join}, network: tailscale}
+      bootstrap: {joinURL: "https://k3s.example.com:6443", tokenSecretRef: {name: nexus-k3s-join}, network: tailscale, k3sVersion: "v1.37.2+k3s1"}
   linode-us-east:
     enabled: false
     annotations: {nexus.jcedeno.us/allocatable-millicpu: "3500"}
@@ -301,7 +312,7 @@ nodePools:
         nexus.jcedeno.us/node-pool: linode-us-east
       taints: [{key: nexus.jcedeno.us/burst, value: "true", effect: NoSchedule}]
       credentialsSecretRef: {name: nexus-linode}
-      bootstrap: {joinURL: "https://k3s.example.com:6443", tokenSecretRef: {name: nexus-k3s-join}, network: tailscale}
+      bootstrap: {joinURL: "https://k3s.example.com:6443", tokenSecretRef: {name: nexus-k3s-join}, network: tailscale, k3sVersion: "v1.37.2+k3s1"}
 
 networkPolicy:
   enabled: true

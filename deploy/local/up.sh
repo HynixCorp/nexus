@@ -28,7 +28,11 @@ if ! command -v git >/dev/null || ! git rev-parse --is-inside-work-tree >/dev/nu
 fi
 
 mkdir -p "$state"
-for name in forwarding postgres-password minio-access minio-secret; do
+secret_files=(forwarding postgres-password minio-access minio-secret snapshot-access snapshot-secret template-access template-secret)
+for role in controlplane proxy agent lobby; do
+  secret_files+=("nats-$role-password")
+done
+for name in "${secret_files[@]}"; do
   if [[ ! -s "$state/$name" ]]; then
     openssl rand -hex 24 | tr -d '\n' >"$state/$name.tmp"
     mv "$state/$name.tmp" "$state/$name"
@@ -42,8 +46,7 @@ cd "$root"
 if [[ ! -e "$state/jwt.pem" ]]; then
   "$state/nexusctl" tokens keygen -out "$state/jwt.pem"
 fi
-"$state/nexusctl" tokens mint -role lobby -id dev-lobby -ttl 168h -key "$state/jwt.pem" | tr -d '\n' >"$state/server-token"
-"$state/nexusctl" tokens mint -role proxy -id dev-proxy -ttl 168h -key "$state/jwt.pem" | tr -d '\n' >"$state/proxy-token"
+"$state/nexusctl" tokens mint -role proxy -id '*' -ttl 168h -key "$state/jwt.pem" | tr -d '\n' >"$state/proxy-token"
 
 # Use a new tag so both existing controllers and game templates pick up rebuilt images.
 image_tag="dev-$(git rev-parse --short HEAD)-$(openssl rand -hex 3)"
@@ -81,9 +84,20 @@ kubectl wait --for=condition=Established crd \
 kubectl -n "$namespace" create secret generic nexus-jwt --dry-run=client -o yaml \
   --from-file="private-key.pem=$state/jwt.pem" | kubectl apply --server-side -f -
 kubectl -n "$namespace" create secret generic nexus-runtime --dry-run=client -o yaml \
-  --from-file="NEXUS_TOKEN=$state/server-token" --from-file="NEXUS_VELOCITY_SECRET=$state/forwarding" \
-  --from-file="AWS_ACCESS_KEY_ID=$state/minio-access" --from-file="AWS_SECRET_ACCESS_KEY=$state/minio-secret" | \
-  kubectl apply --server-side -f -
+  --from-file="NEXUS_VELOCITY_SECRET=$state/forwarding" | kubectl apply --server-side -f -
+for role in controlplane proxy agent lobby; do
+  printf 'nats://%s:%s@nexus-nats:4222' "$role" "$(cat "$state/nats-$role-password")" >"$state/nats-$role-url"
+  kubectl -n "$namespace" create secret generic "nexus-nats-$role" --dry-run=client -o yaml \
+    --from-file="NEXUS_NATS_URL=$state/nats-$role-url" --from-file="password=$state/nats-$role-password" | \
+    kubectl apply --server-side -f -
+done
+for entry in nexus-minio-admin:minio nexus-snapshot-reader:snapshot nexus-template-reader:template; do
+  name="${entry%%:*}"
+  credential="${entry##*:}"
+  kubectl -n "$namespace" create secret generic "$name" --dry-run=client -o yaml \
+    --from-file="AWS_ACCESS_KEY_ID=$state/$credential-access" --from-file="AWS_SECRET_ACCESS_KEY=$state/$credential-secret" | \
+    kubectl apply --server-side -f -
+done
 kubectl -n "$namespace" create secret generic nexus-proxy-token --dry-run=client -o yaml \
   --from-file="NEXUS_TOKEN=$state/proxy-token" | kubectl apply --server-side -f -
 kubectl -n "$namespace" create secret generic nexus-postgres --dry-run=client -o yaml \

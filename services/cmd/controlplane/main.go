@@ -102,7 +102,7 @@ func run(args []string, log *slog.Logger) error {
 		return err
 	}
 	if cfg.snapshotMode == "shared" {
-		log.Warn("shared snapshot writer is enabled; every snapshot workload receives bucket-wide write access within its configured IAM policy")
+		log.Warn("shared snapshot writer is enabled; snapshot workloads share all permissions of the configured writer")
 	}
 	service.UseCredentialIssuance(signingKey, issuer)
 	extensions, err := configureExtensions(init, pool, service, key, log)

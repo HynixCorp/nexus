@@ -57,7 +57,7 @@ spec:
           args:{{ toYaml . | nindent 12 }}
           {{- end }}
           env:
-            {{- include "nexus.natsEnv" . | nindent 12 }}
+            {{- include "nexus.natsEnv" (dict "root" . "role" "proxy") | nindent 12 }}
             - name: NEXUS_PROXY_ID
               valueFrom:
                 fieldRef: {fieldPath: metadata.name}
