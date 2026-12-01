@@ -19,6 +19,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nkeys"
 	core "k8s.io/api/core/v1"
+	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -208,11 +209,16 @@ func (a *NATSAuth) respond(ctx context.Context, msg *nats.Msg, s *Service) {
 func (a *NATSAuth) grant(ctx context.Context, s *Service, req *jwt.AuthorizationRequestClaims, id string) (string, error) {
 	var cr api.MinecraftServer
 	key := client.ObjectKey{Namespace: s.config.Namespace, Name: id}
-	if err := s.catalog.Get(ctx, key, &cr); err != nil {
-		// The informer may not have started on this replica yet.
-		if err := s.kube.Get(ctx, key, &cr); err != nil {
-			return "", client.IgnoreNotFound(err)
-		}
+	// The informer may still be starting on this replica: bound the cached read
+	// so the direct read keeps most of the authorization budget.
+	cached, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	err := s.catalog.Get(cached, key, &cr)
+	cancel()
+	if err != nil && !kerrors.IsNotFound(err) {
+		err = s.kube.Get(ctx, key, &cr)
+	}
+	if err != nil {
+		return "", client.IgnoreNotFound(err)
 	}
 	if cr.UID == "" || cr.Spec.ServerID != id || !cr.DeletionTimestamp.IsZero() {
 		return "", nil

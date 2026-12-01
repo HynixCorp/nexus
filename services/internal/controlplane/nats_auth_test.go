@@ -272,6 +272,12 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 		t.Fatalf("a result naming another server was ingested: %v", stats.Msg)
 	}
 
+	// A replica whose informer cache is not ready yet authorizes from the API instead.
+	ready := s.catalog
+	s.catalog = unsyncedCatalog{}
+	connect("game-a").Close()
+	s.catalog = ready
+
 	// A lobby reads the directory and assignments but still writes only its own key.
 	hub := connect("lobby-1")
 	hubJS, err := jetstream.New(hub.Conn)
@@ -349,3 +355,11 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 }
 
 func connectRequest[T any](message *T) *connect.Request[T] { return connect.NewRequest(message) }
+
+// unsyncedCatalog behaves like an informer cache that has not synchronized.
+type unsyncedCatalog struct{ client.Reader }
+
+func (unsyncedCatalog) Get(ctx context.Context, _ client.ObjectKey, _ client.Object, _ ...client.GetOption) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
