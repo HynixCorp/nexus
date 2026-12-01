@@ -225,6 +225,8 @@ hibernate() {
     and (.status.lastSnapshot | .key == $manifest[0].key and .sha256 == $manifest[0].sha256
       and .retirement_id == $manifest[0].retirement_id and .pod_uid == $manifest[0].pod_uid)' \
     "$artifacts/hibernated.json" >/dev/null || return
+  # The control plane stops charging quota only once the operator confirms retirement for this generation.
+  wait_until 30 'RetirementConfirmed=True for the current generation' retirement_confirmed || return
   mc stat --json "test/nexus/$key" >"$artifacts/archive-stat.json" || return
   jq -e --argjson size "$size" '.status == "success" and .size == $size' "$artifacts/archive-stat.json" >/dev/null || return
   printf 'Verified MinIO final receipt for pod %s, retirement %s, archive %s (%s bytes)\n' \
@@ -252,6 +254,12 @@ wake() {
   wait_until 5 'Restoring phase in API watch' seen_phase Restoring "$previous_lines" || return
   wait_until 30 'restored Velocity status MOTD' ready_motd || return
   resources survival-wake
+}
+
+retirement_confirmed() {
+  k get minecraftserver "$server" -o json | jq -e '.metadata.generation as $generation |
+    any(.status.conditions[]?; .type == "RetirementConfirmed" and .status == "True" and .observedGeneration == $generation)' \
+    >/dev/null
 }
 
 running_requested() {

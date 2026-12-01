@@ -30,8 +30,7 @@ trap 'result=$?; if (( result != 0 )); then diagnostics; fi' EXIT
 check_disk
 if [[ $# == 0 ]]; then
   (cd services && go build -o "$state/nexusctl" ./cmd/nexusctl)
-  # The runtime images copy plugin modes from the assembled jars.
-  (umask 022; ./gradlew --no-daemon --no-configuration-cache --max-workers=2 --console=plain pluginJars)
+  ./gradlew --no-daemon --max-workers=2 --console=plain pluginJars
 
   # Scope the BuildKit container and its cache to this run.
   if ! docker buildx inspect "nexus-$tag" >/dev/null 2>&1; then
