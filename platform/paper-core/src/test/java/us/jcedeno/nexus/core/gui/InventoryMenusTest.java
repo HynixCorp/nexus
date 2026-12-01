@@ -19,6 +19,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -123,6 +124,33 @@ class InventoryMenusTest {
         verify(top.get()).setItem(eq(0), org.mockito.ArgumentMatchers.argThat(item -> item.getType() == Material.STONE));
         menus.closeAll();
         assertThat(closed).hasValue(3);
+    }
+
+    @Test
+    void handlesClicksThatPaperCancelledForSpectators() throws ReflectiveOperationException {
+        var calls = new AtomicInteger();
+        menus.open(player, new Menu(Component.text("Host"), 1) {
+            @Override
+            protected void render(MenuView view) {
+                view.set(0, stack(Material.STONE), click -> calls.incrementAndGet());
+            }
+        });
+        var event = mock(InventoryClickEvent.class);
+        when(event.isCancelled()).thenReturn(true);
+        when(event.getView()).thenReturn(openView);
+        when(event.getWhoClicked()).thenReturn(player);
+        when(event.getClick()).thenReturn(ClickType.LEFT);
+        when(event.getRawSlot()).thenReturn(0);
+        menus.onClick(event);
+        verify(event).setCancelled(true);
+        nextTick.remove().run();
+        assertThat(calls).hasValue(1);
+        // Bukkit skips listeners that ignore cancelled events, so the handler must accept them.
+        for (String name : new String[] {"onClick", "onDrag"}) {
+            var type = name.equals("onClick") ? InventoryClickEvent.class : InventoryDragEvent.class;
+            var handler = InventoryMenus.class.getDeclaredMethod(name, type).getAnnotation(EventHandler.class);
+            assertThat(handler.ignoreCancelled()).as(name).isFalse();
+        }
     }
 
     private void click(int slot, ClickType type) {

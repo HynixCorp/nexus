@@ -112,7 +112,12 @@ public final class InventoryMenus implements MenuService, Listener, AutoCloseabl
         view.finish();
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    /**
+     * Routes clicks in menu inventories. Paper delivers clicks from spectator-mode players already
+     * cancelled, so cancellation is not a reason to skip a menu this service owns: the click still runs its
+     * handler and the item movement stays cancelled.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST)
     void onClick(InventoryClickEvent event) {
         if (!(event.getView().getTopInventory().getHolder(false) instanceof PlayerView view)) return;
         event.setCancelled(true);
@@ -138,7 +143,7 @@ public final class InventoryMenus implements MenuService, Listener, AutoCloseabl
         });
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST)
     void onDrag(InventoryDragEvent event) {
         if (event.getView().getTopInventory().getHolder(false) instanceof PlayerView) event.setCancelled(true);
     }
