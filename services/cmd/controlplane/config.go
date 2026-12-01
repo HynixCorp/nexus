@@ -260,6 +260,7 @@ func printToken(args []string) error {
 	subject := fs.String("subject", "", "service subject, such as proxy:edge")
 	ttl := fs.Duration("ttl", 24*time.Hour, "token lifetime")
 	serverUID := fs.String("server-uid", "", "bind a server token to a MinecraftServer UID like an issued workload token (development mode accepts any UID)")
+	generation := fs.Int64("generation", 0, "workload revocation generation for a bound server token (must match the server's current token generation)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -269,6 +270,9 @@ func printToken(args []string) error {
 	if *serverUID != "" && (*role != "server" || !strings.HasPrefix(*subject, "server:")) {
 		return errors.New("--server-uid needs --role=server and a server:<id> subject")
 	}
+	if *generation < 0 || (*generation != 0 && *serverUID == "") {
+		return errors.New("--generation must be non-negative and needs --server-uid")
+	}
 	key, err := loadSigningKey(*path)
 	if err != nil {
 		return err
@@ -276,7 +280,8 @@ func printToken(args []string) error {
 	defer clear(key)
 	now := time.Now()
 	token, err := platform.SignToken(key, platform.Claims{
-		Subject: *subject, Role: *role, ServerUID: *serverUID, IssuedAt: now.Unix(), ExpiresAt: now.Add(*ttl).Unix(),
+		Subject: *subject, Role: *role, ServerUID: *serverUID, Generation: *generation,
+		IssuedAt: now.Unix(), ExpiresAt: now.Add(*ttl).Unix(),
 	})
 	if err != nil {
 		return err
