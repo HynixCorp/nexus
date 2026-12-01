@@ -8,17 +8,22 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
+	"github.com/InfinityZ25/nexus/services/internal/agent"
 	"github.com/InfinityZ25/nexus/services/internal/billing"
 	cp "github.com/InfinityZ25/nexus/services/internal/controlplane"
 	"github.com/InfinityZ25/nexus/services/internal/moderation"
 	"github.com/InfinityZ25/nexus/services/internal/webauth"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 )
 
 type extensions struct {
+	service         *cp.Service
 	moderation      moderation.Store
 	auth            *webauth.Service
 	billing         *billing.Service
@@ -27,7 +32,13 @@ type extensions struct {
 }
 
 func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Service, key ed25519.PublicKey, log *slog.Logger) (extensions, error) {
-	var ext extensions
+	ext := extensions{service: service}
+	regions, err := cp.ParsePlacementCatalog(os.Getenv("NEXUS_REGION_PLANS"))
+	if err != nil {
+		return ext, fmt.Errorf("parse NEXUS_REGION_PLANS: %w", err)
+	}
+	service.UsePlacementCatalog(regions)
+	service.UseSnapshotCleanup(snapshotCleanup(log))
 	if pool == nil {
 		ext.moderation = moderation.NewMemoryStore()
 	} else {
@@ -80,7 +91,7 @@ func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Se
 		if pool == nil {
 			return ext, errors.New("Stripe billing requires the PostgreSQL store")
 		}
-		store, err := billing.NewPostgresStore(ctx, pool, cp.WriteBillingPlan)
+		store, err := billing.NewPostgresStore(ctx, pool, service.WriteBillingPlan)
 		if err != nil {
 			return ext, err
 		}
@@ -113,6 +124,7 @@ func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced
 
 func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.NATSBus, log *slog.Logger) {
 	group.Go(func() error { return moderation.RunEvents(ctx, ext.moderation, bus, log) })
+	group.Go(func() error { return ext.service.RunSnapshotCleanup(ctx) })
 	if ext.pruneChallenges == nil {
 		return
 	}
@@ -134,4 +146,46 @@ func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.
 		}
 		return nil
 	})
+}
+
+// snapshotCleanup returns the object store new worlds are created in and the
+// function that purges a deleted world's archives. The store comes from
+// NEXUS_S3_ENDPOINT, NEXUS_S3_REGION and NEXUS_S3_BUCKET. The purge uses
+// NEXUS_SNAPSHOT_CLEANUP_ACCESS_KEY_ID and NEXUS_SNAPSHOT_CLEANUP_SECRET_ACCESS_KEY
+// when both are set and the ambient AWS identity otherwise. That identity
+// needs to list and delete object versions beneath servers/.
+func snapshotCleanup(log *slog.Logger) (cp.SnapshotTarget, cp.SnapshotPurgeFunc) {
+	target := cp.SnapshotTarget{
+		Endpoint: os.Getenv("NEXUS_S3_ENDPOINT"), Region: os.Getenv("NEXUS_S3_REGION"), Bucket: os.Getenv("NEXUS_S3_BUCKET"),
+	}
+	if target.Bucket == "" {
+		if log != nil {
+			log.Warn("NEXUS_S3_BUCKET is not set; deleted worlds stay queued for storage cleanup")
+		}
+		return target, nil
+	}
+	var identity aws.CredentialsProvider
+	if id, secret := os.Getenv("NEXUS_SNAPSHOT_CLEANUP_ACCESS_KEY_ID"), os.Getenv("NEXUS_SNAPSHOT_CLEANUP_SECRET_ACCESS_KEY"); id != "" && secret != "" {
+		identity = credentials.NewStaticCredentialsProvider(id, secret, "")
+	}
+	// A world records its store at creation, so a purge may address an earlier endpoint.
+	type storeKey struct{ endpoint, region string }
+	var mu sync.Mutex
+	purgers := make(map[storeKey]func(context.Context, string, string) error)
+	return target, func(ctx context.Context, world cp.SnapshotTarget, prefix string) error {
+		key := storeKey{world.Endpoint, world.Region}
+		mu.Lock()
+		purge := purgers[key]
+		mu.Unlock()
+		if purge == nil {
+			var err error
+			if purge, err = agent.SnapshotPurger(ctx, world.Endpoint, world.Region, identity); err != nil {
+				return err
+			}
+			mu.Lock()
+			purgers[key] = purge
+			mu.Unlock()
+		}
+		return purge(ctx, world.Bucket, prefix)
+	}
 }

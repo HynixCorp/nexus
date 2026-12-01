@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 var errObjectMissing = errors.New("object does not exist")
@@ -124,6 +126,101 @@ func (s *s3Store) list(ctx context.Context, bucket, prefix string) ([]string, er
 }
 
 func (s *s3Store) delete(ctx context.Context, bucket, key string) error {
-	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: &bucket, Key: &key})
+	return s.purge(ctx, bucket, key, true)
+}
+
+// SnapshotPurger permanently removes objects beneath a retired world's prefix.
+func SnapshotPurger(ctx context.Context, endpoint, region string, credentials aws.CredentialsProvider) (func(context.Context, string, string) error, error) {
+	var options []func(*awsconfig.LoadOptions) error
+	if credentials != nil {
+		options = append(options, awsconfig.WithCredentialsProvider(credentials))
+	}
+	store, err := newS3Store(ctx, Config{S3Endpoint: endpoint, S3Region: region}, options...)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, bucket, prefix string) error {
+		if bucket == "" || !strings.HasPrefix(prefix, "servers/") || prefix == "servers/" || !strings.HasSuffix(prefix, "/") {
+			return errors.New("snapshot cleanup requires a bucket and a single server prefix")
+		}
+		return store.purge(ctx, bucket, prefix, false)
+	}, nil
+}
+
+type objectVersion struct {
+	key, version *string
+	latest       bool
+}
+
+func (s *s3Store) purge(ctx context.Context, bucket, prefix string, exact bool) error {
+	var versions []objectVersion
+	pages := s3.NewListObjectVersionsPaginator(s.client, &s3.ListObjectVersionsInput{Bucket: &bucket, Prefix: &prefix})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			var apiError smithy.APIError
+			var responseError *smithyhttp.ResponseError
+			if len(versions) == 0 && (errors.As(err, &apiError) && apiError.ErrorCode() == "NotImplemented" ||
+				errors.As(err, &responseError) && responseError.HTTPStatusCode() == http.StatusNotImplemented) {
+				return s.purgeUnversioned(ctx, bucket, prefix, exact)
+			}
+			return err
+		}
+		for _, version := range page.Versions {
+			versions = append(versions, objectVersion{version.Key, version.VersionId, aws.ToBool(version.IsLatest)})
+		}
+		for _, marker := range page.DeleteMarkers {
+			versions = append(versions, objectVersion{marker.Key, marker.VersionId, aws.ToBool(marker.IsLatest)})
+		}
+	}
+	// Keep the current version or delete marker until older versions are gone.
+	slices.SortStableFunc(versions, func(a, b objectVersion) int {
+		if a.latest == b.latest {
+			return 0
+		}
+		if a.latest {
+			return 1
+		}
+		return -1
+	})
+	for _, version := range versions {
+		key := aws.ToString(version.key)
+		if !strings.HasPrefix(key, prefix) || exact && key != prefix {
+			continue
+		}
+		if aws.ToString(version.version) == "" {
+			return fmt.Errorf("object %s has no version ID", key)
+		}
+		if err := s.deleteVersion(ctx, bucket, key, version.version); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *s3Store) purgeUnversioned(ctx context.Context, bucket, prefix string, exact bool) error {
+	if exact {
+		return s.deleteVersion(ctx, bucket, prefix, nil)
+	}
+	keys, err := s.list(ctx, bucket, prefix)
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if strings.HasPrefix(key, prefix) {
+			if err := s.deleteVersion(ctx, bucket, key, nil); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (s *s3Store) deleteVersion(ctx context.Context, bucket, key string, version *string) error {
+	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: &bucket, Key: &key, VersionId: version})
+	var apiError smithy.APIError
+	if errors.As(err, &apiError) && (apiError.ErrorCode() == "NoSuchVersion" || apiError.ErrorCode() == "NoSuchKey") {
+		return nil
+	}
 	return err
 }
