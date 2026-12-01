@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/resourceversion"
@@ -111,17 +112,18 @@ func (s *Service) applyOperation(ctx context.Context, id string) error {
 			return s.finalizeDelete(ctx, id, stored.KubeUID)
 		}
 		if current.DeletionTimestamp.IsZero() {
-			observed := current.Status.ObservedGeneration >= current.Generation
-			retired := observed && (current.Status.Phase == api.PhaseTerminated &&
-				current.Spec.Lifecycle.DesiredState == api.DesiredTerminated ||
-				current.Status.Phase == api.PhaseHibernated && current.Spec.Lifecycle.DesiredState == api.DesiredHibernated)
-			if !retired {
+			if !retirementConfirmed(&current) {
 				if current.Spec.Lifecycle.DesiredState == api.DesiredTerminated {
 					return nil
 				}
 				before := current.DeepCopy()
 				current.Spec.Lifecycle.DesiredState = api.DesiredTerminated
 				return s.kube.Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+			}
+			// The runtime is confirmed gone: release the owner's quota even if
+			// finalizers keep the object around for a while.
+			if err := s.markRetired(ctx, id); err != nil {
+				return err
 			}
 			propagation := metav1.DeletePropagationForeground
 			uid, version := current.UID, current.ResourceVersion
@@ -188,6 +190,20 @@ func (s *Service) applyOperation(ctx context.Context, id string) error {
 		}
 		return nil
 	})
+}
+
+// conditionRetirementConfirmed is the MinecraftServer status condition the
+// operator sets once an uncached read found no pod and the stop is settled.
+const conditionRetirementConfirmed = "RetirementConfirmed"
+
+// retirementConfirmed reports whether the operator confirmed, for the current
+// spec, that the server has no pod and will not get one until the spec changes.
+// A lost pod whose final save could not be verified is not confirmed.
+func retirementConfirmed(cr *api.MinecraftServer) bool {
+	condition := meta.FindStatusCondition(cr.Status.Conditions, conditionRetirementConfirmed)
+	return condition != nil && condition.Status == metav1.ConditionTrue &&
+		condition.ObservedGeneration == cr.Generation &&
+		(cr.Status.Phase == api.PhaseHibernated || cr.Status.Phase == api.PhaseTerminated)
 }
 
 func operationShard(id string) byte {
@@ -284,8 +300,34 @@ func (s *Service) flushEvents(ctx context.Context) error {
 	return nil
 }
 
+// markRetired records that a deleting server's runtime is confirmed gone, which
+// stops charging the owner's quota for it.
+func (s *Service) markRetired(ctx context.Context, id string) error {
+	var changed []string
+	err := s.store.Write(ctx, func(tx transaction) error {
+		record, found, err := get[serverRecord](tx, servers, id)
+		if err != nil || !found || !record.Deleting || record.Retired {
+			return err
+		}
+		record.Retired = true
+		if err := saveServer(tx, record); err != nil {
+			return err
+		}
+		result, err := s.reconcileEntitlements(tx, record.Server.OwnerUuid)
+		changed = result.changed
+		return err
+	})
+	if err == nil {
+		for _, server := range changed {
+			s.hostCache.invalidate(server)
+		}
+	}
+	return err
+}
+
 func (s *Service) finalizeDelete(ctx context.Context, id, uid string) error {
 	var deleted bool
+	var changed []string
 	err := s.store.Write(ctx, func(tx transaction) error {
 		record, found, err := get[serverRecord](tx, servers, id)
 		if err != nil || !found {
@@ -303,7 +345,12 @@ func (s *Service) finalizeDelete(ctx context.Context, id, uid string) error {
 		if err := s.queueLifecycle(tx, server, previous, "deleted"); err != nil {
 			return err
 		}
-		if record.Deleting && record.SnapshotPrefix == "servers/"+id+"/" {
+		// Only an explicit deletion discards a world. The cleanup row is the
+		// durable request; the JetStream message remains as a notification.
+		if record.Deleting && record.SnapshotPrefix == snapshotPrefix(id) {
+			if err := s.queueSnapshotCleanup(tx, record); err != nil {
+				return err
+			}
 			payload, err := json.Marshal(map[string]string{"server_id": id, "snapshot_prefix": record.SnapshotPrefix})
 			if err != nil {
 				return err
@@ -326,11 +373,20 @@ func (s *Service) finalizeDelete(ctx context.Context, id, uid string) error {
 		if err := tx.remove(operations, id); err != nil {
 			return err
 		}
+		if err := tx.remove(servers, id); err != nil {
+			return err
+		}
 		deleted = true
-		return tx.remove(servers, id)
+		// A freed slot or domain may bring another of the owner's servers back within the plan.
+		result, err := s.reconcileEntitlements(tx, record.Server.OwnerUuid)
+		changed = result.changed
+		return err
 	})
 	if deleted && err == nil {
 		s.hostCache.invalidate(id)
+		for _, server := range changed {
+			s.hostCache.invalidate(server)
+		}
 	}
 	return err
 }
@@ -395,6 +451,7 @@ func (s *Service) retryObservation(ctx context.Context, kind, id string, run fun
 func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) error {
 	changed := false
 	var newHostname string
+	var released []string
 	err := s.store.Write(ctx, func(tx transaction) error {
 		record, found, err := get[serverRecord](tx, servers, cr.Name)
 		if err != nil {
@@ -431,7 +488,16 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 		}
 		record.KubeUID, record.KubeVersion = string(cr.UID), cr.ResourceVersion
 		record.WakeOnPing = cr.Spec.Lifecycle.WakeOnPing
+		retired := record.Retired
+		// Starting the deletion changes the generation, which must not revoke a
+		// confirmation already recorded: no pod is created for an object being deleted.
+		record.Retired = retirementConfirmed(cr) || retired && record.Deleting && !cr.DeletionTimestamp.IsZero()
+		if record.Deleting && !record.Retired && cr.Status.Phase == api.PhaseFailed && cr.Status.PodName == "" {
+			s.log.WarnContext(ctx, "deleted server lost its pod before its final save was verified; "+
+				"it keeps charging its owner's quota until the operator confirms retirement", "server_id", cr.Name)
+		}
 		previous := server.Phase
+		charged := found && chargesSlot(serverRecord{Server: server, Deleting: record.Deleting, Retired: retired})
 		server.Phase = serverPhase(cr.Status.Phase)
 		server.GameState = v1.GameState(v1.GameState_value["GAME_STATE_"+strings.TrimPrefix(cr.Status.GameState, "GAME_STATE_")])
 		server.OnlinePlayers = max(0, cr.Status.Players)
@@ -453,6 +519,18 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 		}
 		if err := saveServer(tx, record); err != nil {
 			return err
+		}
+		if chargesSlot(record) != charged {
+			// A confirmed retirement releases the slot, which may cover a paused server.
+			result, err := s.reconcileEntitlements(tx, server.OwnerUuid)
+			if err != nil {
+				return err
+			}
+			released = result.changed
+			if record, _, err = get[serverRecord](tx, servers, cr.Name); err != nil {
+				return err
+			}
+			server = record.Server
 		}
 		if newHostname != "" {
 			if err := put(tx, hostnames, newHostname, server.Id, hostnameRecord{Dedicated: true, Verified: true}); err != nil {
@@ -477,6 +555,9 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 	})
 	if changed && err == nil {
 		s.hostCache.invalidate(cr.Name, newHostname)
+		for _, server := range released {
+			s.hostCache.invalidate(server)
+		}
 	}
 	return err
 }

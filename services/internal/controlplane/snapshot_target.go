@@ -7,18 +7,18 @@ import (
 	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
 )
 
-// snapshotTarget identifies the object store that holds a world's archives.
+// SnapshotTarget identifies the object store that holds a world's archives.
 // It is recorded on the server at creation so that cleanup keeps addressing
 // the original store after the deployment is pointed at another bucket.
-type snapshotTarget struct {
+type SnapshotTarget struct {
 	Endpoint string `json:"endpoint,omitempty"`
 	Region   string `json:"region,omitempty"`
 	Bucket   string `json:"bucket,omitempty"`
 }
 
-// snapshotPurgeFunc permanently removes every object version beneath prefix.
+// SnapshotPurgeFunc permanently removes every object version beneath prefix.
 // It must be idempotent: the cleanup worker repeats it until it succeeds.
-type snapshotPurgeFunc func(ctx context.Context, target snapshotTarget, prefix string) error
+type SnapshotPurgeFunc func(ctx context.Context, target SnapshotTarget, prefix string) error
 
 // overQuotaTag marks a server whose owner's plan no longer covers it.
 const overQuotaTag = "over-quota"

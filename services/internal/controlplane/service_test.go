@@ -22,12 +22,14 @@ import (
 	"github.com/InfinityZ25/nexus/services/internal/platform"
 	"google.golang.org/protobuf/proto"
 	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 const (
@@ -70,15 +72,46 @@ func (b *fakeBus) PlayerServer(id string) string {
 
 func testService(t *testing.T, records ...client.Object) (*Service, *fakeBus) {
 	t.Helper()
+	return testServiceWith(t, NewMemoryStore(), records...)
+}
+
+func testServiceWith(t *testing.T, store Store, records ...client.Object) (*Service, *fakeBus) {
+	t.Helper()
 	scheme := runtime.NewScheme()
 	must(t, api.AddToScheme(scheme))
 	must(t, core.AddToScheme(scheme))
 	kube := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&api.MinecraftServer{}).
-		WithObjects(append(records, survivalTemplate())...).Build()
+		WithInterceptorFuncs(specGenerations()).WithObjects(append(records, survivalTemplate())...).Build()
 	bus := &fakeBus{}
-	s, err := NewService(DefaultConfig(), NewMemoryStore(), kube, bus, quietLogger())
+	s, err := NewService(DefaultConfig(), store, kube, bus, quietLogger())
 	must(t, err)
 	return s, bus
+}
+
+// specGenerations makes the fake API server advance metadata.generation when a
+// MinecraftServer spec changes, as the real one does. Retirement confirmations
+// are only trusted for the generation they observed.
+func specGenerations() interceptor.Funcs {
+	bump := func(ctx context.Context, kube client.WithWatch, obj client.Object) {
+		cr, ok := obj.(*api.MinecraftServer)
+		if !ok {
+			return
+		}
+		var stored api.MinecraftServer
+		if kube.Get(ctx, client.ObjectKeyFromObject(cr), &stored) == nil && !equality.Semantic.DeepEqual(stored.Spec, cr.Spec) {
+			cr.Generation = stored.Generation + 1
+		}
+	}
+	return interceptor.Funcs{
+		Update: func(ctx context.Context, kube client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+			bump(ctx, kube, obj)
+			return kube.Update(ctx, obj, opts...)
+		},
+		Patch: func(ctx context.Context, kube client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+			bump(ctx, kube, obj)
+			return kube.Patch(ctx, obj, patch, opts...)
+		},
+	}
 }
 
 func quietLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
@@ -143,6 +176,13 @@ func phase(t *testing.T, s *Service, id string, status api.MinecraftServerStatus
 	t.Helper()
 	cr := kubeServer(t, s, id)
 	status.ObservedGeneration = cr.Generation
+	if status.Phase == api.PhaseHibernated || status.Phase == api.PhaseTerminated {
+		// The operator confirms retirement once no pod remains for this generation.
+		status.Conditions = append(status.Conditions, metav1.Condition{
+			Type: conditionRetirementConfirmed, Status: metav1.ConditionTrue, Reason: string(status.Phase),
+			ObservedGeneration: cr.Generation, LastTransitionTime: metav1.Now(),
+		})
+	}
 	cr.Status = status
 	must(t, s.kube.Status().Update(t.Context(), cr))
 	must(t, s.observeServer(t.Context(), cr))
@@ -153,7 +193,7 @@ func TestServerManagement(t *testing.T) {
 	t.Parallel()
 	s, bus := testService(t)
 	server := create(t, s, ownerID, "My Survival #2", v1.Visibility_VISIBILITY_PRIVATE)
-	if !regexp.MustCompile(`^srv-[0-9a-hjkmnp-tv-z]{8}$`).MatchString(server.Id) ||
+	if !regexp.MustCompile(`^srv-[0-9a-hjkmnp-tv-z]{26}$`).MatchString(server.Id) ||
 		server.Slug != "my-survival-2" || len(server.Hostnames) != 1 ||
 		server.Hostnames[0] != "my-survival-2.play.example.test" || server.Phase != pending {
 		t.Fatalf("unexpected server %v", server)

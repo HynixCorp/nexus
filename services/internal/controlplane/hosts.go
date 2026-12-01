@@ -142,7 +142,7 @@ func hostServer(tx transaction, host string) (serverRecord, error) {
 	}
 	var hostname hostnameRecord
 	err = json.Unmarshal(domain.data, &hostname)
-	if err != nil || !hostname.Verified {
+	if err != nil || !hostname.routable() {
 		return serverRecord{}, err
 	}
 	record, found, err := get[serverRecord](tx, servers, domain.group)
@@ -179,7 +179,7 @@ func (s *Service) ResolveHost(ctx context.Context, req *connect.Request[v1.Resol
 	now := s.now()
 	source := wakeSource(record, player, msg.IsLogin, msg.IsPing, now, s.config.PingCooldown)
 	if source != "" {
-		staged := false
+		staged, paused := false, false
 		err := s.store.Write(ctx, func(tx transaction) error {
 			current, err := hostServer(tx, host)
 			if err != nil {
@@ -193,6 +193,11 @@ func (s *Service) ResolveHost(ctx context.Context, req *connect.Request[v1.Resol
 			if source == "" {
 				return nil
 			}
+			// A login or ping only wakes a world its owner's current plan covers.
+			if paused, err = s.overQuota(tx, &record); err != nil || paused {
+				projectOverQuota(record.Server, paused)
+				return err
+			}
 			staged = true
 			return s.recordWake(tx, &record, source)
 		})
@@ -205,9 +210,12 @@ func (s *Service) ResolveHost(ctx context.Context, req *connect.Request[v1.Resol
 		if !allowsPlayer(record.Server, player) {
 			return connect.NewResponse(&v1.ResolveHostResponse{DenyReason: privateDeny}), nil
 		}
-		if staged {
+		if staged || paused {
 			s.hostCache.invalidate(record.Server.Id)
 			now = s.now()
+		}
+		if paused && msg.IsLogin {
+			return connect.NewResponse(&v1.ResolveHostResponse{DenyReason: pausedDeny}), nil
 		}
 	}
 	result := &v1.ResolveHostResponse{Server: record.Server}
@@ -270,6 +278,7 @@ func (s *Service) recordWake(tx transaction, record *serverRecord, source string
 	stored := *record
 	stored.Server = proto.CloneOf(record.Server)
 	stored.Server.MemberUuids, stored.Server.Hostnames = nil, nil
+	projectOverQuota(stored.Server, false)
 	if err := saveServer(tx, stored); err != nil {
 		return err
 	}
@@ -280,7 +289,33 @@ func (s *Service) recordWake(tx transaction, record *serverRecord, source string
 	return stageOperation(tx, record.Server.Id, func(op *serverOperation) { op.Desired = api.DesiredRunning })
 }
 
+const (
+	// domainLease bounds an unverified claim. Requesting the domain again renews it.
+	domainLease = 72 * time.Hour
+	// domainRecheck is the interval between revalidations of a verified route.
+	domainRecheck = 6 * time.Hour
+	// domainRetry spaces the checks that follow a failed or inconclusive revalidation.
+	domainRetry = time.Hour
+	// domainFailures is the number of consecutive definitive failures that unverify a route.
+	domainFailures = 3
+)
+
+// challengeKey names a claim on a hostname that another server currently
+// holds. '#' cannot occur in a hostname, so a challenge never routes.
+func challengeKey(host, serverID string) string { return host + "#" + serverID }
+
+// claimHost splits a hostname row ID into its hostname and whether it is a challenge.
+func claimHost(id string) (host string, challenge bool) {
+	host, _, challenge = strings.Cut(id, "#")
+	return host, challenge
+}
+
 // AddCustomDomain reserves a hostname and returns its DNS verification settings.
+//
+// An unverified claim holds the hostname for domainLease. When another server
+// already holds the hostname, the request becomes a challenge: whichever claim
+// DNS currently proves owns the route, so a stale holder cannot keep a domain
+// from the party that controls its DNS.
 func (s *Service) AddCustomDomain(ctx context.Context, req *connect.Request[v1.AddCustomDomainRequest]) (*connect.Response[v1.AddCustomDomainResponse], error) {
 	player, err := actor(ctx, req.Msg.ActorUuid)
 	if err != nil {
@@ -290,6 +325,7 @@ func (s *Service) AddCustomDomain(ctx context.Context, req *connect.Request[v1.A
 	if !ok || len(host) > 239 || host == s.config.PlayDomain || strings.HasSuffix(host, "."+s.config.PlayDomain) {
 		return nil, invalid("hostname must be a DNS name outside the play domain")
 	}
+	administrator := identity(ctx).Role == "admin"
 	var token, target string
 	err = s.store.Write(ctx, func(tx transaction) error {
 		record, err := readServer(tx, req.Msg.Id)
@@ -316,27 +352,67 @@ func (s *Service) AddCustomDomain(ctx context.Context, req *connect.Request[v1.A
 		if target == "" {
 			return rpcError(connect.CodeFailedPrecondition, "server has no dedicated hostname")
 		}
-		row, found, err := tx.get(hostnames, host)
+		now := s.now().UTC()
+		key := host
+		row, found, err := tx.get(hostnames, key)
 		if err != nil {
 			return err
 		}
-		if found {
-			if row.group != server.Id {
-				return rpcError(connect.CodeAlreadyExists, "hostname is already reserved")
+		if found && row.group != server.Id {
+			var holder hostnameRecord
+			if err := json.Unmarshal(row.data, &holder); err != nil {
+				return err
 			}
-			domain, _, err := get[hostnameRecord](tx, hostnames, host)
-			token, target = domain.Token, domain.Target
-			return err
+			if !holder.Verified && leaseExpired(holder, now) {
+				// The earlier claim was abandoned. This one replaces it below.
+				if err := tx.remove(hostnames, key); err != nil {
+					return err
+				}
+				found = false
+			} else {
+				key = challengeKey(host, server.Id)
+				if row, found, err = tx.get(hostnames, key); err != nil {
+					return err
+				}
+			}
 		}
-		if identity(ctx).Role != "admin" {
-			_, plan, err := playerPlan(tx, player)
+		if !found && key == host {
+			// The name is free. An earlier challenge by this server becomes the claim.
+			challenge := challengeKey(host, server.Id)
+			if row, found, err = tx.get(hostnames, challenge); err != nil {
+				return err
+			}
+			if found {
+				if err := tx.remove(hostnames, challenge); err != nil {
+					return err
+				}
+			}
+		}
+		if found {
+			var domain hostnameRecord
+			if err := json.Unmarshal(row.data, &domain); err != nil {
+				return err
+			}
+			token, target = domain.Token, domain.Target
+			if domain.Verified {
+				return nil
+			}
+			domain.LeaseUntil = now.Add(domainLease)
+			if domain.ClaimedAt.IsZero() {
+				domain.ClaimedAt = now
+			}
+			return put(tx, hostnames, key, server.Id, domain)
+		}
+		if !administrator {
+			owner := server.OwnerUuid
+			_, plan, err := playerPlan(tx, owner)
 			if err != nil {
 				return err
 			}
 			if plan.CustomDomains <= 0 {
 				return rpcError(connect.CodePermissionDenied, "custom domains require a higher plan")
 			}
-			count, err := customDomainCount(tx, player)
+			count, err := customDomainCount(tx, owner)
 			if err != nil {
 				return err
 			}
@@ -347,7 +423,9 @@ func (s *Service) AddCustomDomain(ctx context.Context, req *connect.Request[v1.A
 		var secret [24]byte
 		rand.Read(secret[:])
 		token = base64.RawURLEncoding.EncodeToString(secret[:])
-		return put(tx, hostnames, host, server.Id, hostnameRecord{Token: token, Target: target})
+		return put(tx, hostnames, key, server.Id, hostnameRecord{
+			Token: token, Target: target, ClaimedAt: now, LeaseUntil: now.Add(domainLease), PlanExempt: administrator,
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -355,6 +433,14 @@ func (s *Service) AddCustomDomain(ctx context.Context, req *connect.Request[v1.A
 	return connect.NewResponse(&v1.AddCustomDomainResponse{VerificationToken: token, CnameTarget: target}), nil
 }
 
+// leaseExpired reports whether an unverified claim has outlived its lease.
+// Claims recorded before leases existed start theirs at the next verification pass.
+func leaseExpired(domain hostnameRecord, now time.Time) bool {
+	return !domain.LeaseUntil.IsZero() && !domain.LeaseUntil.After(now)
+}
+
+// customDomainCount counts the owner's reserved custom domains, including
+// unverified claims and challenges. Servers being deleted no longer count.
 func customDomainCount(tx transaction, owner string) (int, error) {
 	owned, err := scan[serverRecord](tx, servers, owner)
 	if err != nil {
@@ -362,6 +448,9 @@ func customDomainCount(tx transaction, owner string) (int, error) {
 	}
 	var total int
 	for _, server := range owned {
+		if server.value.Deleting {
+			continue
+		}
 		domains, err := scan[hostnameRecord](tx, hostnames, server.id)
 		if err != nil {
 			return 0, err
@@ -430,12 +519,22 @@ func (dnsClient) LookupAlias(ctx context.Context, host string) (string, error) {
 	return "", err
 }
 
+// verifyDomains checks unverified claims and revalidates verified routes that are due.
 func (s *Service) verifyDomains(ctx context.Context) error {
 	var candidates []record[hostnameRecord]
 	if err := s.store.Read(ctx, func(tx transaction) error {
-		var err error
-		candidates, err = scan[hostnameRecord](tx, hostnames, pendingDomains)
-		return err
+		rows, err := tx.dueDomains(s.now())
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			item := record[hostnameRecord]{id: r.id, group: r.group}
+			if err := json.Unmarshal(r.data, &item.value); err != nil {
+				return fmt.Errorf("decode hostname %s: %w", r.id, err)
+			}
+			candidates = append(candidates, item)
+		}
+		return nil
 	}); err != nil {
 		return err
 	}
@@ -446,36 +545,62 @@ func (s *Service) verifyDomains(ctx context.Context) error {
 			break
 		}
 		group.Go(func() error {
+			if candidate.value.Verified {
+				return s.revalidateDomain(ctx, candidate)
+			}
 			return s.verifyDomain(ctx, candidate)
 		})
 	}
 	return group.Wait()
 }
 
-func (s *Service) verifyDomain(ctx context.Context, candidate record[hostnameRecord]) error {
-	verify, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	txt, err := s.resolve.LookupTXT(verify, "_nexus-verify."+candidate.id+".")
-	if err != nil || !slices.Contains(txt, candidate.value.Token) {
-		return nil
+// aliasState is the outcome of comparing a hostname's CNAME with its expected target.
+type aliasState int
+
+const (
+	aliasUnknown aliasState = iota // the lookup failed, which proves nothing
+	aliasMatches
+	aliasDiffers
+)
+
+func (s *Service) aliasState(ctx context.Context, host, target string) aliasState {
+	alias, err := s.resolve.LookupAlias(ctx, host)
+	if err != nil {
+		return aliasUnknown
 	}
-	alias, err := s.resolve.LookupAlias(verify, candidate.id)
-	target, ok := normalizeHost(alias)
-	if err != nil || !ok || target != candidate.value.Target {
-		return nil
+	if resolved, ok := normalizeHost(alias); ok && resolved == target {
+		return aliasMatches
 	}
+	return aliasDiffers
+}
+
+// sameClaim compares stored claims without depending on time zone representation.
+func sameClaim(a, b hostnameRecord) bool {
+	return a.Verified == b.Verified && a.Dedicated == b.Dedicated && a.Token == b.Token && a.Target == b.Target &&
+		a.PlanBlocked == b.PlanBlocked && a.PlanExempt == b.PlanExempt && a.Failures == b.Failures &&
+		a.ClaimedAt.Equal(b.ClaimedAt) && a.LeaseUntil.Equal(b.LeaseUntil) &&
+		a.VerifiedAt.Equal(b.VerifiedAt) && a.CheckAfter.Equal(b.CheckAfter)
+}
+
+// updateClaim applies a change to a claim that is still as the worker read it.
+// The change returns false to remove the claim.
+func (s *Service) updateClaim(ctx context.Context, candidate record[hostnameRecord], notify bool, change func(*hostnameRecord) bool) error {
 	changed := false
-	err = s.store.Write(ctx, func(tx transaction) error {
+	err := s.store.Write(ctx, func(tx transaction) error {
 		current, found, err := get[hostnameRecord](tx, hostnames, candidate.id)
-		if err != nil || !found || current != candidate.value {
+		if err != nil || !found || !sameClaim(current, candidate.value) {
+			return err
+		}
+		if change(&current) {
+			err = put(tx, hostnames, candidate.id, candidate.group, current)
+		} else {
+			err = tx.remove(hostnames, candidate.id)
+		}
+		if err != nil || !notify {
 			return err
 		}
 		record, found, err := get[serverRecord](tx, servers, candidate.group)
-		if err != nil || !found || record.Deleting || record.Server.Phase == terminated {
-			return err
-		}
-		current.Verified = true
-		if err := put(tx, hostnames, candidate.id, candidate.group, current); err != nil {
+		if err != nil || !found || record.Deleting {
 			return err
 		}
 		server, err := hydrateServer(tx, record)
@@ -489,4 +614,124 @@ func (s *Service) verifyDomain(ctx context.Context, candidate record[hostnameRec
 		s.hostCache.invalidate(candidate.group, candidate.id)
 	}
 	return err
+}
+
+// verifyDomain promotes an unverified claim once DNS shows both proofs, and
+// removes it when its lease runs out first.
+func (s *Service) verifyDomain(ctx context.Context, candidate record[hostnameRecord]) error {
+	now := s.now().UTC()
+	claim := candidate.value
+	if leaseExpired(claim, now) {
+		return s.updateClaim(ctx, candidate, false, func(*hostnameRecord) bool { return false })
+	}
+	host, _ := claimHost(candidate.id)
+	proven := false
+	if !claim.PlanBlocked {
+		verify, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		txt, err := s.resolve.LookupTXT(verify, "_nexus-verify."+host+".")
+		proven = err == nil && slices.Contains(txt, claim.Token) && s.aliasState(verify, host, claim.Target) == aliasMatches
+	}
+	if !proven {
+		if !claim.LeaseUntil.IsZero() {
+			return nil
+		}
+		// A claim from before leases existed starts its lease now.
+		return s.updateClaim(ctx, candidate, false, func(current *hostnameRecord) bool {
+			current.ClaimedAt, current.LeaseUntil = now, now.Add(domainLease)
+			return true
+		})
+	}
+	return s.promoteClaim(ctx, candidate, host, now)
+}
+
+// promoteClaim routes the hostname to the claim that DNS just proved. A proven
+// challenge replaces the previous holder, whose own proof can no longer hold
+// because the hostname's CNAME names a single target.
+func (s *Service) promoteClaim(ctx context.Context, candidate record[hostnameRecord], host string, now time.Time) error {
+	invalidate := []string{candidate.group}
+	changed := false
+	err := s.store.Write(ctx, func(tx transaction) error {
+		current, found, err := get[hostnameRecord](tx, hostnames, candidate.id)
+		if err != nil || !found || !sameClaim(current, candidate.value) {
+			return err
+		}
+		record, found, err := get[serverRecord](tx, servers, candidate.group)
+		if err != nil || !found || record.Deleting || record.Server.Phase == terminated {
+			return err
+		}
+		var previous *serverRecord
+		if candidate.id != host {
+			holder, held, err := tx.get(hostnames, host)
+			if err != nil {
+				return err
+			}
+			if held && holder.group != candidate.group {
+				if displaced, found, err := get[serverRecord](tx, servers, holder.group); err != nil {
+					return err
+				} else if found && !displaced.Deleting {
+					previous = &displaced
+				}
+			}
+			if err := tx.remove(hostnames, candidate.id); err != nil {
+				return err
+			}
+		}
+		current.Verified, current.VerifiedAt, current.CheckAfter = true, now, now.Add(domainRecheck)
+		current.Failures, current.LeaseUntil = 0, time.Time{}
+		if err := put(tx, hostnames, host, candidate.group, current); err != nil {
+			return err
+		}
+		changed = true
+		for _, affected := range []*serverRecord{&record, previous} {
+			if affected == nil {
+				continue
+			}
+			server, err := hydrateServer(tx, *affected)
+			if err != nil {
+				return err
+			}
+			if err := s.queueLifecycle(tx, server, server.Phase, "updated"); err != nil {
+				return err
+			}
+			invalidate = append(invalidate, server.Id)
+		}
+		// The plan may have changed since the claim was made.
+		result, err := s.reconcileEntitlements(tx, record.Server.OwnerUuid)
+		invalidate = append(invalidate, result.changed...)
+		return err
+	})
+	if err == nil && changed {
+		for _, server := range invalidate {
+			s.hostCache.invalidate(server, host)
+		}
+	}
+	return err
+}
+
+// revalidateDomain confirms that a verified hostname still aliases its server.
+// After domainFailures consecutive definitive mismatches the route stops
+// resolving and becomes an unverified claim with a fresh lease.
+func (s *Service) revalidateDomain(ctx context.Context, candidate record[hostnameRecord]) error {
+	now := s.now().UTC()
+	host, _ := claimHost(candidate.id)
+	verify, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	state := s.aliasState(verify, host, candidate.value.Target)
+	demote := state == aliasDiffers && candidate.value.Failures+1 >= domainFailures
+	return s.updateClaim(ctx, candidate, demote, func(current *hostnameRecord) bool {
+		switch {
+		case state == aliasMatches:
+			current.Failures, current.CheckAfter = 0, now.Add(domainRecheck)
+		case demote:
+			current.Verified, current.VerifiedAt, current.CheckAfter = false, time.Time{}, time.Time{}
+			current.Failures, current.LeaseUntil = 0, now.Add(domainLease)
+		case state == aliasDiffers:
+			current.Failures++
+			current.CheckAfter = now.Add(domainRetry)
+		default:
+			current.CheckAfter = now.Add(domainRetry)
+		}
+		return true
+	})
 }

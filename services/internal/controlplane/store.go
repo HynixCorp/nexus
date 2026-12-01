@@ -46,9 +46,8 @@ const (
 	wakeEvents        table = "wake_events"
 	operations        table = "server_operations"
 	outbox            table = "event_outbox"
+	snapshotCleanups  table = "snapshot_cleanups"
 )
-
-const pendingDomains = "__pending_domains__"
 
 type row struct {
 	id, group string
@@ -63,6 +62,10 @@ type transaction interface {
 	remove(table, string) error
 	leaders(game, key string, limit int) ([]statScore, error)
 	slugInUse(string) (bool, error)
+	// listServers returns one ordered page of the catalog, filtered by the store.
+	listServers(serverQuery) ([]listedServer, error)
+	// dueDomains returns pending custom-domain claims and verified routes due for revalidation.
+	dueDomains(now time.Time) ([]row, error)
 }
 
 func get[T any](tx transaction, name table, id string) (T, bool, error) {
@@ -193,10 +196,7 @@ func (s postgresTx) get(name table, id string) (row, bool, error) {
 func (s postgresTx) scan(name table, group string) ([]row, error) {
 	query := "SELECT id, group_id, document FROM " + string(name)
 	var args []any
-	switch {
-	case name == hostnames && group == pendingDomains:
-		query += " WHERE (document->>'verified') = 'false'"
-	case group != "":
+	if group != "" {
 		query += " WHERE group_id=$1"
 		args = append(args, group)
 	}
@@ -298,15 +298,7 @@ func (s memoryTx) get(name table, id string) (row, bool, error) {
 func (s memoryTx) scan(name table, group string) ([]row, error) {
 	var result []row
 	for _, r := range s.data[name] {
-		if name == hostnames && group == pendingDomains {
-			var domain hostnameRecord
-			if err := json.Unmarshal(r.data, &domain); err != nil {
-				return nil, err
-			}
-			if domain.Verified {
-				continue
-			}
-		} else if group != "" && r.group != group {
+		if group != "" && r.group != group {
 			continue
 		}
 		result = append(result, r)

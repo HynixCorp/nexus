@@ -32,35 +32,50 @@ var defaultPlans = map[string]planRecord{
 }
 
 type serverRecord struct {
-	Server          *v1.Server     `json:"server"`
-	BootTime        time.Duration  `json:"boot_time,omitempty"`
-	WakeOnPing      bool           `json:"wake_on_ping,omitempty"`
-	LastPingWake    time.Time      `json:"last_ping_wake,omitempty"`
-	LastGuestWake   time.Time      `json:"last_guest_wake,omitempty"`
-	WakeRequestedAt time.Time      `json:"wake_requested_at,omitempty"`
-	SnapshotPrefix  string         `json:"snapshot_prefix,omitempty"`
-	Managed         bool           `json:"managed,omitempty"`
-	Deleting        bool           `json:"deleting,omitempty"`
-	Retired         bool           `json:"retired,omitempty"`
-	OverQuota       bool           `json:"over_quota,omitempty"`
-	RequiredPlan    string         `json:"required_plan,omitempty"`
-	TemplateRegion  string         `json:"template_region,omitempty"`
-	SnapshotTarget  snapshotTarget `json:"snapshot_target,omitzero"`
-	KubeUID         string         `json:"kube_uid,omitempty"`
-	KubeVersion     string         `json:"kube_version,omitempty"`
+	Server          *v1.Server    `json:"server"`
+	BootTime        time.Duration `json:"boot_time,omitempty"`
+	WakeOnPing      bool          `json:"wake_on_ping,omitempty"`
+	LastPingWake    time.Time     `json:"last_ping_wake,omitempty"`
+	LastGuestWake   time.Time     `json:"last_guest_wake,omitempty"`
+	WakeRequestedAt time.Time     `json:"wake_requested_at,omitempty"`
+	SnapshotPrefix  string        `json:"snapshot_prefix,omitempty"`
+	Managed         bool          `json:"managed,omitempty"`
+	Deleting        bool          `json:"deleting,omitempty"`
+	// Retired mirrors the operator's RetirementConfirmed condition: the server
+	// has no pod and gets none until its spec changes. A deleted or terminated
+	// server keeps charging its owner's quota until this is set.
+	Retired bool `json:"retired,omitempty"`
+	// OverQuota marks a server the owner's current plan does not cover. It is
+	// kept, hibernated and cannot be woken until the plan covers it again.
+	OverQuota bool `json:"over_quota,omitempty"`
+	// PlanExempt records an administrator's decision to create the server
+	// outside the owner's plan limits.
+	PlanExempt bool `json:"plan_exempt,omitempty"`
+	// RequiredPlan and TemplateRegion capture the template's terms at creation.
+	RequiredPlan   string `json:"required_plan,omitempty"`
+	TemplateRegion string `json:"template_region,omitempty"`
+	// SnapshotTarget is the object store holding this world's archives.
+	SnapshotTarget SnapshotTarget `json:"snapshot_target,omitzero"`
+	KubeUID        string         `json:"kube_uid,omitempty"`
+	KubeVersion    string         `json:"kube_version,omitempty"`
 }
 
 type hostnameRecord struct {
-	Verified    bool      `json:"verified"`
-	Dedicated   bool      `json:"dedicated,omitempty"`
-	Token       string    `json:"token,omitempty"`
-	Target      string    `json:"target,omitempty"`
-	PlanBlocked bool      `json:"plan_blocked,omitempty"`
-	ClaimedAt   time.Time `json:"claimed_at,omitzero"`
-	LeaseUntil  time.Time `json:"lease_until,omitzero"`
-	VerifiedAt  time.Time `json:"verified_at,omitzero"`
-	CheckAfter  time.Time `json:"check_after,omitzero"`
-	Failures    int       `json:"failures,omitempty"`
+	Verified  bool   `json:"verified"`
+	Dedicated bool   `json:"dedicated,omitempty"`
+	Token     string `json:"token,omitempty"`
+	Target    string `json:"target,omitempty"`
+	// PlanBlocked keeps a custom domain reserved but unroutable while the
+	// owner's plan does not cover it. PlanExempt marks an administrator's claim.
+	PlanBlocked bool `json:"plan_blocked,omitempty"`
+	PlanExempt  bool `json:"plan_exempt,omitempty"`
+	// ClaimedAt and LeaseUntil bound an unverified claim. VerifiedAt, CheckAfter
+	// and Failures drive periodic revalidation of a verified route.
+	ClaimedAt  time.Time `json:"claimed_at,omitzero"`
+	LeaseUntil time.Time `json:"lease_until,omitzero"`
+	VerifiedAt time.Time `json:"verified_at,omitzero"`
+	CheckAfter time.Time `json:"check_after,omitzero"`
+	Failures   int       `json:"failures,omitempty"`
 }
 
 type wakeRecord struct {
@@ -71,6 +86,9 @@ type wakeRecord struct {
 
 var encodedID = base32.NewEncoding("0123456789abcdefghjkmnpqrstvwxyz").WithPadding(base32.NoPadding)
 
+// newServerID returns a 128-bit identifier. It is never reissued, so it also
+// names the storage incarnation ("servers/<id>/") of a persistent world.
+// Earlier 40-bit identifiers remain valid.
 func newServerID() string {
 	var bits [16]byte
 	rand.Read(bits[:])
@@ -238,11 +256,14 @@ func ownedCount(tx transaction, owner string) (int32, error) {
 	return count, nil
 }
 
+// chargesSlot reports whether a server counts against its owner's plan. A
+// deleted or terminated server keeps counting until the operator confirms that
+// its runtime is gone, so a pod that cannot be retired is never free capacity.
 func chargesSlot(record serverRecord) bool {
-	if record.Deleting {
+	if record.Deleting || record.Server.Phase == terminated {
 		return !record.Retired
 	}
-	return record.Server.Phase != terminated
+	return true
 }
 
 func (r hostnameRecord) routable() bool { return r.Verified && !r.PlanBlocked }

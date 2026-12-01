@@ -62,8 +62,8 @@ type Service struct {
 	credentials    *serverCredentials
 	browserAuth    bool
 	regionPlans    map[string]string
-	snapshotTarget snapshotTarget
-	purgeSnapshots snapshotPurgeFunc
+	snapshotTarget SnapshotTarget
+	purgeSnapshots SnapshotPurgeFunc
 	operationLocks [64]chan struct{}
 }
 
@@ -106,14 +106,18 @@ func init() { prometheus.MustRegister(rpcCalls, rpcDuration) }
 // The outer HTTP handler must install the webauth middleware before serving traffic.
 func (s *Service) EnableBrowserAuth() { s.browserAuth = true }
 
-// GuardModerationRPC binds backend enforcement calls to the current workload.
+// GuardModerationRPC restricts what an issued workload credential may ask of
+// the moderation service. A token bound to a MinecraftServer must belong to
+// the live object it names, and may then only read a player's active
+// punishments and file reports. Other credentials pass through to the
+// moderation service's own role checks.
 func (s *Service) GuardModerationRPC(publicKey ed25519.PublicKey, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token := strings.Fields(r.Header.Get("Authorization"))
 		if len(token) == 2 && strings.EqualFold(token[0], "Bearer") {
 			claims, err := platform.VerifyToken(publicKey, token[1], s.now())
-			if err == nil && (claims.Role == "server" || claims.Role == "lobby" || claims.ServerUID != "") {
-				if claims.ServerUID == "" || !s.isCurrentServerCredential(r.Context(), claims) {
+			if err == nil && claims.ServerUID != "" {
+				if !s.isCurrentServerCredential(r.Context(), claims) {
 					http.Error(w, "service credential has no active MinecraftServer", http.StatusUnauthorized)
 					return
 				}
@@ -297,6 +301,10 @@ func actor(ctx context.Context, raw string) (string, error) {
 	return playerID(raw)
 }
 
+// trustedRosterActor reports whether the caller can vouch for the acting
+// player: a lobby or proxy that authenticated the connection, the player's own
+// web session, or an administrator. A world's own token cannot, because the
+// world could otherwise assert its owner's UUID to rewrite its roster.
 func trustedRosterActor(ctx context.Context) bool {
 	switch identity(ctx).Role {
 	case "admin", "proxy", "lobby", "player":

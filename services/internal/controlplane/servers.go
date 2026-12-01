@@ -63,10 +63,15 @@ func (s *Service) CreateServer(ctx context.Context, req *connect.Request[v1.Crea
 		return nil, err
 	}
 
+	administrator := identity(ctx).Role == "admin"
 	var response *v1.Server
 	err = s.store.Write(ctx, func(tx transaction) error {
-		if identity(ctx).Role != "admin" {
+		templateRegion := spec.Placement.Region
+		if !administrator {
 			if err := checkCreateQuota(tx, owner, t, spec.Persistence.Mode); err != nil {
+				return err
+			}
+			if err := s.checkRegion(tx, owner, msg.Region, templateRegion); err != nil {
 				return err
 			}
 		}
@@ -80,9 +85,9 @@ func (s *Service) CreateServer(ctx context.Context, req *connect.Request[v1.Crea
 			return err
 		}
 		hostname := slug + "." + s.config.PlayDomain
-		spec.Placement.Region = cmp.Or(msg.Region, spec.Placement.Region)
+		spec.Placement.Region = cmp.Or(msg.Region, templateRegion)
 		if spec.Kind == api.KindPersistent {
-			spec.Persistence.SnapshotPrefix = "servers/" + id + "/"
+			spec.Persistence.SnapshotPrefix = snapshotPrefix(id)
 		} else {
 			spec.Persistence.Mode = api.PersistenceEphemeral
 		}
@@ -96,6 +101,11 @@ func (s *Service) CreateServer(ctx context.Context, req *connect.Request[v1.Crea
 		record := serverRecord{
 			Server: server, WakeOnPing: spec.Lifecycle.WakeOnPing, Managed: true,
 			SnapshotPrefix: spec.Persistence.SnapshotPrefix, WakeRequestedAt: s.now(),
+			RequiredPlan: t.RequiredPlan, TemplateRegion: templateRegion,
+			PlanExempt: administrator && owner != "",
+		}
+		if spec.Kind == api.KindPersistent {
+			record.SnapshotTarget = s.snapshotTarget
 		}
 		if err := saveServer(tx, record); err != nil {
 			return err
@@ -157,7 +167,9 @@ func checkCreateQuota(tx transaction, owner string, t *v1.Template, persistence 
 		return err
 	}
 	if count >= plan.MaxOwned {
-		return rpcError(connect.CodeResourceExhausted, "plan server limit reached")
+		// A deleted server keeps its slot until its runtime is confirmed gone.
+		return rpcError(connect.CodeResourceExhausted,
+			"plan server limit reached (a deleted server counts until it has finished shutting down)")
 	}
 	return nil
 }
@@ -166,8 +178,15 @@ func availableServerID(tx transaction) (string, error) {
 	for attempt := 0; attempt < 8; attempt++ {
 		id := newServerID()
 		_, found, err := tx.get(servers, id)
-		if err != nil || !found {
-			return id, err
+		if err != nil {
+			return "", err
+		}
+		if !found {
+			// An ID whose storage is still being purged must not be handed out again.
+			_, found, err = tx.get(snapshotCleanups, id)
+			if err != nil || !found {
+				return id, err
+			}
 		}
 	}
 	return "", fmt.Errorf("could not allocate server ID")
@@ -218,58 +237,39 @@ func (s *Service) ListServers(ctx context.Context, req *connect.Request[v1.ListS
 		return nil, invalid("unknown server ordering")
 	}
 	limit := cmp.Or(msg.Page.GetPageSize(), 50)
-	if limit < 0 || limit > 200 {
+	if limit < 1 || limit > 200 {
 		return nil, invalid("page_size must be between 1 and 200")
 	}
 	cursor, err := decodeCursor(msg.Page.GetPageToken(), order)
 	if err != nil {
 		return nil, err
 	}
+	query := serverQuery{
+		owner: owner, viewer: viewer, search: strings.ToLower(strings.TrimSpace(msg.Search)), order: order,
+		publicOnly: msg.PublicOnly, kinds: msg.Kinds, gameTypes: msg.GameTypes, phases: msg.Phases,
+		cursor: cursor, limit: int(limit) + 1,
+	}
 	response := &v1.ListServersResponse{}
-	search := strings.ToLower(strings.TrimSpace(msg.Search))
 	err = s.store.Read(ctx, func(tx transaction) error {
-		records, err := scan[serverRecord](tx, servers, owner)
+		// The store filters, orders and limits. One extra row reveals whether another page exists.
+		page, err := tx.listServers(query)
 		if err != nil {
 			return err
 		}
-		var matched []*v1.Server
-		for _, row := range records {
-			v := row.value.Server
-			if row.value.Deleting || msg.PublicOnly && v.Visibility != v1.Visibility_VISIBILITY_PUBLIC ||
-				len(msg.Kinds) > 0 && !slices.Contains(msg.Kinds, v.Kind) ||
-				len(msg.GameTypes) > 0 && !slices.Contains(msg.GameTypes, v.GameType) ||
-				len(msg.Phases) > 0 && !slices.Contains(msg.Phases, v.Phase) ||
-				search != "" && !strings.Contains(strings.ToLower(v.DisplayName+" "+v.Slug+" "+v.Description), search) ||
-				cursor != nil && compareCursor(cursorFor(v, order), *cursor) <= 0 {
-				continue
-			}
-			if viewer != "" && v.Visibility != v1.Visibility_VISIBILITY_PUBLIC && v.OwnerUuid != viewer {
-				_, member, err := tx.get(serverMembers, memberKey(v.Id, viewer))
-				if err != nil {
-					return err
-				}
-				if !member {
-					continue
-				}
-			}
-			matched = append(matched, v)
-		}
-		slices.SortFunc(matched, func(a, b *v1.Server) int {
-			return compareCursor(cursorFor(a, order), cursorFor(b, order))
-		})
-		for _, v := range matched[:min(len(matched), int(limit))] {
-			full, err := hydrateServer(tx, serverRecord{Server: v})
-			if err != nil {
-				return err
-			}
-			response.Servers = append(response.Servers, full)
-		}
-		if len(matched) > int(limit) {
-			token, err := json.Marshal(cursorFor(matched[limit-1], order))
+		if len(page) > int(limit) {
+			page = page[:limit]
+			token, err := json.Marshal(page[limit-1].cursor)
 			if err != nil {
 				return err
 			}
 			response.NextPageToken = base64.RawURLEncoding.EncodeToString(token)
+		}
+		for _, item := range page {
+			full, err := hydrateServer(tx, item.record)
+			if err != nil {
+				return err
+			}
+			response.Servers = append(response.Servers, full)
 		}
 		return nil
 	})
@@ -527,6 +527,9 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 		return nil, err
 	}
 	var response *v1.Server
+	// denied is returned after the transaction commits, so that the entitlement
+	// reconciliation that produced it is kept.
+	var denied error
 	err = s.store.Write(ctx, func(tx transaction) error {
 		record, err := readServer(tx, id)
 		if err != nil {
@@ -545,6 +548,7 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 			if !start || !allowsGuestWake(response, player) {
 				return err
 			}
+			// A guest learns only what the public directory shows and whether the wake was accepted.
 			response = publicServer(response)
 			switch response.Phase {
 			case hibernated:
@@ -554,6 +558,12 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 				}
 				if guestWakeLimited(record, now, s.config.PingCooldown) {
 					return rpcError(connect.CodeResourceExhausted, "guest wakes are rate limited for this server")
+				}
+				if over, err := s.overQuota(tx, &record); err != nil || over {
+					if over {
+						denied = rpcError(connect.CodeFailedPrecondition, "server is unavailable to wake")
+					}
+					return err
 				}
 				return s.recordWake(tx, &record, "guest-start")
 			case pending, v1.ServerPhase_SERVER_PHASE_RESTORING, v1.ServerPhase_SERVER_PHASE_STARTING,
@@ -568,6 +578,16 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 				return rpcError(connect.CodeFailedPrecondition, "a terminated server cannot be restarted")
 			}
 			return nil
+		}
+		if start && identity(ctx).Role != "admin" {
+			// Every start is checked against the owner's current plan, including
+			// one that would cancel a pending hibernation.
+			if over, err := s.overQuota(tx, &record); err != nil || over {
+				if over {
+					denied = errOverQuota()
+				}
+				return err
+			}
 		}
 		if start && response.Phase == hibernated {
 			return s.recordWake(tx, &record, "start")
@@ -590,6 +610,9 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 	}
 	s.hostCache.invalidate(id)
 	s.tryApply(ctx, id)
+	if denied != nil {
+		return nil, denied
+	}
 	return response, nil
 }
 

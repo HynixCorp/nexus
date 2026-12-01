@@ -13,7 +13,6 @@ import (
 
 	"connectrpc.com/connect"
 	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
-	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -266,24 +265,4 @@ func addStat(value, delta int64) int64 {
 	default:
 		return value + delta
 	}
-}
-
-// WriteBillingPlan applies a provider-verified plan in the caller's PostgreSQL transaction.
-func WriteBillingPlan(ctx context.Context, tx pgx.Tx, id, plan string) error {
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", metadataWriteLock); err != nil {
-		return err
-	}
-	metadata := postgresTx{ctx: ctx, tx: tx}
-	if _, err := namedPlan(metadata, plan); err != nil {
-		return err
-	}
-	profile, found, err := get[*v1.PlayerProfile](metadata, players, id)
-	if err != nil {
-		return err
-	}
-	if !found {
-		profile = &v1.PlayerProfile{Uuid: id, Locale: "en_US", FirstSeen: timestamppb.Now()}
-	}
-	profile.Plan = plan
-	return put(metadata, players, id, plan, profile)
 }
