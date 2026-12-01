@@ -66,8 +66,17 @@ func TestMinIOWriterPolicyAndRevocation(t *testing.T) {
 	if credentials.AccessKeyID != snapshotUser(cr) {
 		t.Fatal("expected identity bound to the MinecraftServer UID")
 	}
-	must(t, issuer.Revoke(t.Context(), cr))
-	if !slices.Equal(admin.calls, []string{"policy", "user", "attach", "remove-user", "remove-policy"}) {
+	if issuer.storage() != "worlds" || issuer.policyRevision() == "" {
+		t.Fatal("MinIO issuer must name its bucket and policy revision")
+	}
+	issuedPolicy := slices.Clone(admin.policy)
+	admin.policy = nil
+	must(t, issuer.RefreshPolicy(t.Context(), cr))
+	if !slices.Equal(admin.policy, issuedPolicy) {
+		t.Fatal("refreshing must grant the same policy as issuing")
+	}
+	must(t, issuer.Revoke(t.Context(), cr, issuedSnapshot{Storage: "earlier-bucket"}))
+	if !slices.Equal(admin.calls, []string{"policy", "user", "attach", "policy", "remove-user", "remove-policy"}) {
 		t.Fatalf("MinIO admin calls %v", admin.calls)
 	}
 	var policy struct {
@@ -78,12 +87,21 @@ func TestMinIOWriterPolicyAndRevocation(t *testing.T) {
 		}
 	}
 	must(t, json.Unmarshal(admin.policy, &policy))
-	if len(policy.Statement) != 2 ||
-		!slices.Equal(policy.Statement[0].Resource, []string{"arn:aws:s3:::worlds"}) ||
-		!slices.Equal(policy.Statement[0].Action, []string{"s3:ListBucket"}) ||
-		!slices.Equal(policy.Statement[0].Condition["StringLike"]["s3:prefix"], []string{"servers/world/*"}) ||
-		!slices.Equal(policy.Statement[1].Resource, []string{"arn:aws:s3:::worlds/servers/world/*"}) {
-		t.Fatalf("writer policy escaped its prefix: %s", admin.policy)
+	if len(policy.Statement) != 2 {
+		t.Fatalf("unexpected writer policy: %s", admin.policy)
+	}
+	listing, objects := policy.Statement[0], policy.Statement[1]
+	// Both listing actions carry the same prefix condition on the bucket resource.
+	if !slices.Equal(listing.Resource, []string{"arn:aws:s3:::worlds"}) ||
+		!slices.Equal(listing.Action, []string{"s3:ListBucket", "s3:ListBucketVersions"}) ||
+		len(listing.Condition) != 1 || len(listing.Condition["StringLike"]) != 1 ||
+		!slices.Equal(listing.Condition["StringLike"]["s3:prefix"], []string{"servers/world/*"}) {
+		t.Fatalf("listing escaped the world prefix: %s", admin.policy)
+	}
+	if !slices.Equal(objects.Resource, []string{"arn:aws:s3:::worlds/servers/world/*"}) || objects.Condition != nil ||
+		!slices.Equal(objects.Action, []string{"s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion",
+			"s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"}) {
+		t.Fatalf("object access escaped the world prefix: %s", admin.policy)
 	}
 	cr.Spec.Persistence.SnapshotPrefix = "servers/another/"
 	if _, err := issuer.Issue(t.Context(), cr); err == nil {

@@ -20,6 +20,9 @@ type Claims struct {
 	NotBefore int64  `json:"nbf,omitempty"`
 	IssuedAt  int64  `json:"iat,omitempty"`
 	ServerUID string `json:"server_uid,omitempty"`
+	// Generation is the workload revocation generation of an issued server
+	// token. The control plane rejects generations it has retired.
+	Generation int64 `json:"gen,omitempty"`
 }
 
 // DecodeEd25519 decodes a standard or URL-safe base64 Ed25519 key.
@@ -89,6 +92,9 @@ func validateClaims(claims Claims, now time.Time) error {
 	}
 	if prefix != claims.Role && claims.Role != "lobby" {
 		return errors.New("service token subject and role disagree")
+	}
+	if claims.Generation < 0 || claims.Generation != 0 && claims.ServerUID == "" {
+		return errors.New("service token generation needs a bound server")
 	}
 	if claims.ExpiresAt != 0 && now.Unix() >= claims.ExpiresAt ||
 		claims.NotBefore != 0 && now.Unix() < claims.NotBefore {

@@ -1,19 +1,25 @@
 package controlplane
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"k8s.io/apimachinery/pkg/util/yaml"
+	sigsyaml "sigs.k8s.io/yaml"
 )
 
 func TestChartNATSRoles(t *testing.T) {
@@ -132,6 +138,135 @@ func TestChartNATSRoles(t *testing.T) {
 			}
 		case <-ctx.Done():
 			t.Fatalf("broker did not deny published subject %s", test.subject)
+		}
+	}
+}
+
+// renderChart renders the chart with the development values, or skips without Helm.
+func renderChart(t *testing.T, arguments ...string) string {
+	t.Helper()
+	helm, err := exec.LookPath("helm")
+	if err != nil {
+		t.Skip("helm is not installed")
+	}
+	chart := filepath.Join("..", "..", "..", "deploy", "helm", "nexus")
+	command := exec.CommandContext(t.Context(), helm, append([]string{"template", "nexus", chart}, arguments...)...)
+	var stderr bytes.Buffer
+	command.Stderr = &stderr
+	rendered, err := command.Output()
+	if err != nil {
+		t.Fatalf("render chart: %v: %s", err, stderr.String())
+	}
+	manifest := filepath.Join(t.TempDir(), "nexus.yaml")
+	must(t, os.WriteFile(manifest, rendered, 0600))
+	return manifest
+}
+
+// TestChartModerationSubjects checks the shared game roles gain the two Paper
+// moderation subjects only when Paper moderation is enabled.
+func TestChartModerationSubjects(t *testing.T) {
+	chart := filepath.Join("..", "..", "..", "deploy", "helm", "nexus")
+	for _, enabled := range []bool{false, true} {
+		manifest := renderChart(t, "-f", filepath.Join(chart, "values-dev.yaml"), "--set", fmt.Sprintf("auth.paperModeration=%t", enabled))
+		for _, role := range []string{"controlplane", "proxy", "agent", "lobby"} {
+			t.Setenv("NATS_"+strings.ToUpper(role)+"_PASSWORD", "test-"+role)
+		}
+		dir := t.TempDir()
+		path := filepath.Join(dir, "nats.conf")
+		must(t, os.WriteFile(path, []byte(renderedNATSConfig(t, manifest)), 0600))
+		opts, err := server.ProcessConfigFile(path)
+		must(t, err)
+		opts.Host, opts.Port, opts.HTTPPort = "127.0.0.1", -1, -1
+		opts.StoreDir, opts.NoLog, opts.NoSigs = dir, true, true
+		broker, err := server.NewServer(opts)
+		must(t, err)
+		go broker.Start()
+		t.Cleanup(func() { broker.Shutdown(); broker.WaitForShutdown() })
+		if !broker.ReadyForConnections(time.Second * 3) {
+			t.Fatal("embedded broker did not start")
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		control, err := nats.Connect(broker.ClientURL(), nats.UserInfo("controlplane", "test-controlplane"))
+		must(t, err)
+		for _, role := range []string{"agent", "lobby"} {
+			// Denied subscriptions are reported asynchronously; delivery is what matters here.
+			conn, err := nats.Connect(broker.ClientURL(), nats.UserInfo(role, "test-"+role),
+				nats.ErrorHandler(func(*nats.Conn, *nats.Subscription, error) {}))
+			must(t, err)
+			for _, subject := range []string{punishmentSubject, reportSubject} {
+				subscription, err := conn.SubscribeSync(subject)
+				must(t, err)
+				must(t, conn.FlushWithContext(ctx))
+				must(t, control.Publish(subject, []byte("event")))
+				must(t, control.FlushWithContext(ctx))
+				_, err = subscription.NextMsg(300 * time.Millisecond)
+				if received := err == nil; received != enabled {
+					t.Fatalf("%s with paperModeration=%v received %s: %v", role, enabled, subject, received)
+				}
+			}
+			// Staff chat stays with the proxy either way.
+			staff, err := conn.SubscribeSync("nexus.moderation.staff-chat")
+			must(t, err)
+			must(t, conn.FlushWithContext(ctx))
+			must(t, control.Publish("nexus.moderation.staff-chat", []byte("event")))
+			must(t, control.FlushWithContext(ctx))
+			if _, err := staff.NextMsg(300 * time.Millisecond); err == nil {
+				t.Fatalf("%s received staff chat", role)
+			}
+			conn.Close()
+		}
+		control.Close()
+		cancel()
+	}
+}
+
+// TestChartCustomResourcesMatchTypes rejects chart values that name fields the
+// CRDs do not declare, which a server-side apply would refuse at install time.
+func TestChartCustomResourcesMatchTypes(t *testing.T) {
+	chart := filepath.Join("..", "..", "..", "deploy", "helm", "nexus")
+	for _, values := range []string{"values-dev.yaml", "values-prod.yaml"} {
+		file, err := os.Open(renderChart(t, "-f", filepath.Join(chart, values)))
+		must(t, err)
+		defer file.Close()
+		documents := yaml.NewYAMLReader(bufio.NewReader(file))
+		checked := 0
+		for {
+			document, err := documents.Read()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			must(t, err)
+			var header struct {
+				APIVersion string `json:"apiVersion"`
+				Kind       string `json:"kind"`
+				Metadata   struct {
+					Name string `json:"name"`
+				} `json:"metadata"`
+			}
+			must(t, sigsyaml.Unmarshal(document, &header))
+			var typed any
+			switch header.Kind {
+			case "ServerTemplate":
+				typed = new(api.ServerTemplate)
+			case "ServerFleet":
+				typed = new(api.ServerFleet)
+			case "NodePool":
+				typed = new(api.NodePool)
+			case "MinecraftServer":
+				typed = new(api.MinecraftServer)
+			default:
+				continue
+			}
+			if header.APIVersion != api.GroupVersion.String() {
+				t.Fatalf("%s %s uses API version %q", header.Kind, header.Metadata.Name, header.APIVersion)
+			}
+			if err := sigsyaml.UnmarshalStrict(document, typed); err != nil {
+				t.Errorf("%s: %s %s does not match its CRD type: %v", values, header.Kind, header.Metadata.Name, err)
+			}
+			checked++
+		}
+		if checked == 0 {
+			t.Fatalf("%s rendered no Nexus custom resources", values)
 		}
 	}
 }

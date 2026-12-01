@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,12 +21,16 @@ import (
 )
 
 const (
-	serverBucket  = "nexus_servers"
-	playerBucket  = "nexus_players"
-	serverTTL     = 30 * time.Second
-	playerTTL     = 60 * time.Second
-	matchSubject  = "nexus.match.result"
-	statsConsumer = "nexus-controlplane-stats"
+	serverBucket = "nexus_servers"
+	playerBucket = "nexus_players"
+	serverTTL    = 30 * time.Second
+	playerTTL    = 60 * time.Second
+	matchSubject = "nexus.match.result"
+	matchScoped  = matchSubject + ".*"
+	// Paper enforces mutes and surfaces reports from these moderation events.
+	punishmentSubject = "nexus.moderation.punishment"
+	reportSubject     = "nexus.moderation.report"
+	statsConsumer     = "nexus-controlplane-stats"
 )
 
 // NATSBus publishes control-plane events and maintains a local JetStream KV view.
@@ -72,7 +78,7 @@ func NewNATSBus(ctx context.Context, conn *nats.Conn, log *slog.Logger) (*NATSBu
 	if err != nil {
 		return nil, err
 	}
-	match, err := ensureStream(ctx, js, "NEXUS_MATCH_RESULTS", matchSubject, 7*24*time.Hour)
+	match, err := ensureMatchStream(ctx, js)
 	if err != nil {
 		return nil, err
 	}
@@ -120,9 +126,28 @@ func ensureStream(ctx context.Context, js jetstream.JetStream, name, subject str
 	return stream, nil
 }
 
+// ensureMatchStream makes the result stream also capture the per-server
+// subjects nexus.match.result.<id>, which a per-server broker login can publish.
+func ensureMatchStream(ctx context.Context, js jetstream.JetStream) (jetstream.Stream, error) {
+	stream, err := ensureStream(ctx, js, "NEXUS_MATCH_RESULTS", matchSubject, 7*24*time.Hour)
+	if err != nil {
+		return nil, err
+	}
+	cfg := stream.CachedInfo().Config
+	if slices.Contains(cfg.Subjects, matchScoped) || slices.Contains(cfg.Subjects, matchSubject+".>") ||
+		slices.Contains(cfg.Subjects, "nexus.match.>") || slices.Contains(cfg.Subjects, "nexus.>") {
+		return stream, nil
+	}
+	cfg.Subjects = append(slices.Clone(cfg.Subjects), matchScoped)
+	if _, err := js.UpdateStream(ctx, cfg); err != nil {
+		return nil, fmt.Errorf("enable server-scoped match results on stream %s: %w", cfg.Name, err)
+	}
+	return stream, nil
+}
+
 func ensureConsumer(ctx context.Context, stream jetstream.Stream) (jetstream.Consumer, error) {
 	config := jetstream.ConsumerConfig{
-		Durable: statsConsumer, FilterSubject: matchSubject, AckPolicy: jetstream.AckExplicitPolicy,
+		Durable: statsConsumer, FilterSubjects: []string{matchSubject, matchScoped}, AckPolicy: jetstream.AckExplicitPolicy,
 		AckWait: 30 * time.Second, MaxAckPending: 64,
 	}
 	consumer, err := stream.CreateOrUpdateConsumer(ctx, config)
@@ -343,7 +368,9 @@ func (b *NATSBus) fetchMatches(ctx context.Context, consumer jetstream.Consumer,
 func (b *NATSBus) handleMatch(ctx context.Context, message jetstream.Msg, service *Service) {
 	var event v1.MatchResultEvent
 	err := proto.Unmarshal(message.Data(), &event)
-	if err != nil {
+	// The broker authorizes a per-server subject; the payload must name the same server.
+	if err != nil || (message.Subject() != matchSubject &&
+		strings.TrimPrefix(message.Subject(), matchSubject+".") != event.ServerId) {
 		err = errInvalidMatch
 	} else {
 		request, cancel := context.WithTimeout(ctx, 5*time.Second)

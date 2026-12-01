@@ -17,9 +17,13 @@ const (
 	TokenSecretPrefix = "nexus-token-"
 	// TokenKey is the Secret key and pod variable holding the control-plane token.
 	TokenKey = "NEXUS_TOKEN"
-	// TokenGenerationAnnotation records, on the token Secret, the revocation
-	// generation its token was signed for.
+	// TokenGenerationAnnotation records the workload's revocation generation on
+	// the MinecraftServer and on the Secret whose token was signed for it.
 	TokenGenerationAnnotation = "nexus.jcedeno.us/token-generation"
+	// TokenMountPath is the directory where the operator projects the token Secret.
+	TokenMountPath = "/var/run/nexus/token"
+	// TokenFileVariable tells the agent which file holds the renewable token.
+	TokenFileVariable = "NEXUS_TOKEN_FILE"
 )
 
 // NATSUser returns the broker login reserved for one server.
@@ -36,5 +40,21 @@ func ModerationEnabled(enabled bool, kind api.ServerKind) bool {
 		return enabled
 	default:
 		return false
+	}
+}
+
+// TokenRole returns the control-plane role issued to a server's workload, or
+// "" when the workload receives no token. Lobbies act for players. Player-owned
+// worlds and moderation-enabled game servers receive a token scoped to themselves.
+func TokenRole(kind api.ServerKind, ownerUUID string, paperModeration bool) string {
+	switch {
+	case kind == api.KindLobby:
+		return "lobby"
+	case kind == api.KindPersistent && ownerUUID != "":
+		return "server"
+	case kind != api.KindLimbo && ModerationEnabled(paperModeration, kind):
+		return "server"
+	default:
+		return ""
 	}
 }

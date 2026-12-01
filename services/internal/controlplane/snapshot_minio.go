@@ -30,7 +30,12 @@ type MinIOSnapshotIssuer struct {
 	admin  minioAdmin
 }
 
-func (*MinIOSnapshotIssuer) provider() string { return "minio" }
+// minioPolicyRevision changes whenever snapshotPolicy grants different actions.
+const minioPolicyRevision = "2"
+
+func (*MinIOSnapshotIssuer) provider() string       { return "minio" }
+func (i *MinIOSnapshotIssuer) storage() string      { return i.bucket }
+func (*MinIOSnapshotIssuer) policyRevision() string { return minioPolicyRevision }
 
 var bucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 
@@ -76,8 +81,21 @@ func (i *MinIOSnapshotIssuer) Issue(ctx context.Context, cr *api.MinecraftServer
 	return credentials, nil
 }
 
-// Revoke removes the server user first, then its now-unattached policy.
-func (i *MinIOSnapshotIssuer) Revoke(ctx context.Context, cr *api.MinecraftServer) error {
+// RefreshPolicy replaces the policy of an already issued writer in place.
+func (i *MinIOSnapshotIssuer) RefreshPolicy(ctx context.Context, cr *api.MinecraftServer) error {
+	policy, err := snapshotPolicy(i.bucket, "servers/"+cr.Name)
+	if err != nil {
+		return err
+	}
+	if err := i.admin.AddCannedPolicy(ctx, snapshotUser(cr), policy); err != nil {
+		return fmt.Errorf("refresh MinIO snapshot policy: %w", err)
+	}
+	return nil
+}
+
+// Revoke removes the server user first, then its now-unattached policy. Both
+// are named after the MinecraftServer UID, whichever bucket they were scoped to.
+func (i *MinIOSnapshotIssuer) Revoke(ctx context.Context, cr *api.MinecraftServer, _ issuedSnapshot) error {
 	name := snapshotUser(cr)
 	if err := i.admin.RemoveUser(ctx, name); err != nil && madmin.ToErrorResponse(err).Code != "XMinioAdminNoSuchUser" {
 		return fmt.Errorf("revoke MinIO snapshot user: %w", err)
@@ -93,16 +111,19 @@ func snapshotUser(cr *api.MinecraftServer) string {
 	return "nexus-" + hex.EncodeToString(id[:16])
 }
 
+// snapshotPolicy confines a writer to one world prefix. Listing and deleting
+// object versions let the agent remove pruned archives from versioned buckets
+// instead of leaving delete markers above billable data.
 func snapshotPolicy(bucket, prefix string) ([]byte, error) {
 	bucketARN := "arn:aws:s3:::" + bucket
 	return json.Marshal(map[string]any{
 		"Version": "2012-10-17",
 		"Statement": []map[string]any{
-			{"Effect": "Allow", "Action": []string{"s3:ListBucket"}, "Resource": []string{bucketARN},
+			{"Effect": "Allow", "Action": []string{"s3:ListBucket", "s3:ListBucketVersions"}, "Resource": []string{bucketARN},
 				"Condition": map[string]any{"StringLike": map[string]any{
 					"s3:prefix": []string{prefix + "/*"},
 				}}},
-			{"Effect": "Allow", "Action": []string{"s3:GetObject", "s3:PutObject", "s3:DeleteObject",
+			{"Effect": "Allow", "Action": []string{"s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion",
 				"s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"},
 				"Resource": []string{bucketARN + "/" + prefix + "/*"}},
 		},

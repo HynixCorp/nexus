@@ -26,7 +26,8 @@ type B2SnapshotIssuer struct {
 	authURL  string
 }
 
-func (*B2SnapshotIssuer) provider() string { return "b2" }
+func (*B2SnapshotIssuer) provider() string  { return "b2" }
+func (i *B2SnapshotIssuer) storage() string { return i.bucketID }
 
 // NewB2SnapshotIssuer configures a bucket-specific writer key issuer.
 func NewB2SnapshotIssuer(bucketID string, admin SnapshotCredentials) (*B2SnapshotIssuer, error) {
@@ -63,7 +64,7 @@ func (i *B2SnapshotIssuer) Issue(ctx context.Context, cr *api.MinecraftServer) (
 		return SnapshotCredentials{}, err
 	}
 	name := snapshotUser(cr)
-	if err := i.deleteKeys(ctx, session, name); err != nil {
+	if err := i.deleteKeys(ctx, session, name, issuedSnapshot{Storage: i.bucketID}); err != nil {
 		return SnapshotCredentials{}, err
 	}
 	var result struct {
@@ -83,13 +84,18 @@ func (i *B2SnapshotIssuer) Issue(ctx context.Context, cr *api.MinecraftServer) (
 	return SnapshotCredentials{AccessKeyID: result.ID, SecretAccessKey: result.Secret}, nil
 }
 
-// Revoke removes all keys associated with this MinecraftServer UID.
-func (i *B2SnapshotIssuer) Revoke(ctx context.Context, cr *api.MinecraftServer) error {
+// Revoke removes the keys issued to this MinecraftServer UID: the recorded key
+// wherever it is scoped, and any key left in the bucket recorded at issuance.
+// Credentials from before the record fall back to the configured bucket.
+func (i *B2SnapshotIssuer) Revoke(ctx context.Context, cr *api.MinecraftServer, issued issuedSnapshot) error {
 	session, err := i.authorize(ctx)
 	if err != nil {
 		return err
 	}
-	return i.deleteKeys(ctx, session, snapshotUser(cr))
+	if issued.Storage == "" {
+		issued.Storage = i.bucketID
+	}
+	return i.deleteKeys(ctx, session, snapshotUser(cr), issued)
 }
 
 func (i *B2SnapshotIssuer) authorize(ctx context.Context) (b2Session, error) {
@@ -113,7 +119,10 @@ func (i *B2SnapshotIssuer) authorize(ctx context.Context) (b2Session, error) {
 	return session, nil
 }
 
-func (i *B2SnapshotIssuer) deleteKeys(ctx context.Context, session b2Session, name string) error {
+// deleteKeys deletes keys carrying the server's UID-derived name that are
+// either the recorded key or scoped to exactly the recorded bucket. The name
+// requirement keeps a tampered record from deleting an unrelated key.
+func (i *B2SnapshotIssuer) deleteKeys(ctx context.Context, session b2Session, name string, issued issuedSnapshot) error {
 	for cursor := ""; ; {
 		var page struct {
 			Next string `json:"nextApplicationKeyId"`
@@ -131,7 +140,8 @@ func (i *B2SnapshotIssuer) deleteKeys(ctx context.Context, session b2Session, na
 			return err
 		}
 		for _, key := range page.Keys {
-			if key.Name != name || key.ID == "" || !slices.Equal(key.Buckets, []string{i.bucketID}) {
+			if key.Name != name || key.ID == "" ||
+				key.ID != issued.KeyID && !slices.Equal(key.Buckets, []string{issued.Storage}) {
 				continue
 			}
 			if err := i.call(ctx, session, "b2_delete_key", map[string]string{"applicationKeyId": key.ID}, nil); err != nil {

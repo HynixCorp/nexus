@@ -6,12 +6,15 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
 	"github.com/InfinityZ25/nexus/services/internal/platform"
+	"github.com/InfinityZ25/nexus/services/internal/platform/workload"
 	core "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -22,9 +25,37 @@ import (
 const (
 	accessKey        = "AWS_ACCESS_KEY_ID"
 	secretKey        = "AWS_SECRET_ACCESS_KEY"
-	lobbyToken       = "NEXUS_TOKEN"
+	lobbyToken       = workload.TokenKey
 	iamCleanup       = "nexus.jcedeno.us/snapshot-credentials"
 	issuerAnnotation = "nexus.jcedeno.us/snapshot-issuer"
+	// storageAnnotation and keyAnnotation record on the MinecraftServer where
+	// its snapshot writer was issued and which provider key it is. Revocation
+	// targets this record, not the issuer's current configuration.
+	storageAnnotation = "nexus.jcedeno.us/snapshot-storage"
+	keyAnnotation     = "nexus.jcedeno.us/snapshot-key-id"
+	// policyAnnotation records on the snapshot Secret which revision of the
+	// provider policy its writer was last granted.
+	policyAnnotation = "nexus.jcedeno.us/snapshot-policy"
+
+	// tokenGeneration holds the workload's current revocation generation. On
+	// the MinecraftServer it is authoritative; on the token Secret it names
+	// the generation the stored token was signed for.
+	tokenGeneration = workload.TokenGenerationAnnotation
+	// tokenPreviousUntil bounds how long the generation before the current
+	// one is still accepted.
+	tokenPreviousUntil = "nexus.jcedeno.us/token-previous-until"
+	// tokenMounted records on the token Secret whether a pod may have started
+	// with the stored token since it was signed.
+	tokenMounted = "nexus.jcedeno.us/token-mounted"
+
+	// DefaultWorkloadTokenTTL bounds an issued workload token. The stored token
+	// is renewed once half of this lifetime has elapsed.
+	DefaultWorkloadTokenTTL = 24 * time.Hour
+	// MinWorkloadTokenTTL leaves room for Secret propagation to running pods.
+	MinWorkloadTokenTTL = 10 * time.Minute
+	// tokenRotationGrace keeps the previous generation valid while a pod that
+	// raced a retirement rotation picks up the new token file.
+	tokenRotationGrace = 2 * time.Minute
 )
 
 // SnapshotCredentials is the S3 access key pair projected into a snapshot pod.
@@ -38,9 +69,27 @@ type SnapshotCredentialIssuer interface {
 	Issue(context.Context, *api.MinecraftServer) (SnapshotCredentials, error)
 }
 
+// issuedSnapshot is the provider identity recorded when a writer was issued.
+// Empty fields belong to credentials issued before the record existed.
+type issuedSnapshot struct {
+	// Storage identifies where the writer is scoped, such as a B2 bucket ID.
+	Storage string
+	// KeyID is the provider's identifier for the issued key.
+	KeyID string
+}
+
 type snapshotRevoker interface {
 	provider() string
-	Revoke(context.Context, *api.MinecraftServer) error
+	// storage identifies where newly issued writers are scoped.
+	storage() string
+	// Revoke removes the server's writer using the identity recorded at issuance.
+	Revoke(context.Context, *api.MinecraftServer, issuedSnapshot) error
+}
+
+// snapshotPolicyRefresher upgrades writers issued under an older policy revision.
+type snapshotPolicyRefresher interface {
+	policyRevision() string
+	RefreshPolicy(context.Context, *api.MinecraftServer) error
 }
 
 // SharedSnapshotIssuer copies a deployment-provided writer key pair for every server.
@@ -56,20 +105,32 @@ func (i SharedSnapshotIssuer) Issue(_ context.Context, _ *api.MinecraftServer) (
 type serverCredentials struct {
 	key       ed25519.PrivateKey
 	snapshots SnapshotCredentialIssuer
+	nats      *NATSAuth
+	tokenTTL  time.Duration
 	queue     workqueue.TypedRateLimitingInterface[client.ObjectKey]
 }
 
-// UseCredentialIssuance enables lobby token signing and snapshot credential issuance.
+// UseCredentialIssuance enables workload token signing and snapshot credential issuance.
 // Call it before starting the server informer or service workers.
 func (s *Service) UseCredentialIssuance(key ed25519.PrivateKey, snapshots SnapshotCredentialIssuer) {
 	s.credentials = &serverCredentials{
-		key: key, snapshots: snapshots,
+		key: key, snapshots: snapshots, tokenTTL: DefaultWorkloadTokenTTL,
 		queue: workqueue.NewTypedRateLimitingQueue(workqueue.DefaultTypedControllerRateLimiter[client.ObjectKey]()),
 	}
 }
 
+// UseWorkloadTokenTTL sets the lifetime of issued workload tokens. Call it
+// after UseCredentialIssuance and before starting the service workers.
+func (s *Service) UseWorkloadTokenTTL(ttl time.Duration) error {
+	if ttl < MinWorkloadTokenTTL {
+		return fmt.Errorf("workload token lifetime must be at least %s", MinWorkloadTokenTTL)
+	}
+	s.credentials.tokenTTL = ttl
+	return nil
+}
+
 func (s *Service) enqueueCredentials(cr *api.MinecraftServer) {
-	if s.credentials != nil && (credentialRole(cr) != "" || cr.Spec.Persistence.Mode == api.PersistenceSnapshot ||
+	if s.credentials != nil && (s.credentials.nats != nil || s.credentialRole(cr) != "" || cr.Spec.Persistence.Mode == api.PersistenceSnapshot ||
 		slices.Contains(cr.Finalizers, iamCleanup)) {
 		s.credentials.queue.Add(client.ObjectKeyFromObject(cr))
 	}
@@ -126,76 +187,247 @@ func (s *Service) reconcileCredentials(ctx context.Context, key client.ObjectKey
 		}
 		// Foreground deletion allows the runtime to finish before revoking its writer.
 		if slices.Contains(cr.Finalizers, metav1.FinalizerDeleteDependents) {
-			var pod core.Pod
-			if err := s.kube.Get(ctx, key, &pod); err == nil && metav1.IsControlledBy(&pod, &cr) {
-				return errors.New("waiting for the snapshot pod to terminate before revocation")
-			} else if err != nil && !kerrors.IsNotFound(err) {
+			if running, err := s.hasPod(ctx, &cr); err != nil {
 				return err
+			} else if running {
+				return errors.New("waiting for the snapshot pod to terminate before revocation")
 			}
 		}
-		if err := revoker.Revoke(ctx, &cr); err != nil {
+		if err := revoker.Revoke(ctx, &cr, recordedSnapshot(&cr)); err != nil {
 			return err
 		}
-		return s.setCredentialFinalizer(ctx, &cr, "")
+		return s.patchServer(ctx, &cr, func() {
+			cr.Finalizers = slices.DeleteFunc(cr.Finalizers, func(value string) bool { return value == iamCleanup })
+			for _, name := range []string{issuerAnnotation, storageAnnotation, keyAnnotation} {
+				delete(cr.Annotations, name)
+			}
+		})
 	}
 
 	var failures []error
-	if role := credentialRole(&cr); role != "" && len(s.credentials.key) != 0 {
-		failures = append(failures, s.ensureCredentialSecret(ctx, &cr, "nexus-token-", "", []string{lobbyToken},
-			func(current map[string][]byte) (map[string][]byte, error) {
-				subject := "server:" + cr.Name
-				public := s.credentials.key.Public().(ed25519.PublicKey)
-				claims, err := platform.VerifyToken(public, string(current[lobbyToken]), s.now())
-				if err == nil && claims.Role == role && claims.Subject == subject && claims.ServerUID == string(cr.UID) {
-					return current, nil
-				}
-				token, err := platform.SignToken(s.credentials.key, platform.Claims{
-					Subject: subject, Role: role, ServerUID: string(cr.UID), IssuedAt: s.now().Unix(),
-				})
-				return map[string][]byte{lobbyToken: []byte(token)}, err
+	if auth := s.credentials.nats; auth != nil {
+		failures = append(failures, s.ensureCredentialSecret(ctx, &cr, workload.NATSSecretPrefix+cr.Name, []string{workload.NATSURLKey},
+			func(current credentialState) (credentialState, error) {
+				return credentialState{data: map[string][]byte{
+					workload.NATSURLKey: auth.issueURL(cr.Name, current.data[workload.NATSURLKey]),
+				}}, nil
 			}))
 	}
+	if role := s.credentialRole(&cr); role != "" && len(s.credentials.key) != 0 {
+		failures = append(failures, s.reconcileToken(ctx, &cr, role))
+	}
 	if cr.Spec.Persistence.Mode == api.PersistenceSnapshot && issuer != nil {
-		provider := "shared"
-		if revoker != nil {
-			provider = revoker.provider()
-			if !cleanup {
-				if err := s.setCredentialFinalizer(ctx, &cr, provider); err != nil {
-					return errors.Join(append(failures, err)...)
-				}
-			}
-		}
-		failures = append(failures, s.ensureCredentialSecret(ctx, &cr, "nexus-snapshot-", provider, []string{accessKey, secretKey},
-			func(current map[string][]byte) (map[string][]byte, error) {
-				if revoker != nil && len(current[accessKey]) > 0 && len(current[secretKey]) > 0 {
-					return current, nil
-				}
-				issued, err := issuer.Issue(ctx, &cr)
-				return map[string][]byte{accessKey: []byte(issued.AccessKeyID), secretKey: []byte(issued.SecretAccessKey)}, err
-			}))
+		failures = append(failures, s.reconcileSnapshotWriter(ctx, &cr, issuer, revoker, cleanup))
 	}
 	return errors.Join(failures...)
 }
 
-func (s *Service) setCredentialFinalizer(ctx context.Context, cr *api.MinecraftServer, provider string) error {
-	before := cr.DeepCopy()
-	if provider != "" {
-		cr.Finalizers = append(cr.Finalizers, iamCleanup)
-		if cr.Annotations == nil {
-			cr.Annotations = make(map[string]string)
-		}
-		cr.Annotations[issuerAnnotation] = provider
-	} else {
-		cr.Finalizers = slices.DeleteFunc(cr.Finalizers, func(value string) bool { return value == iamCleanup })
-		delete(cr.Annotations, issuerAnnotation)
+// reconcileToken keeps one unexpired token for the workload's current
+// revocation generation in its Secret. A token is renewed in place before it
+// expires. A new generation replaces a token this issuer cannot vouch for, and
+// the token a hibernated world's last pod started with.
+func (s *Service) reconcileToken(ctx context.Context, cr *api.MinecraftServer, role string) error {
+	now, ttl := s.now(), s.credentials.tokenTTL
+	subject, public := "server:"+cr.Name, s.credentials.key.Public().(ed25519.PublicKey)
+	current := tokenGenerationOf(cr)
+	hibernated := cr.Status.Phase == api.PhaseHibernated
+	generation, previousUntil := current, ""
+	err := s.ensureCredentialSecret(ctx, cr, workload.TokenSecretPrefix+cr.Name, []string{lobbyToken},
+		func(stored credentialState) (credentialState, error) {
+			claims, err := platform.VerifyToken(public, string(stored.data[lobbyToken]), now)
+			bound := err == nil && claims.Role == role && claims.Subject == subject && claims.ServerUID == string(cr.UID)
+			mounted := stored.annotations[tokenMounted] != "false"
+			sign := true
+			switch {
+			case bound && claims.ExpiresAt != 0 && claims.Generation == current+1:
+				// An earlier attempt stored this token before promoting its generation.
+				generation, previousUntil, sign = current+1, stored.annotations[tokenPreviousUntil], false
+			case bound && claims.ExpiresAt != 0 && claims.Generation == current && current > 0:
+				if hibernated && mounted {
+					// No pod is left: retire the token the last pod started with.
+					generation, previousUntil = current+1, now.Add(tokenRotationGrace).UTC().Format(time.RFC3339)
+				} else {
+					// Renew at half-life, or at once when the lifetime was shortened.
+					remaining := time.Unix(claims.ExpiresAt, 0).Sub(now)
+					sign = remaining < ttl/2 || remaining > ttl
+				}
+			case bound && claims.Generation == 0 && current == 0:
+				// A token from before generations may still be held by a running
+				// pod that cannot reload it, so it expires like a fresh one.
+				generation, previousUntil = 1, now.Add(ttl).UTC().Format(time.RFC3339)
+			default:
+				// Missing, replaced or foreign content revokes what was issued before.
+				generation = current + 1
+			}
+			desired := credentialState{data: stored.data, annotations: map[string]string{
+				tokenGeneration: strconv.FormatInt(generation, 10), tokenPreviousUntil: previousUntil,
+				tokenMounted: strconv.FormatBool(!hibernated),
+			}}
+			if sign {
+				token, err := platform.SignToken(s.credentials.key, platform.Claims{
+					Subject: subject, Role: role, ServerUID: string(cr.UID), Generation: generation,
+					IssuedAt: now.Unix(), ExpiresAt: now.Add(ttl).Unix(),
+				})
+				if err != nil {
+					return credentialState{}, err
+				}
+				desired.data = map[string][]byte{lobbyToken: []byte(token)}
+			}
+			return desired, nil
+		})
+	if err != nil || generation == current {
+		return err
 	}
-	return s.kube.Patch(ctx, cr, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+	// The stored token only becomes valid once the server names its generation.
+	return s.patchServer(ctx, cr, func() {
+		cr.Annotations[tokenGeneration] = strconv.FormatInt(generation, 10)
+		if previousUntil == "" {
+			delete(cr.Annotations, tokenPreviousUntil)
+		} else {
+			cr.Annotations[tokenPreviousUntil] = previousUntil
+		}
+	})
 }
 
-func (s *Service) ensureCredentialSecret(ctx context.Context, owner *api.MinecraftServer, prefix, provider string, keys []string,
-	issue func(map[string][]byte) (map[string][]byte, error),
+// reconcileSnapshotWriter issues the world's storage writer and records what
+// was issued on the MinecraftServer before Kubernetes stores the key.
+func (s *Service) reconcileSnapshotWriter(ctx context.Context, cr *api.MinecraftServer, issuer SnapshotCredentialIssuer,
+	revoker snapshotRevoker, cleanup bool,
 ) error {
-	key := client.ObjectKey{Namespace: owner.Namespace, Name: prefix + owner.Name}
+	name := "nexus-snapshot-" + cr.Name
+	if revoker == nil {
+		return s.ensureCredentialSecret(ctx, cr, name, []string{accessKey, secretKey},
+			func(credentialState) (credentialState, error) {
+				issued, err := issuer.Issue(ctx, cr)
+				return snapshotState(issued, "shared", ""), err
+			})
+	}
+	provider, storage := revoker.provider(), revoker.storage()
+	if !cleanup {
+		// The finalizer and revocation target exist before the provider creates anything.
+		err := s.patchServer(ctx, cr, func() {
+			cr.Finalizers = append(cr.Finalizers, iamCleanup)
+			cr.Annotations[issuerAnnotation], cr.Annotations[storageAnnotation] = provider, storage
+		})
+		if err != nil {
+			return err
+		}
+	}
+	recorded := recordedSnapshot(cr)
+	moved := recorded.Storage != "" && recorded.Storage != storage
+	if moved {
+		// A running pod still saves to the original storage with the original key.
+		if running, err := s.hasPod(ctx, cr); err != nil || running {
+			return err
+		}
+	}
+	revision := ""
+	refresher, _ := issuer.(snapshotPolicyRefresher)
+	if refresher != nil {
+		revision = refresher.policyRevision()
+	}
+	return s.ensureCredentialSecret(ctx, cr, name, []string{accessKey, secretKey},
+		func(stored credentialState) (credentialState, error) {
+			id := string(stored.data[accessKey])
+			complete := id != "" && len(stored.data[secretKey]) > 0 && stored.annotations[issuerAnnotation] == provider
+			if complete && !moved && (recorded.Storage == "" || recorded.KeyID == id) {
+				if recorded.Storage == "" || recorded.KeyID == "" {
+					// Credentials from before the record keep their writer and gain one.
+					if err := s.recordSnapshot(ctx, cr, issuedSnapshot{Storage: storage, KeyID: id}); err != nil {
+						return credentialState{}, err
+					}
+				}
+				if refresher != nil && stored.annotations[policyAnnotation] != revision {
+					if err := refresher.RefreshPolicy(ctx, cr); err != nil {
+						return credentialState{}, err
+					}
+				}
+				return credentialState{data: stored.data, annotations: map[string]string{
+					issuerAnnotation: provider, policyAnnotation: revision,
+				}}, nil
+			}
+			if moved {
+				// Revoke against the original storage before issuing for the new one.
+				if err := revoker.Revoke(ctx, cr, recorded); err != nil {
+					return credentialState{}, err
+				}
+			}
+			if recorded.Storage != storage || recorded.KeyID != "" {
+				if err := s.recordSnapshot(ctx, cr, issuedSnapshot{Storage: storage}); err != nil {
+					return credentialState{}, err
+				}
+			}
+			issued, err := issuer.Issue(ctx, cr)
+			if err != nil {
+				return credentialState{}, err
+			}
+			if err := s.recordSnapshot(ctx, cr, issuedSnapshot{Storage: storage, KeyID: issued.AccessKeyID}); err != nil {
+				return credentialState{}, err
+			}
+			return snapshotState(issued, provider, revision), nil
+		})
+}
+
+func snapshotState(issued SnapshotCredentials, provider, revision string) credentialState {
+	return credentialState{
+		data:        map[string][]byte{accessKey: []byte(issued.AccessKeyID), secretKey: []byte(issued.SecretAccessKey)},
+		annotations: map[string]string{issuerAnnotation: provider, policyAnnotation: revision},
+	}
+}
+
+func recordedSnapshot(cr *api.MinecraftServer) issuedSnapshot {
+	return issuedSnapshot{Storage: cr.Annotations[storageAnnotation], KeyID: cr.Annotations[keyAnnotation]}
+}
+
+func (s *Service) recordSnapshot(ctx context.Context, cr *api.MinecraftServer, issued issuedSnapshot) error {
+	return s.patchServer(ctx, cr, func() {
+		cr.Annotations[storageAnnotation] = issued.Storage
+		if issued.KeyID == "" {
+			delete(cr.Annotations, keyAnnotation)
+		} else {
+			cr.Annotations[keyAnnotation] = issued.KeyID
+		}
+	})
+}
+
+// hasPod reports whether the server's runtime pod still exists.
+func (s *Service) hasPod(ctx context.Context, cr *api.MinecraftServer) (bool, error) {
+	var pod core.Pod
+	err := s.kube.Get(ctx, client.ObjectKeyFromObject(cr), &pod)
+	if kerrors.IsNotFound(err) {
+		return false, nil
+	}
+	return err == nil && metav1.IsControlledBy(&pod, cr), err
+}
+
+// patchServer applies a metadata change and keeps cr current. Finalizer edits
+// replace the whole list, so they carry an optimistic lock.
+func (s *Service) patchServer(ctx context.Context, cr *api.MinecraftServer, mutate func()) error {
+	before := cr.DeepCopy()
+	if cr.Annotations == nil {
+		cr.Annotations = make(map[string]string)
+	}
+	mutate()
+	patch := client.MergeFrom(before)
+	if !slices.Equal(before.Finalizers, cr.Finalizers) {
+		patch = client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})
+	}
+	return s.kube.Patch(ctx, cr, patch)
+}
+
+// credentialState is the issued part of a credential Secret: its data keys and
+// the annotations describing them. An empty annotation value removes it.
+type credentialState struct {
+	data        map[string][]byte
+	annotations map[string]string
+}
+
+// ensureCredentialSecret stores what issue returns in a Secret owned by the
+// server. issue receives the stored state and may return it unchanged.
+func (s *Service) ensureCredentialSecret(ctx context.Context, owner *api.MinecraftServer, name string, keys []string,
+	issue func(credentialState) (credentialState, error),
+) error {
+	key := client.ObjectKey{Namespace: owner.Namespace, Name: name}
 	var secret core.Secret
 	err := s.kube.Get(ctx, key, &secret)
 	create := kerrors.IsNotFound(err)
@@ -209,66 +441,66 @@ func (s *Service) ensureCredentialSecret(ctx context.Context, owner *api.Minecra
 		}}
 	case err != nil:
 		return err
-	case !slices.ContainsFunc(secret.OwnerReferences, func(ref metav1.OwnerReference) bool {
-		return ref.APIVersion == api.GroupVersion.String() && ref.Kind == "MinecraftServer" &&
-			ref.Name == owner.Name && ref.UID == owner.UID
-	}):
+	case !ownedCredential(&secret, owner):
 		return fmt.Errorf("credential Secret %s has a different owner", key.Name)
 	}
 
-	current := secret.Data
-	markerChanged := provider != "" && secret.Annotations[issuerAnnotation] != provider
-	if markerChanged {
-		current = nil
-	}
-	data, err := issue(current)
+	desired, err := issue(credentialState{data: secret.Data, annotations: secret.Annotations})
 	if err != nil {
 		return err
 	}
-	changed := markerChanged
+	before := secret.DeepCopy()
+	if secret.Data == nil {
+		secret.Data = make(map[string][]byte)
+	}
+	if secret.Annotations == nil {
+		secret.Annotations = make(map[string]string)
+	}
 	for _, key := range keys {
-		if len(data[key]) == 0 {
+		if len(desired.data[key]) == 0 {
 			return fmt.Errorf("credential issuer returned an empty %s", key)
 		}
-		changed = changed || !bytes.Equal(secret.Data[key], data[key])
+		secret.Data[key] = desired.data[key]
+	}
+	for name, value := range desired.annotations {
+		if value == "" {
+			delete(secret.Annotations, name)
+		} else {
+			secret.Annotations[name] = value
+		}
 	}
 	if create {
-		secret.Data = data
-		if provider != "" {
-			secret.Annotations = map[string]string{issuerAnnotation: provider}
-		}
 		return s.kube.Create(ctx, &secret)
 	}
-	if changed {
-		before := secret.DeepCopy()
-		if markerChanged {
-			if secret.Annotations == nil {
-				secret.Annotations = make(map[string]string)
-			}
-			secret.Annotations[issuerAnnotation] = provider
-		}
-		if secret.Data == nil {
-			secret.Data = make(map[string][]byte)
-		}
-		for _, key := range keys {
-			secret.Data[key] = data[key]
-		}
-		return s.kube.Patch(ctx, &secret, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+	if maps.EqualFunc(before.Data, secret.Data, bytes.Equal) && maps.Equal(before.Annotations, secret.Annotations) {
+		return nil
 	}
-	return nil
+	return s.kube.Patch(ctx, &secret, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 }
 
-func credentialRole(cr *api.MinecraftServer) string {
-	switch {
-	case cr.Spec.Kind == api.KindLobby:
-		return "lobby"
-	case cr.Spec.Kind == api.KindPersistent && cr.Spec.OwnerUUID != "":
-		return "server"
-	default:
-		return ""
-	}
+func ownedCredential(secret *core.Secret, owner *api.MinecraftServer) bool {
+	return slices.ContainsFunc(secret.OwnerReferences, func(ref metav1.OwnerReference) bool {
+		return ref.APIVersion == api.GroupVersion.String() && ref.Kind == "MinecraftServer" &&
+			ref.Name == owner.Name && ref.UID == owner.UID
+	})
 }
 
+// credentialRole returns the token role issued to the server's workload, if any.
+func (s *Service) credentialRole(cr *api.MinecraftServer) string {
+	return workload.TokenRole(cr.Spec.Kind, cr.Spec.OwnerUUID, s.config.PaperModeration)
+}
+
+func tokenGenerationOf(cr *api.MinecraftServer) int64 {
+	generation, err := strconv.ParseInt(cr.Annotations[tokenGeneration], 10, 64)
+	if err != nil || generation < 0 {
+		return 0
+	}
+	return generation
+}
+
+// isCurrentServerCredential reports whether a server-bound token still speaks
+// for a live workload: the same MinecraftServer incarnation, a pod that can
+// hold it, and a revocation generation that has not been retired.
 func (s *Service) isCurrentServerCredential(ctx context.Context, claims platform.Claims) bool {
 	id := strings.TrimPrefix(claims.Subject, "server:")
 	if !strings.HasPrefix(claims.Subject, "server:") || !validLabel(id) {
@@ -276,8 +508,28 @@ func (s *Service) isCurrentServerCredential(ctx context.Context, claims platform
 	}
 	var cr api.MinecraftServer
 	key := client.ObjectKey{Namespace: s.config.Namespace, Name: id}
-	return s.catalog.Get(ctx, key, &cr) == nil && credentialRole(&cr) == claims.Role &&
-		cr.DeletionTimestamp.IsZero() && string(cr.UID) == claims.ServerUID
+	if s.catalog.Get(ctx, key, &cr) != nil || s.credentialRole(&cr) != claims.Role ||
+		!cr.DeletionTimestamp.IsZero() || string(cr.UID) != claims.ServerUID {
+		return false
+	}
+	switch cr.Status.Phase {
+	case api.PhaseHibernated, api.PhaseTerminated:
+		// The pod that held the token is gone.
+		return false
+	}
+	current := tokenGenerationOf(&cr)
+	switch {
+	case current == 0:
+		// Issuance has not adopted this server yet: only pre-generation tokens exist.
+		return claims.Generation == 0
+	case claims.Generation == current:
+		return claims.ExpiresAt != 0
+	case claims.Generation == current-1:
+		until, err := time.Parse(time.RFC3339, cr.Annotations[tokenPreviousUntil])
+		return err == nil && s.now().Before(until)
+	default:
+		return false
+	}
 }
 
 // IsCurrentWebLinkIssuer validates the backing workload for a bound lobby credential.
