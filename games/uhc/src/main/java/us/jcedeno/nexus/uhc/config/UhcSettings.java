@@ -12,7 +12,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
-import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.Configuration;
 
 /** Validated, immutable snapshot of the rules. */
 public final class UhcSettings {
@@ -50,7 +50,7 @@ public final class UhcSettings {
     }
 
     /** Applies bundled/file defaults, the queue mode and then platform settings as a validated batch. */
-    public static UhcSettings load(ConfigurationSection config, Map<String, String> overrides, int serverCapacity,
+    public static UhcSettings load(Configuration config, Map<String, String> overrides, int serverCapacity,
                                    Consumer<String> warn) {
         int capacity = serverCapacity > 0 ? Math.max(2, serverCapacity) : 300;
         var defaults = new EnumMap<Rule, String>(Rule.class);
