@@ -57,5 +57,16 @@ whitelist: false
 ore-alert-count: 12
 ore-alert-window-seconds: 90
 end-delay-seconds: 20
+announcement-titles: true
+milestone-warning-seconds: "300,60,30,10,5,4,3,2,1"
 staff-near-radius: 100
 scenarios: ""
+
+# Sounds for announcement-titles. A blank key silences that cue. Read from this file only.
+announcements:
+  sounds:
+    countdown: {key: "minecraft:block.note_block.hat", volume: 1.0, pitch: 1.0}
+    start: {key: "minecraft:entity.ender_dragon.growl", volume: 0.6, pitch: 1.0}
+    warning: {key: "minecraft:block.note_block.pling", volume: 1.0, pitch: 1.0}
+    milestone: {key: "minecraft:entity.wither.spawn", volume: 0.5, pitch: 1.2}
+    result: {key: "minecraft:ui.toast.challenge_complete", volume: 1.0, pitch: 1.0}

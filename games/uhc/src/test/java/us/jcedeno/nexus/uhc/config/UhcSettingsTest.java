@@ -84,6 +84,17 @@ class UhcSettingsTest {
     }
 
     @Test
+    void parsesMilestoneWarningsAndRejectsMalformedLists() {
+        var rules = SettingsFixtures.rules(Map.of());
+        assertThat(rules.warningSeconds()).containsExactlyInAnyOrder(300, 60, 30, 10, 5, 4, 3, 2, 1);
+        assertThat(rules.edit(WARNINGS, "").warningSeconds()).isEmpty();
+        assertThat(rules.edit(WARNINGS, " 600 ,60,60").warningSeconds()).containsExactlyInAnyOrder(600, 60);
+        assertThatIllegalArgumentException().isThrownBy(() -> rules.edit(WARNINGS, "60,soon"));
+        assertThatIllegalArgumentException().isThrownBy(() -> rules.edit(WARNINGS, "0"));
+        assertThatIllegalArgumentException().isThrownBy(() -> rules.edit(WARNINGS, "60,,30"));
+    }
+
+    @Test
     void appliesSeedBlacklistToManualEdits() {
         var rules = SettingsFixtures.rules(Map.of("uhc.seed-blacklist", "0,-2,42"));
         assertThatIllegalArgumentException().isThrownBy(() -> rules.edit(SEED, "42"));

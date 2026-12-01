@@ -53,6 +53,9 @@ public final class MatchClock {
         return next < schedule.size() ? Optional.of(schedule.get(next)) : Optional.empty();
     }
 
+    /** Every scheduled event that has yet to occur, earliest first. */
+    public List<Milestone> upcoming() { return schedule.subList(next, schedule.size()); }
+
     /** Seconds since the beginning of grace. */
     public long elapsed() { return elapsed; }
 

@@ -20,6 +20,7 @@ public final class UhcSettings {
     private final int capacity;
     private final List<BorderStep> borderSteps;
     private final Set<Long> blockedSeeds;
+    private final Set<Integer> warningSeconds;
 
     private UhcSettings(Map<Rule, String> values, int capacity) {
         this.values = Map.copyOf(values);
@@ -43,6 +44,7 @@ public final class UhcSettings {
         }
         borderSteps = parseBorder(values.get(BORDER_SCHEDULE), number(BORDER_START), number(BORDER_FINAL),
                 number(MEETUP), number(BORDER_SPEED));
+        warningSeconds = parseWarnings(values.get(WARNINGS));
         blockedSeeds = parseSeeds(values.get(SEED_BLACKLIST));
         if (seed().isPresent() && blockedSeeds.contains(seed().getAsLong())) {
             throw new IllegalArgumentException("World seed is blocked");
@@ -174,6 +176,26 @@ public final class UhcSettings {
 
     /** Border updates, including the final shrink at meetup. */
     public List<BorderStep> borderSteps() { return borderSteps; }
+
+    /** Lead times, in seconds, at which an upcoming milestone is announced in chat. */
+    public Set<Integer> warningSeconds() { return warningSeconds; }
+
+    private static Set<Integer> parseWarnings(String raw) {
+        Set<Integer> seconds = new HashSet<>();
+        if (!raw.isBlank()) {
+            for (String entry : raw.split(",", -1)) {
+                try {
+                    int value = Integer.parseInt(entry.trim());
+                    if (value < 1 || value > 3600) throw new NumberFormatException();
+                    seconds.add(value);
+                } catch (NumberFormatException invalid) {
+                    throw new IllegalArgumentException("Milestone warnings are seconds from 1 to 3600 separated by commas");
+                }
+            }
+        }
+        if (seconds.size() > 24) throw new IllegalArgumentException("At most 24 milestone warnings are supported");
+        return Set.copyOf(seconds);
+    }
 
     /** Selects an explicit seed or a new random seed outside the blacklist. */
     public long worldSeed() {

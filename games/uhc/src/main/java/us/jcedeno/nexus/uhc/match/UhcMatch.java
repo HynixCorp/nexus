@@ -55,6 +55,7 @@ import us.jcedeno.nexus.uhc.scenario.UhcPlayerReadyEvent;
 import us.jcedeno.nexus.uhc.scenario.impl.Moles;
 import us.jcedeno.nexus.uhc.scenario.impl.UhcRun;
 import us.jcedeno.nexus.uhc.team.Backpacks;
+import us.jcedeno.nexus.uhc.ui.Announcer;
 import us.jcedeno.nexus.uhc.ui.UhcText;
 import us.jcedeno.nexus.uhc.world.MatchWorlds;
 import us.jcedeno.nexus.uhc.world.ScatterBatch;
@@ -71,6 +72,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     private final NexusApi api;
     private final World lobby;
     private final UhcText text;
+    private final Announcer announcer;
     private final UhcSession session;
     private final ScenarioManager scenarios;
     private final CombatBodies bodies;
@@ -115,6 +117,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         this.api = api;
         rules = settings;
         text = new UhcText(api.messages());
+        announcer = new Announcer(plugin.getConfig(), text, () -> rules, plugin.getLogger());
         lobby = Bukkit.getWorlds().getFirst();
         lobby.setGameRule(org.bukkit.GameRules.SPAWN_MOBS, false);
         lobby.setGameRule(org.bukkit.GameRules.LOCATOR_BAR, false);
@@ -681,8 +684,9 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                     switchTo(PREPARING);
                     text.broadcast("world.preparing");
                 } else if (ticks % 20 == 0 || ticks == 1) {
-                    display("boss.countdown", 1.0 * (countdownTicks - ticks) / countdownTicks,
-                            "time", Math.ceilDiv(countdownTicks - ticks, 20));
+                    long seconds = Math.ceilDiv(countdownTicks - ticks, 20);
+                    display("boss.countdown", 1.0 * (countdownTicks - ticks) / countdownTicks, "time", seconds);
+                    announcer.countdown(seconds);
                 }
             }
             case PREPARING -> {
@@ -716,6 +720,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                     if (stage == ENDING) return;
                     session.alive().forEach(p -> p.player().filter(this::playing).ifPresent(this::playerReady));
                     text.broadcast("match.grace", "time", rules.number(PVP));
+                    announcer.started(rules.number(PVP));
                     advanceClock();
                     checkpoint();
                 } else if (ticks % 10 == 0 || ticks == 1) {
@@ -727,6 +732,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                 if (matchTicks % 20 == 0) {
                     advanceClock();
                     if (stage == ENDING) return;
+                    announcer.warn(clock.upcoming(), clock.elapsed());
                     for (UUID uuid : session.expiredDisconnects()) {
                         session.participant(uuid).ifPresent(participant -> {
                             Location at = bodies.location(uuid);
@@ -849,6 +855,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                 }
                 case TIME_LIMIT -> finish(decideWinner(true).orElse(List.of()), true);
             }
+            if (stage != ENDING) announcer.reached(milestone.type());
         }
     }
 
@@ -866,6 +873,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         if (!announceResult) return;
         if (winners.isEmpty()) text.broadcast("match.draw");
         else text.broadcast("match.winner", "players", String.join(", ", winners.stream().map(Participant::name).toList()));
+        announcer.result(winners.stream().map(Participant::name).toList());
     }
 
     private void enterEnding() {

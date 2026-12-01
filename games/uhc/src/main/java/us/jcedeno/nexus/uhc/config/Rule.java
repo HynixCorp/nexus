@@ -59,6 +59,8 @@ public enum Rule {
     ORE_ALERT("ore-alert-count", "Diamond alert threshold", 1, 64),
     ORE_WINDOW("ore-alert-window-seconds", "Diamond alert window (seconds)", 1, 1800),
     END_DELAY("end-delay-seconds", "Ending duration (seconds)", 1, 300),
+    ANNOUNCEMENTS("announcement-titles", "Titles and sounds for milestones"),
+    WARNINGS("milestone-warning-seconds", "Milestone warnings (seconds before, comma-separated)", ""),
     STAFF_RADIUS("staff-near-radius", "Staff proximity radius (blocks)", 8, 512),
     SCENARIOS("scenarios", "Scenarios (comma-separated IDs)", "");
 
