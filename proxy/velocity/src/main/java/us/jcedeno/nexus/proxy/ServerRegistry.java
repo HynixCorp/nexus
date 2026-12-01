@@ -1,0 +1,164 @@
+package us.jcedeno.nexus.proxy;
+
+import com.velocitypowered.api.proxy.ProxyServer;
+import com.velocitypowered.api.proxy.server.RegisteredServer;
+import com.velocitypowered.api.proxy.server.ServerInfo;
+import java.net.InetSocketAddress;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import org.slf4j.Logger;
+import us.jcedeno.nexus.client.ControlPlaneClient;
+import us.jcedeno.nexus.client.NexusEvents;
+import us.jcedeno.nexus.proto.v1.*;
+import static us.jcedeno.nexus.proto.v1.ServerPhase.*;
+
+/** Reconciles only plugin-owned registrations. Events received during pagination take precedence. */
+final class ServerRegistry {
+    private final ProxyServer proxy;
+    private final ControlPlaneClient api;
+    private final NexusEvents events;
+    private final Logger log;
+    private final Map<String, ServerInfo> managed = new HashMap<>();
+    private final Map<String, Server> catalog = new HashMap<>();
+    private Set<String> touched;
+    private boolean closed;
+
+    ServerRegistry(ProxyServer proxy, ControlPlaneClient api, NexusEvents events, Logger log) {
+        this.proxy = proxy;
+        this.api = api;
+        this.events = events;
+        this.log = log;
+    }
+
+    synchronized CompletableFuture<Void> reconcile() {
+        if (closed || touched != null) return CompletableFuture.completedFuture(null);
+        touched = new HashSet<>();
+        var snapshot = new HashMap<String, Server>();
+        return page("", new HashSet<>(), snapshot).whenComplete((unused, failure) -> {
+            synchronized (this) {
+                try {
+                    if (!closed && failure == null) {
+                        snapshot.forEach((id, server) -> { if (!touched.contains(id)) apply(server, false); });
+                        for (String id : List.copyOf(managed.keySet())) {
+                            if (!touched.contains(id) && !snapshot.containsKey(id)) remove(id, false);
+                        }
+                    }
+                } finally {
+                    touched = null;
+                }
+            }
+        });
+    }
+
+    private CompletableFuture<Void> page(String token, Set<String> visited, Map<String, Server> snapshot) {
+        if (!visited.add(token)) return CompletableFuture.failedFuture(new IllegalStateException("Repeated ListServers cursor"));
+        var request = ListServersRequest.newBuilder().addPhases(SERVER_PHASE_READY).addPhases(SERVER_PHASE_DRAINING)
+                .setOrderBy("name_asc").setPage(PageRequest.newBuilder().setPageSize(100).setPageToken(token)).build();
+        return api.listServers(request).thenCompose(response -> {
+            response.getServersList().forEach(server -> snapshot.put(server.getId(), server));
+            String next = response.getNextPageToken();
+            return next.isEmpty() ? CompletableFuture.completedFuture(null) : page(next, visited, snapshot);
+        });
+    }
+
+    synchronized void lifecycle(ServerLifecycleEvent event) {
+        if (closed || !event.hasServer()) return;
+        Server server = event.getServer();
+        mark(server.getId());
+        apply(server, event.getChange().equals("deleted"));
+    }
+
+    private void mark(String id) {
+        if (touched != null) touched.add(id);
+    }
+
+    private void apply(Server server, boolean deleted) {
+        var phase = server.getPhase();
+        if (!deleted && (phase == SERVER_PHASE_READY || phase == SERVER_PHASE_DRAINING) && valid(server.getAddress())) {
+            catalog.put(server.getId(), server);
+            register(server.getId(), server.getAddress());
+        } else {
+            remove(server.getId(), deleted || phase == SERVER_PHASE_HIBERNATED || phase == SERVER_PHASE_TERMINATED);
+        }
+    }
+
+    private void remove(String id, boolean gone) {
+        catalog.remove(id);
+        var info = managed.get(id);
+        if (info == null) return;
+        var handle = proxy.getServer(id);
+        if (!gone && handle.isPresent() && !handle.get().getPlayersConnected().isEmpty()) return;
+        if (handle.map(RegisteredServer::getServerInfo).filter(info::equals).isPresent()) proxy.unregisterServer(info);
+        managed.remove(id);
+    }
+
+    synchronized Optional<RegisteredServer> resolved(Server server) {
+        if (closed || server.getPhase() != SERVER_PHASE_READY) return Optional.empty();
+        var current = catalog.get(server.getId());
+        if (current != null) return ready(current.getId());
+        mark(server.getId());
+        apply(server, false);
+        return ready(server.getId());
+    }
+
+    synchronized Optional<RegisteredServer> assigned(String id, Address address) {
+        if (closed || id.isBlank()) return Optional.empty();
+        if (catalog.containsKey(id)) return ready(id);
+        if (!valid(address)) return Optional.empty();
+        mark(id);
+        return register(id, address);
+    }
+
+    private Optional<RegisteredServer> register(String id, Address address) {
+        if (id.isBlank()) return Optional.empty();
+        var info = new ServerInfo(id, new InetSocketAddress(address.getHost(), address.getPort()));
+        var current = proxy.getServer(id);
+        if (current.isPresent()) {
+            var old = current.get().getServerInfo();
+            if (old.equals(info)) return current;
+            if (!old.equals(managed.get(id))) {
+                log.warn("Dynamic server {} collides with an existing Velocity registration", id);
+                return Optional.empty();
+            }
+            // Equal id, new pod. Occupants can finish on the previous endpoint.
+            if (!current.get().getPlayersConnected().isEmpty()) return Optional.of(proxy.createRawRegisteredServer(info));
+            proxy.unregisterServer(old);
+        }
+        var next = proxy.registerServer(info);
+        managed.put(id, info);
+        return Optional.of(next);
+    }
+
+    synchronized Optional<RegisteredServer> ready(String id) {
+        var s = catalog.get(id);
+        if (s == null || s.getPhase() != SERVER_PHASE_READY) return Optional.empty();
+        return register(id, s.getAddress());
+    }
+
+    synchronized Optional<RegisteredServer> lobby(ProxySettings settings, Set<String> excluded) {
+        var live = new HashMap<String, InstanceHeartbeat>();
+        catalog.values().stream().filter(s -> s.getKind() == ServerKind.SERVER_KIND_LOBBY
+                || s.getKind() == ServerKind.SERVER_KIND_LIMBO).forEach(s -> events.serverStatus(s.getId())
+                .ifPresent(status -> live.put(s.getId(), status.getHeartbeat())));
+        var skip = new HashSet<>(excluded);
+        while (true) {
+            var id = LobbySelector.choose(catalog.values(), live, settings.fleet(), settings.game(), settings.softCapacity(), skip);
+            if (id.isEmpty()) break;
+            var server = ready(id.get());
+            if (server.isPresent()) return server;
+            skip.add(id.get());
+        }
+        return proxy.getConfiguration().getAttemptConnectionOrder().stream()
+                .filter(id -> !skip.contains(id) && !managed.containsKey(id) && !catalog.containsKey(id))
+                .map(proxy::getServer).flatMap(Optional::stream).findFirst();
+    }
+
+    synchronized int size() { return managed.size(); }
+
+    synchronized void close() {
+        closed = true;
+        for (String id : List.copyOf(managed.keySet())) remove(id, false);
+    }
+
+    static boolean valid(Address a) { return !a.getHost().isBlank() && a.getPort() > 0 && a.getPort() <= 65535; }
+}

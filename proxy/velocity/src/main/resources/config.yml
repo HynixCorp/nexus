@@ -1,0 +1,17 @@
+# NEXUS_* environment variables override these values. One proxy-id per running replica.
+proxy-id: ""
+controlplane-url: "http://127.0.0.1:8080"
+token: ""
+nats-url: "nats://127.0.0.1:4222"
+play-domains: "play.localhost"
+lobby-fleet: "lobby"
+lobby-game: "lobby"
+soft-capacity: 80
+reconcile-seconds: 30
+location-refresh-seconds: 20
+ping-cache-seconds: 5
+login-cache-seconds: 2
+wake-timeout-seconds: 120
+wake-estimate-seconds: 30
+metrics-bind: "0.0.0.0"
+metrics-port: 9090
