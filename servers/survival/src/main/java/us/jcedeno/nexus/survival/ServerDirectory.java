@@ -5,8 +5,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.Supplier;
 import org.bukkit.entity.Player;
+import us.jcedeno.nexus.client.NexusRpcException;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
 import us.jcedeno.nexus.proto.v1.Server;
 import us.jcedeno.nexus.proto.v1.StopServerRequest;
@@ -14,13 +16,16 @@ import us.jcedeno.nexus.proto.v1.UpdateServerRequest;
 
 /** Main-thread directory cache. Only confirmed records feed the permission and whitelist snapshots. */
 final class ServerDirectory {
+    private static final int MAX_MEMBERSHIP_CHANGES = 256;
     private final SurvivalPlugin plugin;
-    private final Set<UUID> admins;
+    private final Set<UUID> legacyAdmins;
     private volatile Server confirmed;
     private Server preview;
     private long revision;
     private boolean reading;
     private boolean stopping;
+    private boolean migrating;
+    private boolean migrationBlocked;
     private volatile Roles roles;
     private String plan;
     private UUID planOwner;
@@ -29,14 +34,18 @@ final class ServerDirectory {
         this.plugin = plugin;
         var config = plugin.getConfig();
         var context = plugin.api.context();
-        admins = ids(config.getStringList("roles.admins"));
+        var savedAdmins = ids(config.getStringList("roles.admins"));
+        legacyAdmins = plugin.api.standalone() ? new HashSet<>() : savedAdmins;
         var members = ids(config.getStringList("roles.members"));
-        members.addAll(admins);
-        confirmed = Server.newBuilder().setId(context.serverId())
+        var initial = Server.newBuilder().setId(context.serverId())
             .setSlug(context.setting("slug").orElse(config.getString("slug", "")))
             .setDisplayName(context.displayName()).setMotd(config.getString("directory.motd", ""))
-            .setVisibility(ServerEdit.visibility(config.getString("directory.visibility", "unlisted")))
-            .addAllMemberUuids(members.stream().map(UUID::toString).toList()).build();
+            .setVisibility(ServerEdit.visibility(config.getString("directory.visibility", "unlisted")));
+        if (plugin.api.standalone()) {
+            members.addAll(savedAdmins);
+            initial.addAllAdminMemberUuids(savedAdmins.stream().map(UUID::toString).toList());
+        }
+        confirmed = initial.addAllMemberUuids(members.stream().map(UUID::toString).toList()).build();
         plan = config.getString("plan", "");
         refreshRoles();
     }
@@ -67,9 +76,10 @@ final class ServerDirectory {
     }
 
     private String ownerId() {
+        if (!confirmed.getOwnerUuid().isBlank()) return confirmed.getOwnerUuid();
         return plugin.api.context().ownerUuid().orElseGet(() -> plugin.api.standalone()
             ? System.getProperty("nexus.owner", plugin.getConfig().getString("roles.dev-owner", ""))
-            : confirmed.getOwnerUuid());
+            : "");
     }
 
     void join(Player player) {
@@ -98,7 +108,7 @@ final class ServerDirectory {
         UUID owner = null;
         try { owner = UUID.fromString(ownerId()); }
         catch (IllegalArgumentException ignored) { /* Never elect an owner on a managed server. */ }
-        roles = new Roles(owner, ids(confirmed.getMemberUuidsList()), admins);
+        roles = new Roles(owner, ids(confirmed.getMemberUuidsList()), ids(confirmed.getAdminMemberUuidsList()));
         plugin.refreshAttachments();
     }
 
@@ -109,13 +119,14 @@ final class ServerDirectory {
 
     void refresh() {
         refreshRoles();
-        if (plugin.api.standalone() || reading || preview != null) return;
+        if (plugin.api.standalone() || reading || migrating || preview != null) return;
         reading = true;
         long started = revision;
         Schedulers.onMain(plugin, call(() -> plugin.api.controlPlane().getServer(confirmed.getId())), (record, failure) -> {
             reading = false;
-            if (started != revision || failure != null || !record.getId().equals(confirmed.getId())) return;
+            if (started != revision || failure != null || !sameServer(record)) return;
             accept(record);
+            migrateAdmins(record);
             UUID owner = roles.owner();
             if (owner != null && !owner.equals(planOwner)) {
                 planOwner = owner;
@@ -130,10 +141,9 @@ final class ServerDirectory {
 
     private void accept(Server record) {
         confirmed = record;
-        admins.retainAll(ids(record.getMemberUuidsList()));
         var config = plugin.getConfig();
-        boolean changed = storeList("roles.members", record.getMemberUuidsList())
-            | storeList("roles.admins", admins.stream().map(UUID::toString).toList());
+        boolean changed = storeList("roles.members", record.getMemberUuidsList());
+        if (plugin.api.standalone()) changed |= storeList("roles.admins", record.getAdminMemberUuidsList());
         String visibility = record.getVisibility().name().replace("VISIBILITY_", "").toLowerCase(java.util.Locale.ROOT);
         if (Set.of("public", "private", "unlisted").contains(visibility) && !visibility.equals(config.getString("directory.visibility"))) {
             config.set("directory.visibility", visibility);
@@ -147,6 +157,39 @@ final class ServerDirectory {
         refreshRoles();
     }
 
+    private void reconcileLegacyAdmins(Server record) {
+        if (legacyAdmins.isEmpty()) return;
+        var members = ids(record.getMemberUuidsList());
+        var admins = ids(record.getAdminMemberUuidsList());
+        if (legacyAdmins.removeIf(id -> !members.contains(id) || admins.contains(id))) {
+            storeList("roles.admins", legacyAdmins.stream().map(UUID::toString).toList());
+            plugin.persist();
+        }
+    }
+
+    private void migrateAdmins(Server record) {
+        reconcileLegacyAdmins(record);
+        UUID owner = roles.owner();
+        if (legacyAdmins.isEmpty() || migrationBlocked || owner == null) return;
+        var change = ServerEdit.by(record.getId(), owner).addAllAddAdminMemberUuids(
+            legacyAdmins.stream().map(UUID::toString).sorted().limit(MAX_MEMBERSHIP_CHANGES).toList()).build();
+        migrating = true;
+        Schedulers.onMain(plugin, call(() -> plugin.api.controlPlane().updateServer(change)), (updated, failure) -> {
+            migrating = false;
+            if (failure == null && sameServer(updated)) {
+                accept(updated);
+                reconcileLegacyAdmins(updated);
+                if (ServerEdit.confirmsAdmins(updated, change)) return;
+            }
+            String code = rpcCode(failure);
+            if (failure == null || code.equals("permission_denied") || code.equals("unimplemented")) {
+                migrationBlocked = true;
+                plugin.getLogger().warning("The control plane did not confirm legacy admin migration. " +
+                    "Promote the remaining members from My Servers in the lobby. Pending UUIDs remain in roles.admins.");
+            }
+        });
+    }
+
     private boolean storeList(String key, List<String> values) {
         var sorted = values.stream().sorted().toList();
         if (plugin.getConfig().getStringList(key).equals(sorted)) return false;
@@ -154,16 +197,10 @@ final class ServerDirectory {
         return true;
     }
 
-    void edit(Player actor, UpdateServerRequest change, UUID target, String name, boolean grantAdmin) {
-        if (!plugin.owner(actor) || !actor.getUniqueId().toString().equals(change.getActorUuid())) return;
-        if (preview != null) { plugin.notice(actor, "busy"); return; }
-        if (target != null && confirmed.getMemberUuidsList().contains(target.toString()) && change.getRemoveMemberUuidsCount() == 0) {
-            setAdmin(target, grantAdmin);
-            accept(confirmed);
-            if (name != null) rememberMember(target, name);
-            plugin.notice(actor, "saved");
-            return;
-        }
+    void edit(Player actor, UpdateServerRequest change, UUID target, String name) {
+        if (!actor.getUniqueId().toString().equals(change.getActorUuid())
+            || !(ServerEdit.changesMembership(change) ? plugin.owner(actor) : plugin.admin(actor))) return;
+        if (preview != null || migrating) { plugin.notice(actor, "busy"); return; }
         revision++;
         preview = ServerEdit.preview(confirmed, change);
         plugin.notice(actor, "saving");
@@ -171,32 +208,48 @@ final class ServerDirectory {
             : call(() -> plugin.api.controlPlane().updateServer(change));
         Schedulers.onMain(plugin, write, (record, failure) -> {
             preview = null;
-            if (failure != null || !record.getId().equals(confirmed.getId())) {
-                plugin.notice(actor, "rpc-error");
+            boolean valid = failure == null && sameServer(record);
+            if (!valid || !ServerEdit.confirmsAdmins(record, change)) {
+                String code = rpcCode(failure);
+                String message = ServerEdit.changesAdmins(change) && (valid || code.equals("permission_denied")
+                    || code.equals("unimplemented")) ? "admin-change-unavailable" : rpcMessage(code);
+                plugin.notice(actor, message);
                 refresh();
                 return;
             }
-            if (target != null) setAdmin(target, grantAdmin);
             accept(record);
+            reconcileLegacyAdmins(record);
             if (target != null && name != null) rememberMember(target, name);
             plugin.notice(actor, "saved");
         });
     }
 
-    private void setAdmin(UUID target, boolean grantAdmin) {
-        if (grantAdmin) admins.add(target);
-        else admins.remove(target);
+    private boolean sameServer(Server record) {
+        return record != null && record.getId().equals(confirmed.getId());
     }
 
     void sleep(Player actor) {
-        if (!plugin.owner(actor) || plugin.api.standalone()) return;
+        if (!plugin.admin(actor) || plugin.api.standalone()) return;
         if (stopping) { plugin.notice(actor, "busy"); return; }
         stopping = true;
         var request = StopServerRequest.newBuilder().setId(confirmed.getId()).setActorUuid(actor.getUniqueId().toString())
-            .setReason("Owner requested hibernation in game").build();
+            .setReason("Manager requested hibernation in game").build();
         Schedulers.onMain(plugin, call(() -> plugin.api.controlPlane().stopServer(request)), (server, failure) -> {
             stopping = false;
-            plugin.notice(actor, failure == null ? "sleeping" : "rpc-error");
+            plugin.notice(actor, failure == null && sameServer(server) ? "sleeping" : rpcMessage(rpcCode(failure)));
         });
+    }
+
+    private static String rpcCode(Throwable failure) {
+        while (failure instanceof CompletionException && failure.getCause() != null) failure = failure.getCause();
+        return failure instanceof NexusRpcException rpc ? rpc.code() : "";
+    }
+
+    private static String rpcMessage(String code) {
+        return switch (code) {
+            case "unimplemented" -> "rpc-unimplemented";
+            case "permission_denied" -> "rpc-permission";
+            default -> "rpc-error";
+        };
     }
 }

@@ -75,11 +75,11 @@ final class ServerMenus {
             if (plugin.admin(p)) {
                 tile(v, 20, Material.COMPARATOR, "settings", () -> settings(p));
                 tile(v, 24, Material.IRON_BARS, "bans", () -> roster(p, true, 0));
+                if (!plugin.api.standalone() && !plugin.api.status().drainRequested()) tile(v, 31, Material.RED_BED, "sleep", () ->
+                    confirm(p, "sleep", "sleep-confirm", () -> directory.sleep(p)));
             }
             if (plugin.owner(p)) {
                 tile(v, 22, Material.PLAYER_HEAD, "members", () -> roster(p, false, 0));
-                if (!plugin.api.standalone() && !plugin.api.status().drainRequested()) tile(v, 31, Material.RED_BED, "sleep", () ->
-                    confirm(p, "sleep", "sleep-confirm", () -> directory.sleep(p)));
             }
         });
     }
@@ -124,16 +124,14 @@ final class ServerMenus {
         if (!plugin.admin(p)) return;
         screen(p, "settings", 4, 20, v -> {
             if (!plugin.admin(p)) return;
-            if (plugin.owner(p)) {
-                var current = directory.display();
-                tile(v, 1, Material.OAK_SIGN, "motd", () -> text(p, "motd", current.getMotd(), 256,
-                    s -> directory.edit(p, ServerEdit.by(current.getId(), p.getUniqueId()).setMotd(s).build(), null, null, false)),
-                    value(p, current.getMotd()));
-                var visibility = current.getVisibility().name().toLowerCase(Locale.ROOT).replace("visibility_", "");
-                tile(v, 3, Material.SPYGLASS, "visibility", () -> choice(p, "visibility", List.of("public", "unlisted", "private"),
-                    visibility, s -> directory.edit(p, ServerEdit.by(current.getId(), p.getUniqueId())
-                        .setVisibility(ServerEdit.visibility(s)).build(), null, null, false)), plugin.msg(p, "choices." + visibility));
-            }
+            var current = directory.display();
+            tile(v, 1, Material.OAK_SIGN, "motd", () -> text(p, "motd", current.getMotd(), 256,
+                s -> directory.edit(p, ServerEdit.by(current.getId(), p.getUniqueId()).setMotd(s).build(), null, null)),
+                value(p, current.getMotd()));
+            var visibility = current.getVisibility().name().toLowerCase(Locale.ROOT).replace("visibility_", "");
+            tile(v, 3, Material.SPYGLASS, "visibility", () -> choice(p, "visibility", List.of("public", "unlisted", "private"),
+                visibility, s -> directory.edit(p, ServerEdit.by(current.getId(), p.getUniqueId())
+                    .setVisibility(ServerEdit.visibility(s)).build(), null, null)), plugin.msg(p, "choices." + visibility));
             tile(v, 5, Material.IRON_SWORD, "difficulty", () -> choice(p, "difficulty", List.of("peaceful", "easy", "normal", "hard"),
                 plugin.world.value("difficulty"), s -> local(p, "difficulty", s)), plugin.msg(p, "choices." + plugin.world.value("difficulty")));
             tile(v, 7, Material.OAK_FENCE, "border", () -> integer(p, "border", 1, 59999968), value(p, plugin.world.value("border")));
@@ -199,7 +197,7 @@ final class ServerMenus {
                 if (entry.getBanTarget() instanceof PlayerProfile profile) entries.add(new Entry(profile.getId(), profile.getName()));
             }
         } else {
-            for (String member : directory.display().getMemberUuidsList()) {
+            for (String member : directory.confirmed().getMemberUuidsList()) {
                 try {
                     UUID id = UUID.fromString(member);
                     entries.add(new Entry(id, directory.memberName(id)));
@@ -259,11 +257,18 @@ final class ServerMenus {
     private void role(Player p, UUID target, String name) {
         if (!plugin.owner(p)) return;
         if (p.getUniqueId().equals(target)) { plugin.notice(p, "immutable-owner"); return; }
-        var current = directory.roles().of(target).name().toLowerCase(Locale.ROOT);
-        choice(p, "role", List.of("member", "admin", "visitor"), current, role -> {
+        var current = directory.roles().of(target);
+        List<String> choices = current == Roles.Role.VISITOR ? List.of("member", "visitor") : List.of("member", "admin", "visitor");
+        choice(p, "role", choices, current.name().toLowerCase(Locale.ROOT), choice -> {
             if (!plugin.owner(p)) return;
-            var request = ServerEdit.membership(directory.display().getId(), p.getUniqueId(), target, role.equals("visitor"));
-            directory.edit(p, request, target, name, role.equals("admin"));
+            var desired = Roles.Role.valueOf(choice.toUpperCase(Locale.ROOT));
+            var latest = directory.roles().of(target);
+            if (desired == Roles.Role.ADMIN && latest == Roles.Role.VISITOR) {
+                plugin.notice(p, "admin-needs-member");
+            } else if (desired != latest) {
+                var request = ServerEdit.membership(directory.confirmed(), p.getUniqueId(), target, desired);
+                directory.edit(p, request, target, name);
+            }
             roster(p, false, 0);
         });
     }

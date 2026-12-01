@@ -10,6 +10,7 @@ refresh-seconds: 30
 idle-timeout-seconds: 0
 roles:
   dev-owner: ""
+  # Standalone admins, or legacy co-owners pending migration on a managed world.
   admins: []
   members: []
 directory:

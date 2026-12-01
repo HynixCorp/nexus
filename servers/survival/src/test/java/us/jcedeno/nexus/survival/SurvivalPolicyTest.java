@@ -48,9 +48,20 @@ class SurvivalPolicyTest {
         assertThat(next.getVisibility()).isEqualTo(Visibility.VISIBILITY_PRIVATE);
         assertThat(next.getMotd()).isEqualTo("Before");
         assertThat(ServerEdit.preview(next, ServerEdit.by("realm", owner).setMotd("").build()).getMotd()).isEmpty();
-        assertThat(ServerEdit.preview(next, ServerEdit.membership("realm", owner, member, false)).getMemberUuidsList())
-            .containsExactly(member.toString());
-        assertThat(ServerEdit.preview(next, ServerEdit.membership("realm", owner, member, true)).getMemberUuidsList()).isEmpty();
-        assertThatThrownBy(() -> ServerEdit.membership("realm", owner, owner, true)).isInstanceOf(IllegalArgumentException.class);
+        var promote = ServerEdit.membership(next, owner, member, Roles.Role.ADMIN);
+        assertThat(promote.getAddMemberUuidsList()).isEmpty();
+        assertThat(promote.getAddAdminMemberUuidsList()).containsExactly(member.toString());
+        var promoted = ServerEdit.preview(next, promote);
+        assertThat(promoted.getMemberUuidsList()).containsExactly(member.toString());
+        assertThat(promoted.getAdminMemberUuidsList()).containsExactly(member.toString());
+        var demote = ServerEdit.membership(promoted, owner, member, Roles.Role.MEMBER);
+        assertThat(ServerEdit.preview(promoted, demote).getAdminMemberUuidsList()).isEmpty();
+        var removed = ServerEdit.preview(promoted, ServerEdit.membership(promoted, owner, member, Roles.Role.VISITOR));
+        assertThat(removed.getMemberUuidsList()).isEmpty();
+        assertThat(removed.getAdminMemberUuidsList()).isEmpty();
+        assertThatThrownBy(() -> ServerEdit.membership(next, owner, owner, Roles.Role.VISITOR))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ServerEdit.membership(next, owner, admin, Roles.Role.ADMIN))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 }
