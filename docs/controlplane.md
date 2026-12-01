@@ -34,9 +34,10 @@ Flags override environment variables. Durations use Go syntax such as `30s` or `
 | `NEXUS_LEASE_NAME` | `--lease-name` | `nexus-controlplane`. Namespace-local Lease; only its holder runs the background workers |
 | `NEXUS_WORKLOAD_TOKEN_TTL` | `--workload-token-ttl` | `24h`, at least `10m`. Lifetime of issued workload tokens, renewed at half-life |
 | `NEXUS_PAPER_MODERATION` | | `false`. Issue moderation-only `server` tokens to Minigame and CustomGame servers so Paper can enforce mutes and file reports |
-| `NEXUS_NATS_WORKLOAD_URL` | `--nats-workload-url` | Broker URL written into per-server workload Secrets. Setting it, with both seed files, enables [per-server NATS credentials](#per-server-nats-credentials) |
+| `NEXUS_NATS_WORKLOAD_URL` | `--nats-workload-url` | Broker URL written into per-server workload Secrets. Set it with the seed files and system-account URL to enable per-server NATS credentials |
 | `NEXUS_NATS_AUTH_ACCOUNT` | `--nats-auth-account` | `$G`. Broker account that per-server logins join |
 | `NEXUS_NATS_AUTH_SIGNING_SEED_FILE`, `NEXUS_NATS_AUTH_CURVE_SEED_FILE` | `--nats-signing-seed-file`, `--nats-curve-seed-file` | Account seed trusted as callout issuer and X25519 seed that decrypts the broker's requests. Create both with `controlplane nats-keys <new-directory>` |
+| `NEXUS_NATS_SYSTEM_URL_FILE` or `NEXUS_NATS_SYSTEM_URL` | `--nats-system-url-file` or `--nats-system-url` | Authenticated broker URL for active grant revocation through the NATS system account. Set exactly one in per-server mode |
 | `NEXUS_LOG_LEVEL` | | `info`. Logs use structured JSON |
 
 The PostgreSQL account needs permission to apply the embedded goose migrations on startup. The Kubernetes account needs namespace-scoped read and watch access to MinecraftServers, ServerTemplates, and ServerFleets, plus create, patch, and delete on MinecraftServers and patch on ServerFleets. Credential issuance also needs get, create and patch on Secrets, and get on pods for foreground deletion. The NATS account needs access to the Nexus subjects and permission to provision the KV buckets, streams and stats consumer.
@@ -81,13 +82,15 @@ Existing unbound `server:<id>` service tokens retain their original read permiss
 
 ## Per-server NATS credentials
 
-By default every game pod shares the `agent` or `lobby` broker user, so a game credential could publish another server's heartbeat or result. Per-server credentials are opt-in (chart `nats.perServer.enabled`, or the three `NEXUS_NATS_*` workload settings above):
+By default every game pod shares the `agent` or `lobby` broker user, so a game credential could publish another server's heartbeat or result. Enable per-server credentials with chart `nats.perServer.enabled` or the workload URL, callout seeds, and system-account URL above.
 
-- The control plane writes an owned `nexus-nats-server-<id>` Secret with the broker URL and a random password for login `nexus-server-<id>`.
-- The broker forwards each such login to the control plane over the NATS auth callout (`$SYS.REQ.USER.AUTH`). Static broker users bypass it. The control plane compares the password with the live server's Secret and answers with a user grant limited to `nexus.server.heartbeat.<id>`, `nexus.match.result.<id>`, the `nexus_servers` key `<id>` and the login's reply inbox, plus the two moderation subjects when Paper moderation is enabled.
+- The control plane writes an owned `nexus-nats-server-<id>` Secret with the broker URL and a random password for login `nexus-server-<id>`. It adds the label `nexus.jcedeno.us/nats-workload=true` to existing Secrets on reconciliation. The namespace-scoped Secret informer lists and watches this label only. Self-managed deployments need Secret `list` and `watch` permissions in addition to the issuance permissions.
+- The broker forwards each such login to the control plane over the NATS auth callout (`$SYS.REQ.USER.AUTH`). Static broker users bypass it. Every replica validates the broker's reported client IP and checks the MinecraftServer and Secret in its local informer caches. Each replica allows a burst of 20 logins per source IP and refills at 10 per second. IPv6 addresses share the limit for their /64. Hibernated, terminated and deleting servers are ineligible.
+- The grant covers `nexus.server.heartbeat.<id>`, `nexus.match.result.<id>`, the `nexus_servers` key `<id>` and the login's reply inbox. Paper moderation adds its two event subjects when enabled. Grants last 24 to 30 hours, so an established connection can continue through a short control-plane outage.
+- The leader checks active sessions through the system account every 10 seconds and disconnects grants when the credential changes or the server goes away. A workload token generation change rotates the NATS password. A pod reads the password at launch.
 - Tests run an embedded broker and reject cross-server publishes, KV writes and reply subscriptions (`TestPerServerNATSCredentials`, `TestChartPerServerNATS`).
 
-The callout makes the control plane part of every workload login. Its availability, grant lifetime and revocation are tracked in [review 3](reviews/2026-12-01-review-3.md) (#4, #5, #10).
+New connections still need a reachable callout replica, including after a broker restart. The Helm chart runs at least two control-plane replicas in per-server mode. [Broker configuration and upgrade steps](deployment.md#per-server-broker-credentials)
 
 ## Servers and routes
 
@@ -117,13 +120,13 @@ The callout makes the control plane part of every workload login. Its availabili
 | plus | 3 | 4 GiB | Yes | 3 |
 | pro | 10 | 8 GiB | Yes | 10 |
 
-Plans are seeded by the migration and read from PostgreSQL. Limits apply across the player's owned servers. A terminated or deleted server releases its slot once the operator confirms that its runtime is gone. Only player-creatable templates and plans that meet the template's minimum rank are available for player creation.
+Plans are seeded by the migration and read from PostgreSQL. Server slots cover the player's own creations. A terminated or deleted server that used a slot releases it once the operator confirms that its runtime is gone. Only player-creatable templates and plans that meet the template's minimum rank are available for player creation.
 
 ### Plan changes
 
 The billing webhook writes the plan and reconciles what it covers in one transaction. Every start and wake path reconciles again before it wakes a server: owner or member StartServer, guest StartServer, login through a hostname and ping through a hostname.
 
-- A server still being retired holds its slot. The remaining slots go to the player's oldest servers. A server an administrator created for the player is never paused and takes no slot from the player's own servers, although it counts when the player creates another one. A server is over quota when it is beyond the slot count, above the plan's memory limit, from a template that needs a higher plan, or in a region that needs a higher plan.
+- A server still being retired keeps its slot if it was subject to the player's plan. The remaining slots go to the player's oldest servers. Administrator gifts are exempt at creation, during plan reconciliation, and during retirement. A server is over quota when it is beyond the slot count, above the plan's memory limit, from a template that needs a higher plan, or in a region that needs a higher plan.
 - An over-quota server is kept. A persistent world is asked to hibernate with its snapshot and an ephemeral game is asked to terminate. It carries the tag `over-quota` in `Server.tags` and a lifecycle `updated` event. StartServer returns `failed_precondition`. A login that would have woken it is denied with a message that the world is paused, and a ping does not wake it. Admin tokens can still start it.
 - Custom domains beyond the plan's limit stay reserved but stop routing. Verified routes are kept before unverified claims, then the oldest claims.
 - Nothing is deleted. An upgrade, or deleting another server, clears the mark at the next reconciliation. Hostname routing follows within the 15-second route cache.
@@ -131,6 +134,8 @@ The billing webhook writes the plan and reconciles what it covers in one transac
 ## Queues and events
 
 Queues are identified by game, mode, and preferred region. Each game and mode maps to a `<game>-<mode>` minigame ServerFleet. When the mode is omitted, the service prefers `solo`, then `default`, then the first configured mode alphabetically. A party leader queues the full current roster. A ready server in the preferred region is selected when available, with other regions available as fallback. Within that set the service packs players into the fullest waiting or starting server with room for the full party. The initial assignment sends the whole roster in one `PlayerAssignmentEvent`. The ticket stays active at position zero until every member's unexpired `nexus_players` KV record reports the target `server_id`. Publication retries after one second, then two seconds, then every four seconds for members still missing from that backend. A timeout returns the original ticket to the queue if its overall lifetime remains. A party can be split across backends temporarily while the proxy retries or the queue reassigns it.
+
+The store indexes each player to their active ticket and each waiting ticket to its regional queue. Enqueue and dequeue update the affected ticket and roster entries in one transaction. Assignment and reservation writes share the same transaction boundary across replicas.
 
 When no server can fit a ticket, the control plane sets the fleet's `nexus.jcedeno.us/demand` annotation to the additional server count implied by the unmatched parties. The annotation is a nonnegative base-10 integer. The operator adds it to the fleet buffer subject to `maxReplicas`. The control plane removes the annotation when demand reaches zero.
 
@@ -147,11 +152,11 @@ SELECT id, group_id AS state, document->>'attempts' AS attempts, document->>'las
 FROM snapshot_cleanups ORDER BY document->>'requested_at';
 ```
 
-Only an owner's or administrator's DeleteServer discards a world. A MinecraftServer that disappears from Kubernetes on its own removes the metadata and leaves the archives in place. The worker refuses a prefix that is not `servers/<id>/` for its own row and a row whose ID a server still uses. Without `NEXUS_S3_BUCKET`, rows stay pending until it is configured.
+Only an owner's or administrator's DeleteServer discards a world. A MinecraftServer that disappears from Kubernetes on its own removes the metadata and leaves the archives in place. If a replacement uses the old world's prefix, the control plane omits the cleanup request. Before every purge the worker checks both the database and the Kubernetes API for any MinecraftServer with that name. Legacy rows with an unknown storage target stay pending and report the reason in `last_error`. Record the verified original endpoint, bucket and region on those rows before retrying.
 
 ## Deployment limits
 
-- Every replica serves the API. Catalog sync, reconciliation, credential issuance, domain verification and cleanup run only on the holder of the `NEXUS_LEASE_NAME` Lease. With PostgreSQL, tickets, seat reservations, server operations, profiles, parties, stats and the outbox survive restarts; the memory store loses them. The base chart runs one replica.
+- Every replica maintains a catalog cache and serves the API and the optional NATS callout. The holder of the `NEXUS_LEASE_NAME` Lease runs projection, reconciliation, credential issuance, domain verification and cleanup. A replica that loses the Lease stops its workers and campaigns again while continuing to serve. PostgreSQL persists tickets, seat reservations, server operations, profiles, parties, stats and the outbox across restarts. Use the memory store on a single disposable replica.
 - Deleted worlds are purged by the control plane's cleanup worker. Give its identity permission to list and delete object versions beneath `servers/` in every bucket that still holds worlds. On B2, the Terraform module's lifecycle rule also removes hidden versions after `hidden_version_days`.
 - Snapshot writers are issued in owned `nexus-snapshot-<id>` Secrets with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. MinIO and B2 writers are scoped to `servers/<id>/`. Backed snapshot resources carry a finalizer that keeps track of provider revocation. Keep the issuer's service, bucket and admin credentials available through deletion. Hibernation retains the credential for the next wake. See [deployment](deployment.md) for reader credentials and storage configuration.
 
@@ -170,4 +175,4 @@ go vet ./cmd/controlplane ./internal/controlplane/... ./internal/platform/...
 go test ./cmd/controlplane ./internal/controlplane/... ./internal/platform/...
 ```
 
-Tests use a memory store, a fake Kubernetes client, and embedded JetStream. They exercise authenticated Connect JSON and gRPC, server quotas and authorization, reconciliation after a transient failure, hostname wake policy and DNS verification, matchmaking and fleet demand, party membership, and result aggregation. Set `NEXUS_TEST_POSTGRES_URL` to also run the store contracts (migrations, directory paging, plan changes through the billing store, custom-domain leases and deletion cleanup) against PostgreSQL. Each run uses its own schema.
+Tests use a memory store, a fake Kubernetes client, and embedded JetStream. They exercise authenticated Connect JSON and gRPC, server quotas and authorization, reconciliation after a transient failure, hostname wake policy and DNS verification, matchmaking and fleet demand, party membership, and result aggregation. Set `NEXUS_TEST_POSTGRES_URL` to also run the store contracts against PostgreSQL, including concurrent assignment and enqueue. Each run uses its own schema.

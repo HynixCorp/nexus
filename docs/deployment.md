@@ -74,11 +74,13 @@ Set `nats.perServer.enabled: true` to give each MinecraftServer its own broker l
    ```
 
 2. Set `nats.perServer.enabled`, `nats.perServer.issuer` and `nats.perServer.xkey` from the printed values. Only the `controlplane` and `proxy` role Secrets are needed in this mode.
-3. With an external broker, set `nats.perServer.workloadURL` to the URL game pods use, without credentials, and `nats.perServer.account` to the account they join. Configure the broker's `authorization.auth_callout` with the same `issuer` and `xkey`, list the control-plane and proxy users under `auth_users`, and let the control-plane user subscribe to `$SYS.REQ.USER.AUTH` and publish to `$SYS._INBOX.>`. The bundled broker's rendered `nats.conf` is a working reference.
+3. With an external broker, set `nats.perServer.workloadURL` to the credential-free URL game pods use and `nats.perServer.account` to the account they join. Configure the callout with the same `issuer` and `xkey`. Exempt the control-plane, proxy and system users from the callout. The control-plane user needs subscribe access to `$SYS.REQ.USER.AUTH` and publish access to `$SYS._INBOX.>`. Add an authenticated system-account URL under the `system.url` key in the existing `nats.perServer.signingSecret`. That user needs publish access to `$SYS.REQ.SERVER.PING.CONNZ`, `$SYS.REQ.SERVER.*.CONNZ`, and `$SYS.REQ.SERVER.*.KICK` and subscribe access to `_INBOX.>`. The bundled broker configures this user using the existing control-plane broker Secret.
 
 The control plane writes `nats://nexus-server-<id>:<password>@<broker>` to the owned Secret `nexus-nats-server-<id>`. The operator mounts it as `NEXUS_NATS_URL` and keeps the pod Pending until it exists. Agent and Paper use the per-server reply inbox automatically. A game result is published on the server's own subject, and the control plane discards a result whose payload names another server.
 
-A grant lasts about an hour. The broker then closes the connection and the client logs in again within its normal reconnect interval. A deleted MinecraftServer or Secret therefore loses its live connection at the next expiry, and new logins fail at once. Every login needs a reachable control plane, and the broker waits `nats.perServer.timeoutSeconds` for it. Agents and Paper keep retrying while logins are refused. Run more than one control-plane replica where that dependency matters: every replica answers logins, whichever holds the worker lease.
+Established grants last 24 to 30 hours. The leader actively disconnects grants for deleted, dormant or rotated credentials through the system account. Each new connection needs a callout response within `nats.perServer.timeoutSeconds` (default four seconds). The chart runs at least two control-plane replicas with per-server mode enabled. Each replica answers logins from its cache, independently of the worker lease. Use PostgreSQL for the shared metadata.
+
+With `networkPolicy.enabled`, the bundled broker admits the release's control plane, proxy and game pods on TCP 4222. The configured monitoring pods can reach TCP 8222. External brokers need equivalent ingress restrictions. Preserve the clients' source IPs where possible so each pod receives its own callout rate limit.
 
 ### Workload tokens
 
@@ -86,6 +88,7 @@ The control plane issues `nexus-token-<id>` to every Lobby and player-owned Pers
 
 - A token lasts `auth.workloadTokenTTL` (`NEXUS_WORKLOAD_TOKEN_TTL`, default `24h`, minimum `10m`). The control plane writes a renewed token to the Secret once half of that has elapsed.
 - The operator projects the Secret as a file. The agent relays Paper's control-plane requests on `127.0.0.1:9100` and signs each one with the newest token, so a running pod picks up a renewal within the kubelet's Secret sync period. No restart is needed.
+- Paper receives neither the token value nor the token path in its environment while the relay is active. The agent and JVM run as the same UID in the same container, so Paper can read the projected file directly if it knows the path.
 - Each token names a revocation generation recorded on the MinecraftServer as `nexus.jcedeno.us/token-generation`. Deleting or replacing the token Secret makes the control plane issue the next generation, which rejects every earlier token immediately. Hibernation retires the token the last pod started with, and tokens are refused while a server is Hibernated or Terminated.
 - To revoke one server's token by hand, delete its `nexus-token-<id>` Secret. The control plane reissues it within a minute.
 
@@ -158,6 +161,9 @@ For the dashboard, set `auth.web.origin` to its exact HTTPS origin and create `n
 - **MinIO policies.** Existing per-world policies gain the two version actions on the next credential scan. Nothing needs to be reissued.
 - **Storage records.** Existing B2 and MinIO worlds get their issued key and bucket recorded on the next credential scan, taken from the current configuration. Change `s3.b2.bucketID` only after that scan has run.
 - **Per-server broker credentials** are off by default. Enable them in a maintenance window. The bundled broker restarts without the `agent` and `lobby` users, so running game pods lose their broker connection, and with it their heartbeats, until the operator has replaced them with pods that mount their own Secret. The operator replaces a pod only once it is empty; set `nexus.jcedeno.us/force-update=true` on servers that must switch sooner.
+- **Upgrading an existing per-server deployment.** For external NATS, provision `system.url` and its permissions before rolling the control plane. Secrets are labelled on the first reconciliation and existing connections reconnect to pick up the new grants. When rotating the password of a running server, arrange a pod replacement so both the agent and Paper load the new URL. For a persistent world, hibernate and wake it to let the operator verify the final snapshot before replacing the pod.
+- **Legacy snapshot cleanups.** Pending rows with no stored bucket require a verified original storage target before the worker will purge them. Check the cleanup log and `snapshot_cleanups.document.last_error` after upgrading.
+- **Matchmaking.** The control plane applies the player and regional queue indexes at startup. Existing tickets and reservations stay in place. The migration also indexes ticket writes from earlier replicas during the rollout.
 
 ## Enable burst
 
