@@ -93,6 +93,14 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 		optional := strings.HasPrefix(key, "AWS_") && s.Persistence.Mode != api.PersistenceSnapshot
 		env = append(env, core.EnvVar{Name: key, ValueFrom: &core.EnvVarSource{SecretKeyRef: &core.SecretKeySelector{LocalObjectReference: core.LocalObjectReference{Name: c.Secret}, Key: key, Optional: ptr.To(optional)}}})
 	}
+	for name, field := range map[string]string{"NEXUS_POD_IP": "status.podIP", "NEXUS_POD_NAMESPACE": "metadata.namespace"} {
+		env = append(env, core.EnvVar{Name: name, ValueFrom: &core.EnvVarSource{FieldRef: &core.ObjectFieldSelector{FieldPath: field}}})
+	}
+	grace := "30"
+	if s.Persistence.Mode == api.PersistenceSnapshot {
+		grace = "600"
+	}
+	env = append(env, core.EnvVar{Name: "NEXUS_TERMINATION_GRACE_PERIOD_SECONDS", Value: grace})
 	slices.SortFunc(env, func(a, b core.EnvVar) int { return strings.Compare(a.Name, b.Name) })
 	// Preserve the declaration order of custom variables for Kubernetes $(VAR) expansion.
 	reserved := map[string]bool{}
@@ -131,8 +139,8 @@ func buildPod(server *api.MinecraftServer, t *api.ServerTemplate, c PodConfig) (
 		s.Resources.Limits[core.ResourceMemory] = *resource.NewQuantity(int64(s.MemoryMB)<<20, resource.BinarySI)
 	}
 	limit := s.Resources.Limits.Memory()
-	if limit.Value() < 2<<20 {
-		return nil, fmt.Errorf("memory limit too small for heap")
+	if limit.Value() < 128<<20 {
+		return nil, fmt.Errorf("memory limit must be at least 128Mi")
 	}
 	if _, ok := s.Resources.Requests[core.ResourceMemory]; !ok {
 		s.Resources.Requests[core.ResourceMemory] = limit.DeepCopy()
