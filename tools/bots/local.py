@@ -200,6 +200,9 @@ def run(name, count, reports, built_plugins, fixture):
             config = config.replace("online-mode = true", "online-mode = false").replace(
                 "force-key-authentication = true", "force-key-authentication = false").replace(
                 'player-info-forwarding-mode = "NONE"', 'player-info-forwarding-mode = "modern"')
+            # Bots log in from one loopback address; Velocity's per-IP login rate limit would reject them.
+            config = "\n".join("login-ratelimit = 0" if line.strip().startswith("login-ratelimit")
+                               else line for line in config.splitlines()) + "\n"
             (proxy / "velocity.toml").write_text(config)
             (proxy / "forwarding.secret").write_text(secret)
             velocity_log = reports / "velocity.log"
