@@ -33,6 +33,45 @@ final class CheckpointStore implements AutoCloseable {
         this.logger = logger;
     }
 
+    /**
+     * Counts a recovery that is about to begin. The count survives a crash and clears with the next written
+     * checkpoint, so it measures consecutive boots that died before the resumed match made progress.
+     */
+    int recordAttempt() {
+        Path counter = attempts();
+        int count = 1;
+        try {
+            if (Files.exists(counter)) count = Integer.parseInt(Files.readString(counter).strip()) + 1;
+        } catch (IOException | NumberFormatException unreadable) {
+            logger.log(Level.WARNING, "Could not read the UHC recovery counter", unreadable);
+        }
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(counter, Integer.toString(count));
+        } catch (IOException failure) {
+            logger.log(Level.WARNING, "Could not write the UHC recovery counter", failure);
+        }
+        return count;
+    }
+
+    /** Moves an unusable checkpoint aside for inspection so the next boot opens a lobby. */
+    synchronized Path quarantine() {
+        pending = null;
+        try {
+            Files.deleteIfExists(attempts());
+            if (!Files.exists(file)) return null;
+            String stamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
+                    .format(java.time.LocalDateTime.now());
+            Path target = file.resolveSibling("match-checkpoint.failed-" + stamp + ".json");
+            return Files.move(file, target, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException failure) {
+            logger.log(Level.SEVERE, "Could not quarantine the UHC checkpoint " + file, failure);
+            return null;
+        }
+    }
+
+    private Path attempts() { return file.resolveSibling("match-checkpoint.attempts"); }
+
     MatchCheckpoint load() throws IOException {
         if (!Files.exists(file)) return null;
         try (var reader = Files.newBufferedReader(file)) {
@@ -82,6 +121,7 @@ final class CheckpointStore implements AutoCloseable {
                 output.force(true);
             }
             Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            Files.deleteIfExists(attempts());
         } finally {
             Files.deleteIfExists(temp);
         }
@@ -94,6 +134,7 @@ final class CheckpointStore implements AutoCloseable {
         writer.execute(() -> {
             try {
                 Files.deleteIfExists(file);
+                Files.deleteIfExists(attempts());
                 retired = true;
             } catch (IOException failure) {
                 logger.log(Level.WARNING, "Could not retire UHC checkpoint", failure);

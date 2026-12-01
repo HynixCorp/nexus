@@ -52,6 +52,7 @@ late-join-seconds: 600
 disconnect-dq-seconds: 300
 combat-log-body: true
 checkpoint-seconds: 30
+resume-attempts: 3
 backpacks: false
 whitelist: false
 ore-alert-count: 12

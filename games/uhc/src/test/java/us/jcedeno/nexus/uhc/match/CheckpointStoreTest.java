@@ -60,6 +60,64 @@ class CheckpointStoreTest {
         assertThat(file).exists();
     }
 
+    @Test
+    void quarantineKeepsTheFileUnderANewNameAndLetsTheNextMatchCheckpoint() throws Exception {
+        Path file = directory.resolve("match-checkpoint.json");
+        Files.writeString(file, "{\"version\":2}");
+        MatchCheckpoint next = checkpoint(20);
+        try (var store = store(file)) {
+            assertThat(store.recordAttempt()).isEqualTo(1);
+            Path kept = store.quarantine();
+            assertThat(kept).exists().hasContent("{\"version\":2}");
+            assertThat(kept.getFileName().toString()).matches("match-checkpoint\\.failed-\\d{8}-\\d{6}\\.json");
+            assertThat(file).doesNotExist();
+            assertThat(store.load()).isNull();
+            assertThat(store.quarantine()).isNull();
+            store.save(next);
+        }
+        try (var store = store(file)) {
+            assertThat(store.load()).isEqualTo(next);
+            assertThat(store.recordAttempt()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void recoveryAttemptsAccumulateAcrossCrashesUntilACheckpointIsWritten() throws Exception {
+        Path file = directory.resolve("match-checkpoint.json");
+        try (var store = store(file)) {
+            store.save(checkpoint(40));
+        }
+        try (var crashed = store(file)) {
+            assertThat(crashed.recordAttempt()).isEqualTo(1);
+        }
+        try (var crashedAgain = store(file)) {
+            assertThat(crashedAgain.recordAttempt()).isEqualTo(2);
+            crashedAgain.save(checkpoint(60));
+        }
+        try (var healthy = store(file)) {
+            assertThat(healthy.recordAttempt()).isEqualTo(1);
+            healthy.retire();
+        }
+        assertThat(directory.resolve("match-checkpoint.attempts")).doesNotExist();
+    }
+
+    @Test
+    void checkpointWrittenBeforeStaffStateWasAddedLoadsWithNoGuestsOrFreezes() throws Exception {
+        Path file = directory.resolve("match-checkpoint.json");
+        MatchCheckpoint saved = checkpoint(40);
+        try (var store = store(file)) {
+            store.save(saved);
+        }
+        var json = new com.google.gson.Gson().fromJson(Files.readString(file), com.google.gson.JsonObject.class);
+        assertThat(json.remove("staff")).isNotNull();
+        Files.writeString(file, json.toString());
+        try (var store = store(file)) {
+            MatchCheckpoint loaded = store.load();
+            assertThat(loaded.staff()).isEqualTo(new MatchCheckpoint.Staff(Set.of(), Set.of()));
+            assertThat(loaded.session()).isEqualTo(saved.session());
+        }
+    }
+
     private static CheckpointStore store(Path file) {
         return new CheckpointStore(file, Logger.getLogger(CheckpointStoreTest.class.getName()));
     }
@@ -78,6 +136,7 @@ class CheckpointStoreTest {
                 new UhcSession.Saved(UUID.randomUUID(), ticks, List.of(participant)),
                 new UhcTeams.Saved(1, false, List.of(new UhcTeams.Group("t1", "Team 1", "red", List.of(player)))),
                 Map.of(), Map.of(), Map.of("t1", "encoded-inventory"),
-                Map.of("noclean", Map.of(player.toString(), "70")));
+                Map.of("noclean", Map.of(player.toString(), "70")),
+                new MatchCheckpoint.Staff(Set.of(UUID.randomUUID()), Set.of(player)));
     }
 }

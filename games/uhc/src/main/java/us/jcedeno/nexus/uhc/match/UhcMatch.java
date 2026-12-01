@@ -61,6 +61,7 @@ import us.jcedeno.nexus.uhc.world.MatchWorlds;
 import us.jcedeno.nexus.uhc.world.ScatterBatch;
 import us.jcedeno.nexus.uhc.world.ScatterGeometry.Point;
 import us.jcedeno.nexus.uhc.world.ScatterSearch;
+import us.jcedeno.nexus.uhc.world.WorldJournal;
 import us.jcedeno.nexus.uhc.world.WorldPreparation;
 
 /** Owns UHC gameplay from lobby admission through world cleanup. */
@@ -89,6 +90,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     private final BossBar bar = BossBar.bossBar(Component.empty(), 0, BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
     private final HostPresets presets;
     private final CheckpointStore checkpoints;
+    private final WorldJournal journal;
     private final MatchTimings tickTimings = new MatchTimings();
     private final MatchTimings arrivalTimings = new MatchTimings();
     private final MatchTimings secondTimings = new MatchTimings();
@@ -128,6 +130,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         lobby.setGameRule(org.bukkit.GameRules.LOCATOR_BAR, false);
         presets = new HostPresets(plugin.getDataFolder().toPath().resolve("presets"));
         checkpoints = new CheckpointStore(plugin.getDataFolder().toPath().resolve("match-checkpoint.json"), plugin.getLogger());
+        journal = new WorldJournal(plugin.getDataFolder().toPath().resolve("match-worlds.txt"), plugin.getLogger());
         owner = api.context().kind() == ServerKind.SERVER_KIND_CUSTOM_GAME
                 ? api.context().ownerUuid().orElse("") : "";
         whitelistOn = rules.enabled(WHITELIST);
@@ -142,18 +145,59 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         }
     }
 
-    /** Opens the lobby or resumes the local in-progress match. */
+    /**
+     * Opens the lobby or resumes the local in-progress match. A checkpoint that cannot be read, or that already
+     * failed {@code resume-attempts} consecutive boots, is moved aside and the lobby opens. A recovery that fails
+     * after it began changing the server is moved aside too, and the instance is recycled for a clean boot.
+     */
     public void start() {
+        MatchCheckpoint checkpoint = null;
         try {
-            MatchCheckpoint checkpoint = checkpoints.load();
-            if (checkpoint == null) switchTo(LOBBY);
-            else restore(checkpoint);
+            checkpoint = checkpoints.load();
         } catch (java.io.IOException | RuntimeException failure) {
-            throw new IllegalStateException("Could not recover UHC; preserved match-checkpoint.json for inspection", failure);
+            abandon("it cannot be read", failure);
         }
+        if (checkpoint != null) {
+            int limit = rules.number(RESUME_ATTEMPTS);
+            if (limit == 0) {
+                abandon("resume-attempts is 0", null);
+                checkpoint = null;
+            } else if (checkpoints.recordAttempt() > limit) {
+                abandon("the previous " + limit + " recovery attempts did not reach a new checkpoint", null);
+                checkpoint = null;
+            }
+        }
+        List<String> owned = List.of();
+        if (checkpoint == null) {
+            switchTo(LOBBY);
+        } else {
+            try {
+                restore(checkpoint);
+            } catch (RuntimeException failure) {
+                abandon("recovery failed", failure);
+                // Leave the half-restored worlds loaded and on disk; this process is about to stop.
+                worlds = null;
+                stage = LOBBY;
+                if (api.standalone()) Bukkit.shutdown();
+                else api.status().requestShutdown("UHC recovery failed", Duration.ZERO);
+                throw new IllegalStateException("Could not recover the UHC match; recycling this server", failure);
+            }
+            owned = checkpoint.world().dimensions().values().stream().map(MatchWorlds.Dimension::path).toList();
+        }
+        // Worlds from a match that crashed before its first checkpoint have no owner left.
+        MatchWorlds.sweep(plugin, journal, owned);
         session.configure(rules);
         session.advertise(!whitelistOn);
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
+    }
+
+    /** Sets a checkpoint aside with its worlds left on disk, so an operator can still inspect or restore both. */
+    private void abandon(String reason, Throwable failure) {
+        java.nio.file.Path kept = checkpoints.quarantine();
+        var retained = journal.release();
+        plugin.getLogger().log(Level.SEVERE, "Not resuming the saved UHC match because " + reason + ". Checkpoint kept at "
+                + (kept == null ? "its original path" : kept.getFileName()) + "; match worlds kept: "
+                + (retained.isEmpty() ? "none" : String.join(", ", retained)), failure);
     }
 
     private void restore(MatchCheckpoint saved) {
@@ -162,7 +206,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         whitelistOn = rules.enabled(WHITELIST);
         whitelist.addAll(saved.allowlist());
         scenarios.select(rules.value(SCENARIOS));
-        worlds = MatchWorlds.restore(plugin, lobby, rules, saved.world());
+        worlds = MatchWorlds.restore(plugin, lobby, rules, journal, saved.world());
         matchTicks = saved.matchTicks();
         pvp = saved.pvp();
         clock = new MatchClock(rules);
@@ -179,6 +223,8 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         saved.deaths().forEach((id, snapshot) -> deathSnapshots.put(id, PlayerSnapshot.from(snapshot, worlds)));
         backpacks.restore(saved.backpacks(), text.get(Bukkit.getConsoleSender(), "menu.backpack"));
         scenarios.restore(saved.scenarios());
+        guests.addAll(saved.staff().guests());
+        frozen.addAll(saved.staff().frozen());
         saved.inventories().forEach((id, inventory) -> {
             PlayerSnapshot snapshot = PlayerSnapshot.from(inventory.player(), worlds);
             var label = text.get(Bukkit.getConsoleSender(), "combat.body", "player", inventory.player().name());
@@ -193,7 +239,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     public void requestCheckpoint() { checkpointDirty = started(); }
 
     private void checkpoint() {
-        if (!started() || session.state() != GameState.GAME_STATE_IN_GAME) return;
+        if (!started() || session.state() != GameState.GAME_STATE_IN_GAME || rules.number(RESUME_ATTEMPTS) == 0) return;
         long start = System.nanoTime();
         var inventories = new HashMap<UUID, MatchCheckpoint.Inventory>();
         for (Participant participant : session.alive()) {
@@ -221,7 +267,8 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         var preset = presetSnapshot();
         checkpoints.save(new MatchCheckpoint(MatchCheckpoint.VERSION, stage, matchTicks, pvp, preset.rules(),
                 preset.allowlist(), worlds.snapshot(), session.snapshot(), session.teams().snapshot(),
-                inventories, deaths, backpacks.snapshot(), scenarios.snapshot()));
+                inventories, deaths, backpacks.snapshot(), scenarios.snapshot(),
+                new MatchCheckpoint.Staff(Set.copyOf(guests), Set.copyOf(frozen))));
         checkpointTimings.add(System.nanoTime() - start);
         checkpointDirty = false;
         checkpointedAt = matchTicks;
@@ -293,6 +340,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         } else if (guests.remove(id) && !staff(player) && moderator(player)) {
             toggleModerator(player);
         }
+        checkpointDirty = started();
     }
 
     /** Follows a participant with the camera, or returns it to free flight. */
@@ -532,9 +580,10 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     /** Toggles manual movement freeze for a connected player. */
     public boolean toggleFreeze(Player player) {
         UUID id = player.getUniqueId();
-        if (frozen.remove(id)) return false;
-        frozen.add(id);
-        return true;
+        boolean now = !frozen.remove(id);
+        if (now) frozen.add(id);
+        checkpointDirty = started();
+        return now;
     }
 
     /** Enters or exits spectator moderation, preserving the fairness of an active match. */
@@ -714,7 +763,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                         rules = scenarios.find("uhcrun").map(UhcRun.class::cast).orElseThrow().launchRules(rules);
                         session.configure(rules);
                     }
-                    worlds = new MatchWorlds(plugin, lobby, rules);
+                    worlds = new MatchWorlds(plugin, lobby, rules, journal);
                     preparation = new WorldPreparation(worlds, rules);
                     switchTo(PREPARING);
                     text.broadcast("world.preparing");

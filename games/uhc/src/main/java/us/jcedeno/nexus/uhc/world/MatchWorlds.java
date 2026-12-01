@@ -37,16 +37,18 @@ public final class MatchWorlds {
     private final List<Environment> pending = new ArrayList<>();
     private final Map<UUID, CompletableFuture<Boolean>> evacuations = new HashMap<>();
     private final List<CompletableFuture<Void>> deletions = new ArrayList<>();
+    private final WorldJournal journal;
     private Location center;
     private boolean netherClosed;
 
     /** Records the lobby used for player evacuation and the match seed. */
-    public MatchWorlds(Plugin plugin, World lobby, UhcSettings rules) {
-        this(plugin, lobby, rules, "match_" + UUID.randomUUID().toString().replace("-", ""), rules.worldSeed());
+    public MatchWorlds(Plugin plugin, World lobby, UhcSettings rules, WorldJournal journal) {
+        this(plugin, lobby, rules, journal, "match_" + UUID.randomUUID().toString().replace("-", ""), rules.worldSeed());
     }
 
-    private MatchWorlds(Plugin plugin, World lobby, UhcSettings rules, String name, long seed) {
+    private MatchWorlds(Plugin plugin, World lobby, UhcSettings rules, WorldJournal journal, String name, long seed) {
         this.plugin = plugin;
+        this.journal = journal;
         this.lobby = lobby;
         this.rules = rules;
         this.name = name;
@@ -86,6 +88,7 @@ public final class MatchWorlds {
             throw new IllegalStateException("Could not create " + dimension);
         }
         worlds.put(environment, world);
+        journal.record(relative(world));
         world.setGameRule(GameRules.NATURAL_HEALTH_REGENERATION, rules.enabled(NATURAL_REGEN));
         world.setGameRule(GameRules.SHOW_DEATH_MESSAGES, false);
         world.setGameRule(GameRules.KEEP_INVENTORY, false);
@@ -103,15 +106,14 @@ public final class MatchWorlds {
     /** Stable world identity and the live Paper border at checkpoint time. */
     public Saved snapshot() {
         var dimensions = new EnumMap<Environment, Dimension>(Environment.class);
-        worlds.forEach((environment, world) -> dimensions.put(environment, new Dimension(
-                world.getUID(), levelPath().relativize(world.getWorldPath().toAbsolutePath().normalize()).toString())));
+        worlds.forEach((environment, world) -> dimensions.put(environment, new Dimension(world.getUID(), relative(world))));
         return new Saved(name, seed, dimensions, Position.of(center), netherClosed, overworld().getWorldBorder().getSize());
     }
 
     /** Reopens only the dimensions whose directories exist, and verifies their saved identities. */
-    public static MatchWorlds restore(Plugin plugin, World lobby, UhcSettings rules, Saved saved) {
+    public static MatchWorlds restore(Plugin plugin, World lobby, UhcSettings rules, WorldJournal journal, Saved saved) {
         if (!saved.name().matches("match_[0-9a-f]{32}")) throw new IllegalArgumentException("Invalid match world name");
-        var match = new MatchWorlds(plugin, lobby, rules, saved.name(), saved.seed());
+        var match = new MatchWorlds(plugin, lobby, rules, journal, saved.name(), saved.seed());
         if (!saved.dimensions().keySet().equals(Set.copyOf(match.pending))) {
             throw new IllegalArgumentException("Checkpoint dimensions differ from the saved rules");
         }
@@ -134,8 +136,28 @@ public final class MatchWorlds {
         return match;
     }
 
-    private static Path levelPath() {
+    /** The server directory that contains every world. */
+    public static Path levelPath() {
         return Bukkit.getServer().getLevelDirectory().toAbsolutePath().normalize();
+    }
+
+    private static String relative(World world) {
+        return levelPath().relativize(world.getWorldPath().toAbsolutePath().normalize()).toString();
+    }
+
+    /** Deletes directories left by a match that no longer exists, skipping any that a loaded world uses. */
+    public static void sweep(Plugin plugin, WorldJournal journal, java.util.Collection<String> owned) {
+        Path level = levelPath();
+        for (Path orphan : journal.orphans(level, owned)) {
+            boolean loaded = Bukkit.getWorlds().stream()
+                    .anyMatch(world -> world.getWorldPath().toAbsolutePath().normalize().startsWith(orphan));
+            if (loaded) continue;
+            String entry = level.relativize(orphan).toString();
+            plugin.getLogger().info("Removing orphaned UHC match world " + entry);
+            CompletableFuture.runAsync(() -> {
+                if (deleteTree(orphan, plugin)) journal.forget(entry);
+            });
+        }
     }
 
     /** Location encoded independently of the loaded Bukkit world. */
@@ -229,23 +251,30 @@ public final class MatchWorlds {
         boolean isolated = !level.startsWith(path) && Bukkit.getWorlds().stream()
                 .filter(other -> other != world)
                 .noneMatch(other -> other.getWorldPath().toAbsolutePath().normalize().startsWith(path));
+        String entry = relative(world);
         if (Bukkit.unloadWorld(world, false)) {
             worlds.remove(world.getEnvironment());
             if (isolated) {
-                deletions.add(CompletableFuture.runAsync(() -> deleteTree(path)));
+                deletions.add(CompletableFuture.runAsync(() -> {
+                    if (deleteTree(path, plugin)) journal.forget(entry);
+                }));
             } else {
+                journal.forget(entry);
                 plugin.getLogger().warning("Retained shared world directory " + path);
             }
         }
     }
 
-    private void deleteTree(Path path) {
+    private static boolean deleteTree(Path path, Plugin plugin) {
+        if (!Files.exists(path)) return true;
         try (Stream<Path> files = Files.walk(path)) {
             for (Path entry : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(entry);
             }
+            return true;
         } catch (IOException exception) {
             plugin.getLogger().warning("Could not remove match world " + path + ": " + exception.getMessage());
+            return false;
         }
     }
 

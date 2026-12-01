@@ -260,6 +260,7 @@ uhc:
     disconnect-dq-seconds: "<gold>Offline disqualification (seconds)"
     combat-log-body: "<gold>Combat log bodies"
     checkpoint-seconds: "<gold>Recovery checkpoint interval (seconds)"
+    resume-attempts: "<gold>Crash recovery attempts (0 disables resume)"
     backpacks: "<gold>Team backpacks"
     whitelist: "<gold>Whitelist at boot"
     ore-alert-count: "<gold>Diamond alert threshold"

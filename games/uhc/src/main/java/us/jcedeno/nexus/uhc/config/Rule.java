@@ -54,6 +54,7 @@ public enum Rule {
     DQ("disconnect-dq-seconds", "Offline disqualification (seconds)", 1, 7200),
     BODY("combat-log-body", "Combat log bodies"),
     CHECKPOINT("checkpoint-seconds", "Recovery checkpoint interval (seconds)", 5, 300),
+    RESUME_ATTEMPTS("resume-attempts", "Crash recovery attempts (0 disables resume)", 0, 10),
     BACKPACKS("backpacks", "Team backpacks"),
     WHITELIST("whitelist", "Whitelist at boot"),
     ORE_ALERT("ore-alert-count", "Diamond alert threshold", 1, 64),
