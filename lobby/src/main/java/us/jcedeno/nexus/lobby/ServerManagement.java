@@ -2,9 +2,12 @@ package us.jcedeno.nexus.lobby;
 
 import static us.jcedeno.nexus.proto.v1.ServerPhase.*;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import org.bukkit.Material;
@@ -90,55 +93,87 @@ final class ServerManagement {
             }, back);
     }
 
-    /** Verified custom domains, the claim rules, and the entry point for claiming or renewing a hostname. */
+    /**
+     * Verified custom domains, the server's pending claims with their remaining lease, the claim rules, and
+     * the entry point for claiming or renewing a hostname. The server is read again because directory
+     * updates never carry pending claims.
+     */
     private void domains(Player player, Server server, Runnable back) {
         String hours = Integer.toString(leaseHours());
-        ui.open(player, ui.screen(player, "domains", back, screen -> {
-            List<String> verified = DirectoryQuery.slice(
-                CustomDomains.verified(server, plugin.transfers.address(server)), 0, LobbyUi.GRID.size());
+        ui.load(player, "domains", back, () -> plugin.backend.rpc().getServer(server.getId()), (screen, current) -> {
+            Runnable reopen = () -> domains(player, current, back);
             screen.tile("rules", 4, Material.CLOCK, ui.text(player, "manage.domain.rules"), List.of(
                 ui.text(player, "manage.domain.rule.lease", "hours", hours), ui.text(player, "manage.domain.rule.challenge"),
                 ui.text(player, "manage.domain.rule.recheck"), ui.text(player, "manage.domain.rule.plan")), null);
-            if (verified.isEmpty()) screen.notice(Material.MAP, "manage.domain.none");
-            for (int i = 0; i < verified.size(); i++) {
-                String host = verified.get(i);
-                screen.put(LobbyUi.GRID.get(i), "domain", Material.FILLED_MAP, ui.text(player, "manage.domain.active", "host", host),
+            List<String> verified = CustomDomains.verified(current, plugin.transfers.address(current));
+            List<PendingDomain> pending = current.getPendingDomainsList();
+            if (verified.isEmpty() && pending.isEmpty()) screen.notice(Material.MAP, "manage.domain.none");
+            int slot = 0;
+            for (String host : verified) {
+                if (slot >= LobbyUi.GRID.size()) break;
+                screen.put(LobbyUi.GRID.get(slot++), "domain", Material.FILLED_MAP, ui.text(player, "manage.domain.active", "host", host),
                     List.of(ui.text(player, "manage.domain.active-help")), () -> copy(player, "server.copy", host));
             }
-            screen.action("add", 53, Material.LIME_DYE, "manage.domain.add", () -> claim(player, server, back));
-        }));
+            Instant now = Instant.now();
+            for (PendingDomain domain : pending) {
+                if (slot >= LobbyUi.GRID.size()) break;
+                CustomDomains.Claim state = CustomDomains.claim(domain);
+                String host = domain.getHostname();
+                List<Component> lore = new ArrayList<>();
+                CustomDomains.hoursLeft(domain.getLeaseExpiresAt(), now).ifPresent(left ->
+                    lore.add(ui.text(player, "manage.domain.lease-left", "hours", Long.toString(left))));
+                lore.add(ui.text(player, "manage.domain.state-help." + state.key()));
+                Runnable click = state == CustomDomains.Claim.PAUSED
+                    ? () -> copy(player, "server.copy", host)
+                    : () -> records(player, host, domain.getVerificationToken(), domain.getCnameTarget());
+                screen.put(LobbyUi.GRID.get(slot++), "domain-" + state.key(), switch (state) {
+                    case PENDING -> Material.PAPER;
+                    case CHALLENGE -> Material.GOAT_HORN;
+                    case PAUSED -> Material.MAP;
+                }, ui.text(player, "manage.domain.state." + state.key(), "host", host), lore, click);
+            }
+            screen.action("add", 53, Material.LIME_DYE, "manage.domain.add", () -> claim(player, current, reopen));
+        });
     }
 
-    private void claim(Player player, Server server, Runnable back) {
-        Runnable reopen = () -> domains(player, server, back);
+    private void claim(Player player, Server server, Runnable reopen) {
         ui.textDialog(player, "manage.domain", "", 253, value -> {
             var host = CustomDomains.normalize(value);
             if (host.isEmpty()) {
                 ui.say(player, "manage.domain.invalid");
-                claim(player, server, back);
+                claim(player, server, reopen);
                 return;
             }
             plugin.mutate(player, () -> plugin.backend.rpc().addCustomDomain(AddCustomDomainRequest.newBuilder()
                 .setActorUuid(LobbyPlayers.id(player)).setId(server.getId()).setHostname(host.get()).build()),
-                records -> claimed(player, server, host.get(), records), error -> plugin.error(player, error));
+                records -> {
+                    claimed(player, server, host.get(), records);
+                    reopen.run();
+                }, error -> plugin.error(player, error));
             reopen.run();
         }, reopen);
     }
 
     /**
-     * Shows the DNS records and what the claim means. The reply is the same for a first claim, a renewal and
-     * a challenge against another server's hostname, so the lease and the challenge rule are always stated.
+     * Explains the reply. A verified hostname has no lease: it either routes or is paused by the plan. An
+     * unverified claim or a challenge gets its DNS records and the lease the control plane granted.
      */
-    private void claimed(Player player, Server server, String host, AddCustomDomainResponse records) {
-        if (CustomDomains.routed(server, host)) {
-            ui.say(player, "manage.domain.verified", "host", host);
+    private void claimed(Player player, Server server, String host, AddCustomDomainResponse reply) {
+        if (!reply.hasLeaseExpiresAt()) {
+            ui.say(player, CustomDomains.routed(server, host) ? "manage.domain.verified" : "manage.domain.paused", "host", host);
             return;
         }
+        records(player, host, reply.getVerificationToken(), reply.getCnameTarget());
+        CustomDomains.hoursLeft(reply.getLeaseExpiresAt(), Instant.now()).ifPresent(left ->
+            ui.say(player, "manage.domain.lease", "host", host, "hours", Long.toString(left)));
+        if (reply.getChallenge()) ui.say(player, "manage.domain.challenge", "host", host);
+    }
+
+    /** Sends the two DNS records that prove a claim, each copyable. */
+    private void records(Player player, String host, String token, String target) {
         ui.say(player, "manage.domain.instructions", "host", host);
-        copy(player, "manage.domain.txt", records.getVerificationToken(), "host", "_nexus-verify." + host);
-        copy(player, "manage.domain.cname", records.getCnameTarget(), "host", host);
-        ui.say(player, "manage.domain.lease", "host", host, "hours", Integer.toString(leaseHours()));
-        ui.say(player, "manage.domain.challenge", "host", host);
+        copy(player, "manage.domain.txt", token, "host", "_nexus-verify." + host);
+        copy(player, "manage.domain.cname", target, "host", host);
     }
 
     private int leaseHours() {

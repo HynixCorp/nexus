@@ -52,19 +52,22 @@ tags them `over-quota` ([plan changes](controlplane.md#plan-changes)). The lobby
 
 ## Custom domains
 
-**My Servers → Custom domains** lists the server's verified custom domains, states the claim rules and
-opens the hostname prompt. Submitting a hostname calls `AddCustomDomain` and prints the TXT and CNAME
-records as copyable chat lines, followed by the lease and the challenge rule:
+**My Servers → Custom domains** reads the server again and lists its verified custom domains, then every
+reserved hostname that does not route yet from `Server.pending_domains`, states the claim rules and opens
+the hostname prompt. Directory updates never carry pending claims, so the screen always fetches them.
 
-- An unverified claim holds the hostname for `domains.lease-hours` (72, matching the control plane).
-  Requesting the records again renews it.
-- When another server already holds the hostname, the same records act as a challenge. DNS decides
-  which server keeps the name ([leases](controlplane.md#custom-domain-leases)).
-- A hostname that is already verified for this server is reported as verified.
+| Tile | Meaning and click |
+| --- | --- |
+| ✔ verified | Routes to the server. Click for a copyable address. |
+| ⌛ awaiting DNS | Unverified claim with the hours left on its lease. Click to print the DNS records again. |
+| ⚑ challenging another server | Another server holds the hostname. Shows the lease; click for the records that prove this claim. |
+| ⏸ paused by plan | Verified but beyond the plan's custom-domain limit. It routes again after an upgrade. |
 
-`AddCustomDomainResponse` carries only the token and the CNAME target, so the lobby cannot tell a first
-claim from a renewal or a challenge and always states both rules. A server lists a hostname only while
-it is verified and routed, so pending claims and domains blocked by the plan limit are not listed.
+Submitting a hostname calls `AddCustomDomain` and prints the TXT and CNAME records as copyable chat lines,
+then the remaining lease from `lease_expires_at`. The challenge notice appears only when the reply's
+`challenge` flag is set. A reply without a lease is a verified hostname: it is reported as verified when it
+routes and as paused by the plan otherwise. `domains.lease-hours` (72, matching the control plane) only
+feeds the rules tile ([leases](controlplane.md#custom-domain-leases)).
 
 ## Sign in to the web dashboard
 
@@ -137,6 +140,3 @@ a multi-select with a nonempty template default restores that default on templat
 - Move the lobby's small `LinkCodeClient` into `platform/client` when another trusted issuer needs it.
 - `PlanPause` (the `over-quota` tag and the refused-start check) would serve the survival plugin's
   `/server` menu from `platform/paper-core`.
-- `AddCustomDomainResponse` could report whether the reply is a challenge and when the lease ends, and
-  `Server` could list pending and plan-blocked claims. The lobby and the dashboard would then show the
-  state of each claim.
