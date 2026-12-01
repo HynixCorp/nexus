@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Build and exercise one isolated offline Paper instance (plus Velocity for proxy)."""
+import argparse
+import fcntl
+from contextlib import ExitStack
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import tempfile
+import sys
+import time
+import urllib.request
+from zipfile import ZipFile
+
+MODULE = Path(__file__).resolve().parent
+ROOT = MODULE.parents[1]
+BUILD = MODULE / "build"
+HOST = "127.0.0.1"
+RUNTIMES = {
+    "paper": ("26.3", 273, "2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364"),
+    "velocity": ("4.3.1", 45, "0844bcabdcdb4f5b875906fd4c3365bc1bb76918e42bc595ed88ad195258dd75"),
+}
+SETTINGS = {
+    "lobby": {},
+    "proxy": {},
+    "fightclub": {"countdown-seconds": 5, "duel-seconds": 80, "preparation-seconds": 2},
+    "skywars": {"countdown-seconds": 5, "spawn-islands.solo": 2, "arena.side-islands": 0, "seed": "17"},
+    "hungergames": {"min-players": 2, "radius": 64, "pedestals": 2, "lobby-countdown": 5,
+                    "pedestal-countdown": 3, "grace-seconds": 2, "recycle-seconds": 3, "seed": "17"},
+    "meetup": {"min-players": 2, "countdown-seconds": 5, "freeze-seconds": 3, "border-radius": 32},
+    "uhc": {"min-players": 2, "countdown-seconds": 5, "pvp-seconds": 3, "seed": "17", "pregen": False,
+            "nether": False, "border-start-size": 100, "border-final-size": 20, "border-schedule": "",
+            "scatter-min-distance": 8, "final-heal-seconds": -1, "end-delay-seconds": 3},
+}
+
+
+def runtime(project):
+    version, build, digest = RUNTIMES[project]
+    cached = Path(os.getenv("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches/run-task-jars"
+    jar = cached / project / "jars" / version / f"{build}.jar"
+    if not jar.is_file():
+        jar = BUILD / "downloads" / f"{project}-{version}-{build}.jar"
+        if not jar.is_file():
+            jar.parent.mkdir(parents=True, exist_ok=True)
+            url = f"https://fill-data.papermc.io/v1/objects/{digest}/{jar.name}"
+            request = urllib.request.Request(url, headers={"User-Agent": "Nexus-E2E/1.0 (github.com/thejcedeno)"})
+            with urllib.request.urlopen(request, timeout=60) as response, jar.with_suffix(".part").open("wb") as out:
+                shutil.copyfileobj(response, out)
+            jar.with_suffix(".part").replace(jar)
+    if hashlib.sha256(jar.read_bytes()).hexdigest() != digest:
+        raise ValueError(f"Invalid SHA-256 for {jar}")
+    return jar
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind((HOST, 0))
+        return sock.getsockname()[1]
+
+
+def stop(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def start(stack, cmd, cwd, log, env):
+    output = stack.enter_context(log.open("w"))
+    proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT,
+                            text=True, env=env)
+    stack.callback(stop, proc)
+    return proc
+
+
+def wait_for(proc, log, needle, timeout):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if needle in log.read_text(errors="replace"):
+            return
+        if proc.poll() is not None:
+            break
+        time.sleep(.2)
+    raise RuntimeError(f"Missing {needle!r} in {log}:\n{log.read_text(errors='replace')[-4000:]}")
+
+
+def plugin(src, dest):
+    (jar,) = (ROOT / src / "build/libs").glob("*-all.jar")
+    shutil.copy(jar, dest)
+
+
+def run(name):
+    game = "lobby" if name == "proxy" else name
+    module = "lobby" if game == "lobby" else f"games/{game}"
+    tasks = [":tools:bots:installDist", ":platform:paper-core:shadowJar", ":" + module.replace("/", ":") + ":shadowJar"]
+    if name == "proxy":
+        tasks.append(":proxy:velocity:shadowJar")
+    subprocess.run([ROOT / "gradlew", "--console=plain", *tasks], cwd=ROOT, check=True)
+    reports = BUILD / "reports/e2e" / name
+    reports.mkdir(parents=True, exist_ok=True)
+    report = reports / "report.json"
+    report.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory(prefix="nexus-e2e-") as temp, ExitStack() as stack:
+        work = Path(temp)
+        paper = work / "paper"
+        plugins = paper / "plugins"
+        plugins.mkdir(parents=True)
+        plugin("platform/paper-core", plugins)
+        plugin(module, plugins)
+        backend = port()
+        (paper / "eula.txt").write_text("eula=true\n")
+        (paper / "server.properties").write_text(f"server-ip={HOST}\nserver-port={backend}\nonline-mode=false\n"
+            "enforce-secure-profile=false\nview-distance=4\nsimulation-distance=3\nspawn-protection=0\n"
+            "allow-flight=true\nmax-players=12\nlevel-seed=17\npause-when-empty-seconds=-1\n")
+        # Ignore any managed-cluster credentials or identity inherited from the caller.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("NEXUS_")}
+        overrides = {f"{game}.{k}": str(v).lower() for k, v in SETTINGS[name].items()}
+        overrides.update({"game.mode": "solo", "game.recycle-seconds": "3"})
+        env.update(NEXUS_GAME_TYPE=game, NEXUS_SETTINGS=json.dumps(overrides))
+        secret = secrets.token_hex(24)
+        if name == "proxy":
+            (paper / "config").mkdir()
+            (paper / "config/paper-global.yml").write_text(
+                f"proxies:\n  velocity:\n    enabled: true\n    online-mode: false\n    secret: {secret}\n")
+        jvm = ["java", "-XX:ActiveProcessorCount=2", "-Xms128m"]
+        paper_log = reports / "paper.log"
+        proc = start(stack, [*jvm, "-Xmx950m", f"-DbundlerRepoDir={BUILD / 'paper-libraries'}",
+                            "-jar", runtime("paper"), "--nogui"], paper, paper_log, env)
+        wait_for(proc, paper_log, "Done (", 180)
+        endpoint = backend
+        if name == "proxy":
+            proxy = work / "proxy"
+            (proxy / "plugins").mkdir(parents=True)
+            plugin("proxy/velocity", proxy / "plugins")
+            broker = shutil.which("nats-server") or str(BUILD / "bin/nats-server")
+            nats_port = port()
+            nats_log = reports / "nats.log"
+            nats = start(stack, [broker, "-a", HOST, "-p", str(nats_port), "-js", "-sd", str(work / "nats")],
+                         work, nats_log, env)
+            wait_for(nats, nats_log, "Server is ready", 15)
+            env.update(NEXUS_NATS_URL=f"nats://{HOST}:{nats_port}", NEXUS_METRICS_PORT="0",
+                       NEXUS_CONTROLPLANE_URL=f"http://{HOST}:{port()}")
+            jar = runtime("velocity")
+            endpoint = port()
+            with ZipFile(jar) as archive:
+                config = archive.read("default-velocity.toml").decode()
+            config = config.replace("0.0.0.0:25565", f"{HOST}:{endpoint}").replace("127.0.0.1:30066", f"{HOST}:{backend}")
+            config = config.replace("online-mode = true", "online-mode = false").replace(
+                "force-key-authentication = true", "force-key-authentication = false").replace(
+                'player-info-forwarding-mode = "NONE"', 'player-info-forwarding-mode = "modern"')
+            (proxy / "velocity.toml").write_text(config)
+            (proxy / "forwarding.secret").write_text(secret)
+            velocity_log = reports / "velocity.log"
+            velocity = start(stack, [*jvm, "-Xmx256m", "-jar", jar], proxy, velocity_log, env)
+            wait_for(velocity, velocity_log, "Done (", 75)
+        cli = BUILD / "install/bots/bin/bots"
+        client_log = reports / "client.log"
+        clients = start(stack, [cli, "scenario", name, "--port", str(endpoint), "--bots", "2", "--report", report],
+                        work, client_log, env)
+        deadline = time.monotonic() + 410
+        # Keep arena generation, cages, scatter, PvP protection, damage and elimination real.
+        # Move the two combatants into melee range once the client observes the start of combat.
+        staged = False
+        while clients.poll() is None:
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Client deadline expired")
+            if not staged and name in ("uhc", "meetup", "skywars", "hungergames") and "E2E combat started" in client_log.read_text():
+                proc.stdin.write("minecraft:execute at NexusBot01 run minecraft:tp NexusBot02 ~1 ~ ~\n")
+                proc.stdin.flush()
+                staged = True
+            time.sleep(.1)
+        print(client_log.read_text(), flush=True)
+        if clients.returncode:
+            raise RuntimeError(f"{name} failed; logs in {reports}")
+        if game != "lobby":
+            if proc.wait(timeout=30) != 0:
+                raise RuntimeError("Paper exited abnormally after the match")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("scenario", choices=SETTINGS)
+    args = parser.parse_args()
+    signal.signal(signal.SIGTERM, lambda *_: exit(143))
+    reports = BUILD / "reports/e2e" / args.scenario
+    reports.mkdir(parents=True, exist_ok=True)
+    with (BUILD / "local-e2e.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        report = reports / "report.json"
+        report.unlink(missing_ok=True)
+        try:
+            run(args.scenario)
+        except Exception as error:
+            # Preserve client cases when startup or post-match process verification fails.
+            result = json.loads(report.read_text()) if report.exists() else {
+                "scenario": args.scenario, "protocol": 777, "bots": 2, "tests": []}
+            if result.get("status") != "FAIL":
+                result["status"] = "FAIL"
+                result["tests"].append({"action": "local fixture", "status": "FAIL", "evidence": str(error)})
+                report.write_text(json.dumps(result, indent=2))
+            sys.exit(str(error))

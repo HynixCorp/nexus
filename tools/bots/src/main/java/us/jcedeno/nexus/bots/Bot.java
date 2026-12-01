@@ -32,9 +32,11 @@ final class Bot extends SessionAdapter implements AutoCloseable {
     final String name;
     final ClientSession session;
     final Journal journal = new Journal();
+    private final Sidebar sidebar = new Sidebar(journal);
     private final Map<Integer, Vector3d> players = new HashMap<>();
     private Vector3d position = Vector3d.ZERO;
     private float yaw, pitch;
+    private long nextSwing;
     private int container, stateId, sequence, ownId;
     volatile boolean ready;
     volatile String disconnect;
@@ -77,9 +79,11 @@ final class Bot extends SessionAdapter implements AutoCloseable {
             case ClientboundSetSubtitleTextPacket p -> journal.add("subtitle", plain(p.getText()));
             case ClientboundSetActionBarTextPacket p -> journal.add("actionbar", plain(p.getText()));
             case ClientboundBossEventPacket p -> { if (p.getTitle() != null) journal.add("boss", plain(p.getTitle())); }
-            case ClientboundSetObjectivePacket p -> journal.add("sidebar", plain(p.getDisplayName()));
-            case ClientboundSetScorePacket p -> journal.add("sidebar", p.getDisplay() == null ? p.getOwner() : plain(p.getDisplay()));
-            case ClientboundSetPlayerTeamPacket p -> journal.add("sidebar", plain(p.getPlayerPrefix()) + plain(p.getPlayerSuffix()));
+            case ClientboundSetDisplayObjectivePacket p -> sidebar.display(p);
+            case ClientboundSetObjectivePacket p -> sidebar.objective(p);
+            case ClientboundSetScorePacket p -> sidebar.score(p);
+            case ClientboundSetPlayerTeamPacket p -> sidebar.team(p);
+            case ClientboundResetScorePacket p -> sidebar.reset(p);
             case ClientboundOpenScreenPacket p -> {
                 container = p.getContainerId();
                 stateId = -1;
@@ -145,7 +149,13 @@ final class Bot extends SessionAdapter implements AutoCloseable {
         double horizontal = Math.hypot(delta.getX(), delta.getZ());
         look((float) Math.toDegrees(Math.atan2(-delta.getX(), delta.getZ())),
             (float) -Math.toDegrees(Math.atan2(delta.getY(), horizontal)));
-        if (delta.lengthSquared() <= 9) send(new ServerboundAttackPacket(target.getKey()));
+        if (delta.lengthSquared() <= 9) {
+            long now = System.nanoTime();
+            if (now >= nextSwing) {
+                send(new ServerboundAttackPacket(target.getKey()));
+                nextSwing = now + 650_000_000L;
+            }
+        }
         else if (approach && horizontal > 1) move(delta.getX() / horizontal * .18, 0, delta.getZ() / horizontal * .18, true);
     }
 
