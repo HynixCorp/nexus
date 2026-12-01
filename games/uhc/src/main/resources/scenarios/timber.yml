@@ -1,0 +1,3 @@
+description: "<gray>Fells connected logs and lets unsupported leaves decay."
+require-axe: true
+max-blocks: 64
