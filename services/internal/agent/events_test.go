@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -205,6 +207,66 @@ func TestMatchResultWaitsForStreamAcknowledgment(t *testing.T) {
 	if err := report("fourth"); connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("disconnected agent returned %v", err)
 	}
+}
+
+func TestEventsReconnectAfterRejectedLogins(t *testing.T) {
+	options := func(password string) *natsserver.Options {
+		return &natsserver.Options{
+			Host: "127.0.0.1", Port: -1, NoLog: true, NoSigs: true,
+			Users: []*natsserver.User{{Username: "nexus-server-test", Password: password}},
+		}
+	}
+	broker, err := natsserver.NewServer(options("issued"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	go broker.Start()
+	defer broker.Shutdown()
+	if !broker.ReadyForConnections(5 * time.Second) {
+		t.Fatal("NATS did not start")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	address := broker.Addr().String()
+	cfg := Config{Identity: &pb.ServerIdentity{ServerId: "test", NatsUrl: "nats://nexus-server-test:issued@" + address}}
+	bus, err := connectEvents(ctx, cfg, testLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bus.conn.Close()
+	if prefix := bus.conn.NewRespInbox(); !strings.HasPrefix(prefix, "_INBOX.nexus-server-test.") {
+		t.Fatalf("per-server login uses reply inbox %q", prefix)
+	}
+	wait := func(description string, check func() bool) {
+		t.Helper()
+		for !check() {
+			select {
+			case <-ctx.Done():
+				t.Fatalf("%s: %v", description, ctx.Err())
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+	}
+	wait("connected", bus.conn.IsConnected)
+
+	// The broker stops accepting the login, as it does while the control plane
+	// cannot authorize it. Repeated rejections must not close the connection.
+	rejected := options("unavailable")
+	rejected.Port = broker.Addr().(*net.TCPAddr).Port
+	if err := broker.ReloadOptions(rejected); err != nil {
+		t.Fatal(err)
+	}
+	wait("disconnected by the broker", func() bool { return !bus.conn.IsConnected() })
+	time.Sleep(5 * time.Second) // Spans more than two rejected reconnect attempts.
+	if bus.conn.IsClosed() {
+		t.Fatal("rejected logins ended the agent's reconnect attempts")
+	}
+	accepted := options("issued")
+	accepted.Port = rejected.Port
+	if err := broker.ReloadOptions(accepted); err != nil {
+		t.Fatal(err)
+	}
+	wait("reconnected once the login is accepted again", bus.conn.IsConnected)
 }
 
 func assertPublished(t *testing.T, ctx context.Context, sub *nats.Subscription, want proto.Message) {

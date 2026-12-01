@@ -43,6 +43,12 @@ func connectEvents(ctx context.Context, cfg Config, logger *slog.Logger) (*event
 	options := []nats.Option{
 		nats.Name("nexus-agent/" + cfg.Identity.ServerId), nats.Timeout(2 * time.Second),
 		nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1), nats.ReconnectBufSize(-1),
+		// A per-server login is authorized by the control plane. While that is
+		// unavailable the broker rejects the login, which must not end retries.
+		nats.IgnoreAuthErrorAbort(),
+		nats.ErrorHandler(func(_ *nats.Conn, _ *nats.Subscription, err error) {
+			logger.Debug("NATS connection error", "error", err)
+		}),
 	}
 	// A per-server login may only receive replies under its own inbox prefix.
 	if endpoint, err := url.Parse(cfg.Identity.NatsUrl); err == nil && endpoint.User.Username() == workload.NATSUser(cfg.Identity.ServerId) {
