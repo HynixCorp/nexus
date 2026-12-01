@@ -40,7 +40,7 @@ Each scenario prints PASS or FAIL. The runner continues after failures where pos
 
 ## Results · 2026-12-01
 
-Images were built from the `integration` working tree at `8415145`, which includes `f972c77`. The run used Docker Desktop with 11 CPUs and a 7.75 GiB VM shared with other projects, with k3s v1.35.10 on a single node. Run 4 (`run4-*` artifacts) is the reference run. Runs 2 and 3 used images built before `f972c77` and are cited only where noted.
+Images were built from the `integration` working tree at `8415145`, which includes `f972c77`. The run used Docker Desktop with 11 CPUs and a 7.75 GiB VM shared with other projects, with k3s v1.35.10 on a single node. Run 4 (`run4-*` artifacts) is the reference run. Run 5 (`run5-*`) repeated it with the final committed harness, and every scenario passed again: survival boot 26 s, Hibernated 125 s after Ready, wake 15 s, lobby backfill 14 s. In run 5, F passed on its second attempt. The first connection closed with `disconnect.endOfStream` immediately after the proxy rollout, so `bot.sh` retries up to three times. Runs 2 and 3 used images built before `f972c77` and are cited only where noted.
 
 | Scenario | Result | Evidence |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ Images were built from the `integration` working tree at `8415145`, which includ
 | Lobby backfill | 24 s with one JVM. 117 s while a second JVM was running (run 2). |
 | Fleet pause (scale-down delay plus drain) | Lobby 85 s, FightClub 84 s with a 15 s delay (189 s with the CRD default of 120 s) |
 
-Resource samples are in `run4-resources.log`. A steady single-node k3d server container used 1.5–1.75 GiB with one Paper server. CRI stats were Paper 760–830 MB, MinIO 100–280 MB, Velocity 123 MB, CoreDNS 58 MB, control plane 20–67 MB, Postgres 50 MB, operator 23 MB and NATS 11 MB. Host disk was 19 GiB free before the run, a low of 11 GiB with images imported, and is reported again after teardown in the final report.
+Resource samples are in `run4-resources.log` and `run5-resources.log`. With a survival world running, the VM had 0.9 GiB available and memory PSI `full` stayed below 3%. A steady single-node k3d server container used 1.5–1.75 GiB with one Paper server. CRI stats were Paper 760–830 MB, MinIO 100–280 MB, Velocity 123 MB, CoreDNS 58 MB, control plane 20–67 MB, Postgres 50 MB, operator 23 MB and NATS 11 MB. Host disk was 19 GiB free before the run, a low of 11 GiB with images imported, and is reported again after teardown in the final report.
 
 ## Findings
 
