@@ -72,8 +72,9 @@ final class ProxyCommands {
             default -> {
                 if (!(source instanceof Player p)) { say(source, "players-only"); return; }
                 if (!p.isActive()) return;
+                if (!plugin.routingReady() && !command.equals("leavequeue")) { say(p, "unavailable"); return; }
                 switch (command) {
-                    case "hub" -> { plugin.cancelIntent(p); plugin.lobby(p, null); }
+                    case "hub" -> plugin.hub(p);
                     case "join" -> {
                         if (args.length != 1) { usage(p, "/join <slug-or-host>"); return; }
                         String input = args[0];

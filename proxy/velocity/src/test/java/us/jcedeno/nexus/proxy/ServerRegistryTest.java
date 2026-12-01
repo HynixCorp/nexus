@@ -97,10 +97,18 @@ class ServerRegistryTest {
         assertThat(handles.get("a")).isNotSameAs(old);
     }
 
-    @Test void onTheFlyAssignmentIsReplacedByAuthoritativeMetadata() {
-        assertThat(registry.assigned("a", a.getAddress())).isPresent();
-        assertThat(registry.resolved(a)).isPresent();
-        assertThat(registry.description("a")).contains(a);
+    @Test void verifiesIdReadinessAddressAndMembershipBeforeRegistering() {
+        var member = UUID.randomUUID();
+        var restricted = a.toBuilder().setVisibility(Visibility.VISIBILITY_PRIVATE)
+                .addMemberUuids(member.toString()).build();
+        assertThat(registry.assignment("different", restricted, member)).isEmpty();
+        assertThat(registry.assignment("a", restricted.toBuilder().clearAddress().build(), member)).isEmpty();
+        assertThat(registry.assignment("a", restricted.toBuilder().setPhase(SERVER_PHASE_DRAINING).build(), member)).isEmpty();
+        assertThat(registry.assignment("a", restricted, UUID.randomUUID())).isEmpty();
+        assertThat(handles).isEmpty();
+        assertThat(registry.assignment("a", restricted, member)).isPresent();
+        registry.lifecycle(event(a, "deleted"));
+        assertThat(registry.assignment("a", restricted, member)).isEmpty();
     }
 
     private static ServerLifecycleEvent event(Server s, String change) {

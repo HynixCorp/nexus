@@ -4,15 +4,11 @@ import com.google.protobuf.Timestamp;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import io.nats.client.*;
-import io.nats.client.api.KeyValueOperation;
 import java.io.IOException;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.*;
 import org.slf4j.Logger;
-import us.jcedeno.nexus.client.NexusEvents;
 import us.jcedeno.nexus.proto.v1.PlayerLocation;
 import us.jcedeno.nexus.proto.v1.PlayerRef;
 
@@ -30,8 +26,7 @@ final class PlayerLocations implements AutoCloseable {
         this.proxy = proxy;
         this.proxyId = settings.id();
         this.log = log;
-        options = new Options.Builder().servers(Arrays.stream(settings.nats().split(",")).map(String::strip)
-                .toArray(String[]::new)).maxReconnects(-1).connectionTimeout(Duration.ofSeconds(1)).build();
+        options = BrokerOptions.parse(settings.nats()).build();
     }
 
     static PlayerRef ref(Player player) {
@@ -45,36 +40,31 @@ final class PlayerLocations implements AutoCloseable {
                 .setServerId(player.getCurrentServer().map(s -> s.getServerInfo().getName()).orElse("")).build();
     }
 
-    private synchronized KeyValue bucket() throws IOException, InterruptedException {
+    private synchronized Connection connected() throws IOException, InterruptedException {
         if (connection == null || connection.getStatus() == Connection.Status.CLOSED) {
             connection = Nats.connectReconnectOnConnect(options);
         }
         if (connection.getStatus() != Connection.Status.CONNECTED) throw new IOException("NATS is reconnecting");
-        return connection.keyValue(NexusEvents.KV_PLAYERS);
+        return connection;
+    }
+
+    void login(Player player) {
+        sessions.put(player, new Session());
+        refresh(player);
     }
 
     void refresh(Player player) {
         if (!player.isActive()) return;
-        Session session = sessions.computeIfAbsent(player, ignored -> new Session());
+        Session session = sessions.get(player);
+        if (session == null) return;
         io.execute(() -> {
             synchronized (session) {
-                if (sessions.get(player) != session || !player.isActive() ||
+                if (session.superseded || sessions.get(player) != session || !player.isActive() ||
                         proxy.getPlayer(player.getUniqueId()).orElse(null) != player) return;
-                PlayerLocation location = current(player, proxyId);
-                if (location.getServerId().isEmpty()) return;
+                PlayerLocation location = session.stamp(current(player, proxyId));
                 String key = location.getPlayer().getUuid();
                 try {
-                    var kv = bucket();
-                    if (session.revision == 0) {
-                        session.revision = kv.put(key, location.toByteArray());
-                    } else {
-                        var entry = kv.get(key);
-                        if (entry == null || entry.getOperation() != KeyValueOperation.PUT) {
-                            session.revision = kv.create(key, location.toByteArray());
-                        } else if (entry.getRevision() == session.revision) {
-                            session.revision = kv.update(key, location.toByteArray(), session.revision);
-                        }
-                    }
+                    session.superseded = !LocationStore.write(connected(), location, false);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 } catch (Exception e) {
@@ -90,9 +80,9 @@ final class PlayerLocations implements AutoCloseable {
         UUID id = player.getUniqueId();
         io.execute(() -> {
             synchronized (session) {
-                if (session.revision == 0) return;
+                if (session.superseded) return;
                 try {
-                    bucket().delete(id.toString(), session.revision);
+                    LocationStore.write(connected(), session.stamp(current(player, proxyId)), true);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 } catch (Exception e) {
@@ -114,5 +104,14 @@ final class PlayerLocations implements AutoCloseable {
         }
     }
 
-    private static final class Session { long revision; }
+    private static final class Session {
+        final Instant started = Instant.now();
+        final String id = UUID.randomUUID().toString();
+        boolean superseded;
+
+        PlayerLocation stamp(PlayerLocation location) {
+            return location.toBuilder().setSessionId(id).setSessionStartedAt(Timestamp.newBuilder()
+                    .setSeconds(started.getEpochSecond()).setNanos(started.getNano())).build();
+        }
+    }
 }

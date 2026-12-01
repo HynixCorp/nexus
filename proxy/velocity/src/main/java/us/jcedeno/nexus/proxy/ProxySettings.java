@@ -17,6 +17,8 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 record ProxySettings(String id, URI api, String token, String nats, List<String> domains, String fleet,
                      String game, int softCapacity, Duration reconcile, Duration refresh, Duration pingTtl,
                      Duration loginTtl, Duration wakeTimeout, Duration estimate, String bind, int port, ModerationSettings moderation) {
+    @Override public String toString() { return "ProxySettings[id=" + id + "]"; }
+
     Set<String> defaultHosts() { return Set.copyOf(domains); }
 
     static Path install(Path dir, String name) throws IOException {

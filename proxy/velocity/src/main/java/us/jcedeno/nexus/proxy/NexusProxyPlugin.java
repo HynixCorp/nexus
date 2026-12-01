@@ -34,10 +34,10 @@ public final class NexusProxyPlugin {
     private final Map<Player, net.kyori.adventure.text.Component> arrivalNotices = new ConcurrentHashMap<>();
     private final List<NexusEvents.Subscription> subscriptions = new ArrayList<>();
     private final Map<Player, Set<String>> kicked = new ConcurrentHashMap<>();
-    // Each asynchronous /join is valid only until the next routing intent for this session.
-    private final Map<Player, RegisteredServer> assignments = new ConcurrentHashMap<>();
-    private final Map<Player, Object> intents = new ConcurrentHashMap<>();
+    private final Map<Player, RoutingSession> routes = new ConcurrentHashMap<>();
     private volatile boolean online;
+    private volatile boolean subscriptionsReady;
+    private CompletableFuture<Void> directorySync = CompletableFuture.completedFuture(null);
     volatile ProxySettings settings;
     volatile Messages messages;
     ControlPlaneClient api;
@@ -65,14 +65,8 @@ public final class NexusProxyPlugin {
         messages = Messages.load(dir);
         api = new HttpControlPlaneClient(settings.api(), settings.token());
         try {
-            events = new NatsNexusEvents(settings.nats());
-            locations = new PlayerLocations(proxy, settings, log);
-            registry = new ServerRegistry(proxy, api, events, log);
-            wakes = new WakeQueue(registry);
-            metrics = new Metrics(settings, proxy::getPlayerCount);
-            resolver = resolver(settings);
-            online = true;
-            subscribe();
+            events = new NatsNexusEvents(BrokerOptions.parse(settings.nats()), this::resubscribed);
+            var startup = startRouting(new PlayerLocations(proxy, settings, log));
             new ProxyCommands(this).register();
             if (settings.moderation().enabled()) {
                 moderation = new ProxyModeration(this);
@@ -81,7 +75,8 @@ public final class NexusProxyPlugin {
             lastReconcile = System.nanoTime();
             lastRefresh = lastReconcile;
             maintenance = proxy.getScheduler().buildTask(this, this::tick).repeat(Duration.ofSeconds(1)).schedule();
-            return EventTask.resumeWhenComplete(reconcile());
+            // A broker outage must still allow Velocity to start and receive shutdown events.
+            return EventTask.resumeWhenComplete(startup.copy().completeOnTimeout(null, 5, TimeUnit.SECONDS));
         } catch (Exception failure) {
             stop();
             throw failure;
@@ -114,15 +109,47 @@ public final class NexusProxyPlugin {
         return true;
     }
 
-    private CompletableFuture<Void> reconcile() {
+    private synchronized CompletableFuture<Void> reconcile() {
+        if (directorySync.isDone()) directorySync = refreshDirectory();
+        return directorySync;
+    }
+
+    private CompletableFuture<Void> refreshDirectory() {
         return registry.reconcile().exceptionally(e -> {
             log.warn("Server reconciliation failed, keeping the previous directory", e);
             return null;
         });
     }
 
+    CompletableFuture<Void> startRouting(PlayerLocations locations) throws java.io.IOException {
+        this.locations = locations;
+        registry = new ServerRegistry(proxy, api, events, log);
+        wakes = new WakeQueue(registry);
+        metrics = new Metrics(settings, proxy::getPlayerCount);
+        resolver = resolver(settings);
+        online = true;
+        subscribe();
+        return CompletableFuture.allOf(subscriptions.stream().map(NexusEvents.Subscription::ready)
+                .toArray(CompletableFuture[]::new)).thenCompose(ignored -> {
+                    synchronized (this) {
+                        if (!online) return CompletableFuture.completedFuture(null);
+                        subscriptionsReady = true;
+                        return reconcile();
+                    }
+                });
+    }
+
+    boolean routingReady() { return online && subscriptionsReady; }
+
+    synchronized void resubscribed() {
+        if (!routingReady()) return;
+        resolver.invalidate();
+        // If a page was requested before reconnect, follow it with a fresh snapshot.
+        directorySync = directorySync.thenCompose(ignored -> online ? refreshDirectory() : CompletableFuture.completedFuture(null));
+    }
+
     private synchronized void tick() {
-        if (!online) return;
+        if (!routingReady()) return;
         long now = System.nanoTime();
         if (now - lastReconcile >= settings.reconcile().toNanos()) {
             lastReconcile = now;
@@ -142,18 +169,8 @@ public final class NexusProxyPlugin {
             wakes.lifecycle(e, messages);
         }));
         subscriptions.add(events.subscribe(SUBJECT_PLAYER_ASSIGN, PlayerAssignmentEvent.parser(), e -> {
-            var local = e.getPlayersList().stream().map(p -> local(p.getUuid())).flatMap(Optional::stream).distinct().toList();
-            if (local.isEmpty()) return;
-            target(e.getServerId(), e.getAddress()).whenComplete((server, failure) -> local.forEach(player -> {
-                if (!player.isActive()) return;
-                if (failure != null || server.isEmpty()) { player.sendMessage(messages.get("unavailable")); return; }
-                cancelIntent(player);
-                if (!e.getMessage().isEmpty()) player.sendMessage(messages.remote(e.getMessage()));
-                RegisteredServer destination = server.get();
-                assignments.put(player, destination);
-                player.createConnectionRequest(destination).connectWithIndication().whenComplete((ok, err) ->
-                        assignments.remove(player, destination));
-            }));
+            transfer(e.getPlayersList().stream().map(PlayerRef::getUuid).toList(),
+                    e.getServerId(), e.getTicketId(), e.getMessage());
         }));
         subscriptions.add(events.subscribe(SUBJECT_PLAYER_MESSAGE, PlayerMessageEvent.parser(), e -> {
             var text = messages.remote(e.getMinimessage());
@@ -170,17 +187,9 @@ public final class NexusProxyPlugin {
 
     private void partyEvent(PartyEvent e) {
         var local = e.getMemberUuidsList().stream().distinct().map(this::local).flatMap(Optional::stream).toList();
-        if (local.isEmpty()) return;
         if (e.getType().equals("warp")) {
-            target(e.getTargetServerId(), Address.getDefaultInstance()).whenComplete((server, failure) -> {
-                for (Player p : local) {
-                    if (!p.isActive() || currentId(p).equals(e.getTargetServerId())) continue;
-                    if (failure != null || server.isEmpty()) { p.sendMessage(messages.get("unavailable")); continue; }
-                    cancelIntent(p);
-                    connect(p, server.get());
-                }
-            });
-        } else {
+            transfer(e.getMemberUuidsList(), e.getTargetServerId(), "", "");
+        } else if (!local.isEmpty()) {
             var text = messages.get(e.getType().equals("invite") ? "party-invite" : "party-update",
                     "id", e.getPartyId(), "name", e.getActor().getName(), "action", e.getType());
             local.forEach(p -> p.sendMessage(text));
@@ -192,10 +201,49 @@ public final class NexusProxyPlugin {
         catch (IllegalArgumentException invalid) { return Optional.empty(); }
     }
 
-    CompletableFuture<Optional<RegisteredServer>> target(String id, Address address) {
-        var registered = registry.assigned(id, address);
-        if (registered.isPresent()) return CompletableFuture.completedFuture(registered);
-        return api.getServer(id).thenApply(registry::resolved);
+    private record Transfer(Player player, RoutingSession session, long generation) {}
+
+    synchronized void transfer(List<String> players, String id, String ticket, String message) {
+        if (!routingReady()) return;
+        List<Transfer> pending = new ArrayList<>();
+        for (String uuid : new LinkedHashSet<>(players)) {
+            Player player = local(uuid).orElse(null);
+            if (player == null || !player.isActive()) continue;
+            RoutingSession session = routes.get(player);
+            if (session == null) continue;
+            long generation = session.beginTransfer(ticket);
+            if (generation != 0) wakes.cancel(player);
+            if (id.equals(currentId(player)) && !id.isEmpty()) {
+                locations.refresh(player);
+                continue;
+            }
+            if (generation == 0) continue;
+            pending.add(new Transfer(player, session, generation));
+        }
+        if (pending.isEmpty()) return;
+        api.getServer(id).whenComplete((server, error) -> {
+            for (Transfer attempt : pending) finishTransfer(attempt, id, server, error, ticket, message);
+        });
+    }
+
+    private synchronized void finishTransfer(Transfer t, String id, Server metadata, Throwable failure,
+                                             String ticket, String message) {
+        Player p = t.player();
+        if (!online || !p.isActive() || routes.get(p) != t.session() || !t.session().current(t.generation())) return;
+        var destination = failure == null ? registry.assignment(id, metadata, p.getUniqueId()) : Optional.<RegisteredServer>empty();
+        if (destination.isEmpty()) {
+            metrics.rejected.increment();
+            log.warn("Rejected transfer for player {} to server {} (lookup, readiness or access check failed)", p.getUniqueId(), id);
+            p.sendMessage(messages.get("unavailable"));
+            t.session().retry(t.generation(), ticket);
+            return;
+        }
+        if (!message.isEmpty()) p.sendMessage(messages.remote(message));
+        p.createConnectionRequest(destination.get()).connectWithIndication().whenComplete((ok, err) -> {
+            synchronized (this) {
+                if (err != null || !Boolean.TRUE.equals(ok)) t.session().retry(t.generation(), ticket);
+            }
+        });
     }
 
     static String currentId(Player p) {
@@ -209,56 +257,70 @@ public final class NexusProxyPlugin {
 
     /** Chooses a dedicated target or a load-balanced lobby before Velocity connects the player. */
     @Subscribe public EventTask onInitial(PlayerChooseInitialServerEvent e) {
-        if (!online) return null;
+        if (!routingReady()) {
+            e.setInitialServer(null);
+            e.getPlayer().disconnect(messages.get("unavailable"));
+            return null;
+        }
         var host = host(e.getPlayer());
         if (host.isEmpty()) { lobby(e.getPlayer(), e); return null; }
         return EventTask.resumeWhenComplete(join(e.getPlayer(), host.get(), e));
     }
 
-    CompletableFuture<Void> join(Player p, String host, PlayerChooseInitialServerEvent initial) {
-        var intent = new Object();
-        intents.put(p, intent);
+    synchronized CompletableFuture<Void> join(Player p, String host, PlayerChooseInitialServerEvent initial) {
+        RoutingSession session = routes.get(p);
+        if (!routingReady() || session == null) {
+            if (initial == null) p.sendMessage(messages.get("unavailable"));
+            else { initial.setInitialServer(null); p.disconnect(messages.get("unavailable")); }
+            return CompletableFuture.completedFuture(null);
+        }
+        long intent = session.begin();
         wakes.cancel(p);
-        return resolver.login(host, p.getUniqueId()).handle((reply, failure) -> {
-            if (!online || !p.isActive() || intents.get(p) != intent) return null;
-            if (failure != null) {
-                notice(p, initial, messages.get("error"));
-                if (initial != null) lobby(p, initial);
-                return null;
-            }
-            switch (HostRouting.action(reply)) {
-                case DENY -> {
-                    if (initial != null) initial.setInitialServer(null);
-                    p.disconnect(messages.remote(reply.getDenyReason()));
-                }
-                case CONNECT -> {
-                    var server = registry.resolved(reply.getServer());
-                    if (server.isPresent()) route(p, server.get(), initial);
-                    else {
-                        notice(p, initial, messages.get("unavailable"));
-                        if (initial != null) lobby(p, initial);
-                    }
-                }
-                case UNKNOWN, UNAVAILABLE -> {
-                    notice(p, initial, messages.get(reply.hasServer() ? "unavailable" : "unknown", "host", host));
-                    lobby(p, initial);
-                }
-                case WAIT -> {
-                    var lobby = registry.lobby(settings, Set.of());
-                    if (lobby.isEmpty()) {
-                        var text = messages.get("no-wait-lobby", "name", reply.getServer().getDisplayName(), "eta",
-                                Long.toString(reply.getEstimatedReadySeconds() > 0 ? reply.getEstimatedReadySeconds() : settings.estimate().toSeconds()));
-                        if (initial != null) { initial.setInitialServer(null); p.disconnect(text); }
-                        else p.sendMessage(text);
-                    } else {
-                        boolean inLobby = initial == null && currentId(p).equals(lobby.get().getServerInfo().getName());
-                        wakes.begin(p, host, reply, settings, messages, inLobby);
-                        route(p, lobby.get(), initial);
-                    }
-                }
-            }
+        return resolver.login(host, p.getUniqueId()).handle((reply, failure) ->
+                finishJoin(p, session, intent, host, initial, reply, failure));
+    }
+
+    private synchronized Void finishJoin(Player p, RoutingSession session, long intent, String host,
+                                         PlayerChooseInitialServerEvent initial, ResolveHostResponse reply, Throwable failure) {
+        if (!online || !p.isActive() || routes.get(p) != session || !session.current(intent)) return null;
+        if (failure != null) {
+            notice(p, initial, messages.get("error"));
+            if (initial != null) lobby(p, initial);
             return null;
-        });
+        }
+        switch (HostRouting.action(reply)) {
+            case DENY -> {
+                var reason = messages.remote(reply.getDenyReason());
+                if (initial == null) p.sendMessage(reason);
+                else { initial.setInitialServer(null); p.disconnect(reason); }
+            }
+            case CONNECT -> {
+                var server = registry.resolved(reply.getServer());
+                if (server.isPresent()) route(p, server.get(), initial);
+                else {
+                    notice(p, initial, messages.get("unavailable"));
+                    if (initial != null) lobby(p, initial);
+                }
+            }
+            case UNKNOWN, UNAVAILABLE -> {
+                notice(p, initial, messages.get(reply.hasServer() ? "unavailable" : "unknown", "host", host));
+                lobby(p, initial);
+            }
+            case WAIT -> {
+                var lobby = registry.lobby(settings, Set.of());
+                if (lobby.isEmpty()) {
+                    var text = messages.get("no-wait-lobby", "name", reply.getServer().getDisplayName(), "eta",
+                            Long.toString(reply.getEstimatedReadySeconds() > 0 ? reply.getEstimatedReadySeconds() : settings.estimate().toSeconds()));
+                    if (initial != null) { initial.setInitialServer(null); p.disconnect(text); }
+                    else p.sendMessage(text);
+                } else {
+                    boolean inLobby = initial == null && currentId(p).equals(lobby.get().getServerInfo().getName());
+                    wakes.begin(p, host, reply, settings, messages, inLobby);
+                    route(p, lobby.get(), initial);
+                }
+            }
+        }
+        return null;
     }
 
     private void notice(Player p, PlayerChooseInitialServerEvent initial, net.kyori.adventure.text.Component text) {
@@ -266,12 +328,15 @@ public final class NexusProxyPlugin {
         else p.sendMessage(text);
     }
 
-    void cancelIntent(Player p) {
-        intents.remove(p);
+    synchronized void hub(Player p) {
+        RoutingSession session = routes.get(p);
+        if (session == null || !routingReady()) return;
+        session.begin();
         wakes.cancel(p);
+        lobby(p, null);
     }
 
-    void lobby(Player p, PlayerChooseInitialServerEvent initial) {
+    private void lobby(Player p, PlayerChooseInitialServerEvent initial) {
         var lobby = registry.lobby(settings, Set.of());
         if (lobby.isPresent()) route(p, lobby.get(), initial);
         else if (initial != null) { initial.setInitialServer(null); p.disconnect(messages.get("no-lobby")); }
@@ -288,8 +353,12 @@ public final class NexusProxyPlugin {
     }
 
     /** Applies lifecycle and private-world access checks to direct backend transfers, including BungeeCord Connect. */
-    @Subscribe public EventTask onPreConnect(ServerPreConnectEvent e) {
-        if (!online || !e.getResult().isAllowed()) return null;
+    @Subscribe public synchronized EventTask onPreConnect(ServerPreConnectEvent e) {
+        if (!e.getResult().isAllowed()) return null;
+        if (!routingReady()) {
+            e.setResult(ServerPreConnectEvent.ServerResult.denied());
+            return null;
+        }
         var requested = e.getResult().getServer().orElseThrow();
         String id = requested.getServerInfo().getName();
         var description = registry.description(id);
@@ -301,21 +370,6 @@ public final class NexusProxyPlugin {
             return null;
         }
         var server = description.orElseThrow();
-        if (server.getKind() == ServerKind.SERVER_KIND_UNSPECIFIED && !assignments.remove(e.getPlayer(), requested)) {
-            // A trusted assignment supplied an address before the directory supplied its access policy.
-            return EventTask.resumeWhenComplete(api.getServer(id).thenCompose(metadata -> {
-                var updated = registry.resolved(metadata);
-                if (!metadata.getId().equals(id) || updated.isEmpty()) {
-                    e.setResult(ServerPreConnectEvent.ServerResult.denied());
-                    return CompletableFuture.completedFuture(null);
-                }
-                return authorize(e, metadata, updated.get());
-            }).exceptionally(error -> {
-                e.setResult(ServerPreConnectEvent.ServerResult.denied());
-                e.getPlayer().sendMessage(messages.get("unavailable"));
-                return null;
-            }));
-        }
         return EventTask.resumeWhenComplete(authorize(e, server, ready.get()));
     }
 
@@ -325,16 +379,24 @@ public final class NexusProxyPlugin {
             return CompletableFuture.completedFuture(null);
         }
         String host = server.getHostnamesCount() > 0 ? server.getHostnames(0) : server.getSlug() + "." + settings.domains().getFirst();
+        RoutingSession session = routes.get(e.getPlayer());
+        long generation = session == null ? 0 : session.generation();
         return resolver.login(HostRouting.normalize(host), e.getPlayer().getUniqueId())
                 .handle((reply, error) -> {
-                    var current = registry.ready(server.getId());
-                    if (error == null && current.isPresent() && HostRouting.action(reply) == HostRouting.Action.CONNECT
-                            && reply.getServer().getId().equals(server.getId())) {
-                        e.setResult(ServerPreConnectEvent.ServerResult.allowed(current.get()));
-                    } else {
-                        e.setResult(ServerPreConnectEvent.ServerResult.denied());
-                        e.getPlayer().sendMessage(reply != null && !reply.getDenyReason().isEmpty()
-                                ? messages.remote(reply.getDenyReason()) : messages.get("unavailable"));
+                    synchronized (this) {
+                        if (session == null || routes.get(e.getPlayer()) != session || !session.current(generation)) {
+                            e.setResult(ServerPreConnectEvent.ServerResult.denied());
+                            return null;
+                        }
+                        var current = registry.ready(server.getId());
+                        if (error == null && current.isPresent() && HostRouting.action(reply) == HostRouting.Action.CONNECT
+                                && reply.getServer().getId().equals(server.getId())) {
+                            e.setResult(ServerPreConnectEvent.ServerResult.allowed(current.get()));
+                        } else {
+                            e.setResult(ServerPreConnectEvent.ServerResult.denied());
+                            e.getPlayer().sendMessage(reply != null && !reply.getDenyReason().isEmpty()
+                                    ? messages.remote(reply.getDenyReason()) : messages.get("unavailable"));
+                        }
                     }
                     return null;
                 });
@@ -388,6 +450,8 @@ public final class NexusProxyPlugin {
     @Subscribe public void onLogin(PostLoginEvent e) {
         if (!online) return;
         var player = e.getPlayer();
+        routes.put(player, new RoutingSession());
+        locations.login(player);
         var request = TouchProfileRequest.newBuilder().setPlayer(PlayerLocations.ref(player)).setProxyId(settings.id())
                 .setLocale(Optional.ofNullable(player.getEffectiveLocale()).orElse(Locale.US).toLanguageTag()).build();
         api.touchProfile(request).exceptionally(failure -> { log.warn("TouchProfile failed for {}", player.getUniqueId(), failure); return null; });
@@ -404,12 +468,12 @@ public final class NexusProxyPlugin {
     }
 
     /** Releases pending transfers and conditionally removes the disconnected session's KV key. */
-    @Subscribe public void onDisconnect(DisconnectEvent e) {
+    @Subscribe public synchronized void onDisconnect(DisconnectEvent e) {
         if (!online) return;
         var p = e.getPlayer();
-        cancelIntent(p);
+        routes.remove(p);
+        wakes.cancel(p);
         kicked.remove(p);
-        assignments.remove(p);
         arrivalNotices.remove(p);
         locations.disconnect(p);
     }
@@ -419,6 +483,7 @@ public final class NexusProxyPlugin {
 
     private synchronized void stop() {
         online = false;
+        subscriptionsReady = false;
         if (maintenance != null) maintenance.cancel();
         subscriptions.forEach(NexusEvents.Subscription::close);
         subscriptions.clear();
@@ -430,8 +495,7 @@ public final class NexusProxyPlugin {
         if (api != null) api.close();
         if (metrics != null) metrics.close();
         kicked.clear();
-        intents.clear();
-        assignments.clear();
+        routes.clear();
         arrivalNotices.clear();
     }
 }

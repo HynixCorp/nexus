@@ -21,6 +21,15 @@ class ProxySettingsTest {
         assertThat(text.serialize(messages.get("rpc-error", "detail", "quota"))).contains("quota");
     }
 
+    @Test void keepsBrokerCredentialsOutOfDiagnostics(@TempDir Path dir) throws Exception {
+        String endpoint = "nats://proxy:p%40ss+word@localhost:4222";
+        var options = BrokerOptions.parse(endpoint + ",localhost:4223").build();
+        assertThat(options.getServers()).allMatch(uri -> uri.getUserInfo() == null);
+        assertThat(new String(options.getPasswordChars())).isEqualTo("p@ss+word");
+        assertThat(ProxySettings.load(dir, Map.of("NEXUS_NATS_URL", endpoint)).toString()).doesNotContain("p%40ss");
+        assertThatThrownBy(() -> BrokerOptions.parse(endpoint + " bad")).hasNoCause().hasMessageNotContaining("p%40ss");
+    }
+
     @Test void validatesModerationSettingsAndRendersLiteralReasons(@TempDir Path dir) throws Exception {
         var options = ProxySettings.load(dir, Map.of("NEXUS_MODERATION_ENABLED", "true",
                 "NEXUS_MODERATION_FAIL_CLOSED", "true", "NEXUS_MODERATION_CACHE_SECONDS", "8",

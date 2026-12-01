@@ -11,6 +11,7 @@ import java.util.function.IntSupplier;
 final class Metrics implements AutoCloseable {
     final LongAdder resolves = new LongAdder();
     final LongAdder nanos = new LongAdder();
+    final LongAdder rejected = new LongAdder();
     final LongAdder waking = new LongAdder();
     private final HttpServer http;
 
@@ -29,7 +30,9 @@ final class Metrics implements AutoCloseable {
                         nexus_proxy_resolve_seconds_sum %s
                         # TYPE nexus_proxy_wake_requests_total counter
                         nexus_proxy_wake_requests_total %d
-                        """.formatted(players.getAsInt(), resolves.sum(), Double.toString(nanos.sum() / 1e9), waking.sum()))
+                        # TYPE nexus_proxy_transfer_rejections_total counter
+                        nexus_proxy_transfer_rejections_total %d
+                        """.formatted(players.getAsInt(), resolves.sum(), Double.toString(nanos.sum() / 1e9), waking.sum(), rejected.sum()))
                         .getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
                 exchange.sendResponseHeaders(200, body.length);

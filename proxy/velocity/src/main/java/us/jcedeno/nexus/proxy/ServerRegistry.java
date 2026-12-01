@@ -110,14 +110,23 @@ final class ServerRegistry {
         return ready(server.getId());
     }
 
-    synchronized Optional<RegisteredServer> assigned(String id, Address address) {
-        if (closed || id.isBlank() || departed.getIfPresent(id) != null) return Optional.empty();
-        if (catalog.containsKey(id)) return ready(id);
-        if (!valid(address)) return Optional.empty();
-        mark(id);
-        var provisional = Server.newBuilder().setId(id).setAddress(address).setPhase(SERVER_PHASE_READY).build();
-        catalog.put(id, provisional);
-        return register(id, address);
+    synchronized Optional<RegisteredServer> assignment(String id, Server server, UUID player) {
+        if (server == null || id.isBlank() || !server.getId().equals(id)
+                || !valid(server.getAddress()) || !allows(server, player)) return Optional.empty();
+        Server current = catalog.get(id);
+        if (current != null && (!current.getAddress().equals(server.getAddress()) || !allows(current, player))) {
+            return Optional.empty();
+        }
+        return resolved(server);
+    }
+
+    private static boolean allows(Server server, UUID player) {
+        return switch (server.getVisibility()) {
+            case VISIBILITY_PUBLIC, VISIBILITY_UNLISTED -> true;
+            case VISIBILITY_PRIVATE -> server.getOwnerUuid().equals(player.toString())
+                    || server.getMemberUuidsList().contains(player.toString());
+            default -> false;
+        };
     }
 
     private Optional<RegisteredServer> register(String id, Address address) {

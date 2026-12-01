@@ -39,7 +39,7 @@ class RoutingTest {
     @Test void usesLiveOccupancyAndOpenSlotsBeforeCatalogCounts() {
         var servers = List.of(server("a", SERVER_PHASE_READY, 9, 10), server("b", SERVER_PHASE_READY, 1, 10),
                 server("draining", SERVER_PHASE_DRAINING, 0, 10));
-        var live = Map.of("a", heartbeat(1, 9), "b", heartbeat(7, 3));
+        var live = Map.of("a", heartbeat(1, 9), "b", heartbeat(4, 6));
         assertThat(choose(servers, live, Set.of())).contains("a");
         assertThat(choose(servers, live, Set.of("a"))).contains("b");
         assertThat(choose(servers, Map.of("a", heartbeat(0, 0)), Set.of("b"))).isEmpty();
