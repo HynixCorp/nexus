@@ -4,7 +4,8 @@ import com.destroystokyo.paper.profile.PlayerProfile;
 import io.papermc.paper.ban.BanListType;
 import java.lang.management.ManagementFactory;
 import java.net.URI;
-import java.time.Instant;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -24,6 +25,11 @@ import us.jcedeno.nexus.core.gui.MenuView;
 import us.jcedeno.nexus.core.item.ItemBuilder;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
 
+/**
+ * The {@code /server} menus. Owners and admins manage settings, local bans and sleep here. The
+ * roster of a managed world is shown read-only, because only a player-bound session in the lobby
+ * or on the web dashboard can change members and admins.
+ */
 final class ServerMenus {
     private static final int PAGE_SIZE = 36;
     private final SurvivalPlugin plugin;
@@ -71,7 +77,7 @@ final class ServerMenus {
             tile(v, 14, Material.ENDER_CHEST, "backups", null, snapshot(p),
                 plugin.msg(p, plugin.api.standalone() ? "local-world" : "backup-policy"));
             String plan = directory.plan();
-            boolean dashboardConfigured = dashboardUrl().isPresent();
+            boolean dashboardConfigured = httpsUrl("dashboard-url").isPresent();
             var planLore = new ArrayList<Component>();
             if (!plan.isBlank()) planLore.add(value(p, plan));
             planLore.add(plugin.msg(p, dashboardConfigured ? "upgrade" : "no-dashboard"));
@@ -83,7 +89,7 @@ final class ServerMenus {
                 if (!plugin.api.standalone() && !plugin.api.status().drainRequested()) tile(v, 31, Material.RED_BED, "sleep", () ->
                     confirm(p, "sleep", "sleep-confirm", () -> directory.sleep(p)));
             }
-            if (plugin.owner(p)) {
+            if (viewsMembers(p)) {
                 tile(v, 22, Material.PLAYER_HEAD, "members", () -> roster(p, false, 0));
             }
         });
@@ -110,16 +116,25 @@ final class ServerMenus {
         return reference.isBlank() ? plugin.msg(p, "no-snapshot") : detail(p, "snapshot", reference);
     }
 
-    private Optional<URI> dashboardUrl() {
+    private Optional<URI> httpsUrl(String key) {
+        return httpsUrl(plugin.getConfig().getString(key, ""), directory.confirmed().getId());
+    }
+
+    /**
+     * Parses a configured HTTPS link, replacing {@code {id}} with the URL-encoded server ID. Anything
+     * that is not an absolute HTTPS URL counts as unconfigured, so chat never offers another scheme.
+     */
+    static Optional<URI> httpsUrl(String configured, String serverId) {
+        if (configured == null) return Optional.empty();
         try {
-            URI url = URI.create(plugin.getConfig().getString("dashboard-url", ""));
+            URI url = URI.create(configured.strip().replace("{id}", URLEncoder.encode(serverId, StandardCharsets.UTF_8)));
             if ("https".equalsIgnoreCase(url.getScheme()) && url.getHost() != null) return Optional.of(url);
         } catch (IllegalArgumentException ignored) { /* Invalid URL is treated as unconfigured. */ }
         return Optional.empty();
     }
 
     private void dashboard(Player p) {
-        dashboardUrl().ifPresent(url -> {
+        httpsUrl("dashboard-url").ifPresent(url -> {
             p.closeInventory();
             p.sendMessage(plugin.msg(p, "upgrade").clickEvent(ClickEvent.openUrl(url.toASCIIString())));
         });
@@ -214,10 +229,16 @@ final class ServerMenus {
         return entries;
     }
 
+    /** A standalone roster is edited here by its owner. A managed roster is read-only for owners and admins. */
+    private boolean viewsMembers(Player p) {
+        return plugin.api.standalone() ? plugin.owner(p) : plugin.admin(p);
+    }
+
     private void roster(Player p, boolean bans, int page) {
-        if (!(bans ? plugin.admin(p) : plugin.owner(p))) return;
+        if (!(bans ? plugin.admin(p) : viewsMembers(p))) return;
+        boolean editable = bans || plugin.api.standalone();
         screen(p, bans ? "bans" : "members", 5, 40, v -> {
-            if (!(bans ? plugin.admin(p) : plugin.owner(p))) return;
+            if (!(bans ? plugin.admin(p) : viewsMembers(p))) return;
             var entries = entries(bans);
             int start = Math.min(page, Math.max(0, entries.size() - 1) / PAGE_SIZE) * PAGE_SIZE;
             for (int i = start; i < Math.min(start + PAGE_SIZE, entries.size()); i++) {
@@ -226,10 +247,9 @@ final class ServerMenus {
                 var icon = ItemBuilder.of(bans ? Material.IRON_BARS : Material.PLAYER_HEAD)
                     .name(value(p, name)).lore(List.of(plugin.msg(p, bans ? "pardon" : "choices." +
                         directory.roles().of(row.id()).name().toLowerCase(Locale.ROOT)))).build();
-                v.set(i - start, icon, ignored -> {
+                v.set(i - start, icon, !editable ? null : ignored -> {
                     if (bans) confirm(p, "pardon", "pardon-confirm", () -> {
-                        if (!plugin.admin(p)) return;
-                        Bukkit.getBanList(BanListType.PROFILE).pardon(Bukkit.createProfile(row.id(), row.name()));
+                        plugin.moderation.pardon(p, Bukkit.createProfile(row.id(), row.name()));
                         roster(p, true, page);
                     });
                     else role(p, row.id(), row.name());
@@ -237,35 +257,43 @@ final class ServerMenus {
             }
             if (entries.isEmpty()) tile(v, 13, Material.PAPER, bans ? "no-bans" : "no-members", null);
             if (start > 0) tile(v, 36, Material.ARROW, "previous", () -> roster(p, bans, start / PAGE_SIZE - 1));
-            tile(v, 39, Material.OAK_SIGN, bans ? "ban-name" : "member-name", () ->
-                text(p, "username", "", 16, name -> lookup(p, name, profile -> {
-                    if (bans) ban(p, profile);
-                    else role(p, profile.getId(), profile.getName());
-                })));
+            if (editable) {
+                tile(v, 39, Material.OAK_SIGN, bans ? "ban-name" : "member-name", () ->
+                    text(p, "username", "", 16, name -> plugin.moderation.lookup(p, name, profile -> {
+                        if (bans) ban(p, profile);
+                        else role(p, profile.getId(), profile.getName());
+                    })));
+            } else if (plugin.owner(p)) {
+                var lore = new ArrayList<Component>(List.of(plugin.msg(p, "manage-lobby")));
+                if (httpsUrl("members-url").isPresent()) lore.add(plugin.msg(p, "manage-web-hint"));
+                int pending = directory.pendingLegacyAdmins();
+                if (pending > 0) lore.add(detail(p, "legacy-admins", pending));
+                tile(v, 39, Material.WRITABLE_BOOK, "manage-members", () -> manageElsewhere(p), lore.toArray(Component[]::new));
+            } else {
+                tile(v, 39, Material.BOOK, "members-readonly", null, plugin.msg(p, "owner-manages"));
+            }
             tile(v, 41, Material.OAK_DOOR, "back", () -> home(p));
             if (start + PAGE_SIZE < entries.size()) tile(v, 44, Material.ARROW, "next", () -> roster(p, bans, start / PAGE_SIZE + 1));
         });
     }
 
-    private void lookup(Player p, String name, Consumer<PlayerProfile> apply) {
-        if (!name.matches("[a-zA-Z0-9_]{1,16}")) { plugin.notice(p, "unknown-player"); return; }
-        var cached = Bukkit.getOfflinePlayerIfCached(name);
-        if (cached != null) { apply.accept(Bukkit.createProfile(cached.getUniqueId(), name)); return; }
-        plugin.notice(p, "looking");
-        Schedulers.onMain(plugin, Bukkit.createProfile(name).update(), (profile, error) -> {
-            if (!p.isOnline()) return;
-            if (error != null || profile.getId() == null) plugin.notice(p, "unknown-player");
-            else apply.accept(profile);
-        });
+    /** Tells the owner of a managed world where members and admins are changed. */
+    private void manageElsewhere(Player p) {
+        if (!plugin.owner(p)) return;
+        p.closeInventory();
+        p.sendMessage(plugin.msg(p, "manage-lobby"));
+        httpsUrl("members-url").ifPresent(url ->
+            p.sendMessage(plugin.msg(p, "manage-web").clickEvent(ClickEvent.openUrl(url.toASCIIString()))));
     }
 
+    /** Standalone only: the owner chooses a local role for a profile. */
     private void role(Player p, UUID target, String name) {
-        if (!plugin.owner(p)) return;
+        if (!plugin.owner(p) || !plugin.api.standalone()) return;
         if (p.getUniqueId().equals(target)) { plugin.notice(p, "immutable-owner"); return; }
         var current = directory.roles().of(target);
         List<String> choices = current == Roles.Role.VISITOR ? List.of("member", "visitor") : List.of("member", "admin", "visitor");
         choice(p, "role", choices, current.name().toLowerCase(Locale.ROOT), choice -> {
-            if (!plugin.owner(p)) return;
+            if (!plugin.owner(p) || !plugin.api.standalone()) return;
             var desired = Roles.Role.valueOf(choice.toUpperCase(Locale.ROOT));
             var latest = directory.roles().of(target);
             if (desired == Roles.Role.ADMIN && latest == Roles.Role.VISITOR) {
@@ -279,13 +307,10 @@ final class ServerMenus {
     }
 
     private void ban(Player p, PlayerProfile profile) {
-        if (!plugin.admin(p)) return;
-        if (directory.roles().of(profile.getId()).managesWorld()) { plugin.notice(p, "protected-admin"); return; }
-        text(p, "ban-reason", "", 120, reason -> {
-            if (!plugin.admin(p) || directory.roles().of(profile.getId()).managesWorld()) return;
-            Bukkit.getBanList(BanListType.PROFILE).addBan(profile, reason, (Instant) null, p.getName());
-            Player banned = Bukkit.getPlayer(profile.getId());
-            if (banned != null) banned.kick(detail(banned, "banned", reason));
+        var denial = plugin.moderation.denial(p, profile.getId());
+        if (denial.isPresent()) { p.sendMessage(plugin.msg(p, denial.get())); return; }
+        text(p, "ban-reason", "", WorldModeration.MAX_REASON, reason -> {
+            plugin.moderation.ban(p, profile, reason);
             roster(p, true, 0);
         });
     }

@@ -1,14 +1,21 @@
 package us.jcedeno.nexus.survival;
 
 import static org.assertj.core.api.Assertions.*;
+import java.net.URI;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import us.jcedeno.nexus.proto.v1.Server;
 import us.jcedeno.nexus.proto.v1.Visibility;
 
 class SurvivalPolicyTest {
-    private final UUID owner = UUID.randomUUID(), admin = UUID.randomUUID(), member = UUID.randomUUID();
+    private static final UUID owner = UUID.randomUUID(), admin = UUID.randomUUID(), otherAdmin = UUID.randomUUID(),
+        member = UUID.randomUUID(), visitor = UUID.randomUUID();
+    private static final Roles ROSTER = new Roles(owner, Set.of(admin, otherAdmin, member), Set.of(admin, otherAdmin));
 
     @Test void ownershipAndMembershipMustPrecedeDelegation() {
         var roles = new Roles(owner, Set.of(admin, member, owner), Set.of(admin, owner));
@@ -19,15 +26,62 @@ class SurvivalPolicyTest {
         assertThat(roles.of(null)).isEqualTo(Roles.Role.VISITOR);
     }
 
-    @Test void adminPermissionsAreAnExplicitAllowlist() {
+    @Test void adminPermissionsAreAnExplicitAllowlistWithoutVanillaRemovalCommands() {
         assertThat(Roles.Role.OWNER.permissions()).isEqualTo(Roles.Role.ADMIN.permissions());
         assertThat(Roles.Role.ADMIN.permissions()).containsExactlyInAnyOrder(
             "minecraft.command.gamemode", "minecraft.command.teleport", "minecraft.command.tp",
-            "minecraft.command.time", "minecraft.command.weather", "minecraft.command.kick", "minecraft.command.ban",
-            "minecraft.command.banlist", "minecraft.command.pardon", "minecraft.command.whitelist",
-            "minecraft.command.gamerule", "minecraft.command.difficulty", "minecraft.command.worldborder");
+            "minecraft.command.time", "minecraft.command.weather", "minecraft.command.banlist",
+            "minecraft.command.whitelist", "minecraft.command.gamerule", "minecraft.command.difficulty",
+            "minecraft.command.worldborder");
+        // A raw vanilla grant cannot tell an admin from the owner, so none of these may come back.
+        assertThat(Roles.Role.ADMIN.permissions()).doesNotContain(
+            "minecraft.command.ban", "minecraft.command.ban-ip", "minecraft.command.kick", "minecraft.command.pardon",
+            "minecraft.command.pardon-ip", "minecraft.command.op", "minecraft.command.deop");
         assertThat(Roles.Role.MEMBER.permissions()).isEmpty();
         assertThat(Roles.Role.VISITOR.permissions()).isEmpty();
+    }
+
+    static Stream<Arguments> moderation() {
+        return Stream.of(
+            Arguments.of("admin against the owner", admin, owner, Roles.Moderation.PROTECTED),
+            Arguments.of("admin against another admin", admin, otherAdmin, Roles.Moderation.PROTECTED),
+            Arguments.of("admin against themselves", admin, admin, Roles.Moderation.SELF),
+            Arguments.of("admin against a member", admin, member, Roles.Moderation.ALLOWED),
+            Arguments.of("admin against a visitor", admin, visitor, Roles.Moderation.ALLOWED),
+            Arguments.of("owner against an admin", owner, admin, Roles.Moderation.ALLOWED),
+            Arguments.of("owner against a member", owner, member, Roles.Moderation.ALLOWED),
+            Arguments.of("owner against themselves", owner, owner, Roles.Moderation.SELF),
+            Arguments.of("member against a visitor", member, visitor, Roles.Moderation.NOT_MANAGER),
+            Arguments.of("member against the owner", member, owner, Roles.Moderation.NOT_MANAGER),
+            Arguments.of("visitor against a member", visitor, member, Roles.Moderation.NOT_MANAGER),
+            Arguments.of("unknown actor", null, member, Roles.Moderation.NOT_MANAGER)
+        );
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("moderation")
+    void localModerationFollowsWorldRoles(String name, UUID actor, UUID target, Roles.Moderation expected) {
+        assertThat(ROSTER.moderation(actor, target)).isEqualTo(expected);
+    }
+
+    @Test void anAdminWhoLosesMembershipLosesModerationAndProtection() {
+        var afterRemoval = new Roles(owner, Set.of(otherAdmin, member), Set.of(admin, otherAdmin));
+        assertThat(afterRemoval.moderation(admin, member)).isEqualTo(Roles.Moderation.NOT_MANAGER);
+        assertThat(afterRemoval.moderation(otherAdmin, admin)).isEqualTo(Roles.Moderation.ALLOWED);
+    }
+
+    @Test void dashboardLinksMustBeAbsoluteHttpsAndCarryTheEncodedServerId() {
+        assertThat(ServerMenus.httpsUrl(" https://nexus.example.com/servers/{id} ", "alpha-1"))
+            .contains(URI.create("https://nexus.example.com/servers/alpha-1"));
+        assertThat(ServerMenus.httpsUrl("https://nexus.example.com/servers/{id}", "a/b?c"))
+            .contains(URI.create("https://nexus.example.com/servers/a%2Fb%3Fc"));
+        assertThat(ServerMenus.httpsUrl("https://nexus.example.com/servers", "alpha"))
+            .contains(URI.create("https://nexus.example.com/servers"));
+        for (String rejected : new String[] {"", "  ", "http://nexus.example.com/servers/{id}", "/servers/{id}",
+            "javascript:alert(1)", "https:///servers/{id}", "https://exa mple.com/{id}"}) {
+            assertThat(ServerMenus.httpsUrl(rejected, "alpha")).as(rejected).isEmpty();
+        }
+        assertThat(ServerMenus.httpsUrl(null, "alpha")).isEmpty();
     }
 
     @Test void noticesFollowSinglePlayerTransitionsAndDisabledTimeout() {

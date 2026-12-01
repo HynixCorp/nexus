@@ -6,25 +6,47 @@ Open **/server** or **/srv** inside a persistent world. The home screen shows th
 
 | Role | In-world tools |
 | --- | --- |
-| Owner | World settings, local moderation, directory visibility, MOTD, membership, admin delegation and confirmed **Sleep now** |
-| Admin | World settings, local moderation, directory visibility, MOTD and confirmed **Sleep now** |
+| Owner | World settings, local moderation of anyone else, directory visibility, MOTD, the read-only roster with directions for changing it, and confirmed **Sleep now** |
+| Admin | World settings, local moderation of members and visitors, directory visibility, MOTD, the read-only roster and confirmed **Sleep now** |
 | Member | Whitelist admission and building at protected spawn |
 | Visitor | World information, invites and play outside protected spawn |
 
-The plugin refreshes the owner, members and admins from `GetServer`. On a managed world, only a server-confirmed admin who is still a member receives admin access. Removing membership or demoting an admin revokes delegated access on the next successful refresh. The owner role cannot be assigned from the menu.
+The plugin refreshes the owner, members and admins from `GetServer`. On a managed world, only a server-confirmed admin who is still a member receives admin access. Removing membership or demoting an admin revokes delegated access on the next successful refresh.
 
-Owners and admins receive Paper permission attachments for `minecraft.command.gamemode`, `teleport`, `tp`, `time`, `weather`, `kick`, `ban`, `banlist`, `pardon`, `whitelist`, `gamerule`, `difficulty` and `worldborder` (each under `minecraft.command.`). The plugin never sets OP. Operators and other permission providers retain their separately assigned privileges.
+Owners and admins receive Paper permission attachments for `minecraft.command.gamemode`, `teleport`, `tp`, `time`, `weather`, `banlist`, `whitelist`, `gamerule`, `difficulty` and `worldborder` (each under `minecraft.command.`). The plugin never sets OP and grants no vanilla `ban`, `kick` or `pardon` permission, because a permission node cannot tell an admin from the owner. Operators and other permission providers retain their separately assigned privileges.
 
-**Members and admins** accepts a Minecraft username or lets the owner select a current member. Add a player as a **Member** before selecting **Admin**. Select **Member** to demote an admin or **Visitor** to remove membership. Names resolve from Paper's cache or an asynchronous profile lookup. **Local bans** uses Paper's UUID profile ban list and supports banning by username and lifting a selected ban. Menu bans disconnect an online target immediately.
+### Members and admins
+
+A managed world shows its roster read-only. The world's own credential cannot add or remove members or change admins, so the plugin never sends those changes. **Members and admins** lists each member with their role for the owner and admins. The owner also gets a **Change members and admins** tile, which points to **My Servers → Members & whitelist** in the lobby and, when `members-url` is set, sends a clickable link to the world's page on the web dashboard. Changes made there reach the world on the next refresh (`refresh-seconds`, 30 by default).
+
+A standalone world keeps its roster locally. There the owner picks a member or enters a Minecraft username, adds a player as a **Member** before selecting **Admin**, selects **Member** to demote an admin and **Visitor** to remove membership. Names resolve from Paper's cache or an asynchronous profile lookup. The owner role cannot be assigned.
+
+### Local moderation
+
+Owners and admins moderate with the plugin's own commands and the **Local bans** menu. Both run the same role check immediately before acting.
+
+| Command | Effect |
+| --- | --- |
+| `/ban <player> [reason]` | Adds a UUID profile ban for an online or offline player and disconnects them |
+| `/kick <player> [reason]` | Disconnects an online player |
+| `/pardon <player>` (alias `/unban`) | Lifts a local profile ban |
+
+| Actor | Can act against |
+| --- | --- |
+| Owner | Admins, members and visitors |
+| Admin | Members and visitors |
+| Member, visitor, command block | Nobody |
+
+Nobody can act against the owner or against themselves, and an admin cannot pardon a profile that still manages the world. The server console and RCON belong to the host and are not restricted. Reasons are limited to 120 characters. These commands replace the vanilla ones on the bare labels. The vanilla versions stay reachable as `minecraft:ban`, `minecraft:kick` and `minecraft:pardon` for senders who hold those permissions from another source, such as an operator. Bans use Paper's UUID profile ban list, so `/banlist` shows them.
 
 ## Settings and persistence
 
 - **World settings** reads live values. Difficulty, PvP, border diameter, TNT, fire spread, mob griefing, daylight cycle and keep-inventory apply across the currently loaded dimensions and persist with Paper's world data. Turning fire spread back on uses the vanilla radius for this version. The whitelist switch uses Paper's native whitelist configuration. Listed members and owners also pass its admission check. When it blocks a login, the online owner gets a message. An offline owner sees the most recent blocked name on return.
 - **Visitor protection radius** protects a square around each dimension's spawn from direct visitor breaking, placing, block interaction and bucket use. Set it to zero to disable it. Paper's native spawn protection can apply independently.
 - **Chat filter hook** consults a Bukkit `ServicesManager` provider implementing `us.jcedeno.nexus.survival.ChatFilter`. Providers must support async invocations. With no provider, normal Paper chat continues.
-- **Visibility**, **MOTD**, membership and admin delegation call `UpdateServer` with the acting player's UUID. Owners control the roster. The plugin applies access changes from the confirmed server response. If the control plane restricts admin delegation to lobby credentials, use **My Servers → Members & whitelist** in the lobby.
-- On managed startup, the plugin attempts to migrate legacy UUIDs in `roles.admins` that are still members. It clears entries confirmed in the directory and entries whose membership has ended. If the world credential lacks permission to migrate them, the pending UUIDs remain in `roles.admins` and the server logs where to promote them. Standalone worlds keep local member and admin lists and use them for private admission.
-- The plugin configuration lives at `/data/plugins/NexusSurvival/config.yml` in a pod. Set `play-domain` (e.g. `play.example.com`) and `dashboard-url`. Set `slug` for a fallback join address or `plan` to label a standalone world's plan. Managed worlds use the projected `plan` setting when available. The agent snapshots these files with the world. Text overrides belong in `plugins/NexusSurvival/lang/en_US.yml`. Run `/link` in the lobby to sign in to the website with a Minecraft link code.
+- **Visibility** and **MOTD** call `UpdateServer` with the acting owner's or admin's UUID, and the plugin applies the confirmed server response. Those are the only fields the plugin updates on a managed world.
+- Legacy UUIDs in `roles.admins` on a managed world grant no access. The plugin clears an entry once the directory lists that player as an admin or once their membership has ended. While any remain, the server logs once per start that the owner can promote them from the lobby or the dashboard, and the owner's **Change members and admins** tile shows how many are waiting. Standalone worlds keep local member and admin lists and use them for private admission.
+- The plugin configuration lives at `/data/plugins/NexusSurvival/config.yml` in a pod. Set `play-domain` (e.g. `play.example.com`) and `dashboard-url`. Set `members-url` to the dashboard's server page with `{id}` in place of the server ID, such as `https://nexus.example.com/servers/{id}`. Only absolute HTTPS URLs are offered to players. Set `slug` for a fallback join address or `plan` to label a standalone world's plan. Managed worlds use the projected `plan` setting when available. The agent snapshots these files with the world. Text overrides belong in `plugins/NexusSurvival/lang/en_US.yml`. Run `/link` in the lobby to sign in to the website with a Minecraft link code.
 
 ## Sleep, restore and backups
 

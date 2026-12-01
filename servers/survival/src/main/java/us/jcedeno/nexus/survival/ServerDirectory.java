@@ -14,9 +14,12 @@ import us.jcedeno.nexus.proto.v1.Server;
 import us.jcedeno.nexus.proto.v1.StopServerRequest;
 import us.jcedeno.nexus.proto.v1.UpdateServerRequest;
 
-/** Main-thread directory cache. Only confirmed records feed the permission and whitelist snapshots. */
+/**
+ * Main-thread directory cache. Only confirmed records feed the permission and whitelist snapshots.
+ * On a managed world the roster is read-only: members and admins change through a player-bound
+ * session in the lobby or on the web dashboard, never with this world's own credential.
+ */
 final class ServerDirectory {
-    private static final int MAX_MEMBERSHIP_CHANGES = 256;
     private final SurvivalPlugin plugin;
     private final Set<UUID> legacyAdmins;
     private volatile Server confirmed;
@@ -24,8 +27,7 @@ final class ServerDirectory {
     private long revision;
     private boolean reading;
     private boolean stopping;
-    private boolean migrating;
-    private boolean migrationBlocked;
+    private boolean legacyReported;
     private volatile Roles roles;
 
     ServerDirectory(SurvivalPlugin plugin) {
@@ -122,14 +124,14 @@ final class ServerDirectory {
 
     void refresh() {
         refreshRoles();
-        if (plugin.api.standalone() || reading || migrating || preview != null) return;
+        if (plugin.api.standalone() || reading || preview != null) return;
         reading = true;
         long started = revision;
         Schedulers.onMain(plugin, call(() -> plugin.api.controlPlane().getServer(confirmed.getId())), (record, failure) -> {
             reading = false;
             if (started != revision || failure != null || !sameServer(record)) return;
             accept(record);
-            migrateAdmins(record);
+            reconcileLegacyAdmins(record);
         });
     }
 
@@ -151,6 +153,11 @@ final class ServerDirectory {
         refreshRoles();
     }
 
+    /**
+     * Drops legacy {@code roles.admins} entries that the directory now confirms as admins or that are
+     * no longer members. The rest never grant access here. They stay on disk until the owner promotes
+     * them through a player-bound session, and the server says so once per start.
+     */
     private void reconcileLegacyAdmins(Server record) {
         if (legacyAdmins.isEmpty()) return;
         var members = ids(record.getMemberUuidsList());
@@ -159,30 +166,16 @@ final class ServerDirectory {
             storeList("roles.admins", legacyAdmins.stream().map(UUID::toString).toList());
             plugin.persist();
         }
+        if (!legacyAdmins.isEmpty() && !legacyReported) {
+            legacyReported = true;
+            plugin.getLogger().warning(legacyAdmins.size() + " legacy admin(s) in roles.admins have member access only. "
+                + "The owner can promote them from My Servers in the lobby or on the web dashboard. "
+                + "Pending UUIDs remain in roles.admins.");
+        }
     }
 
-    private void migrateAdmins(Server record) {
-        reconcileLegacyAdmins(record);
-        UUID owner = roles.owner();
-        if (legacyAdmins.isEmpty() || migrationBlocked || owner == null) return;
-        var change = ServerEdit.by(record.getId(), owner).addAllAddAdminMemberUuids(
-            legacyAdmins.stream().map(UUID::toString).sorted().limit(MAX_MEMBERSHIP_CHANGES).toList()).build();
-        migrating = true;
-        Schedulers.onMain(plugin, call(() -> plugin.api.controlPlane().updateServer(change)), (updated, failure) -> {
-            migrating = false;
-            if (failure == null && sameServer(updated)) {
-                accept(updated);
-                reconcileLegacyAdmins(updated);
-                if (ServerEdit.confirmsAdmins(updated, change)) return;
-            }
-            String code = rpcCode(failure);
-            if (failure == null || code.equals("permission_denied") || code.equals("unimplemented")) {
-                migrationBlocked = true;
-                plugin.getLogger().warning("The control plane did not confirm legacy admin migration. " +
-                    "Promote the remaining members from My Servers in the lobby. Pending UUIDs remain in roles.admins.");
-            }
-        });
-    }
+    /** Legacy admins that are still waiting for the owner to promote them. */
+    int pendingLegacyAdmins() { return legacyAdmins.size(); }
 
     private boolean storeList(String key, List<String> values) {
         var sorted = values.stream().sorted().toList();
@@ -191,10 +184,16 @@ final class ServerDirectory {
         return true;
     }
 
+    /**
+     * Applies a directory edit. Owners and admins may change the MOTD and visibility. Members and
+     * admins can only be edited on a standalone world, where the roster is local.
+     */
     void edit(Player actor, UpdateServerRequest change, UUID target, String name) {
+        boolean roster = ServerEdit.changesMembership(change);
         if (!actor.getUniqueId().toString().equals(change.getActorUuid())
-            || !(ServerEdit.changesMembership(change) ? plugin.owner(actor) : plugin.admin(actor))) return;
-        if (preview != null || migrating) { plugin.notice(actor, "busy"); return; }
+            || !(roster ? plugin.owner(actor) : plugin.admin(actor))) return;
+        if (roster && !plugin.api.standalone()) { plugin.notice(actor, "roster-elsewhere"); return; }
+        if (preview != null) { plugin.notice(actor, "busy"); return; }
         revision++;
         preview = ServerEdit.preview(confirmed, change);
         plugin.notice(actor, "saving");
@@ -202,12 +201,8 @@ final class ServerDirectory {
             : call(() -> plugin.api.controlPlane().updateServer(change));
         Schedulers.onMain(plugin, write, (record, failure) -> {
             preview = null;
-            boolean valid = failure == null && sameServer(record);
-            if (!valid || !ServerEdit.confirmsAdmins(record, change)) {
-                String code = rpcCode(failure);
-                String message = ServerEdit.changesAdmins(change) && (valid || code.equals("permission_denied")
-                    || code.equals("unimplemented")) ? "admin-change-unavailable" : rpcMessage(code);
-                plugin.notice(actor, message);
+            if (failure != null || !sameServer(record)) {
+                plugin.notice(actor, rpcMessage(rpcCode(failure)));
                 refresh();
                 return;
             }

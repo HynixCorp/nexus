@@ -28,6 +28,7 @@ public final class SurvivalPlugin extends JavaPlugin implements Listener {
     NexusApi api;
     ServerDirectory directory;
     WorldOptions world;
+    WorldModeration moderation;
     private ServerMenus menus;
     private ConfigWriter writer;
     int idleSeconds;
@@ -43,17 +44,22 @@ public final class SurvivalPlugin extends JavaPlugin implements Listener {
         api.messages().registerBundle(this);
         directory = new ServerDirectory(this);
         world = new WorldOptions(this);
+        moderation = new WorldModeration(this);
         menus = new ServerMenus(this);
+        var moderationCommands = new ModerationCommands(this, moderation);
         idleSeconds = getConfig().getInt("idle-timeout-seconds");
         try { idleSeconds = Integer.parseInt(System.getenv("NEXUS_IDLE_TIMEOUT_SECONDS")); }
         catch (NumberFormatException ignored) { /* Use configured fallback. */ }
         if (!api.standalone()) restore = Schedulers.async(this, RestoreNotice::read);
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getPluginManager().registerEvents(new VisitorSafety(this), this);
-        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> event.registrar().register(
-            Commands.literal("server").requires(source -> source.getSender() instanceof Player)
-                .executes(ctx -> { menus.home((Player) ctx.getSource().getSender()); return 1; }).build(),
-            "Open the survival server menu", List.of("srv")));
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
+            event.registrar().register(
+                Commands.literal("server").requires(source -> source.getSender() instanceof Player)
+                    .executes(ctx -> { menus.home((Player) ctx.getSource().getSender()); return 1; }).build(),
+                "Open the survival server menu", List.of("srv"));
+            moderationCommands.register(event.registrar());
+        });
         Bukkit.getOnlinePlayers().forEach(directory::join);
         long interval = Math.max(5, getConfig().getInt("refresh-seconds")) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, directory::refresh, 1, interval);

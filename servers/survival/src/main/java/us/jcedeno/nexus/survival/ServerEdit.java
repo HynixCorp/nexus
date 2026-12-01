@@ -6,7 +6,10 @@ import us.jcedeno.nexus.proto.v1.Server;
 import us.jcedeno.nexus.proto.v1.UpdateServerRequest;
 import us.jcedeno.nexus.proto.v1.Visibility;
 
-/** Constructs role edits and previews directory changes without changing access. */
+/**
+ * Constructs directory edits and previews them without changing access. Roster edits only ever
+ * apply to a standalone world: a managed world's token cannot change members or admins.
+ */
 final class ServerEdit {
     private ServerEdit() {}
 
@@ -30,18 +33,10 @@ final class ServerEdit {
         };
     }
 
-    static boolean changesAdmins(UpdateServerRequest change) {
-        return change.getAddAdminMemberUuidsCount() + change.getRemoveAdminMemberUuidsCount() > 0;
-    }
-
+    /** Whether the request adds or removes a member or an admin. */
     static boolean changesMembership(UpdateServerRequest change) {
-        return changesAdmins(change) || change.getAddMemberUuidsCount() + change.getRemoveMemberUuidsCount() > 0;
-    }
-
-    static boolean confirmsAdmins(Server server, UpdateServerRequest change) {
-        var admins = server.getAdminMemberUuidsList();
-        return admins.containsAll(change.getAddAdminMemberUuidsList()) &&
-            change.getRemoveAdminMemberUuidsList().stream().noneMatch(admins::contains);
+        return change.getAddAdminMemberUuidsCount() + change.getRemoveAdminMemberUuidsCount()
+            + change.getAddMemberUuidsCount() + change.getRemoveMemberUuidsCount() > 0;
     }
 
     static Server preview(Server server, UpdateServerRequest change) {

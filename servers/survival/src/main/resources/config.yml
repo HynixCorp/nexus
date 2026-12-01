@@ -4,6 +4,9 @@ play-domain: play.example.com
 slug: ""
 # HTTPS account or plans page. Empty hides the upgrade link.
 dashboard-url: ""
+# HTTPS dashboard page where the owner manages this world's members and admins. {id} becomes
+# the server ID, for example https://nexus.example.com/servers/{id}. Empty hides the link.
+members-url: ""
 # Optional plan label for standalone development.
 plan: ""
 refresh-seconds: 30
@@ -11,7 +14,8 @@ refresh-seconds: 30
 idle-timeout-seconds: 0
 roles:
   dev-owner: ""
-  # Standalone admins, or legacy co-owners pending migration on a managed world.
+  # Standalone admins. On a managed world, earlier co-owners the owner has not promoted yet;
+  # they grant no access here and clear once the directory lists them as admins.
   admins: []
   members: []
 directory:
