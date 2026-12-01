@@ -40,3 +40,14 @@ Many agents may build concurrently on a machine with limited RAM/disk:
 - Config is data: game rules/timings/loot live in YAML resources or server settings, not hard-coded constants.
 - Player-facing text uses MiniMessage via the plugin's `lang/en_US.yml`.
 - Commit in logical steps with Conventional Commit messages (`feat(uhc): ...`).
+
+## Shared working tree protocol (parallel agents)
+When several agents work in the same checkout at once:
+- Touch only the paths you own. Ignore other agents' uncommitted changes in `git status`.
+- Never run `git stash`, `git reset`, `git checkout -- <path>`, `git restore`, `git clean`, `git rebase`, `git commit -a`,
+  `git add -A`/`git add .`, or repo-wide formatters.
+- Commit only your paths: `git add -- <paths> && git commit -m "feat(x): ..." -- <paths>`; on `index.lock` errors wait and retry.
+- A build failure inside a module you do not own is usually another agent mid-edit: wait 1–2 minutes and retry; never fix it yourself.
+- Shared-library owners (platform/*, services/internal/platform, services/api) keep their code compiling at every step.
+- Go: build/test only your packages (`go build ./cmd/x ./internal/x/...`); add deps with `go get mod@ver` (retry if go.mod changed);
+  run `go mod tidy` only as a final step.
