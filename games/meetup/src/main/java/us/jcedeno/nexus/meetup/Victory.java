@@ -1,8 +1,8 @@
 package us.jcedeno.nexus.meetup;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 
 /** A surviving side wins as a roster, including members eliminated earlier in the round. */
@@ -18,16 +18,12 @@ final class Victory {
         return Optional.of(roster.stream().filter(player -> survivor.equals(side.apply(player))).toList());
     }
 
-    /** Creates balanced groups for the literal teams alias when the framework treats it as solo. */
+    /** Distributes shuffled entrants evenly across at least two sides. */
     static <P> List<List<P>> group(List<P> shuffled, int capacity) {
         int count = Math.max(2, Math.ceilDiv(shuffled.size(), capacity));
-        List<java.util.ArrayList<P>> groups = new java.util.ArrayList<>();
-        for (int i = 0; i < count; i++) groups.add(new java.util.ArrayList<>());
+        List<List<P>> groups = new ArrayList<>();
+        for (int i = 0; i < count; i++) groups.add(new ArrayList<>());
         for (int i = 0; i < shuffled.size(); i++) groups.get(i % count).add(shuffled.get(i));
-        return groups.stream().filter(group -> !group.isEmpty()).<List<P>>map(List::copyOf).toList();
-    }
-
-    static <P> List<P> remaining(List<P> roster, Set<P> eliminated) {
-        return roster.stream().filter(player -> !eliminated.contains(player)).toList();
+        return groups.stream().filter(group -> !group.isEmpty()).map(List::copyOf).toList();
     }
 }

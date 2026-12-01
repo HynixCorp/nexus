@@ -1,0 +1,28 @@
+game:
+  mode: solo
+  disconnect-grace-seconds: 0
+  recycle-seconds: 15
+
+meetup:
+  min-players: 2
+  max-players: 64
+  countdown-seconds: 15
+  freeze-seconds: 5
+  scatter-timeout-seconds: 30
+  border-radius: 125
+  final-radius: 8
+  border-hold-seconds: 45
+  border-shrink-seconds: 300
+  finale-seconds: 180
+  anti-camp-min-y: 54
+  anti-camp-max-y: 80
+  anti-camp-damage: 4
+  reroll: true
+  voting: true
+  ballot-size: 4
+  scenarios: no_clean,bowless,rodless,fireless,soup,absorptionless,time_bomb,double_health
+  no-clean-seconds: 8
+  time-bomb-seconds: 20
+  soup-count: 4
+  soup-heal: 6
+  golden-head-regen-seconds: 10

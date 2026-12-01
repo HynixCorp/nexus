@@ -1,6 +1,7 @@
 package us.jcedeno.nexus.meetup;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +17,7 @@ final class ScenarioBallot<T> {
         List<T> shuffled = new ArrayList<>(pool.stream().distinct().toList());
         if (count < 1 || count > shuffled.size()) throw new IllegalArgumentException("Invalid ballot size");
         for (int i = 0; i < count; i++) {
-            java.util.Collections.swap(shuffled, i, random.nextInt(i, shuffled.size()));
+            Collections.swap(shuffled, i, random.nextInt(i, shuffled.size()));
         }
         options = List.copyOf(shuffled.subList(0, count));
     }
