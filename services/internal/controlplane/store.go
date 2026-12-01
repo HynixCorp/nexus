@@ -41,6 +41,7 @@ const (
 	partyInvites      table = "party_invites"
 	matchResults      table = "match_results"
 	matchTickets      table = "matchmaking_tickets"
+	matchPlayers      table = "matchmaking_players"
 	matchReservations table = "matchmaking_reservations"
 	playerStats       table = "player_stats"
 	wakeEvents        table = "wake_events"
@@ -56,6 +57,11 @@ type row struct {
 
 type transaction interface {
 	lockMatches() error
+	matchTicketCount() (int, error)
+	nextMatchOrder() (int64, error)
+	waitingBefore(queue string, order int64, now time.Time) (int32, error)
+	insertMatchTicket(string, storedTicket) error
+	removeMatchTicket(string) error
 	get(table, string) (row, bool, error)
 	scan(table, string) ([]row, error)
 	put(table, row) error
@@ -228,13 +234,15 @@ func (s postgresTx) remove(name table, id string) error {
 }
 
 type memoryStore struct {
-	lock chan struct{}
-	data map[table]map[string]row
+	lock    chan struct{}
+	data    map[table]map[string]row
+	matches memoryMatchRows
 }
 
 // NewMemoryStore creates an empty, process-local store with the default plans.
 func NewMemoryStore() Store {
-	s := &memoryStore{lock: make(chan struct{}, 1), data: make(map[table]map[string]row)}
+	s := &memoryStore{lock: make(chan struct{}, 1), data: make(map[table]map[string]row),
+		matches: memoryMatchRows{byID: make(map[table]map[string]row), byGroup: make(map[table]map[string]map[string]row)}}
 	s.lock <- struct{}{}
 	tx := memoryTx{data: s.data}
 	for id, plan := range defaultPlans {
@@ -266,36 +274,46 @@ func (s *memoryStore) transact(ctx context.Context, write bool, run func(transac
 	case <-s.lock:
 	}
 	data := s.data
-	if !write {
-		s.lock <- struct{}{}
-		return run(memoryTx{data: data, readOnly: true})
-	}
 	defer func() { s.lock <- struct{}{} }()
+	if !write {
+		return run(memoryTx{data: data, matches: &s.matches, readOnly: true})
+	}
 	data = maps.Clone(data)
-	if err := run(memoryTx{data: data, copied: make(map[table]bool)}); err != nil {
+	tx := memoryTx{data: data, copied: make(map[table]bool), matches: &s.matches, matchChanges: make(map[table]map[string]row)}
+	if err := run(tx); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	s.data = data
+	s.matches.apply(tx.matchChanges)
 	return nil
 }
 
 type memoryTx struct {
-	data     map[table]map[string]row
-	copied   map[table]bool
-	readOnly bool
+	data         map[table]map[string]row
+	copied       map[table]bool
+	readOnly     bool
+	matches      *memoryMatchRows
+	matchChanges map[table]map[string]row
 }
 
 func (s memoryTx) lockMatches() error { return nil }
 
 func (s memoryTx) get(name table, id string) (row, bool, error) {
+	if matchTable(name) {
+		r, found := s.getMatchRow(name, id)
+		return r, found, nil
+	}
 	r, found := s.data[name][id]
 	return r, found, nil
 }
 
 func (s memoryTx) scan(name table, group string) ([]row, error) {
+	if matchTable(name) {
+		return s.scanMatchRows(name, group), nil
+	}
 	var result []row
 	for _, r := range s.data[name] {
 		if group != "" && r.group != group {
@@ -329,6 +347,10 @@ func (s memoryTx) put(name table, r row) error {
 	if s.readOnly {
 		return errors.New("read-only transaction")
 	}
+	if matchTable(name) {
+		s.stageMatchRow(name, r)
+		return nil
+	}
 	s.writable(name)[r.id] = r
 	return nil
 }
@@ -336,6 +358,10 @@ func (s memoryTx) put(name table, r row) error {
 func (s memoryTx) remove(name table, id string) error {
 	if s.readOnly {
 		return errors.New("read-only transaction")
+	}
+	if matchTable(name) {
+		s.stageMatchRow(name, row{id: id})
+		return nil
 	}
 	delete(s.writable(name), id)
 	return nil

@@ -195,10 +195,7 @@ func (s *Service) LeaveParty(ctx context.Context, req *connect.Request[v1.LeaveP
 		if err := tx.lockMatches(); err != nil {
 			return err
 		}
-		if err := s.updateMatches(tx, func(_ transaction, m *matchmaker) error {
-			m.remove(player, s.now())
-			return nil
-		}); err != nil {
+		if _, err := dequeueMatchTicket(tx, player, s.now()); err != nil {
 			return err
 		}
 		if party.Leader.Uuid == player {

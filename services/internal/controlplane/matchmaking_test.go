@@ -1,6 +1,8 @@
 package controlplane
 
 import (
+	"context"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -81,13 +83,13 @@ func TestSelectServer(t *testing.T) {
 
 func TestAssignmentRequiresLocationsAndRequeuesOnTimeout(t *testing.T) {
 	t.Parallel()
-	m := newMatchmaker(time.Minute, 10*time.Second)
+	m := newMatchmaker(10 * time.Second)
 	now := time.Now()
 	key := queueKey{game: "skywars", mode: "doubles"}
-	first, _, err := m.enqueue(key, []*v1.PlayerRef{{Uuid: ownerID}}, now)
-	must(t, err)
-	second, _, err := m.enqueue(key, []*v1.PlayerRef{{Uuid: friendID}, {Uuid: otherID}}, now)
-	must(t, err)
+	first := &ticket{id: "first", key: key, players: []*v1.PlayerRef{{Uuid: ownerID}}, expires: now.Add(time.Minute)}
+	second := &ticket{id: "second", key: key, players: []*v1.PlayerRef{{Uuid: friendID}, {Uuid: otherID}}, expires: now.Add(time.Minute)}
+	m.waiting = []*ticket{first, second}
+	m.byPlayer[ownerID], m.byPlayer[friendID], m.byPlayer[otherID] = first, second, second
 	live := []LiveServer{heartbeat("game", key.fleet(), "", true, waiting, 6, 2)}
 	locations := map[string]string{}
 	location := func(player string) string { return locations[player] }
@@ -95,8 +97,8 @@ func TestAssignmentRequiresLocationsAndRequeuesOnTimeout(t *testing.T) {
 	if assigned == nil {
 		t.Fatal("expected initial assignment")
 	}
-	if ticket, pos := m.find(ownerID, now); ticket != first || pos != 0 {
-		t.Fatal("assignment needs a retained ticket at position zero")
+	if m.byPlayer[ownerID] != first || first.assigned == nil {
+		t.Fatal("assignment needs a retained ticket")
 	}
 	if m.claim(second, live, now, location) != nil {
 		t.Fatal("stale heartbeat caused overbooking")
@@ -112,12 +114,12 @@ func TestAssignmentRequiresLocationsAndRequeuesOnTimeout(t *testing.T) {
 	fresh.Event.Heartbeat.Players = append(fresh.Event.Heartbeat.Players, &v1.PlayerRef{Uuid: ownerID})
 	live = []LiveServer{fresh}
 	m.current(now.Add(time.Second), location)
-	if ticket, _ := m.find(ownerID, now); ticket != first {
+	if m.byPlayer[ownerID] != first {
 		t.Fatal("a server heartbeat alone confirmed the ticket")
 	}
 	locations[ownerID] = "game"
 	m.current(now.Add(time.Second), location)
-	if ticket, _ := m.find(ownerID, now); ticket != nil {
+	if m.byPlayer[ownerID] != nil {
 		t.Fatal("a matching player location should confirm the ticket")
 	}
 	if m.claim(second, live, now.Add(time.Second), location) == nil {
@@ -129,7 +131,7 @@ func TestAssignmentRequiresLocationsAndRequeuesOnTimeout(t *testing.T) {
 		t.Fatalf("retry sent to an already-confirmed party member: %v", retry)
 	}
 	m.current(now.Add(12*time.Second), location)
-	if ticket, pos := m.find(friendID, now.Add(12*time.Second)); ticket != second || pos != 1 {
+	if m.byPlayer[friendID] != second || second.assigned != nil {
 		t.Fatal("partial party assignment must return to the queue with its original ticket")
 	}
 	if len(m.reservations) != 0 {
@@ -221,28 +223,115 @@ func TestMatchmakingPartyTicketAndFleetDemand(t *testing.T) {
 	}
 }
 
+func TestSharedStoreAssignAndEnqueueConcurrently(t *testing.T) {
+	stores(t, func(t *testing.T, store Store) {
+		template, fleet := skywars()
+		first, busA := testServiceWith(t, store, template, fleet)
+		second, busB := testServiceWith(t, store, template.DeepCopy(), fleet.DeepCopy())
+		enqueue := func(ctx context.Context, service *Service, player string) (string, error) {
+			reply, err := service.Enqueue(ctx, connect.NewRequest(&v1.EnqueueRequest{
+				GameType: "skywars", Players: []*v1.PlayerRef{{Uuid: player}},
+			}))
+			if err != nil {
+				return "", err
+			}
+			return reply.Msg.TicketId, nil
+		}
+		ctx, cancel := context.WithTimeout(lobby(t), 10*time.Second)
+		defer cancel()
+		id, err := enqueue(ctx, first, ownerID)
+		must(t, err)
+		live := []LiveServer{heartbeat("game", fleet.Name, "", true, waiting, 0, 1)}
+
+		start := make(chan struct{})
+		results := make(chan error, 4)
+		for _, service := range []*Service{first, second} {
+			go func() {
+				<-start
+				results <- service.assignTickets(ctx, live)
+			}()
+			go func() {
+				<-start
+				_, err := enqueue(ctx, service, friendID)
+				results <- err
+			}()
+		}
+		close(start)
+		for range 4 {
+			must(t, <-results)
+		}
+		if sent := len(busA.events) + len(busB.events); sent != 1 {
+			t.Fatalf("published %d assignments for one open seat", sent)
+		}
+		must(t, store.Read(ctx, func(tx transaction) error {
+			assigned, err := matchTicketFor(tx, ownerID)
+			if err != nil {
+				return err
+			}
+			next, err := matchTicketFor(tx, friendID)
+			if err != nil {
+				return err
+			}
+			count, err := tx.matchTicketCount()
+			if err != nil {
+				return err
+			}
+			reservations, err := scan[seatReservation](tx, matchReservations, "game")
+			if err != nil {
+				return err
+			}
+			if count != 2 || len(reservations) != 1 || reservations[0].id != id ||
+				assigned.id != id || assigned.value.Assignment == nil || next.id == "" || next.value.Assignment != nil {
+				return fmt.Errorf("assignment or waiting ticket lost: assigned=%+v, waiting=%+v, reservations=%+v, count=%d",
+					assigned, next, reservations, count)
+			}
+			return nil
+		}))
+		_, err = second.Dequeue(ctx, connect.NewRequest(&v1.DequeueRequest{PlayerUuid: friendID}))
+		must(t, err)
+		view, err := first.GetTicket(ctx, connect.NewRequest(&v1.GetTicketRequest{PlayerUuid: friendID}))
+		must(t, err)
+		if view.Msg.TicketId != "" {
+			t.Fatalf("dequeued player still has a ticket: %v", view.Msg)
+		}
+	})
+}
+
 func TestDequeueAndTicketTimeout(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
 	key := queueKey{game: "skywars", mode: "solo"}
-	m := newMatchmaker(time.Minute, 10*time.Second)
-	first, _, err := m.enqueue(key, []*v1.PlayerRef{{Uuid: ownerID}, {Uuid: friendID}}, now)
+	s, _ := testService(t)
+	s.now = func() time.Time { return now }
+	var second string
+	must(t, s.store.WriteMatches(t.Context(), func(tx transaction) error {
+		first, _, err := enqueueMatchTicket(tx, key, []*v1.PlayerRef{{Uuid: ownerID}, {Uuid: friendID}}, now, time.Minute)
+		if err != nil {
+			return err
+		}
+		var pos int32
+		second, pos, err = enqueueMatchTicket(tx, key, []*v1.PlayerRef{{Uuid: otherID}}, now, time.Minute)
+		if err == nil && (pos != 2 || first == second) {
+			t.Error("tickets have invalid IDs or priority")
+		}
+		return err
+	}))
+	_, err := s.Dequeue(lobby(t), connect.NewRequest(&v1.DequeueRequest{PlayerUuid: friendID}))
 	must(t, err)
-	second, pos, err := m.enqueue(key, []*v1.PlayerRef{{Uuid: otherID}}, now)
-	must(t, err)
-	if pos != 2 || first.id == second.id {
-		t.Fatal("tickets have invalid IDs or priority")
+	ticketFor := func(player string) *v1.GetTicketResponse {
+		t.Helper()
+		reply, err := s.GetTicket(lobby(t), connect.NewRequest(&v1.GetTicketRequest{PlayerUuid: player}))
+		must(t, err)
+		return reply.Msg
 	}
-	if !m.remove(friendID, now) {
-		t.Fatal("could not cancel waiting party")
-	}
-	if active, _ := m.find(ownerID, now); active != nil {
+	if active := ticketFor(ownerID); active.TicketId != "" {
 		t.Fatal("canceling a party member left a partial ticket")
 	}
-	if active, pos := m.find(otherID, now); active != second || pos != 1 {
+	if active := ticketFor(otherID); active.TicketId != second || active.Position != 1 {
 		t.Fatal("queue position did not advance")
 	}
-	if active, _ := m.find(otherID, now.Add(time.Minute)); active != nil {
+	now = now.Add(time.Minute)
+	if active := ticketFor(otherID); active.TicketId != "" {
 		t.Fatal("expired ticket still exists")
 	}
 }
