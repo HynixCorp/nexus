@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nexus/v1/server.proto.
  */
 export const file_nexus_v1_server: GenFile = /*@__PURE__*/
-  fileDesc("ChVuZXh1cy92MS9zZXJ2ZXIucHJvdG8SCG5leHVzLnYxIuYFCgZTZXJ2ZXISCgoCaWQYASABKAkSDAoEc2x1ZxgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSIgoEa2luZBgFIAEoDjIULm5leHVzLnYxLlNlcnZlcktpbmQSEQoJZ2FtZV90eXBlGAYgASgJEhMKC3RlbXBsYXRlX2lkGAcgASgJEigKCnZpc2liaWxpdHkYCCABKA4yFC5uZXh1cy52MS5WaXNpYmlsaXR5EhIKCm93bmVyX3V1aWQYCSABKAkSFAoMbWVtYmVyX3V1aWRzGAogAygJEhEKCWhvc3RuYW1lcxgLIAMoCRIkCgVwaGFzZRgMIAEoDjIVLm5leHVzLnYxLlNlcnZlclBoYXNlEicKCmdhbWVfc3RhdGUYDSABKA4yEy5uZXh1cy52MS5HYW1lU3RhdGUSIgoHYWRkcmVzcxgOIAEoCzIRLm5leHVzLnYxLkFkZHJlc3MSFgoOb25saW5lX3BsYXllcnMYDyABKAUSEwoLbWF4X3BsYXllcnMYECABKAUSDgoGcmVnaW9uGBEgASgJEgwKBG1vdGQYEiABKAkSJgoJcmVzb3VyY2VzGBMgASgLMhMubmV4dXMudjEuUmVzb3VyY2VzEjAKCHNldHRpbmdzGBQgAygLMh4ubmV4dXMudjEuU2VydmVyLlNldHRpbmdzRW50cnkSDAoEdGFncxgVIAMoCRIuCgpjcmVhdGVkX2F0GBYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCg5sYXN0X2FjdGl2ZV9hdBgXIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFZmxlZXQYGCABKAkSGgoSYWRtaW5fbWVtYmVyX3V1aWRzGBkgAygJGi8KDVNldHRpbmdzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASKhAgoTQ3JlYXRlU2VydmVyUmVxdWVzdBITCgt0ZW1wbGF0ZV9pZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDAoEc2x1ZxgDIAEoCRIoCgp2aXNpYmlsaXR5GAQgASgOMhQubmV4dXMudjEuVmlzaWJpbGl0eRI9CghzZXR0aW5ncxgFIAMoCzIrLm5leHVzLnYxLkNyZWF0ZVNlcnZlclJlcXVlc3QuU2V0dGluZ3NFbnRyeRIOCgZyZWdpb24YBiABKAkSEgoKYWN0b3JfdXVpZBgHIAEoCRITCgtkZXNjcmlwdGlvbhgIIAEoCRovCg1TZXR0aW5nc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiOAoUQ3JlYXRlU2VydmVyUmVzcG9uc2USIAoGc2VydmVyGAEgASgLMhAubmV4dXMudjEuU2VydmVyIh4KEEdldFNlcnZlclJlcXVlc3QSCgoCaWQYASABKAkiNQoRR2V0U2VydmVyUmVzcG9uc2USIAoGc2VydmVyGAEgASgLMhAubmV4dXMudjEuU2VydmVyIvkBChJMaXN0U2VydmVyc1JlcXVlc3QSIwoFa2luZHMYASADKA4yFC5uZXh1cy52MS5TZXJ2ZXJLaW5kEhIKCmdhbWVfdHlwZXMYAiADKAkSEwoLdmlld2VyX3V1aWQYAyABKAkSEgoKb3duZXJfdXVpZBgEIAEoCRIlCgZwaGFzZXMYBSADKA4yFS5uZXh1cy52MS5TZXJ2ZXJQaGFzZRITCgtwdWJsaWNfb25seRgGIAEoCBIOCgZzZWFyY2gYByABKAkSIwoEcGFnZRgIIAEoCzIVLm5leHVzLnYxLlBhZ2VSZXF1ZXN0EhAKCG9yZGVyX2J5GAkgASgJIlEKE0xpc3RTZXJ2ZXJzUmVzcG9uc2USIQoHc2VydmVycxgBIAMoCzIQLm5leHVzLnYxLlNlcnZlchIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkizwMKE1VwZGF0ZVNlcnZlclJlcXVlc3QSCgoCaWQYASABKAkSEgoKYWN0b3JfdXVpZBgCIAEoCRIZCgxkaXNwbGF5X25hbWUYAyABKAlIAIgBARIYCgtkZXNjcmlwdGlvbhgEIAEoCUgBiAEBEi0KCnZpc2liaWxpdHkYBSABKA4yFC5uZXh1cy52MS5WaXNpYmlsaXR5SAKIAQESEQoEbW90ZBgGIAEoCUgDiAEBEj0KCHNldHRpbmdzGAcgAygLMisubmV4dXMudjEuVXBkYXRlU2VydmVyUmVxdWVzdC5TZXR0aW5nc0VudHJ5EhgKEGFkZF9tZW1iZXJfdXVpZHMYCCADKAkSGwoTcmVtb3ZlX21lbWJlcl91dWlkcxgJIAMoCRIeChZhZGRfYWRtaW5fbWVtYmVyX3V1aWRzGAogAygJEiEKGXJlbW92ZV9hZG1pbl9tZW1iZXJfdXVpZHMYCyADKAkaLwoNU2V0dGluZ3NFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBQg8KDV9kaXNwbGF5X25hbWVCDgoMX2Rlc2NyaXB0aW9uQg0KC192aXNpYmlsaXR5QgcKBV9tb3RkIjgKFFVwZGF0ZVNlcnZlclJlc3BvbnNlEiAKBnNlcnZlchgBIAEoCzIQLm5leHVzLnYxLlNlcnZlciJEChJTdGFydFNlcnZlclJlcXVlc3QSCgoCaWQYASABKAkSEgoKYWN0b3JfdXVpZBgCIAEoCRIOCgZyZWFzb24YAyABKAkiNwoTU3RhcnRTZXJ2ZXJSZXNwb25zZRIgCgZzZXJ2ZXIYASABKAsyEC5uZXh1cy52MS5TZXJ2ZXIiQwoRU3RvcFNlcnZlclJlcXVlc3QSCgoCaWQYASABKAkSEgoKYWN0b3JfdXVpZBgCIAEoCRIOCgZyZWFzb24YAyABKAkiNgoSU3RvcFNlcnZlclJlc3BvbnNlEiAKBnNlcnZlchgBIAEoCzIQLm5leHVzLnYxLlNlcnZlciI1ChNEZWxldGVTZXJ2ZXJSZXF1ZXN0EgoKAmlkGAEgASgJEhIKCmFjdG9yX3V1aWQYAiABKAkiFgoURGVsZXRlU2VydmVyUmVzcG9uc2UiXgoSUmVzb2x2ZUhvc3RSZXF1ZXN0EhAKCGhvc3RuYW1lGAEgASgJEg8KB2lzX3BpbmcYAiABKAgSEAoIaXNfbG9naW4YAyABKAgSEwoLcGxheWVyX3V1aWQYBCABKAkifQoTUmVzb2x2ZUhvc3RSZXNwb25zZRIgCgZzZXJ2ZXIYASABKAsyEC5uZXh1cy52MS5TZXJ2ZXISDgoGd2FraW5nGAIgASgIEh8KF2VzdGltYXRlZF9yZWFkeV9zZWNvbmRzGAMgASgFEhMKC2RlbnlfcmVhc29uGAQgASgJIkoKFkFkZEN1c3RvbURvbWFpblJlcXVlc3QSCgoCaWQYASABKAkSEgoKYWN0b3JfdXVpZBgCIAEoCRIQCghob3N0bmFtZRgDIAEoCSJLChdBZGRDdXN0b21Eb21haW5SZXNwb25zZRIaChJ2ZXJpZmljYXRpb25fdG9rZW4YASABKAkSFAoMY25hbWVfdGFyZ2V0GAIgASgJMscFCg1TZXJ2ZXJTZXJ2aWNlEk0KDENyZWF0ZVNlcnZlchIdLm5leHVzLnYxLkNyZWF0ZVNlcnZlclJlcXVlc3QaHi5uZXh1cy52MS5DcmVhdGVTZXJ2ZXJSZXNwb25zZRJECglHZXRTZXJ2ZXISGi5uZXh1cy52MS5HZXRTZXJ2ZXJSZXF1ZXN0GhsubmV4dXMudjEuR2V0U2VydmVyUmVzcG9uc2USSgoLTGlzdFNlcnZlcnMSHC5uZXh1cy52MS5MaXN0U2VydmVyc1JlcXVlc3QaHS5uZXh1cy52MS5MaXN0U2VydmVyc1Jlc3BvbnNlEk0KDFVwZGF0ZVNlcnZlchIdLm5leHVzLnYxLlVwZGF0ZVNlcnZlclJlcXVlc3QaHi5uZXh1cy52MS5VcGRhdGVTZXJ2ZXJSZXNwb25zZRJKCgtTdGFydFNlcnZlchIcLm5leHVzLnYxLlN0YXJ0U2VydmVyUmVxdWVzdBodLm5leHVzLnYxLlN0YXJ0U2VydmVyUmVzcG9uc2USRwoKU3RvcFNlcnZlchIbLm5leHVzLnYxLlN0b3BTZXJ2ZXJSZXF1ZXN0GhwubmV4dXMudjEuU3RvcFNlcnZlclJlc3BvbnNlEk0KDERlbGV0ZVNlcnZlchIdLm5leHVzLnYxLkRlbGV0ZVNlcnZlclJlcXVlc3QaHi5uZXh1cy52MS5EZWxldGVTZXJ2ZXJSZXNwb25zZRJKCgtSZXNvbHZlSG9zdBIcLm5leHVzLnYxLlJlc29sdmVIb3N0UmVxdWVzdBodLm5leHVzLnYxLlJlc29sdmVIb3N0UmVzcG9uc2USVgoPQWRkQ3VzdG9tRG9tYWluEiAubmV4dXMudjEuQWRkQ3VzdG9tRG9tYWluUmVxdWVzdBohLm5leHVzLnYxLkFkZEN1c3RvbURvbWFpblJlc3BvbnNlQh0KGXVzLmpjZWRlbm8ubmV4dXMucHJvdG8udjFQAWIGcHJvdG8z", [file_google_protobuf_timestamp, file_nexus_v1_common]);
+  fileDesc("ChVuZXh1cy92MS9zZXJ2ZXIucHJvdG8SCG5leHVzLnYxIpgGCgZTZXJ2ZXISCgoCaWQYASABKAkSDAoEc2x1ZxgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSIgoEa2luZBgFIAEoDjIULm5leHVzLnYxLlNlcnZlcktpbmQSEQoJZ2FtZV90eXBlGAYgASgJEhMKC3RlbXBsYXRlX2lkGAcgASgJEigKCnZpc2liaWxpdHkYCCABKA4yFC5uZXh1cy52MS5WaXNpYmlsaXR5EhIKCm93bmVyX3V1aWQYCSABKAkSFAoMbWVtYmVyX3V1aWRzGAogAygJEhEKCWhvc3RuYW1lcxgLIAMoCRIkCgVwaGFzZRgMIAEoDjIVLm5leHVzLnYxLlNlcnZlclBoYXNlEicKCmdhbWVfc3RhdGUYDSABKA4yEy5uZXh1cy52MS5HYW1lU3RhdGUSIgoHYWRkcmVzcxgOIAEoCzIRLm5leHVzLnYxLkFkZHJlc3MSFgoOb25saW5lX3BsYXllcnMYDyABKAUSEwoLbWF4X3BsYXllcnMYECABKAUSDgoGcmVnaW9uGBEgASgJEgwKBG1vdGQYEiABKAkSJgoJcmVzb3VyY2VzGBMgASgLMhMubmV4dXMudjEuUmVzb3VyY2VzEjAKCHNldHRpbmdzGBQgAygLMh4ubmV4dXMudjEuU2VydmVyLlNldHRpbmdzRW50cnkSDAoEdGFncxgVIAMoCRIuCgpjcmVhdGVkX2F0GBYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCg5sYXN0X2FjdGl2ZV9hdBgXIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFZmxlZXQYGCABKAkSGgoSYWRtaW5fbWVtYmVyX3V1aWRzGBkgAygJEjAKD3BlbmRpbmdfZG9tYWlucxgaIAMoCzIXLm5leHVzLnYxLlBlbmRpbmdEb21haW4aLwoNU2V0dGluZ3NFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIsQBCg1QZW5kaW5nRG9tYWluEhAKCGhvc3RuYW1lGAEgASgJEhoKEnZlcmlmaWNhdGlvbl90b2tlbhgCIAEoCRIUCgxjbmFtZV90YXJnZXQYAyABKAkSNAoQbGVhc2VfZXhwaXJlc19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJY2hhbGxlbmdlGAUgASgIEhQKDHBsYW5fYmxvY2tlZBgGIAEoCBIQCgh2ZXJpZmllZBgHIAEoCCKhAgoTQ3JlYXRlU2VydmVyUmVxdWVzdBITCgt0ZW1wbGF0ZV9pZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDAoEc2x1ZxgDIAEoCRIoCgp2aXNpYmlsaXR5GAQgASgOMhQubmV4dXMudjEuVmlzaWJpbGl0eRI9CghzZXR0aW5ncxgFIAMoCzIrLm5leHVzLnYxLkNyZWF0ZVNlcnZlclJlcXVlc3QuU2V0dGluZ3NFbnRyeRIOCgZyZWdpb24YBiABKAkSEgoKYWN0b3JfdXVpZBgHIAEoCRITCgtkZXNjcmlwdGlvbhgIIAEoCRovCg1TZXR0aW5nc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiOAoUQ3JlYXRlU2VydmVyUmVzcG9uc2USIAoGc2VydmVyGAEgASgLMhAubmV4dXMudjEuU2VydmVyIh4KEEdldFNlcnZlclJlcXVlc3QSCgoCaWQYASABKAkiNQoRR2V0U2VydmVyUmVzcG9uc2USIAoGc2VydmVyGAEgASgLMhAubmV4dXMudjEuU2VydmVyIvkBChJMaXN0U2VydmVyc1JlcXVlc3QSIwoFa2luZHMYASADKA4yFC5uZXh1cy52MS5TZXJ2ZXJLaW5kEhIKCmdhbWVfdHlwZXMYAiADKAkSEwoLdmlld2VyX3V1aWQYAyABKAkSEgoKb3duZXJfdXVpZBgEIAEoCRIlCgZwaGFzZXMYBSADKA4yFS5uZXh1cy52MS5TZXJ2ZXJQaGFzZRITCgtwdWJsaWNfb25seRgGIAEoCBIOCgZzZWFyY2gYByABKAkSIwoEcGFnZRgIIAEoCzIVLm5leHVzLnYxLlBhZ2VSZXF1ZXN0EhAKCG9yZGVyX2J5GAkgASgJIlEKE0xpc3RTZXJ2ZXJzUmVzcG9uc2USIQoHc2VydmVycxgBIAMoCzIQLm5leHVzLnYxLlNlcnZlchIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkizwMKE1VwZGF0ZVNlcnZlclJlcXVlc3QSCgoCaWQYASABKAkSEgoKYWN0b3JfdXVpZBgCIAEoCRIZCgxkaXNwbGF5X25hbWUYAyABKAlIAIgBARIYCgtkZXNjcmlwdGlvbhgEIAEoCUgBiAEBEi0KCnZpc2liaWxpdHkYBSABKA4yFC5uZXh1cy52MS5WaXNpYmlsaXR5SAKIAQESEQoEbW90ZBgGIAEoCUgDiAEBEj0KCHNldHRpbmdzGAcgAygLMisubmV4dXMudjEuVXBkYXRlU2VydmVyUmVxdWVzdC5TZXR0aW5nc0VudHJ5EhgKEGFkZF9tZW1iZXJfdXVpZHMYCCADKAkSGwoTcmVtb3ZlX21lbWJlcl91dWlkcxgJIAMoCRIeChZhZGRfYWRtaW5fbWVtYmVyX3V1aWRzGAogAygJEiEKGXJlbW92ZV9hZG1pbl9tZW1iZXJfdXVpZHMYCyADKAkaLwoNU2V0dGluZ3NFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBQg8KDV9kaXNwbGF5X25hbWVCDgoMX2Rlc2NyaXB0aW9uQg0KC192aXNpYmlsaXR5QgcKBV9tb3RkIjgKFFVwZGF0ZVNlcnZlclJlc3BvbnNlEiAKBnNlcnZlchgBIAEoCzIQLm5leHVzLnYxLlNlcnZlciJEChJTdGFydFNlcnZlclJlcXVlc3QSCgoCaWQYASABKAkSEgoKYWN0b3JfdXVpZBgCIAEoCRIOCgZyZWFzb24YAyABKAkiNwoTU3RhcnRTZXJ2ZXJSZXNwb25zZRIgCgZzZXJ2ZXIYASABKAsyEC5uZXh1cy52MS5TZXJ2ZXIiQwoRU3RvcFNlcnZlclJlcXVlc3QSCgoCaWQYASABKAkSEgoKYWN0b3JfdXVpZBgCIAEoCRIOCgZyZWFzb24YAyABKAkiNgoSU3RvcFNlcnZlclJlc3BvbnNlEiAKBnNlcnZlchgBIAEoCzIQLm5leHVzLnYxLlNlcnZlciI1ChNEZWxldGVTZXJ2ZXJSZXF1ZXN0EgoKAmlkGAEgASgJEhIKCmFjdG9yX3V1aWQYAiABKAkiFgoURGVsZXRlU2VydmVyUmVzcG9uc2UiXgoSUmVzb2x2ZUhvc3RSZXF1ZXN0EhAKCGhvc3RuYW1lGAEgASgJEg8KB2lzX3BpbmcYAiABKAgSEAoIaXNfbG9naW4YAyABKAgSEwoLcGxheWVyX3V1aWQYBCABKAkifQoTUmVzb2x2ZUhvc3RSZXNwb25zZRIgCgZzZXJ2ZXIYASABKAsyEC5uZXh1cy52MS5TZXJ2ZXISDgoGd2FraW5nGAIgASgIEh8KF2VzdGltYXRlZF9yZWFkeV9zZWNvbmRzGAMgASgFEhMKC2RlbnlfcmVhc29uGAQgASgJIkoKFkFkZEN1c3RvbURvbWFpblJlcXVlc3QSCgoCaWQYASABKAkSEgoKYWN0b3JfdXVpZBgCIAEoCRIQCghob3N0bmFtZRgDIAEoCSKUAQoXQWRkQ3VzdG9tRG9tYWluUmVzcG9uc2USGgoSdmVyaWZpY2F0aW9uX3Rva2VuGAEgASgJEhQKDGNuYW1lX3RhcmdldBgCIAEoCRIRCgljaGFsbGVuZ2UYAyABKAgSNAoQbGVhc2VfZXhwaXJlc19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAyxwUKDVNlcnZlclNlcnZpY2USTQoMQ3JlYXRlU2VydmVyEh0ubmV4dXMudjEuQ3JlYXRlU2VydmVyUmVxdWVzdBoeLm5leHVzLnYxLkNyZWF0ZVNlcnZlclJlc3BvbnNlEkQKCUdldFNlcnZlchIaLm5leHVzLnYxLkdldFNlcnZlclJlcXVlc3QaGy5uZXh1cy52MS5HZXRTZXJ2ZXJSZXNwb25zZRJKCgtMaXN0U2VydmVycxIcLm5leHVzLnYxLkxpc3RTZXJ2ZXJzUmVxdWVzdBodLm5leHVzLnYxLkxpc3RTZXJ2ZXJzUmVzcG9uc2USTQoMVXBkYXRlU2VydmVyEh0ubmV4dXMudjEuVXBkYXRlU2VydmVyUmVxdWVzdBoeLm5leHVzLnYxLlVwZGF0ZVNlcnZlclJlc3BvbnNlEkoKC1N0YXJ0U2VydmVyEhwubmV4dXMudjEuU3RhcnRTZXJ2ZXJSZXF1ZXN0Gh0ubmV4dXMudjEuU3RhcnRTZXJ2ZXJSZXNwb25zZRJHCgpTdG9wU2VydmVyEhsubmV4dXMudjEuU3RvcFNlcnZlclJlcXVlc3QaHC5uZXh1cy52MS5TdG9wU2VydmVyUmVzcG9uc2USTQoMRGVsZXRlU2VydmVyEh0ubmV4dXMudjEuRGVsZXRlU2VydmVyUmVxdWVzdBoeLm5leHVzLnYxLkRlbGV0ZVNlcnZlclJlc3BvbnNlEkoKC1Jlc29sdmVIb3N0EhwubmV4dXMudjEuUmVzb2x2ZUhvc3RSZXF1ZXN0Gh0ubmV4dXMudjEuUmVzb2x2ZUhvc3RSZXNwb25zZRJWCg9BZGRDdXN0b21Eb21haW4SIC5uZXh1cy52MS5BZGRDdXN0b21Eb21haW5SZXF1ZXN0GiEubmV4dXMudjEuQWRkQ3VzdG9tRG9tYWluUmVzcG9uc2VCHQoZdXMuamNlZGVuby5uZXh1cy5wcm90by52MVABYgZwcm90bzM", [file_google_protobuf_timestamp, file_nexus_v1_common]);
 
 /**
  * @generated from message nexus.v1.Server
@@ -163,6 +163,15 @@ export type Server = Message<"nexus.v1.Server"> & {
    * @generated from field: repeated string admin_member_uuids = 25;
    */
   adminMemberUuids: string[];
+
+  /**
+   * Custom-domain claims that do not route yet: unverified claims, challenges
+   * and verified domains paused by the owner's plan. Only for the owner, their
+   * delegated admins and trusted services; public projections omit it.
+   *
+   * @generated from field: repeated nexus.v1.PendingDomain pending_domains = 26;
+   */
+  pendingDomains: PendingDomain[];
 };
 
 /**
@@ -171,6 +180,68 @@ export type Server = Message<"nexus.v1.Server"> & {
  */
 export const ServerSchema: GenMessage<Server> = /*@__PURE__*/
   messageDesc(file_nexus_v1_server, 0);
+
+/**
+ * A custom hostname reserved by a server that is not currently routable.
+ *
+ * @generated from message nexus.v1.PendingDomain
+ */
+export type PendingDomain = Message<"nexus.v1.PendingDomain"> & {
+  /**
+   * @generated from field: string hostname = 1;
+   */
+  hostname: string;
+
+  /**
+   * Value for the TXT record at `_nexus-verify.<hostname>`.
+   *
+   * @generated from field: string verification_token = 2;
+   */
+  verificationToken: string;
+
+  /**
+   * The server's dedicated hostname the CNAME must name.
+   *
+   * @generated from field: string cname_target = 3;
+   */
+  cnameTarget: string;
+
+  /**
+   * When an unverified claim lapses unless DNS proves it or it is requested again.
+   * Unset for verified domains and for claims recorded before leases existed.
+   *
+   * @generated from field: google.protobuf.Timestamp lease_expires_at = 4;
+   */
+  leaseExpiresAt?: Timestamp;
+
+  /**
+   * True when another server currently holds the hostname. DNS proof settles it.
+   *
+   * @generated from field: bool challenge = 5;
+   */
+  challenge: boolean;
+
+  /**
+   * True for a verified domain kept reserved while the owner's plan does not cover it.
+   *
+   * @generated from field: bool plan_blocked = 6;
+   */
+  planBlocked: boolean;
+
+  /**
+   * True once DNS proved the claim. A verified pending domain is plan-blocked.
+   *
+   * @generated from field: bool verified = 7;
+   */
+  verified: boolean;
+};
+
+/**
+ * Describes the message nexus.v1.PendingDomain.
+ * Use `create(PendingDomainSchema)` to create a new message.
+ */
+export const PendingDomainSchema: GenMessage<PendingDomain> = /*@__PURE__*/
+  messageDesc(file_nexus_v1_server, 1);
 
 /**
  * @generated from message nexus.v1.CreateServerRequest
@@ -226,7 +297,7 @@ export type CreateServerRequest = Message<"nexus.v1.CreateServerRequest"> & {
  * Use `create(CreateServerRequestSchema)` to create a new message.
  */
 export const CreateServerRequestSchema: GenMessage<CreateServerRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 1);
+  messageDesc(file_nexus_v1_server, 2);
 
 /**
  * @generated from message nexus.v1.CreateServerResponse
@@ -243,7 +314,7 @@ export type CreateServerResponse = Message<"nexus.v1.CreateServerResponse"> & {
  * Use `create(CreateServerResponseSchema)` to create a new message.
  */
 export const CreateServerResponseSchema: GenMessage<CreateServerResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 2);
+  messageDesc(file_nexus_v1_server, 3);
 
 /**
  * @generated from message nexus.v1.GetServerRequest
@@ -260,7 +331,7 @@ export type GetServerRequest = Message<"nexus.v1.GetServerRequest"> & {
  * Use `create(GetServerRequestSchema)` to create a new message.
  */
 export const GetServerRequestSchema: GenMessage<GetServerRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 3);
+  messageDesc(file_nexus_v1_server, 4);
 
 /**
  * @generated from message nexus.v1.GetServerResponse
@@ -277,7 +348,7 @@ export type GetServerResponse = Message<"nexus.v1.GetServerResponse"> & {
  * Use `create(GetServerResponseSchema)` to create a new message.
  */
 export const GetServerResponseSchema: GenMessage<GetServerResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 4);
+  messageDesc(file_nexus_v1_server, 5);
 
 /**
  * @generated from message nexus.v1.ListServersRequest
@@ -340,7 +411,7 @@ export type ListServersRequest = Message<"nexus.v1.ListServersRequest"> & {
  * Use `create(ListServersRequestSchema)` to create a new message.
  */
 export const ListServersRequestSchema: GenMessage<ListServersRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 5);
+  messageDesc(file_nexus_v1_server, 6);
 
 /**
  * @generated from message nexus.v1.ListServersResponse
@@ -362,7 +433,7 @@ export type ListServersResponse = Message<"nexus.v1.ListServersResponse"> & {
  * Use `create(ListServersResponseSchema)` to create a new message.
  */
 export const ListServersResponseSchema: GenMessage<ListServersResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 6);
+  messageDesc(file_nexus_v1_server, 7);
 
 /**
  * @generated from message nexus.v1.UpdateServerRequest
@@ -431,7 +502,7 @@ export type UpdateServerRequest = Message<"nexus.v1.UpdateServerRequest"> & {
  * Use `create(UpdateServerRequestSchema)` to create a new message.
  */
 export const UpdateServerRequestSchema: GenMessage<UpdateServerRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 7);
+  messageDesc(file_nexus_v1_server, 8);
 
 /**
  * @generated from message nexus.v1.UpdateServerResponse
@@ -448,7 +519,7 @@ export type UpdateServerResponse = Message<"nexus.v1.UpdateServerResponse"> & {
  * Use `create(UpdateServerResponseSchema)` to create a new message.
  */
 export const UpdateServerResponseSchema: GenMessage<UpdateServerResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 8);
+  messageDesc(file_nexus_v1_server, 9);
 
 /**
  * Wake a hibernated/stopped server (idempotent). Returns immediately; watch lifecycle events.
@@ -477,7 +548,7 @@ export type StartServerRequest = Message<"nexus.v1.StartServerRequest"> & {
  * Use `create(StartServerRequestSchema)` to create a new message.
  */
 export const StartServerRequestSchema: GenMessage<StartServerRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 9);
+  messageDesc(file_nexus_v1_server, 10);
 
 /**
  * @generated from message nexus.v1.StartServerResponse
@@ -494,7 +565,7 @@ export type StartServerResponse = Message<"nexus.v1.StartServerResponse"> & {
  * Use `create(StartServerResponseSchema)` to create a new message.
  */
 export const StartServerResponseSchema: GenMessage<StartServerResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 10);
+  messageDesc(file_nexus_v1_server, 11);
 
 /**
  * Gracefully stop (persistent: hibernate to S3; ephemeral: terminate).
@@ -523,7 +594,7 @@ export type StopServerRequest = Message<"nexus.v1.StopServerRequest"> & {
  * Use `create(StopServerRequestSchema)` to create a new message.
  */
 export const StopServerRequestSchema: GenMessage<StopServerRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 11);
+  messageDesc(file_nexus_v1_server, 12);
 
 /**
  * @generated from message nexus.v1.StopServerResponse
@@ -540,7 +611,7 @@ export type StopServerResponse = Message<"nexus.v1.StopServerResponse"> & {
  * Use `create(StopServerResponseSchema)` to create a new message.
  */
 export const StopServerResponseSchema: GenMessage<StopServerResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 12);
+  messageDesc(file_nexus_v1_server, 13);
 
 /**
  * @generated from message nexus.v1.DeleteServerRequest
@@ -562,7 +633,7 @@ export type DeleteServerRequest = Message<"nexus.v1.DeleteServerRequest"> & {
  * Use `create(DeleteServerRequestSchema)` to create a new message.
  */
 export const DeleteServerRequestSchema: GenMessage<DeleteServerRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 13);
+  messageDesc(file_nexus_v1_server, 14);
 
 /**
  * @generated from message nexus.v1.DeleteServerResponse
@@ -575,7 +646,7 @@ export type DeleteServerResponse = Message<"nexus.v1.DeleteServerResponse"> & {
  * Use `create(DeleteServerResponseSchema)` to create a new message.
  */
 export const DeleteServerResponseSchema: GenMessage<DeleteServerResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 14);
+  messageDesc(file_nexus_v1_server, 15);
 
 /**
  * Proxy hot path: resolve the hostname a client typed to a server.
@@ -613,7 +684,7 @@ export type ResolveHostRequest = Message<"nexus.v1.ResolveHostRequest"> & {
  * Use `create(ResolveHostRequestSchema)` to create a new message.
  */
 export const ResolveHostRequestSchema: GenMessage<ResolveHostRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 15);
+  messageDesc(file_nexus_v1_server, 16);
 
 /**
  * @generated from message nexus.v1.ResolveHostResponse
@@ -653,7 +724,7 @@ export type ResolveHostResponse = Message<"nexus.v1.ResolveHostResponse"> & {
  * Use `create(ResolveHostResponseSchema)` to create a new message.
  */
 export const ResolveHostResponseSchema: GenMessage<ResolveHostResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 16);
+  messageDesc(file_nexus_v1_server, 17);
 
 /**
  * @generated from message nexus.v1.AddCustomDomainRequest
@@ -680,7 +751,7 @@ export type AddCustomDomainRequest = Message<"nexus.v1.AddCustomDomainRequest"> 
  * Use `create(AddCustomDomainRequestSchema)` to create a new message.
  */
 export const AddCustomDomainRequestSchema: GenMessage<AddCustomDomainRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 17);
+  messageDesc(file_nexus_v1_server, 18);
 
 /**
  * @generated from message nexus.v1.AddCustomDomainResponse
@@ -697,6 +768,20 @@ export type AddCustomDomainResponse = Message<"nexus.v1.AddCustomDomainResponse"
    * @generated from field: string cname_target = 2;
    */
   cnameTarget: string;
+
+  /**
+   * True when another server holds the hostname and this claim was filed as a challenge.
+   *
+   * @generated from field: bool challenge = 3;
+   */
+  challenge: boolean;
+
+  /**
+   * When the unverified claim lapses unless renewed. Unset once verified.
+   *
+   * @generated from field: google.protobuf.Timestamp lease_expires_at = 4;
+   */
+  leaseExpiresAt?: Timestamp;
 };
 
 /**
@@ -704,7 +789,7 @@ export type AddCustomDomainResponse = Message<"nexus.v1.AddCustomDomainResponse"
  * Use `create(AddCustomDomainResponseSchema)` to create a new message.
  */
 export const AddCustomDomainResponseSchema: GenMessage<AddCustomDomainResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_server, 18);
+  messageDesc(file_nexus_v1_server, 19);
 
 /**
  * @generated from service nexus.v1.ServerService

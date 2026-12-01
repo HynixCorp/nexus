@@ -29,52 +29,43 @@ export function refusedByPlan(error: unknown, tags: readonly string[]) {
 /** How long the control plane holds an unverified custom-domain claim. */
 export const domainLeaseHours = 72;
 
-/** DNS records of a claim this browser requested, kept so the owner can find them again. */
-export type DomainClaim = { hostname: string; token: string; target: string; leaseUntil: number };
+/**
+ * A reserved hostname that does not route yet, from `Server.pending_domains`. `leaseUntil` is in
+ * milliseconds and 0 when no lease applies (verified domains and claims recorded before leases existed).
+ */
+export type PendingClaim = {
+  hostname: string; token: string; target: string; leaseUntil: number;
+  challenge: boolean; planBlocked: boolean; verified: boolean;
+};
 
-export type ClaimState = "verified" | "pending" | "expired";
+/**
+ * `paused`: verified but beyond the plan's limit. `challenge`: another server holds the hostname.
+ * `expired`: the lease ended and the control plane releases the claim on its next pass.
+ */
+export type ClaimState = "pending" | "challenge" | "paused" | "expired";
 
 export function normalizeHostname(input: string) {
   return input.trim().toLowerCase().replace(/\.$/, "");
 }
 
-export function newClaim(hostname: string, token: string, target: string, now: number): DomainClaim {
-  return { hostname, token, target, leaseUntil: now + domainLeaseHours * 3_600_000 };
+export function claimState(claim: PendingClaim, now: number): ClaimState {
+  if (claim.verified || claim.planBlocked) return "paused";
+  if (claim.leaseUntil > 0 && now >= claim.leaseUntil) return "expired";
+  return claim.challenge ? "challenge" : "pending";
 }
 
-/** A claim is verified once the server routes the hostname, and expires with its lease otherwise. */
-export function claimState(claim: DomainClaim, routedHostnames: readonly string[], now: number): ClaimState {
-  if (routedHostnames.some((host) => host.toLowerCase() === claim.hostname)) return "verified";
-  return now < claim.leaseUntil ? "pending" : "expired";
-}
-
-/** Adds or replaces the claim for a hostname, newest first. */
-export function withClaim(claims: readonly DomainClaim[], claim: DomainClaim): DomainClaim[] {
-  return [claim, ...claims.filter((entry) => entry.hostname !== claim.hostname)];
+/** Milliseconds since the epoch for a protobuf timestamp, or 0 when it is unset. */
+export function timestampMillis(timestamp: { seconds: bigint; nanos: number } | undefined) {
+  return timestamp ? Number(timestamp.seconds) * 1000 + Math.floor(timestamp.nanos / 1_000_000) : 0;
 }
 
 /** "71 hours", "45 minutes" or "less than a minute" until the lease ends. */
-export function leaseRemaining(claim: DomainClaim, now: number) {
+export function leaseRemaining(claim: PendingClaim, now: number) {
   const minutes = Math.floor((claim.leaseUntil - now) / 60_000);
   if (minutes < 1) return "less than a minute";
   if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
   const hours = Math.floor(minutes / 60);
   return `${hours} hour${hours === 1 ? "" : "s"}`;
-}
-
-/** Reads stored claims, dropping anything that is not a complete claim. */
-export function parseClaims(stored: string | null): DomainClaim[] {
-  if (!stored) return [];
-  try {
-    const parsed: unknown = JSON.parse(stored);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((entry): entry is DomainClaim =>
-      typeof entry === "object" && entry !== null &&
-      typeof (entry as DomainClaim).hostname === "string" && typeof (entry as DomainClaim).token === "string" &&
-      typeof (entry as DomainClaim).target === "string" && Number.isFinite((entry as DomainClaim).leaseUntil));
-  } catch {
-    return [];
-  }
 }
 
 /** Network roles, highest rank first. */

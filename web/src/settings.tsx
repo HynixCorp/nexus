@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, BadgeCheck, Clock, Globe2, RefreshCw, ShieldCheck, UserPlus } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Clock, Flag, Globe2, PauseCircle, RefreshCw, ShieldCheck, UserPlus } from "lucide-react";
 import { auth, playDomain, servers } from "./api";
 import { CopyAddress, Empty, Notice, PlanPauseNote, ServerStatus, visibilityOptions } from "./components";
 import {
-  claimState, domainLeaseHours, isOverQuota, leaseRemaining, newClaim, normalizeHostname, parseClaims, withClaim,
-  type DomainClaim,
+  claimState, domainLeaseHours, isOverQuota, leaseRemaining, normalizeHostname, timestampMillis,
+  type ClaimState, type PendingClaim,
 } from "./hosting";
 import { useAction, useQuery } from "./hooks";
 import { ownedServers } from "./owned";
@@ -117,28 +117,33 @@ function Members({ request, server, reload }: { request: OwnerRequest; server: S
   </section>;
 }
 
-// The API lists a hostname only once it is verified and routed, so the records and lease of a pending
-// claim are remembered in this browser.
-function useClaims(serverId: string) {
-  const key = `nexus:domain-claims:${serverId}`;
-  const [claims, setClaims] = useState<DomainClaim[]>(() => {
-    try { return parseClaims(localStorage.getItem(key)); } catch { return []; }
-  });
-  function store(next: DomainClaim[]) {
-    setClaims(next);
-    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* The claims stay for this visit. */ }
-  }
-  return [claims, store] as const;
+/** The server's reserved hostnames that do not route yet, as the control plane reports them to the owner. */
+function pendingClaims(server: Server): PendingClaim[] {
+  return server.pendingDomains.map((domain) => ({
+    hostname: domain.hostname, token: domain.verificationToken, target: domain.cnameTarget,
+    leaseUntil: timestampMillis(domain.leaseExpiresAt), challenge: domain.challenge,
+    planBlocked: domain.planBlocked, verified: domain.verified,
+  }));
 }
+
+const claimLabels: Record<ClaimState, string> = {
+  pending: "Waiting for DNS", challenge: "Challenging another server", paused: "Paused by plan", expired: "Lease expired",
+};
+
+const claimHelp: Record<ClaimState, string> = {
+  pending: "Add both records with your DNS provider. The domain moves to the verified list once DNS shows them.",
+  challenge: "Another server holds this hostname. It moves to this server once its DNS shows both records below.",
+  paused: "This domain is verified but beyond your plan’s custom-domain limit, so it does not route. Upgrade your plan to resume it.",
+  expired: "This claim is no longer held. Renew it to get the hostname back, then add both records.",
+};
 
 function Domains({ request, server, reload }: { request: OwnerRequest; server: Server; reload: () => void }) {
   const [hostname, setHostname] = useState("");
-  const [claims, setClaims] = useClaims(server.id);
   const [now, setNow] = useState(Date.now);
   const [status, setStatus] = useState("");
   const action = useAction();
   const dedicated = server.hostnames.find((host) => host === `${server.slug}.${playDomain}`) ?? server.hostnames[0];
-  const open = claims.filter((claim) => claimState(claim, server.hostnames, now) !== "verified");
+  const claims = pendingClaims(server);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
@@ -148,14 +153,19 @@ function Domains({ request, server, reload }: { request: OwnerRequest; server: S
   function claim(name: string) {
     return action.run(async () => {
       if (!name) throw new Error("Enter a hostname.");
-      const { cnameTarget, verificationToken } = await servers.addCustomDomain({ ...request, hostname: name });
+      const reply = await servers.addCustomDomain({ ...request, hostname: name });
       const requested = Date.now();
       setNow(requested);
-      if (server.hostnames.includes(name)) {
-        setStatus(`${name} is verified and routes to this server.`);
+      const leaseUntil = timestampMillis(reply.leaseExpiresAt);
+      if (!leaseUntil) {
+        setStatus(server.hostnames.includes(name)
+          ? `${name} is verified and routes to this server.`
+          : `${name} is verified but paused by your plan’s custom-domain limit.`);
       } else {
-        setClaims(withClaim(claims, newClaim(name, verificationToken, cnameTarget, requested)));
-        setStatus(`${name} is held for ${domainLeaseHours} hours. Add the DNS records below.`);
+        const held = leaseRemaining({ hostname: name, token: "", target: "", leaseUntil, challenge: false, planBlocked: false, verified: false }, requested);
+        setStatus(reply.challenge
+          ? `Another server holds ${name}. Your challenge is held for ${held}: add the DNS records below to take it over.`
+          : `${name} is held for ${held}. Add the DNS records below.`);
       }
       setHostname("");
       reload();
@@ -173,23 +183,24 @@ function Domains({ request, server, reload }: { request: OwnerRequest; server: S
     </form>
     <Notice>{action.error}</Notice>
     <span className="success" role="status">{status}</span>
-    {open.map((entry) => {
-      const expired = claimState(entry, server.hostnames, now) === "expired";
-      return <div className="dns-records" key={entry.hostname}>
+    {claims.map((entry) => {
+      const state = claimState(entry, now);
+      const Icon = state === "paused" ? PauseCircle : state === "challenge" ? Flag : Clock;
+      const lease = entry.leaseUntil > 0 && state !== "expired" ? ` · held for ${leaseRemaining(entry, now)}` : "";
+      return <div className="dns-records" key={`${entry.hostname}:${entry.challenge}`}>
         <div className="split-header">
           <h3>{entry.hostname}</h3>
-          <span className={`domain-state ${expired ? "expired" : "pending"}`}><Clock size={15} aria-hidden="true" />
-            {expired ? "Lease expired" : `Waiting for DNS · held for ${leaseRemaining(entry, now)}`}</span>
+          <span className={`domain-state ${state === "pending" || state === "challenge" ? "pending" : "expired"}`}><Icon size={15} aria-hidden="true" />
+            {claimLabels[state]}{lease}</span>
         </div>
-        <p className="muted">{expired
-          ? "This claim is no longer held. Renew it to get the hostname back, then add both records."
-          : "Add both records with your DNS provider. The domain moves to the verified list once DNS shows them."}</p>
-        <dl><div><dt>TXT · <code>_nexus-verify.{entry.hostname}</code></dt><dd><CopyAddress address={entry.token} /></dd></div>
-          <div><dt>CNAME · <code>{entry.hostname}</code></dt><dd><CopyAddress address={entry.target} /></dd></div></dl>
-        <div className="actions">
-          <button className="button" disabled={action.busy} onClick={() => void claim(entry.hostname)}><RefreshCw size={15} /> Renew lease</button>
-          <button className="button subtle" disabled={action.busy} onClick={() => setClaims(claims.filter((other) => other.hostname !== entry.hostname))}>Hide</button>
-        </div>
+        <p className="muted">{claimHelp[state]}</p>
+        {state !== "paused" && <>
+          <dl><div><dt>TXT · <code>_nexus-verify.{entry.hostname}</code></dt><dd><CopyAddress address={entry.token} /></dd></div>
+            <div><dt>CNAME · <code>{entry.hostname}</code></dt><dd><CopyAddress address={entry.target} /></dd></div></dl>
+          <div className="actions">
+            <button className="button" disabled={action.busy} onClick={() => void claim(entry.hostname)}><RefreshCw size={15} /> Renew lease</button>
+          </div>
+        </>}
       </div>;
     })}
     <details className="domain-rules">
@@ -199,7 +210,6 @@ function Domains({ request, server, reload }: { request: OwnerRequest; server: S
         <li>If another server already holds the hostname, your records are a challenge. The hostname goes to the server its DNS points to, so a proven challenge replaces the earlier holder.</li>
         <li>Verified domains are rechecked every 6 hours. A domain whose CNAME no longer names this server goes back to an unverified claim.</li>
         <li>Domains beyond your plan’s limit stay reserved but stop routing until the plan covers them again.</li>
-        <li>Pending claims are remembered in this browser only. Request the records again from another device to see them there.</li>
       </ul>
     </details>
   </section>;

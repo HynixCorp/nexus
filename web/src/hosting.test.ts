@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  claimState, domainLeaseHours, editableByAdmin, grantableRoles, isAdmin, isOverQuota, leaseRemaining, newClaim,
-  normalizeHostname, orderRoles, parseClaims, refusedByPlan, visibleTags, withClaim,
+  claimState, domainLeaseHours, editableByAdmin, grantableRoles, isAdmin, isOverQuota, leaseRemaining,
+  normalizeHostname, orderRoles, refusedByPlan, timestampMillis, visibleTags, type PendingClaim,
 } from "./hosting.ts";
 
 const hour = 3_600_000;
@@ -26,37 +26,36 @@ test("a start refused for the plan is recognized from the message or the marker"
   assert.equal(refusedByPlan(undefined, ["over-quota"]), false);
 });
 
-test("a claim holds its hostname for the lease and is verified once routed", () => {
-  const claim = newClaim("mc.example.org", "token", "castle.play.example.test", now);
-  assert.equal(claim.leaseUntil, now + domainLeaseHours * hour);
-  assert.equal(claimState(claim, ["castle.play.example.test"], now), "pending");
-  assert.equal(claimState(claim, ["castle.play.example.test"], claim.leaseUntil - 1), "pending");
-  assert.equal(claimState(claim, ["castle.play.example.test"], claim.leaseUntil), "expired");
-  assert.equal(claimState(claim, ["castle.play.example.test", "MC.example.org"], claim.leaseUntil + hour), "verified");
+function pending(overrides: Partial<PendingClaim> = {}): PendingClaim {
+  return {
+    hostname: "mc.example.org", token: "token", target: "castle.play.example.test", leaseUntil: now + domainLeaseHours * hour,
+    challenge: false, planBlocked: false, verified: false, ...overrides,
+  };
+}
+
+test("a pending claim reports its state from the control plane", () => {
+  const claim = pending();
+  assert.equal(claimState(claim, now), "pending");
+  assert.equal(claimState(claim, claim.leaseUntil - 1), "pending");
+  assert.equal(claimState(claim, claim.leaseUntil), "expired");
+  assert.equal(claimState(pending({ challenge: true }), now), "challenge");
+  assert.equal(claimState(pending({ verified: true, planBlocked: true, leaseUntil: 0 }), now), "paused");
+  // A claim recorded before leases existed has no lease and never reads as expired.
+  assert.equal(claimState(pending({ leaseUntil: 0 }), now + 1000 * hour), "pending");
+});
+
+test("protobuf timestamps convert to milliseconds", () => {
+  assert.equal(timestampMillis(undefined), 0);
+  assert.equal(timestampMillis({ seconds: 1_764_590_400n, nanos: 250_000_000 }), 1_764_590_400_250);
 });
 
 test("the remaining lease reads in whole hours, then minutes", () => {
-  const claim = newClaim("mc.example.org", "token", "target", now);
+  const claim = pending();
   assert.equal(leaseRemaining(claim, now), "72 hours");
   assert.equal(leaseRemaining(claim, now + 70.5 * hour), "1 hour");
   assert.equal(leaseRemaining(claim, claim.leaseUntil - 45 * 60_000), "45 minutes");
   assert.equal(leaseRemaining(claim, claim.leaseUntil - 60_000), "1 minute");
   assert.equal(leaseRemaining(claim, claim.leaseUntil - 1), "less than a minute");
-});
-
-test("renewing a claim replaces the earlier entry for the same hostname", () => {
-  const first = newClaim("mc.example.org", "token", "target", now);
-  const other = newClaim("play.example.org", "other", "target", now);
-  const renewed = newClaim("mc.example.org", "token", "target", now + hour);
-  assert.deepEqual(withClaim([first, other], renewed), [renewed, other]);
-});
-
-test("stored claims survive only when complete", () => {
-  const claim = newClaim("mc.example.org", "token", "target", now);
-  assert.deepEqual(parseClaims(JSON.stringify([claim, { hostname: "x" }, null, "text"])), [claim]);
-  assert.deepEqual(parseClaims("{"), []);
-  assert.deepEqual(parseClaims(JSON.stringify({ hostname: "x" })), []);
-  assert.deepEqual(parseClaims(null), []);
 });
 
 test("hostnames are compared in lower case without a trailing dot", () => {

@@ -7,12 +7,13 @@ import { ServerKind, ServerPhase, Visibility } from "./gen/nexus/v1/common_pb";
 import { MatchmakingService } from "./gen/nexus/v1/matchmaking_pb";
 import { PlayerService } from "./gen/nexus/v1/player_pb";
 import { isAdmin, networkRoles, orderRoles, overQuotaTag } from "./hosting";
-import { ServerSchema, ServerService, type Server } from "./gen/nexus/v1/server_pb";
+import { PendingDomainSchema, ServerSchema, ServerService, type Server } from "./gen/nexus/v1/server_pb";
 import { TemplateService } from "./gen/nexus/v1/template_pb";
 
 const player = { uuid: "b9da4a27-e79e-45ef-a94c-7024e06503e9", name: "CedarFox" };
 const other = "09313922-968e-4c0e-bf06-ea66502de851";
 const quotas: Record<string, number> = { free: 1, plus: 3, pro: 10 };
+const domainQuotas: Record<string, number> = { free: 0, plus: 3, pro: 10 };
 const playerSessionKey = "nexus:demo-session";
 const inMemory = new Map<string, string>();
 
@@ -54,9 +55,36 @@ function save() {
   write("nexus:demo-servers", JSON.stringify(catalog.map((server) => toJson(ServerSchema, server))));
 }
 
+function isCustom(server: Server, host: string) {
+  return host !== `${server.slug}.${playDomain}`;
+}
+
+/** Reserved custom domains across the player's servers, routed or not, as the plan counts them. */
+function customDomains() {
+  return catalog.filter((server) => server.ownerUuid === player.uuid)
+    .reduce((total, server) => total + server.hostnames.filter((host) => isCustom(server, host)).length + server.pendingDomains.length, 0);
+}
+
 // Mirrors the control plane's plan reconciliation: the oldest servers keep the plan's slots, the rest
-// are hibernated and tagged over-quota. Nothing is deleted, and an upgrade or a freed slot clears the tag.
+// are hibernated and tagged over-quota. Verified domains beyond the plan stop routing and are listed as
+// plan-paused pending domains. Nothing is deleted, and an upgrade or a freed slot clears the marks.
 function reconcile() {
+  let domainSlots = domainQuotas[plan] ?? 0;
+  for (const server of catalog) {
+    if (server.ownerUuid !== player.uuid) continue;
+    const verified = [
+      ...server.hostnames.filter((host) => isCustom(server, host)),
+      ...server.pendingDomains.filter((domain) => domain.verified).map((domain) => domain.hostname),
+    ];
+    server.hostnames = server.hostnames.filter((host) => !isCustom(server, host));
+    server.pendingDomains = server.pendingDomains.filter((domain) => !domain.verified);
+    for (const host of verified) {
+      if (domainSlots-- > 0) server.hostnames.push(host);
+      else server.pendingDomains.push(create(PendingDomainSchema, {
+        hostname: host, verificationToken: dns.get(host) ?? "", cnameTarget: `${server.slug}.${playDomain}`, verified: true, planBlocked: true,
+      }));
+    }
+  }
   let slots = quotas[plan] ?? 1;
   for (const server of catalog) {
     if (server.ownerUuid !== player.uuid || server.phase === ServerPhase.TERMINATED) continue;
@@ -259,20 +287,34 @@ export const mockTransport = createRouterTransport((router) => {
     addCustomDomain: ({ id, hostname }) => {
       const server = owned(id);
       if (plan === "free") throw new ConnectError("This feature requires Plus or Pro.", Code.PermissionDenied);
-      const token = dns.get(hostname) || `demo-${crypto.randomUUID().slice(0, 8)}`;
-      dns.set(hostname, token);
+      if (server.hostnames.includes(hostname) || server.pendingDomains.some((domain) => domain.hostname === hostname && domain.verified)) {
+        return { cnameTarget: server.hostnames[0], verificationToken: dns.get(hostname) ?? "" };
+      }
+      let claim = server.pendingDomains.find((domain) => domain.hostname === hostname);
+      if (!claim) {
+        if (customDomains() >= (domainQuotas[plan] ?? 0)) throw new ConnectError("plan custom domain limit reached", Code.ResourceExhausted);
+        claim = create(PendingDomainSchema, {
+          hostname, verificationToken: `demo-${crypto.randomUUID().slice(0, 8)}`, cnameTarget: server.hostnames[0],
+          // Names under taken.* are held by another server, so the claim is a challenge.
+          challenge: hostname.startsWith("taken."),
+        });
+        server.pendingDomains.push(claim);
+        dns.set(hostname, claim.verificationToken);
+      }
+      claim.leaseExpiresAt = timestampFromDate(new Date(Date.now() + 72 * 3_600_000));
+      save();
       // The demo "finds" the DNS records after a short while. Names under pending.* stay unverified,
       // which shows the lease and the renewal.
-      if (!hostname.startsWith("pending.") && !server.hostnames.includes(hostname)) {
+      if (!hostname.startsWith("pending.")) {
         setTimeout(() => {
           const current = catalog.find((item) => item.id === id);
-          if (current && !current.hostnames.includes(hostname)) {
-            current.hostnames.push(hostname);
-            save();
-          }
+          if (!current || !current.pendingDomains.some((domain) => domain.hostname === hostname)) return;
+          current.pendingDomains = current.pendingDomains.filter((domain) => domain.hostname !== hostname);
+          current.hostnames.push(hostname);
+          reconcile();
         }, 20_000);
       }
-      return { cnameTarget: server.hostnames[0], verificationToken: token };
+      return { cnameTarget: claim.cnameTarget, verificationToken: claim.verificationToken, challenge: claim.challenge, leaseExpiresAt: claim.leaseExpiresAt };
     },
   });
   router.service(TemplateService, { listTemplates: () => { signedIn(); return { templates }; } });

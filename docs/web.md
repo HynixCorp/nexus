@@ -14,7 +14,7 @@ pnpm dev
 
 Open `http://localhost:5173`. The development server uses a seeded Connect transport. Sign in with demo code `NEXUS7` or the simulated Microsoft button. The demo saves changes in browser storage, so use a fresh browser profile to start over. Demo checkouts update the local demo plan and make zero Stripe requests.
 
-The seeded player owns four worlds on a Plus plan, so the newest one starts out paused. Choosing Pro on the plans page resumes it. A custom domain is "verified" after about 20 seconds, and a hostname that starts with `pending.` stays unverified to show the lease. The seeded player is an administrator and sees the Staff page.
+The seeded player owns four worlds on a Plus plan, so the newest one starts out paused. Choosing Pro on the plans page resumes it. A custom domain is "verified" after about 20 seconds, a hostname that starts with `pending.` stays unverified to show the lease, and one that starts with `taken.` is filed as a challenge. Verified domains beyond the plan's limit (Plus: 3) show as paused. The seeded player is an administrator and sees the Staff page.
 
 For a real API, first mount the Go packages as described below, then use the Vite proxy:
 
@@ -53,9 +53,9 @@ Set `NEXUS_WEB_ORIGIN=http://localhost:5173` on the API. The browser always send
 ## Paused servers and custom domains
 
 - A server tagged `over-quota` shows a **Paused** badge in place of its phase, on My servers and on its settings page, with "Paused: over your plan's limit — upgrade or free a slot" and a link to the plans page. The start button stays, labelled **Try to resume**, because an upgrade or a freed slot clears the pause on the next start. A `failed_precondition` reply for the plan shows the same explanation ([plan changes](controlplane.md#plan-changes)).
-- The public directory renders the badge for any server that carries the tag. The browser's public projection currently leaves `tags` out, so other players' paused worlds appear as sleeping until `webauth` includes the tag.
-- Server settings list the Nexus address and each verified custom domain. **Get DNS records** calls `AddCustomDomain` and adds a pending claim with its TXT and CNAME records, the time left on the 72-hour lease and a **Renew lease** button. A claim moves to the verified list once the server reports the hostname. An expired claim is marked and can be renewed.
-- The API lists a hostname only once it is verified and routed, and its reply does not say whether a claim is a challenge. The page therefore keeps pending claims in the browser's local storage, per server, and states the challenge rule under **How custom domains are claimed** ([leases](controlplane.md#custom-domain-leases)).
+- The public directory renders the badge for any server that carries the tag. The browser's public projection keeps the `over-quota` tag and drops every other tag.
+- Server settings list the Nexus address and each verified custom domain, then every reserved hostname that does not route yet from `Server.pending_domains`: claims waiting for DNS, challenges against a hostname another server holds, and verified domains paused by the plan. Waiting claims and challenges show their TXT and CNAME records, the time left on the 72-hour lease and a **Renew lease** button. **Get DNS records** calls `AddCustomDomain` and reports the lease and the `challenge` flag from its reply. The page keeps no claims in browser storage, so every device shows the same state.
+- `pending_domains` reaches the browser only for the server's owner and its delegated admins. Public listings omit it and keep only the `over-quota` tag. The challenge rule and the plan rule are under **How custom domains are claimed** ([leases](controlplane.md#custom-domain-leases)).
 - Members are managed on the same page with the player's session. On a persistent world the owner can also promote a member to admin or remove the grant.
 
 ## Staff administration
