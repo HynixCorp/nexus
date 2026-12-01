@@ -20,7 +20,11 @@ type Store interface {
 	WithAccount(context.Context, string, func(Account) error) error
 }
 
-// PlanWriter applies a provider-verified plan to the control plane in the same transaction.
+// PlanWriter applies a provider-verified plan to the control plane in the same
+// transaction. The control plane's writer also reconciles what the plan covers:
+// after a downgrade it pauses the servers and custom domains beyond the new
+// limits, without deleting any, so the entitlement and its enforcement commit
+// together with the customer binding.
 type PlanWriter func(ctx context.Context, tx pgx.Tx, playerID, plan string) error
 
 // PostgresStore persists Stripe customer bindings in the control-plane database.

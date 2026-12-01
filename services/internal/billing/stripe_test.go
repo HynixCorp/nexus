@@ -19,6 +19,12 @@ const testSecret = "whsec_test"
 const subscription = `{"id":"sub_nexus","customer":"cus_nexus","status":"active",
 	"metadata":{"nexus_player":"` + testPlayer + `"},"items":{"data":[{"price":{"id":"price_pro"}}]}}`
 
+var (
+	lowerSubscription   = strings.Replace(subscription, "price_pro", "price_plus", 1)
+	pausedSubscription  = strings.Replace(subscription, `"status":"active"`, `"status":"paused"`, 1)
+	pastDueSubscription = strings.Replace(subscription, `"status":"active"`, `"status":"past_due"`, 1)
+)
+
 type testStore struct {
 	mu             sync.Mutex
 	customer, plan string
@@ -157,6 +163,9 @@ func TestWebhook(t *testing.T) {
 		{name: "apply latest confirmed plan", event: "checkout.session.completed", current: subscription, expectedPlan: "pro", status: 204},
 		{name: "stale deleted event keeps current subscription", event: "customer.subscription.deleted", current: subscription, expectedPlan: "pro", status: 204},
 		{name: "canceled subscription falls back to free", event: "customer.subscription.deleted", expectedPlan: "free", status: 204},
+		{name: "downgrade to the lower price", event: "customer.subscription.updated", current: lowerSubscription, expectedPlan: "plus", status: 204},
+		{name: "paused subscription falls back to free", event: "customer.subscription.paused", current: pausedSubscription, expectedPlan: "free", status: 204},
+		{name: "past due subscription falls back to free", event: "customer.subscription.updated", current: pastDueSubscription, expectedPlan: "free", status: 204},
 		{name: "bad signature", event: "customer.subscription.updated", badSignature: true, status: 400},
 		{name: "signature too old", event: "customer.subscription.updated", stale: true, status: 400},
 		{name: "live event on test endpoint", event: "customer.subscription.updated", live: true, status: 400},

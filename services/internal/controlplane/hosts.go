@@ -178,6 +178,15 @@ func (s *Service) ResolveHost(ctx context.Context, req *connect.Request[v1.Resol
 	}
 	now := s.now()
 	source := wakeSource(record, player, msg.IsLogin, msg.IsPing, now, s.config.PingCooldown)
+	if record.OverQuota && source != "" && source != "login" {
+		// Pings and guest logins trust the recorded pause, so that anonymous
+		// traffic cannot force a write per request. An owner's or member's
+		// login always rechecks the plan below.
+		if source == "guest-login" {
+			return connect.NewResponse(&v1.ResolveHostResponse{DenyReason: pausedDeny}), nil
+		}
+		source = ""
+	}
 	if source != "" {
 		staged, paused := false, false
 		err := s.store.Write(ctx, func(tx transaction) error {

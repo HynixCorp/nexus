@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
 	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	"github.com/InfinityZ25/nexus/services/internal/billing"
 	"github.com/InfinityZ25/nexus/services/internal/platform"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -59,9 +60,18 @@ func stores(t *testing.T, run func(t *testing.T, store Store)) {
 	})
 }
 
+// setPlan changes a player's plan the way the billing webhook does. On
+// PostgreSQL it goes through the billing store and the service's plan writer.
 func setPlan(t *testing.T, s *Service, player, plan string) {
 	t.Helper()
-	must(t, s.store.Write(t.Context(), func(tx transaction) error { return s.applyPlan(tx, player, plan) }))
+	database, ok := s.store.(*postgresStore)
+	if !ok {
+		must(t, s.store.Write(t.Context(), func(tx transaction) error { return s.applyPlan(tx, player, plan) }))
+		return
+	}
+	accounts, err := billing.NewPostgresStore(t.Context(), database.pool, s.WriteBillingPlan)
+	must(t, err)
+	must(t, accounts.WithAccount(t.Context(), player, func(account billing.Account) error { return account.SetPlan(plan) }))
 }
 
 func ownedServers(t *testing.T, s *Service, owner string) map[string]*v1.Server {
