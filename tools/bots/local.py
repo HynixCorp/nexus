@@ -17,6 +17,7 @@ import sys
 import time
 import urllib.request
 import uuid
+import zlib
 from zipfile import BadZipFile, ZipFile
 
 MODULE = Path(__file__).resolve().parent
@@ -110,11 +111,22 @@ def plugin(src, dest, fixture):
                     raise BadZipFile(f"Invalid CRC for {damaged} in {jar}")
             fixture["plugins"][jar.name] = hashlib.sha256(staged.read_bytes()).hexdigest()
             return
-        except (FileNotFoundError, BadZipFile):
+        except (FileNotFoundError, EOFError, BadZipFile, zlib.error):
             if attempt == 5:
                 raise
+            if attempt == 3 and not fixture["prebuilt"]:
+                task = ":" + src.replace("/", ":") + ":shadowJar"
+                subprocess.run([ROOT / "gradlew", "--console=plain", task, "--rerun"], cwd=ROOT, check=True)
             time.sleep(2)
 
+
+
+def verify_plugin_lifecycle(paper_log):
+    lines = paper_log.read_text(errors="replace").splitlines()
+    for i, line in enumerate(lines):
+        if "Error occurred while disabling Nexus" in line or "Error occurred while enabling Nexus" in line:
+            detail = lines[i + 1] if i + 1 < len(lines) else ""
+            raise RuntimeError(f"{line.split('ERROR]: ')[-1]} — {detail}")
 
 
 def run(name, count, reports, built_plugins, fixture):
@@ -225,6 +237,19 @@ def run(name, count, reports, built_plugins, fixture):
                                     "millis": round((time.monotonic() - started) * 1000), "evidence": expected})
             report.write_text(json.dumps(result, indent=2))
             print(f"PASS {expected} · Paper exited with status 0")
+    result = json.loads(report.read_text())
+    lifecycle = {"action": "Paper plugin lifecycle log check", "millis": 0, "status": "PASS",
+                 "evidence": "No plugin lifecycle errors"}
+    try:
+        verify_plugin_lifecycle(paper_log)
+    except RuntimeError as error:
+        lifecycle.update(status="FAIL", evidence=str(error))
+        result["status"] = "FAIL"
+        raise
+    finally:
+        result["tests"].append(lifecycle)
+        report.write_text(json.dumps(result, indent=2))
+        print(f"{lifecycle['status']} {lifecycle['action']} · {lifecycle['evidence']}")
 
 
 if __name__ == "__main__":

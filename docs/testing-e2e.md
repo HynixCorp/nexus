@@ -26,7 +26,7 @@ To drive an already-running offline server, set `online-mode=false` and `enforce
 ./gradlew :tools:bots:run --args="scenario fightclub --host 127.0.0.1 --port 25565 --bots 8"
 ```
 
-The CLI accepts 1–12 clients. Add the bot names to the server whitelist. The local fixture preloads the requested bots’ offline UUIDs. Set the game's start threshold, capacity and countdown to admit the intended roster. Built-in game scenarios expect a solo match and automatic standalone shutdown. The fixture sets short timers through `NEXUS_SETTINGS` and explicitly sets `uhc.auto-start=true` for the standalone UHC server. For UHC, Meetup, Hunger Games and SkyWars, once the witness sees the combat phase, the local fixture teleports the other bots beside the first one time. This makes dispersed starts reproducible without requiring the bots to navigate terrain or bridge islands. FightClub clients approach each other inside their ring. The direct CLI has no access to the server console and performs no fixture placement. Melee damage, elimination, winner selection and recycle use the actual game rules. The clients do not implement full Minecraft physics or survival AI.
+The CLI accepts 1–12 clients. Add the bot names to the server whitelist. The local fixture preloads the requested bots’ offline UUIDs. Set the game's start threshold, capacity and countdown to admit the intended roster. Built-in game scenarios expect a solo match and automatic standalone shutdown. The fixture sets short timers through `NEXUS_SETTINGS` and explicitly sets `uhc.auto-start=true` for the standalone UHC server. For UHC, Meetup, Hunger Games and SkyWars, the fixture waits for the first bot to observe combat opening, then uses the server console to teleport each opponent beside it once. This makes dispersed starts reproducible without requiring the bots to navigate terrain or bridge islands. FightClub clients approach each other inside their ring. The direct CLI has no access to the server console and performs no fixture placement. Melee damage, elimination, winner selection and recycle use the actual game rules. The clients do not implement full Minecraft physics or survival AI.
 
 ## Protocol selection
 
@@ -58,3 +58,36 @@ The local fixture saves `report.json`, `client.log`, `paper.log` and optional `v
 Two offline clients used Java 25 on macOS. Paper identified itself as `26.3-273-main@f9a9898`. Both clients completed configuration and entered play. In the lobby, the first bot received the `NEXUS / LOBBY` sidebar, used a hotbar item, received a synchronized inventory, clicked slot 20 and observed `NEXUS / Choose a mode`. The server browser opened as `NEXUS / Community servers`.
 
 Three setup failures were reproduced during harness development. A new Paper instance defaulted to `white-list=true` and returned `You are not whitelisted on this server!`. The fixture now lists both offline UUIDs. Simultaneous loopback logins to Velocity returned `You are logging in too fast, try again later.`. The proxy script now spaces the two logins. Sending redundant movement after teleport acknowledgements without regular client tick-end packets produced `Invalid move player packet received`. The clients now acknowledge the teleport with the required coordinates and coalesce movement at client tick boundaries.
+
+| Scenario | Local result | Client or server evidence |
+| --- | --- | --- |
+| FightClub, two clients | Passed | Title and boss bar `Starting in 5s`, title `Champion · NexusBot02`, 15 melee hits, clean exit |
+| FightClub, eight clients | Passed | `8 acknowledged spawns`, `Champion · NexusBot01`, 105 melee hits, `Standalone match result for fightclub (8 players)`, clean exit |
+| Meetup | Passed | `Match starts in 5`, `Fight!`, `[Game] Victory for NexusBot02!`, 14 melee hits, clean exit |
+| Hunger Games | Passed | `The match starts in 5s.`, `Grace has ended. PvP is enabled.`, `[Game] Victory for NexusBot02!`, 51 melee hits, clean exit |
+| SkyWars | Passed | Countdown title `5`, `The cages are open!`, `[SkyWars] Victory for NexusBot02!`, 13 melee hits, clean exit |
+| Velocity → lobby | Passed | Both offline players spawned through modern forwarding. NexusProxy returned `Usage: /join <slug-or-host>` and NexusCore returned `[Nexus] local-dev (local-dev, lobby, dev) · Standalone`. |
+| UHC | Failed during plugin disable | `[Nexus] Winner: NexusBot01`, 39 melee hits, a two-player result and process exit 0. Paper logged the exception below during shutdown. |
+| Lobby | Passed | Two spawns, offline chat echo, lobby sidebar, game selector, slot-20 mode selection and server browser. |
+
+Eight-player FightClub produced spawn-time movement corrections for some clients, for example `NexusBot03 moved too quickly! 35.5,69.0,-32.5`. All eight players remained admitted and the match completed. Reproduce with `python3 tools/bots/local.py fightclub --bots 8` and inspect `paper.log`.
+
+### UHC shutdown defect
+
+Run `python3 tools/bots/local.py uhc` with a fresh standalone Paper instance. The fixture enables automatic start, admits two players, opens PvP, and keeps both clients connected until the game recycles. In the observed run, both clients received the result and disconnected during shutdown. NexusUHC then attempted a player visibility update using the disabled plugin. The UHC shadow jar SHA-256 was `d65b82512ffc6c74a738de5581f12fe0e60b93df54ee2f21627c80dc842ed9cd`.
+
+```text
+[NexusCore] Standalone match result for uhc (2 players)
+Stopping server
+Error occurred while disabling NexusUHC v0.1.0-SNAPSHOT
+java.lang.IllegalArgumentException: Plugin (NexusUHC) cannot be disabled
+  CraftPlayer.hideEntity(CraftPlayer.java:1843)
+  Player.hidePlayer(Player.java:2117)
+  DefaultSpectatorService.sync(DefaultSpectatorService.java:44)
+  DefaultSpectatorService.syncViewer(DefaultSpectatorService.java:37)
+  DefaultSpectatorService.remove(DefaultSpectatorService.java:31)
+  UhcMatch.close(UhcMatch.java:837)
+  UhcPlugin.onDisable(UhcPlugin.java:53)
+```
+
+The final fixture checks the Paper log for Nexus plugin enable and disable exceptions, including when the JVM exits successfully. Applying that check to the retained logs failed UHC and passed the other four games.
