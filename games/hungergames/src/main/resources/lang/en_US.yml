@@ -1,6 +1,9 @@
 hg:
   title: '<gold><bold>Hunger Games'
   preparing: '<gray>Generating the arena…'
+  await-host: '<yellow>Waiting for the host'
+  minimum: '<gray>Required <white><value>'
+  credit: '<gray>Sponsor points <gold><value>'
   phase:
     waiting: '<yellow>Waiting for tributes'
     countdown: '<yellow>Lobby countdown'
@@ -17,6 +20,7 @@ hg:
   countdown: '<gold>The match starts in <time>s.'
   cancelled: '<yellow>Countdown cancelled. Returning to the waiting lobby.'
   pedestals: '<gold>Hold your pedestal! The horn sounds in <time>s.'
+  pedestals-explode: '<red>Stay on your pedestal for <time>s! Leaving early eliminates you.'
   grace: '<green>Go! Loot the island. PvP opens in <time>s.'
   hunt: '<red>Grace has ended. PvP is enabled.'
   seconds: '<gold><time>s'

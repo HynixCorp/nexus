@@ -5,6 +5,7 @@ import java.util.concurrent.CompletableFuture;
 import org.bukkit.*;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.WorldInfo;
+import org.bukkit.plugin.Plugin;
 
 /** Generates one circular island and warms intersecting chunks in bounded asynchronous batches. */
 final class Arena extends ChunkGenerator {
@@ -12,11 +13,14 @@ final class Arena extends ChunkGenerator {
     private final int batch;
     private final Queue<ArenaPlan.Point> pending = new ArrayDeque<>();
     private final List<CompletableFuture<Chunk>> loading = new ArrayList<>();
+    private final Set<ArenaPlan.Point> arrivalChunks = new HashSet<>();
     World world;
 
     Arena(Rules rules) {
         plan = new ArenaPlan(rules);
         batch = rules.batch();
+        arrivalChunks.add(new ArenaPlan.Point(0, 0));
+        for (var p : plan.seats) arrivalChunks.add(new ArenaPlan.Point(p.x() >> 4, p.z() >> 4));
         int n = Math.ceilDiv(plan.radius, 16);
         for (int x = -n; x <= n; x++) for (int z = -n; z <= n; z++) {
             if (Math.hypot(x * 16 + 8, z * 16 + 8) <= plan.radius + 12) pending.add(new ArenaPlan.Point(x, z));
@@ -26,7 +30,6 @@ final class Arena extends ChunkGenerator {
     void open(long seed) {
         world = Objects.requireNonNull(new WorldCreator("hg-" + UUID.randomUUID()).seed(seed)
             .generator(this).generateStructures(false).createWorld());
-        world.setAutoSave(false);
         world.setGameRule(GameRules.SPAWN_MOBS, false);
         world.setGameRule(GameRules.ADVANCE_WEATHER, false);
         world.setGameRule(GameRules.IMMEDIATE_RESPAWN, true);
@@ -37,10 +40,15 @@ final class Arena extends ChunkGenerator {
         world.getWorldBorder().setSize(plan.radius * 2.0);
     }
 
-    boolean warm() {
+    Location gallery() {
+        return new Location(world, 0.5, ArenaPlan.GALLERY + 1, 0.5);
+    }
+
+    boolean warm(Plugin owner) {
         loading.removeIf(future -> {
             if (!future.isDone()) return false;
-            future.join(); // Already complete. Propagate generation failures.
+            Chunk chunk = future.join(); // Already complete. Propagate generation failures.
+            if (arrivalChunks.contains(new ArenaPlan.Point(chunk.getX(), chunk.getZ()))) chunk.addPluginChunkTicket(owner);
             return true;
         });
         while (loading.size() < batch && !pending.isEmpty()) {

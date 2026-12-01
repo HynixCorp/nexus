@@ -1,6 +1,8 @@
 package us.jcedeno.nexus.hungergames;
 
 import java.util.*;
+import io.papermc.paper.registry.RegistryAccess;
+import io.papermc.paper.registry.RegistryKey;
 import org.bukkit.*;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.enchantments.Enchantment;
@@ -20,8 +22,10 @@ final class LootCatalog {
             List<LootRoll.Entry<Item>> entries = new ArrayList<>();
             for (var row : yaml.getMapList(key + ".items")) {
                 Material mat = material(row);
-                var enchant = row.containsKey("enchant") ? Objects.requireNonNull(Registry.ENCHANTMENT.get(
+                var enchant = row.containsKey("enchant") ? Objects.requireNonNull(RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT).get(
                     NamespacedKey.minecraft((String) row.get("enchant"))), "Unknown enchantment") : null;
+                if (enchant != null && !enchant.canEnchantItem(ItemStack.of(mat)))
+                    throw new IllegalArgumentException("Incompatible enchantment on " + mat);
                 var amounts = range(row.get("amount"), 1, mat.getMaxStackSize(), 1);
                 var levels = range(row.get("levels"), 0, enchant == null ? 0 : enchant.getMaxLevel(), 0);
                 entries.add(new LootRoll.Entry<>(new Item(mat, enchant), (int)row.get("weight"),

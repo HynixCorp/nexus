@@ -3,14 +3,17 @@ package us.jcedeno.nexus.hungergames;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import java.time.Duration;
 import java.util.*;
+import java.util.logging.Level;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.*;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CompassMeta;
+import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.game.GameSession;
 import us.jcedeno.nexus.game.participant.Participant;
@@ -29,7 +32,7 @@ final class Match {
         String id() { return name().toLowerCase(Locale.ROOT); }
     }
 
-    final HungerGamesPlugin plugin;
+    final JavaPlugin plugin;
     final GameSession session;
     final NexusApi api;
     final Rules rules;
@@ -41,19 +44,21 @@ final class Match {
     final Map<UUID, Integer> seats = new HashMap<>();
     private final Set<UUID> relocate = new HashSet<>();
     private final Set<UUID> equipped = new HashSet<>();
-    final Location lobby;
+    private Location lobby;
     Stage stage;
     boolean ready;
     boolean feastOpen;
     int lootGeneration;
 
-    Match(HungerGamesPlugin plugin, GameSession session, NexusApi api, Rules rules, LootCatalog loot) {
+    Match(JavaPlugin plugin, GameSession session, NexusApi api, Rules rules, LootCatalog loot) {
         this.plugin = plugin;
         this.session = session;
         this.api = api;
         this.rules = rules;
         this.loot = loot;
         if (!Set.of("solo", "duos").contains(session.mode())) throw new IllegalArgumentException("Expected game.mode solo or duos");
+        if (rules.minimum() <= session.teams().teamSize())
+            throw new IllegalArgumentException("min-players must allow at least two competing teams");
         arena = new Arena(rules);
         clock = new MatchClock(rules.refill());
         lobby = Bukkit.getWorlds().getFirst().getSpawnLocation();
@@ -90,7 +95,9 @@ final class Match {
                     relocate.add(p.uuid());
                     p.player().ifPresent(this::admit);
                 }
-                announce("pedestals", tag("time", rules.freeze()));
+                for (Player p : Bukkit.getOnlinePlayers())
+                    if (session.spectators().isSpectator(p)) p.teleport(arena.gallery());
+                announce(rules.explosive() ? "pedestals-explode" : "pedestals", tag("time", rules.freeze()));
             }
             case GRACE -> announce("grace", tag("time", rules.grace()));
             case HUNT -> announce("hunt");
@@ -135,7 +142,10 @@ final class Match {
     }
 
     private void toSeat(Player p) {
-        if (p.teleport(arena.seat(seats.get(p.getUniqueId())))) {
+        var destination = arena.seat(seats.get(p.getUniqueId()));
+        if (stage == Stage.DEATHMATCH && !arena.world.getWorldBorder().isInside(destination))
+            destination = arena.world.getSpawnLocation();
+        if (p.teleport(destination)) {
             relocate.remove(p.getUniqueId());
             p.setFallDistance(0);
         }
@@ -150,8 +160,23 @@ final class Match {
 
     private void tick(long ticks) {
         if (stage == Stage.WAITING && !ready) {
-            if (arena.world == null) arena.open(rules.seed());
-            ready = arena.warm();
+            try {
+                if (arena.world == null) arena.open(rules.seed());
+                ready = arena.warm(plugin);
+            } catch (RuntimeException failed) {
+                plugin.getLogger().log(Level.SEVERE, "Cannot prepare Hunger Games arena. Recycling instance.", failed);
+                session.transition(new Phase() {
+                    public String id() { return "ending"; }
+                    public GameState gameState() { return GameState.GAME_STATE_ENDING; }
+                });
+                session.recycle(Duration.ZERO);
+                return;
+            }
+            if (ready) {
+                plugin.getLogger().info("Hunger Games arena ready");
+                lobby = arena.gallery();
+                Bukkit.getOnlinePlayers().forEach(p -> p.teleport(lobby));
+            }
         }
         if (ticks % 20 != 0) return;
         int seconds = Math.toIntExact(ticks / 20);
@@ -236,8 +261,9 @@ final class Match {
     private void track(Player viewer) {
         // Only a held compass is visible. Avoid scanning every inventory and creating item meta each tick.
         var inv = viewer.getInventory();
-        for (ItemStack item : List.of(inv.getItemInMainHand(), inv.getItemInOffHand())) {
-            if (item.getType() != Material.COMPASS) continue;
+        for (var hand : List.of(EquipmentSlot.HAND, EquipmentSlot.OFF_HAND)) {
+            var item = inv.getItem(hand);
+            if (item == null || item.getType() != Material.COMPASS) continue;
             var team = session.teams().teamOf(viewer.getUniqueId());
             var nearest = session.alive().stream().filter(p -> !p.uuid().equals(viewer.getUniqueId()) &&
                     team.map(t -> !t.members().contains(p.uuid())).orElse(true))
@@ -247,6 +273,7 @@ final class Match {
                 meta.setLodestoneTracked(false);
                 meta.setLodestone(nearest.map(Player::getLocation).orElse(null));
             });
+            inv.setItem(hand, item);
         }
     }
 
@@ -287,7 +314,13 @@ final class Match {
             var lines = new ArrayList<Component>();
             lines.add(text(viewer, "phase." + state));
             if (left >= 0) lines.add(text(viewer, "time", tag("value", format(left))));
-            if (stage == Stage.WAITING && !ready) lines.add(text(viewer, "preparing"));
+            if (stage == Stage.WAITING) {
+                if (!ready) lines.add(text(viewer, "preparing"));
+                else if (custom()) lines.add(text(viewer, "await-host"));
+                lines.add(text(viewer, "minimum", tag("value", rules.minimum())));
+            }
+            if (playing() && session.spectators().isSpectator(viewer))
+                lines.add(text(viewer, "credit", tag("value", sponsors.balance(viewer))));
             lines.add(text(viewer, "alive", tag("value", session.alive().size())));
             lines.add(text(viewer, "kills", tag("value", kills)));
             if (playing() && stage != Stage.DEATHMATCH) lines.add(text(viewer, "next-refill", tag("value", format(clock.untilRefill()))));

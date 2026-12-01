@@ -19,6 +19,8 @@ final class Sponsors {
         return p.isOnline() && match.playing() && match.session.spectators().isSpectator(p);
     }
 
+    int balance(Player p) { return account(p).balance(); }
+
     void watch(Player p) {
         if (eligible(p)) account(p).watch(match.rules.earnInterval(), match.rules.earnPoints(), match.rules.pointCap());
     }

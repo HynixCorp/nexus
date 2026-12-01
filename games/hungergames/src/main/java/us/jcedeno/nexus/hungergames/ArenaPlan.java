@@ -15,6 +15,7 @@ final class ArenaPlan {
     enum Tier { OUTER, CENTER, FEAST }
 
     static final int FLOOR = 68;
+    static final int GALLERY = FLOOR + 26;
     final List<Point> seats;
     final Point feast;
     final int radius;
@@ -46,6 +47,11 @@ final class ArenaPlan {
             tree(p, random.nextInt(4, 7));
         }
         houses.forEach(this::house);
+        for (int x = -5; x <= 5; x++) for (int z = -5; z <= 5; z++) {
+            int edge = Math.max(Math.abs(x), Math.abs(z));
+            put(x, GALLERY, z, edge == 5 ? Material.SMOOTH_STONE : Material.GLASS);
+            if (edge == 5) put(x, GALLERY + 1, z, Material.OAK_FENCE);
+        }
         for (Point p : seats) put(p.x, FLOOR + 1, p.z, Material.CHISELED_STONE_BRICKS);
         for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
             int edge = Math.max(Math.abs(x), Math.abs(z));
