@@ -50,3 +50,5 @@ Each kit defines starter inventory slots, armour, numbered reward bundles and fi
 2. Finish one duel early. The survivor should keep their kit, receive the first upgrade bundle and be able to use the anvil while the other pair fights.
 3. Join a fifth client during the match. It should enter spectator mode. Disconnect one of the remaining fighters and verify that their opponent advances while their returning session spectates.
 4. Allow the final to enter sudden death. The next legal damaging hit should decide it. A final with no further hits should resolve at the deadline and recycle after the result.
+
+The simulated match test builds the rings, advances the lobby countdown, resolves a final duel, and checks the winner report and recycle request. The shared game framework supplies ring building and tournament pairing.

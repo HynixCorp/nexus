@@ -14,7 +14,7 @@ Eliminated players and late arrivals can use `/meetup spectate` to teleport to a
 
 ## Modes and hosting
 
-Set `game.mode` to `solo`, `duos`, `teams-4`, or `teams`. Duos and `teams-4` support the shared `/team` commands. The game fills open team slots and splits the roster when it would otherwise start with a single side. Use `teams-4` for fleet configuration when other platform components need the shared team roster. The literal `teams` alias has the same gameplay and is reported as `teams`.
+Set `game.mode` to `solo`, `duos`, `teams-4`, or `teams`. All team modes support the shared `/team` commands. The game fills open slots and splits the roster when it would otherwise start with a single side. The `teams` alias uses four-player teams and is still reported as `teams`.
 
 On `CUSTOM_GAME` servers, the player whose UUID matches the server owner can use `/meetup host` to cycle the starting radius and countdown, toggle rerolls, choose a scenario or player voting, and start. `/meetup start` also starts the host countdown. Host controls lock once the countdown starts. Force start requires two online entrants and can bypass the configured automatic-start minimum.
 
@@ -48,3 +48,5 @@ NEXUS_GAME_TYPE=meetup ./gradlew :games:meetup:runServer
 ```
 
 The build runs tests for kit weighting and budget, ballot behavior, border timing, winner detection, and spawn placement. The dev server includes NexusCore. Connect with at least two Minecraft 26.3 clients. To exercise custom hosting in the dev server, set `NEXUS_SERVER_KIND=CUSTOM_GAME` and `NEXUS_OWNER_UUID` to the host player's UUID. Standalone mode stops the dev server when the match finishes.
+
+The simulated match tests exercise scatter, elimination, winner reporting and instance recycle for both team setting values. The shared framework supplies spawn placement, kit budgeting, voting and border timing.

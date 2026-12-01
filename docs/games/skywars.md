@@ -38,3 +38,5 @@ Set server overrides through `NEXUS_SETTINGS`. The plugin saves `config.yml`, `l
 Each loot mode has `spawn`, `side`, and `center` tiers in `loot.yml`. Guaranteed entries appear every time. Weighted pool entries are sampled without replacement. Stack sizes, roll counts, and enchantment levels accept inclusive ranges such as `2..4`.
 
 `kits.yml` defines the default kit and six alternatives. An optional `permission` on a kit gates selection and is checked again at cage release. A store or permissions plugin can grant that permission. The default kit must be available to everyone.
+
+The simulated match test starts from the lobby, opens the cages, credits a snowball-assisted void elimination, and checks the winner report and recycle request. Void kills use the shared kill-credit window and appear in the framework kill feed.

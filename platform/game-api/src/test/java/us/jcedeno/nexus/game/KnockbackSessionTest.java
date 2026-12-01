@@ -20,7 +20,7 @@ class KnockbackSessionTest {
     private MatchDriver match;
     private FakeNexusApi core;
 
-    @Test void acceptedKnockbackParticipatesInTheKillFeedAndReportWithoutDamage() {
+    @Test void acceptedKnockbackReportsKillsAndAssistsWithoutDamage() {
         start();
         var attacker = match.join("Attacker");
         var helper = match.join("Helper");

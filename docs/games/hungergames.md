@@ -59,3 +59,5 @@ Edit `plugins/NexusHungerGames/loot.yml` to change the three weighted tables and
 ## Results
 
 The shared session credits kills, deaths and wins. The game adds `chests_opened`, `sponsors` (gifts sent) and `sponsors_received`. Players who enter only to spectate have no participant row in the shared match result. Their gifts still count for the recipient.
+
+The simulated match test exercises arena readiness, the lobby countdown, pedestal release, elimination, the winner report, and the recycle request. Arena preparation, weighted loot and refill-on-open use the shared game framework.
