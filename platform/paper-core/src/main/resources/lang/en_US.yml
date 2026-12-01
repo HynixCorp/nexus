@@ -29,6 +29,7 @@ moderation:
     sent: "<prefix><success>Report submitted.</success> <gray><id></gray>"
     failed: "<prefix><error>Could not submit your report. Try again shortly.</error>"
     cooldown: "<prefix><error>Please wait before sending another report. Staff already have your recent reports.</error>"
+    duplicate: "<prefix><error>You already reported this player for that recently. Staff have your report.</error>"
     notice: "<prefix><accent>New <category> report on <server>.</accent> <gray>/reports show <id></gray>"
     categories:
       cheating: "<accent>Cheating</accent>"

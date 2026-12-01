@@ -210,7 +210,7 @@ public final class PaperModeration implements Listener, AutoCloseable {
         var call = transport.call(SERVICE, "CreateReport", report, CreateReportResponse.parser(), false);
         Schedulers.onMain(plugin, call, (reply, failure) -> {
             if (!player.isOnline()) return;
-            if (failure != null) api.messages().send(player, "moderation.report.failed");
+            if (failure != null) api.messages().send(player, ReportFailure.of(failure).messageKey());
             else api.messages().send(player, "moderation.report.sent", unparsed("id", reply.getReport().getId()));
         });
     }
