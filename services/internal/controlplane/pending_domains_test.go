@@ -99,3 +99,52 @@ func TestPendingDomainsReportClaimState(t *testing.T) {
 		}
 	})
 }
+
+// TestUpgradeChecksABlockedClaimAtOnce checks that a claim which backed off
+// while the plan blocked it is looked up on the next verification pass after
+// an upgrade, instead of after its accumulated backoff.
+func TestUpgradeChecksABlockedClaimAtOnce(t *testing.T) {
+	t.Parallel()
+	stores(t, func(t *testing.T, store Store) {
+		s, _ := testServiceWith(t, store)
+		now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+		s.now = func() time.Time { return now }
+		dns := new(zoneDNS)
+		s.resolve = dns
+		setPlan(t, s, ownerID, "plus")
+		world := create(t, s, ownerID, "World", v1.Visibility_VISIBILITY_PUBLIC)
+		const host = "blocked.example.net"
+		reply := claim(t, s, world, host)
+		stored := func() hostnameRecord {
+			t.Helper()
+			var domain hostnameRecord
+			must(t, s.store.Read(t.Context(), func(tx transaction) error {
+				var err error
+				domain, _, err = get[hostnameRecord](tx, hostnames, host)
+				return err
+			}))
+			return domain
+		}
+
+		setPlan(t, s, ownerID, "free")
+		for pass := range 3 {
+			if pass > 0 {
+				now = stored().CheckAfter
+			}
+			must(t, s.verifyDomains(t.Context()))
+		}
+		if blocked := stored(); !blocked.PlanBlocked || blocked.Failures != 3 || !blocked.CheckAfter.After(now) {
+			t.Fatalf("blocked claim did not back off: %+v", blocked)
+		}
+
+		setPlan(t, s, ownerID, "plus")
+		if upgraded := stored(); upgraded.PlanBlocked || upgraded.Failures != 0 || !upgraded.CheckAfter.IsZero() {
+			t.Fatalf("upgrade kept the blocked claim's backoff: %+v", upgraded)
+		}
+		dns.set(host, reply.VerificationToken, reply.CnameTarget+".")
+		must(t, s.verifyDomains(t.Context()))
+		if routed := stored(); !routed.Verified {
+			t.Fatalf("the next pass after the upgrade did not verify the claim: %+v", routed)
+		}
+	})
+}

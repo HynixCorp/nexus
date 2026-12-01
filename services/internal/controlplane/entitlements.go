@@ -243,6 +243,11 @@ func (s *Service) reconcileDomains(tx transaction, owned []record[serverRecord],
 			continue
 		}
 		domain.value.PlanBlocked = blocked
+		if !blocked && !domain.value.Verified {
+			// A blocked claim backed off without a lookup. Check it on the
+			// verification worker's next pass so an upgrade routes promptly.
+			domain.value.CheckAfter, domain.value.Failures = time.Time{}, 0
+		}
 		if err := put(tx, hostnames, domain.id, domain.group, domain.value); err != nil {
 			return nil, err
 		}
