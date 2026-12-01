@@ -3,7 +3,9 @@ package us.jcedeno.nexus.fightclub;
 import com.destroystokyo.paper.event.block.AnvilDamagedEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -15,6 +17,7 @@ import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.entity.PotionSplashEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -23,6 +26,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerPickupArrowEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.persistence.PersistentDataType;
 import us.jcedeno.nexus.game.GameSession.EliminationCause;
 import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
 import us.jcedeno.nexus.proto.v1.GameState;
@@ -30,7 +34,17 @@ import us.jcedeno.nexus.proto.v1.GameState;
 /** Arena isolation. Only the two assigned opponents may hurt one another. */
 final class ClubEvents implements Listener {
     private final ClubMatch match;
-    ClubEvents(ClubMatch match) { this.match = match; }
+    private final NamespacedKey shotRound;
+
+    ClubEvents(ClubMatch match) {
+        this.match = match;
+        shotRound = new NamespacedKey(match.session.plugin(), "shot_round");
+    }
+
+    private boolean currentShot(Projectile shot) {
+        return match.bracket != null && shot.getPersistentDataContainer().getOrDefault(
+            shotRound, PersistentDataType.INTEGER, 0) == match.bracket.round();
+    }
 
     private Tournament.Bout bout(Player p) {
         return match.bracket == null ? null : match.bracket.assignment(p.getUniqueId());
@@ -48,7 +62,7 @@ final class ClubEvents implements Listener {
         var p = event.getPlayer();
         if (match.session.state() == GameState.GAME_STATE_IN_GAME && match.bracket != null) {
             match.rounds.settleFirstHits();
-            if (match.bracket.survivors().contains(p.getUniqueId())) match.rounds.disqualify(p.getUniqueId());
+            if (match.bracket.contains(p.getUniqueId())) match.rounds.disqualify(p.getUniqueId());
         }
         match.leave(p);
     }
@@ -62,6 +76,11 @@ final class ClubEvents implements Listener {
     public void damage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player target)) return;
         var source = event.getDamageSource().getCausingEntity();
+        var direct = event.getDamageSource().getDirectEntity();
+        if (direct instanceof Projectile shot && !currentShot(shot)) {
+            event.setCancelled(true);
+            return;
+        }
         if (!(source instanceof Player attacker) || match.bracket == null ||
             !match.bracket.opponents(attacker.getUniqueId(), target.getUniqueId()) || match.rounds.decided(bout(target)))
             event.setCancelled(true);
@@ -106,8 +125,24 @@ final class ClubEvents implements Listener {
     }
 
     @EventHandler(ignoreCancelled = true)
+    public void splash(PotionSplashEvent event) {
+        if (!(event.getPotion().getShooter() instanceof Player source) || bout(source) == null ||
+            !currentShot(event.getPotion()) || match.rounds.sudden()) {
+            event.setCancelled(true);
+            return;
+        }
+        for (var target : event.getAffectedEntities()) {
+            if (!source.equals(target) && !match.bracket.opponents(source.getUniqueId(), target.getUniqueId()))
+                event.setIntensity(target, 0);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
     public void launch(ProjectileLaunchEvent event) {
-        if (event.getEntity().getShooter() instanceof Player p && bout(p) == null) event.setCancelled(true);
+        var shot = event.getEntity();
+        if (!(shot.getShooter() instanceof Player p)) return;
+        if (bout(p) == null) event.setCancelled(true);
+        else shot.getPersistentDataContainer().set(shotRound, PersistentDataType.INTEGER, match.bracket.round());
     }
 
     @EventHandler public void hunger(FoodLevelChangeEvent e) {
@@ -125,6 +160,6 @@ final class ClubEvents implements Listener {
         Material block = e.getClickedBlock().getType();
         boolean anvil = block == Material.ANVIL || block == Material.CHIPPED_ANVIL || block == Material.DAMAGED_ANVIL;
         if (anvil && (bout(e.getPlayer()) != null || match.bracket == null ||
-            !match.bracket.survivors().contains(e.getPlayer().getUniqueId()))) e.setCancelled(true);
+            !match.bracket.contains(e.getPlayer().getUniqueId()))) e.setCancelled(true);
     }
 }

@@ -7,16 +7,20 @@ classic:
   items:
     0: {material: IRON_SWORD}
     1: {material: COOKED_BEEF, amount: 16}
+  final-potions: [SWIFTNESS, STRONG_LEAPING, HEALING]
   rewards:
     1:
       levels: 6
+      splash-potions: [HARMING]
       items: [BOW, ARROW 8, GOLDEN_APPLE]
       books: [sharpness 1, protection 1, power 1]
     2:
       levels: 6
+      splash-potions: [REGENERATION]
       items: [ARROW 8, GOLDEN_APPLE]
       books: [sharpness 1, protection 1, power 1]
     3:
       levels: 9
+      splash-potions: [HARMING, REGENERATION]
       items: [ARROW 8, GOLDEN_APPLE 2]
       books: [sharpness 2, protection 2, power 2]

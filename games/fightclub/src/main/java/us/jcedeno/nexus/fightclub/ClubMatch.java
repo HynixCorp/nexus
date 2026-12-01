@@ -2,6 +2,7 @@ package us.jcedeno.nexus.fightclub;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -119,6 +120,7 @@ final class ClubMatch {
             }
         }
         if (rings.ready() && (bracket == null || bracket.assignment(player.getUniqueId()) == null)) player.teleport(rings.stand(0));
+        player.sendMessage(text(player, session.spectators().isSpectator(player) ? "watch-help" : "play-help"));
         core.sidebars().show(player, viewer -> text(viewer, "title"), this::sidebar, 20);
     }
 
@@ -132,10 +134,15 @@ final class ClubMatch {
         } else {
             UUID id = viewer.getUniqueId();
             lines.add(text(viewer, "round", tag("round", bracket.round())));
-            lines.add(text(viewer, "remaining", tag("count", bracket.survivors().size())));
+            lines.add(text(viewer, "remaining", tag("count", bracket.remaining())));
             lines.add(text(viewer, "victories", tag("wins", bracket.victories(id))));
             var bout = bracket.assignment(id);
-            if (bout != null) lines.add(text(viewer, "opponent", tag("player", name(bout.opponent(id)))));
+            if (bout != null) {
+                lines.add(text(viewer, "opponent", tag("player", name(bout.opponent(id)))));
+            } else {
+                bracket.liveBouts().stream().sorted(Comparator.comparingInt(Tournament.Bout::ring)).limit(3)
+                    .forEach(b -> lines.add(text(viewer, "pair", tag("left", name(b.left())), tag("right", name(b.right())))));
+            }
         }
         return lines;
     }

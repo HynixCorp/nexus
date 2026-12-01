@@ -1,5 +1,8 @@
 fightclub:
   title: '<gold><bold>FightClub</bold></gold>'
+  play-help: '<gray>Win your duel to advance. Between rounds, combine reward books and gear at a gallery anvil.'
+  watch-help: '<gray>Spectating FightClub. Use <aqua>/spec</aqua> to follow a fighter.'
+  pair: '<white><left> <gray>vs <white><right>'
   waiting: '<gray>Waiting for fighters'
   waiting-host: '<yellow>Waiting for the host'
   starting: '<yellow>Countdown running'
@@ -16,7 +19,7 @@ fightclub:
   prepare: '<aqua>Prepare at the anvil'
   prep-clock: '<aqua>Next draw in <seconds>s'
   fight-clock: '<gold>Duel · <seconds>s'
-  sudden-clock: '<red>Sudden death · <seconds>s'
+  sudden-clock: '<red>Next damaging hit wins · <seconds>s'
   countdown: '<gold>Starting in <seconds>s'
   cancelled: '<yellow>The host cancelled the countdown.'
   unavailable: '<yellow>Start requires ready rings and <min> entrants. Cancel is available during the countdown.'

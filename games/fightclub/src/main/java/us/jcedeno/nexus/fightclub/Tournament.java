@@ -88,6 +88,8 @@ final class Tournament {
         return damage.getOrDefault(bout.right(), 0d) > damage.getOrDefault(bout.left(), 0d) ? bout.right() : bout.left();
     }
 
+    int remaining() { return contenders.size(); }
+    boolean contains(UUID id) { return contenders.contains(id); }
     Set<UUID> survivors() { return Set.copyOf(contenders); }
     Bout assignment(UUID player) { return assignments.get(player); }
     Collection<Bout> liveBouts() { return Set.copyOf(assignments.values()); }

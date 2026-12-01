@@ -1,8 +1,8 @@
 package us.jcedeno.nexus.fightclub;
 
 import java.util.HashMap;
-import java.util.Map;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import net.kyori.adventure.bossbar.BossBar;
@@ -44,7 +44,7 @@ final class RoundPhase implements Phase {
     public void onTick(long ticks) {
         settleFirstHits();
         var game = match.bracket;
-        if (game.survivors().size() <= 1) {
+        if (game.remaining() <= 1) {
             var winners = game.survivors().stream().flatMap(id -> match.session.participant(id).stream()).toList();
             if (!winners.isEmpty()) match.broadcastTitle("champion", Sound.UI_TOAST_CHALLENGE_COMPLETE, tag("player", winners.getFirst().name()));
             match.session.end(winners);
@@ -90,6 +90,7 @@ final class RoundPhase implements Phase {
         }
         p.closeInventory();
         ClubMatch.resetFighter(p);
+        if (match.bracket.remaining() == 2) match.equipment.equipFinalist(p);
         p.teleport(match.rings.corner(bout.ring(), left));
         p.sendMessage(match.text(p, "opponent", tag("player", match.name(bout.opponent(id)))));
     }
@@ -144,7 +145,7 @@ final class RoundPhase implements Phase {
             var p = Bukkit.getPlayer(winner);
             if (p != null) {
                 p.teleport(match.rings.stand(bout.ring()));
-                if (match.bracket.survivors().size() > 1) match.equipment.reward(p, match.bracket.round());
+                if (match.bracket.remaining() > 1) match.equipment.reward(p, match.bracket.round());
             }
         });
     }
