@@ -1,0 +1,168 @@
+package us.jcedeno.nexus.bots;
+
+import com.google.gson.GsonBuilder;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
+import org.geysermc.mcprotocollib.protocol.codec.MinecraftCodec;
+
+/** Command-line entry point for the Nexus headless multiplayer scenarios. */
+public final class Main {
+    private Main() {}
+    record Step(String action, String status, long millis, String evidence) {}
+    record Report(String scenario, int protocol, int bots, String status, List<Step> tests) {}
+
+    /** Runs one scenario and returns exit status 1 on the first failed step. */
+    public static void main(String[] args) throws Exception {
+        if (args.length < 2 || !args[0].equals("scenario") || !args[1].matches("[a-z0-9_-]+") || args.length % 2 != 0)
+            throw new IllegalArgumentException("scenario NAME [--host HOST] [--port PORT] [--bots N] [--report PATH] [--script PATH]");
+        var options = new HashMap<String, String>();
+        for (int i = 2; i < args.length; i += 2) {
+            if (!Set.of("--host", "--port", "--bots", "--report", "--script").contains(args[i]))
+                throw new IllegalArgumentException("Unknown option " + args[i]);
+            options.put(args[i], args[i + 1]);
+        }
+        String name = args[1];
+        int count = Integer.parseInt(options.getOrDefault("--bots", "2"));
+        if (count < 1 || count > 12) throw new IllegalArgumentException("Expected 1 to 12 bots");
+        List<String> script;
+        if (options.containsKey("--script")) script = Files.readAllLines(Path.of(options.get("--script")));
+        else try (var input = Main.class.getResourceAsStream("/scenarios/" + name + ".scenario")) {
+            if (input == null) throw new IllegalArgumentException("Unknown scenario " + name);
+            script = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8)).lines().toList();
+        }
+        var runner = new Runner(count, options.getOrDefault("--host", "127.0.0.1"),
+            Integer.parseInt(options.getOrDefault("--port", "25565")));
+        List<Step> steps = new ArrayList<>();
+        boolean passed = true;
+        try {
+            for (String line : script) {
+                line = line.strip();
+                if (line.isEmpty() || line.startsWith("#")) continue;
+                long start = System.nanoTime();
+                String evidence;
+                try {
+                    evidence = runner.execute(line);
+                } catch (Exception failure) {
+                    passed = false;
+                    evidence = failure.toString() + " Recent packets: " + runner.bots.getFirst().journal.recent();
+                }
+                var result = new Step(line, passed ? "PASS" : "FAIL", (System.nanoTime() - start) / 1_000_000, evidence);
+                steps.add(result);
+                System.out.printf("%s %s (%d ms) %s%n", result.status, line, result.millis, evidence);
+                if (!passed) break;
+            }
+        } finally {
+            runner.bots.forEach(Bot::close);
+        }
+        var report = new Report(name, MinecraftCodec.CODEC.getProtocolVersion(), count, passed ? "PASS" : "FAIL", steps);
+        Path out = Path.of(options.getOrDefault("--report", "build/reports/e2e/" + name + ".json")).toAbsolutePath();
+        Files.createDirectories(out.getParent());
+        Files.writeString(out, new GsonBuilder().setPrettyPrinting().create().toJson(report));
+        System.out.println(report.status + " " + name + " · protocol " + report.protocol + " · " + out);
+        if (!passed) System.exit(1);
+    }
+
+    private static final class Runner {
+        final List<Bot> bots = new ArrayList<>();
+        final String host;
+        final int port;
+        long cursor;
+        Runner(int count, String host, int port) {
+            this.host = host;
+            this.port = port;
+            for (int i = 1; i <= count; i++) bots.add(new Bot("NexusBot%02d".formatted(i), host, port));
+        }
+
+        void connected() {
+            for (Bot b : bots) if (b.disconnect != null) throw new IllegalStateException(b.name + " disconnected: " + b.disconnect);
+        }
+
+        void await(int seconds, BooleanSupplier condition, boolean requireConnection) throws InterruptedException {
+            long deadline = System.nanoTime() + seconds * 1_000_000_000L;
+            while (!condition.getAsBoolean()) {
+                if (requireConnection) connected();
+                if (System.nanoTime() >= deadline) throw new IllegalStateException("Timed out after " + seconds + " s");
+                Thread.sleep(50);
+            }
+        }
+
+        String execute(String line) throws Exception {
+            Bot witness = bots.getFirst();
+            var words = line.split(" +", 2);
+            String arg = words.length > 1 ? words[1] : "";
+            switch (words[0]) {
+                case "join" -> {
+                    bots.forEach(b -> b.session.connect(false));
+                    await(45, () -> bots.stream().allMatch(b -> b.ready), true);
+                    return bots.size() + " acknowledged spawns";
+                }
+                case "wait", "fight" -> {
+                    var args = arg.split(" +", 3);
+                    int timeout = Integer.parseInt(args[0]);
+                    boolean fight = words[0].equals("fight");
+                    Pattern pattern = Pattern.compile(args[2], Pattern.CASE_INSENSITIVE);
+                    Journal.Event[] found = {null};
+                    int initialHits = bots.stream().mapToInt(b -> b.meleeHits).sum();
+                    if (fight) System.out.println("E2E combat started");
+                    long[] lastAttack = {0};
+                    await(timeout, () -> {
+                        found[0] = witness.journal.find(cursor, args[1], pattern);
+                        if (found[0] != null) return true;
+                        if (fight && System.nanoTime() - lastAttack[0] > 150_000_000L) {
+                            bots.forEach(b -> b.attack(true));
+                            lastAttack[0] = System.nanoTime();
+                        }
+                        return false;
+                    }, true);
+                    cursor = found[0].index();
+                    int hits = bots.stream().mapToInt(b -> b.meleeHits).sum() - initialHits;
+                    if (fight && hits == 0) throw new IllegalStateException("Winner without observed player melee damage");
+                    return found[0].channel() + " " + found[0].text() + (fight ? " · " + hits + " melee hits" : "");
+                }
+                case "shutdown" -> {
+                    await(Integer.parseInt(arg), () -> bots.stream().allMatch(b -> b.disconnect != null) && listenerClosed(), false);
+                    return "All clients disconnected and endpoint closed";
+                }
+                case "command" -> witness.command(arg);
+                case "chat" -> witness.chat(arg);
+                case "use" -> witness.use(Integer.parseInt(arg));
+                case "click" -> {
+                    await(5, witness::menuReady, true);
+                    witness.click(Integer.parseInt(arg));
+                }
+                case "close" -> witness.closeMenu();
+                case "attack" -> witness.attack(false);
+                case "look" -> {
+                    var a = arg.split(" +");
+                    witness.look(Float.parseFloat(a[0]), Float.parseFloat(a[1]));
+                }
+                case "move" -> {
+                    var a = arg.split(" +");
+                    witness.move(Double.parseDouble(a[0]), Double.parseDouble(a[1]), Double.parseDouble(a[2]), true);
+                }
+                case "jump" -> {
+                    for (double dy : new double[]{.42, .33, .25, .16, .08, 0, -.08, -.16, -.23, -.30, -.37, -.10}) {
+                        witness.move(0, dy, 0, false);
+                        Thread.sleep(50);
+                    }
+                    witness.move(0, 0, 0, true);
+                }
+                default -> throw new IllegalArgumentException("Unknown action " + line);
+            }
+            return witness.name;
+        }
+
+        boolean listenerClosed() {
+            try (Socket socket = new Socket()) {
+                socket.connect(new InetSocketAddress(host, port), 500);
+                return false;
+            } catch (ConnectException refused) { return true; }
+            catch (IOException other) { throw new UncheckedIOException(other); }
+        }
+    }
+}

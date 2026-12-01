@@ -1,0 +1,5 @@
+join
+wait 120 any match starts in|Lobby countdown
+wait 90 any Grace has ended|Deathmatch!
+fight 100 any (Victory for |Winner: |Champion · )NexusBot[0-9]{2}\b
+shutdown 45

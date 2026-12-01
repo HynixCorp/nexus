@@ -1,0 +1,9 @@
+join
+wait 20 sidebar NEXUS / LOBBY
+use 0
+wait 8 menu NEXUS / Play
+click 20
+wait 8 menu Choose a mode
+close
+use 1
+wait 8 menu Community servers

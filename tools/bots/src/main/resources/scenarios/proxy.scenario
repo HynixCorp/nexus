@@ -1,0 +1,6 @@
+join
+wait 20 sidebar NEXUS / LOBBY
+command join
+wait 8 chat Usage: /join
+command nexus info
+wait 8 chat Standalone
