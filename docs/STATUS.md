@@ -1,6 +1,6 @@
 # Project status · 2026-12-01
 
-Nexus is a working monorepo for a Minecraft network: a Go control plane, Kubernetes operator, pod agent and autoscaler, Java Paper and Velocity plugins, and a React dashboard. Every component builds and its unit and contract tests pass. Real-client scenarios pass in local fixtures. The Kubernetes lifecycle harness exists, but this checkout records no complete green k3d run yet. Nexus has not run in production.
+Nexus is a working monorepo for a Minecraft network: a Go control plane, Kubernetes operator, pod agent and autoscaler, Java Paper and Velocity plugins, and a React dashboard. Every component builds and its unit and contract tests pass. Real-client scenarios pass in local fixtures, and the core hosted-world lifecycle (create → hostname ping → idle hibernation with a verified final save → wake on ping with the world restored → delete with cleanup) passed twice on a local k3d cluster. Nexus has not run in production.
 
 ## What is implemented
 
@@ -34,34 +34,29 @@ Results from the final integration pass on 2026-12-01.
 
 Real-client scenarios ([headless multiplayer](testing-e2e.md)): the release smoke at `fdaa144` passed all 15 runs in 511 s, including `moderation` and `survival-managed` against the control plane's Kubernetes-free development mode.
 
-Kubernetes lifecycle ([k3d E2E](testing-k8s-e2e.md)): the harness covers a hosted world's create, idle hibernation, verified retirement and wake through Velocity, and a FightClub fleet. It records several environment and chart findings. A full run was still in progress when this page was written, so it has no PASS evidence yet.
+Kubernetes lifecycle ([k3d E2E](testing-k8s-e2e.md)): runs 4 and 5 (images from `8415145`) passed every scenario on a single-node k3d cluster: platform up, survival world via nexusctl with ResolveHost and a hostname status ping through Velocity, idle hibernation with a `kind=final` receipt bound to pod UID + retirement id and `RetirementConfirmed=True`, wake on ping with the world marker restored (≈12–15 s), delete with full version purge and MinIO user revocation, lobby backfill, and a headless bot joining through Velocity. The run's blocking findings (default Paper whitelist, runtime image build) and its medium findings (80% heap, hard-coded Velocity online mode) were fixed afterwards in `9bad25e`…`e42f97b`; a re-run to confirm them without the fixture workarounds is pending.
 
 ## Known gaps and risks
 
-- **[Review 3](reviews/2026-12-01-review-3.md)** (no critical or high findings). Fixed: IP-ban rank checks (#6, `266bf43`) and survival owner-ban recovery and delegated commands (#12, #13). Code has landed but the review table is not yet updated for cleanup fencing and gifted-server quotas (#7, #9, `98dc7f9`) and for keeping the token from Paper (#11: `138a2c4` in the agent, `653fda6` in the Java clients). Open:
-  - Per-server NATS makes the control plane a hard dependency for workload logins and lacks login-flood protection (#4, #5, #10). A fix was in progress during this pass.
-  - The dashboard's per-IP throttle collapses behind a proxy without trusted CIDRs, and IPv6 clients are bucketed per /128 (#1, #2).
-  - The domain verifier can starve (#3).
-  - Legacy cleanup rows can target the wrong bucket (#8).
-  - Matchmaking locks globally (#14).
+- **[Review 3](reviews/2026-12-01-review-3.md)** (no critical or high findings): all 14 findings fixed (`e3af4d2`, `e218f0a`, `a4a3581`, `8415145`). Residual operational notes: external NATS needs `system.url` credentials; a running pod must be replaced to load a rotated broker password; legacy cleanup rows wait for a verified original bucket.
 - **Reviews [1](reviews/2026-12-01-platform-review.md) and [2](reviews/2026-12-01-review-2.md)** are fixed. Residual limits:
   - The game-plugin result outbox lives in process memory.
   - Shared broker users stay role-wide unless `nats.perServer.enabled` is set.
   - Bound snapshot pods whose container never started still wait for a receipt.
   - `terraform validate` has not been run.
 - **Scale and operations:**
-  - The base chart runs one control-plane replica.
+  - The chart defaults to two control-plane replicas when per-server NATS is enabled; HA has only been tested in-process.
   - Matchmaking and directory performance have no load data.
   - Maps are placeholders.
   - There is no production deployment or incident history.
 - **Test gaps:**
-  - `survival-managed` runs Paper with an unbound `server:<id>` token, because `controlplane token` cannot mint the revocation generation that development-mode issuance assigns ([finding 13](testing-e2e.md#findings)). The world-scoped visibility and MOTD path is not covered headless.
-  - The k3d run needs a dedicated Docker memory budget.
+  - `survival-managed` still runs Paper with an unbound `server:<id>` token; `controlplane token --generation` now exists (`ba1f903`) so the fixture can switch to the bound token and cover world-scoped visibility/MOTD changes.
+  - The k3d run needs a dedicated Docker memory budget (a shared 7.75 GiB Docker Desktop VM hit VM-wide OOM kills).
 
 ## Next steps
 
-1. Close the review 3 findings, starting with the per-server NATS availability items (#4, #5) and the dashboard proxy throttle (#1, #2).
-2. Record a complete green k3d run in [testing-k8s-e2e.md](testing-k8s-e2e.md) and add it to CI on a runner with enough memory.
-3. Add `--generation` to `controlplane token` (or keep generation 0 for development-mode catalog objects) so `survival-managed` can use the bound, world-scoped token and cover visibility and MOTD changes.
-4. Load-test matchmaking and the directory, then size the chart for two or more control-plane replicas.
-5. Replace placeholder maps and run `terraform validate` and a staging deployment.
+1. Re-run the k3d suite without the whitelist/Dockerfile/online-mode workarounds to confirm the post-run fixes, then add it to CI on a runner with a dedicated memory budget.
+2. Switch `survival-managed` to a bound token via `controlplane token --generation`.
+3. Load-test matchmaking, the directory and a 100-player UHC; size the chart for two or more control-plane replicas.
+4. Replace placeholder maps; run `terraform validate`, then a staging deployment on the dedicated servers with one cloud burst pool.
+5. Create the remote repository and enable CI (`ci.yml`, `images.yml`, nightly `e2e.yml`).
