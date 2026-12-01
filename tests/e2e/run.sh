@@ -102,9 +102,10 @@ resources() {
     printf '\n%s\n' "$stage"
     date -u
     k get pods -o wide
-    k top pods --containers || true
+    docker exec "k3d-$cluster-server-0" crictl stats || true
     docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' \
-      "k3d-$cluster-server-0" "k3d-$cluster-agent-0" "k3d-$cluster-serverlb" || true
+      $(docker ps --format '{{.Names}}' --filter "name=^k3d-$cluster-") || true
+    docker exec "k3d-$cluster-server-0" sh -c 'grep -E "MemAvailable|SwapFree" /proc/meminfo; cat /proc/pressure/memory' || true
   } >>"$artifacts/resources.log" 2>&1
 }
 
