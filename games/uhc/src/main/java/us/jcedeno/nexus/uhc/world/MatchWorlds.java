@@ -110,7 +110,7 @@ public final class MatchWorlds {
         return new Saved(name, seed, dimensions, Position.of(center), netherClosed, overworld().getWorldBorder().getSize());
     }
 
-    /** Reopens only the dimensions whose directories exist, and verifies their saved identities. */
+    /** Reopens only the dimensions whose directories exist inside the level directory. */
     public static MatchWorlds restore(Plugin plugin, World lobby, UhcSettings rules, WorldJournal journal, Saved saved) {
         if (!saved.name().matches("match_[0-9a-f]{32}")) throw new IllegalArgumentException("Invalid match world name");
         var match = new MatchWorlds(plugin, lobby, rules, journal, saved.name(), saved.seed());
@@ -125,8 +125,11 @@ public final class MatchWorlds {
         });
         for (Environment environment : match.pending) {
             World world = match.create(environment);
+            // Paper persists a world's UUID with its level data. A process killed before the first world save
+            // reopens the same directory under a new UUID, so the validated path is the identity that counts.
             if (!world.getUID().equals(saved.dimensions().get(environment).uuid())) {
-                throw new IllegalArgumentException("Match world identity changed for " + environment);
+                plugin.getLogger().info("Match dimension " + environment + " was reopened before its level data was "
+                        + "saved; unsaved terrain regenerates from the match seed");
             }
         }
         match.pending.clear();

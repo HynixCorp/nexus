@@ -725,7 +725,9 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
             long spent = System.nanoTime() - start;
             tickTimings.add(spent);
             int limit = rules.number(SLOW_TICK);
-            if (limit > 0 && spent >= limit * 1_000_000L && start - slowTickLoggedAt >= 10_000_000_000L) {
+            // World registration during preparation is synchronous in Paper and would log on every start.
+            if (limit > 0 && stage.locked() && stage != ENDING && spent >= limit * 1_000_000L
+                    && start - slowTickLoggedAt >= 10_000_000_000L) {
                 slowTickLoggedAt = start;
                 plugin.getLogger().warning("Slow UHC tick: " + decimal(spent / 1_000_000.0) + " ms in " + stage.id()
                         + " with " + Bukkit.getOnlinePlayers().size() + " online. Run /uhc debug for a breakdown.");
@@ -1054,6 +1056,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                     } else if (arrival.snapshot != null) {
                         arrival.snapshot.restore(player, arrival.health);
                     }
+                    if (arrival.admit) checkpointDirty = true;
                     if (playing(player)) {
                         playerReady(player);
                         if (!arrival.admit && arrival.snapshot != null) {

@@ -67,10 +67,20 @@ public final class UhcRun extends PlayerBonuses {
 
     @EventHandler
     public void startMatch(GameStartEvent event) {
-        if (event.session() != context.session()) return;
+        if (event.session() == context.session()) accelerateGrowth();
+    }
+
+    private void accelerateGrowth() {
         context.dimension(World.Environment.NORMAL).ifPresent(world ->
                 world.setGameRule(GameRules.RANDOM_TICK_SPEED, integer("random-tick-speed", 12, 3, 60)));
     }
+
+    /** Marks a started run so a resumed match reapplies world rules that a crash may not have saved. */
+    @Override public java.util.Map<String, String> snapshot() {
+        return context != null && context.started() ? java.util.Map.of("started", "true") : java.util.Map.of();
+    }
+
+    @Override public void restore(java.util.Map<String, String> state) { accelerateGrowth(); }
 
     @Override void refresh(Player player) {
         effect(player, PotionEffectType.NIGHT_VISION, 0, 480);
