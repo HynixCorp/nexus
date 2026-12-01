@@ -1,0 +1,9 @@
+**
+!services/
+!services/**
+services/bin/
+services/**/*.test
+services/coverage.out
+services/**/.env*
+services/**/*.key
+services/**/*.pem

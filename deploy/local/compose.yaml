@@ -1,0 +1,91 @@
+name: nexus-local
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: nexus
+      POSTGRES_DB: nexus
+      POSTGRES_PASSWORD: ${NEXUS_LOCAL_POSTGRES_PASSWORD:-}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -U, nexus, -d, nexus]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  nats:
+    image: nats:2.12-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports: ["127.0.0.1:4222:4222"]
+    volumes:
+      - nats:/data
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: nexus.local/nexus-minio:dev
+    build: ./minio
+    pull_policy: never
+    command: [server, /data, --console-address, ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${NEXUS_LOCAL_MINIO_ACCESS:-}
+      MINIO_ROOT_PASSWORD: ${NEXUS_LOCAL_MINIO_SECRET:-}
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    volumes:
+      - minio:/data
+
+  minio-init:
+    image: nexus.local/nexus-minio:dev
+    pull_policy: never
+    depends_on: [minio]
+    environment:
+      ACCESS_KEY: ${NEXUS_LOCAL_MINIO_ACCESS:-}
+      SECRET_KEY: ${NEXUS_LOCAL_MINIO_SECRET:-}
+    entrypoint: [/bin/sh, -eu, -c]
+    command:
+      - |
+        for attempt in $$(seq 1 60); do
+          if mc alias set local http://minio:9000 "$$ACCESS_KEY" "$$SECRET_KEY" >/dev/null 2>&1; then
+            mc mb --ignore-existing local/nexus
+            exit 0
+          fi
+          sleep 2
+        done
+        echo 'MinIO was unavailable or rejected the supplied credentials' >&2
+        exit 1
+
+  controlplane:
+    profiles: [controlplane]
+    image: golang:1.27-bookworm
+    working_dir: /workspace/services
+    command: [go, run, -mod=readonly, ./cmd/controlplane]
+    environment:
+      NEXUS_DATABASE_URL: postgres://nexus:${NEXUS_LOCAL_POSTGRES_PASSWORD:-}@postgres:5432/nexus?sslmode=disable
+      NEXUS_NATS_URL: nats://nats:4222
+      NEXUS_JWT_PRIVATE_KEY_FILE: /run/nexus/jwt.pem
+      NEXUS_PLAY_DOMAIN: play.localhost
+      NEXUS_NAMESPACE: nexus
+      KUBECONFIG: /run/nexus/kubeconfig
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports: ["127.0.0.1:8080:8080", "127.0.0.1:9090:9090"]
+    volumes:
+      - ../../services:/workspace/services:ro
+      - ./run/compose:/run/nexus:ro
+      - go-mod:/go/pkg/mod
+      - go-build:/root/.cache/go-build
+    depends_on:
+      postgres: {condition: service_healthy}
+      nats: {condition: service_healthy}
+
+volumes:
+  postgres: {}
+  nats: {}
+  minio: {}
+  go-mod: {}
+  go-build: {}

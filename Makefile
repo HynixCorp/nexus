@@ -33,7 +33,20 @@ lint: ## Lint protos and Go
 	cd services && go vet ./...
 
 dev-up: ## Start local dependencies (see deploy/local)
-	docker compose -f deploy/local/compose.yaml up -d
+	./deploy/local/compose-up.sh
 
 dev-down: ## Stop local dependencies
-	docker compose -f deploy/local/compose.yaml down
+	docker compose --profile controlplane -f deploy/local/compose.yaml down
+
+.PHONY: dev-k3d cli-build chart-check
+
+dev-k3d: ## Build images and start the full local k3d stack
+	./deploy/local/up.sh
+
+cli-build: ## Build nexusctl into services/bin
+	cd services && go build -o bin/nexusctl ./cmd/nexusctl
+
+chart-check: ## Lint the Helm chart and render the development and production overlays
+	helm lint --strict --kube-version 1.35.0 deploy/helm/nexus
+	helm template nexus deploy/helm/nexus --kube-version 1.35.0 -f deploy/helm/nexus/values-dev.yaml >/dev/null
+	helm template nexus deploy/helm/nexus --kube-version 1.35.0 -f deploy/helm/nexus/values-prod.yaml >/dev/null
