@@ -22,6 +22,7 @@ import (
 const initialized = internalPrefix + "initialized"
 
 type runtime struct {
+	recycleDue bool
 	cfg        Config
 	data       *os.Root
 	store      snapshots
@@ -256,6 +257,14 @@ func (r *runtime) supervise(ctx context.Context, paper paperProcess, forward <-c
 			recycle = recycleTimer.C
 			r.observe(ctx)
 		case <-recycle:
+			if r.cfg.Snapshot && r.cfg.PodUID != "" {
+				// Remain available to accept the operator's final-save request even
+				// when a plugin asks to recycle before any retirement ID exists.
+				recycle = nil
+				r.recycleDue = true
+				r.observe(ctx)
+				continue
+			}
 			cancelBackups()
 			return r.shutdown(paper, backup, true)
 		case <-r.service.changed:
@@ -323,6 +332,9 @@ func (r *runtime) observe(ctx context.Context) {
 	s.drainMu.Lock()
 	event = s.latest.Load()
 	extra := make(map[string]string, len(r.lastBackup)+3)
+	if r.recycleDue {
+		extra[api.AnnotationShutdownRequested] = "true"
+	}
 	for k, v := range r.lastBackup {
 		extra[k] = v
 	}

@@ -350,7 +350,7 @@ func (x *serverRun) confirmSave(r retirement) error {
 func (x *serverRun) finishRetirement(r retirement) (ctrl.Result, error) {
 	s, p := x.server, x.pod
 	if p == nil {
-		if r.Snapshot {
+		if r.Snapshot || (r.ID == "" && (s.Spec.Kind == api.KindPersistent || s.Spec.Persistence.Mode == api.PersistenceSnapshot)) {
 			if err := x.confirmSave(r); err != nil {
 				return x.report(api.PhaseFailed, "pod gone before verified save: "+err.Error(), 15*time.Second)
 			}
@@ -379,6 +379,10 @@ func (x *serverRun) finishRetirement(r retirement) (ctrl.Result, error) {
 	if p.UID != r.PodUID {
 		return x.report(api.PhaseFailed, "retiring pod UID changed unexpectedly", time.Minute)
 	}
+	if r.ID == "" && p.DeletionTimestamp == nil {
+		// Upgrade an in-flight legacy drain while the original volume is still available.
+		return x.beginRetirement(r.Drift)
+	}
 	if r.Drift && s.Annotations[api.AnnotationSaveRequest] == "" && p.DeletionTimestamp == nil && !x.mayReplace() && s.Spec.Lifecycle.DesiredState != api.DesiredHibernated && s.Spec.Lifecycle.DesiredState != api.DesiredTerminated {
 		return x.edit(clearDrain)
 	}
@@ -390,9 +394,6 @@ func (x *serverRun) finishRetirement(r retirement) (ctrl.Result, error) {
 	}
 	phase := api.PhaseStopping
 	if r.Snapshot {
-		if r.ID == "" && p.DeletionTimestamp == nil {
-			return x.beginRetirement(r.Drift)
-		}
 		if s.Annotations[api.AnnotationSaveRequest] != r.ID {
 			return x.edit(func(s *api.MinecraftServer) { s.Annotations[api.AnnotationSaveRequest] = r.ID })
 		}

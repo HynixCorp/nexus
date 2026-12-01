@@ -235,3 +235,31 @@ func TestOperatorManifestReaderUsesOnlyLatestObject(t *testing.T) {
 		t.Fatal(ref, err)
 	}
 }
+
+func TestPersistentRecycleWaitsForSaveRequest(t *testing.T) {
+	cfg := Config{Snapshot: true, Grace: time.Minute, PodUID: "uid", Identity: &pb.ServerIdentity{}}
+	store, _ := testStore(2)
+	s := newLocal(cfg, "localhost", nil)
+	r := runtime{cfg: cfg, service: s, data: testRoot(t), store: store, log: testLogger(), metrics: newMetrics(s)}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	var requested bool
+	r.report = annotations{log: testLogger(), applied: map[string]string{}, patch: func(_ context.Context, m map[string]string) error {
+		if m[api.AnnotationShutdownRequested] == "true" && !requested {
+			requested = true
+			id := "retirement"
+			r.saveID.Store(&id)
+			stop()
+		}
+		return nil
+	}}
+	p := &fakePaper{exited: make(chan struct{})}
+	s.requests <- shutdownRequest{}
+	if err := r.supervise(ctx, p, nil); err != nil {
+		t.Fatal(err)
+	}
+	m, err := store.latest(t.Context())
+	if err != nil || !requested || m.RetirementID != "retirement" || m.Kind != "final" {
+		t.Fatal(m, err)
+	}
+}
