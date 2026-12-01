@@ -1,0 +1,4 @@
+description: "<gray>Damage-free players earn extra hearts each interval. A kill restores eligibility."
+interval-seconds: 600
+max-extra-health: 40
+health-per-interval: 2

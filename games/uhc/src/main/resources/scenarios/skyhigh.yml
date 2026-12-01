@@ -1,0 +1,5 @@
+description: "<gray>After a grace period, players below the required altitude take periodic damage."
+interval-seconds: 10
+start-seconds: 1800
+minimum-y: 150
+damage: 2

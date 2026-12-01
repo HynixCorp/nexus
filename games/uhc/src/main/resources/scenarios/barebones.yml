@@ -1,0 +1,6 @@
+description: "<gray>Gold and diamond mining and enchanting are disabled. Deaths yield a golden head and supplies."
+block-anvil-enchants: true
+head-name: "<gold>Golden Head"
+diamonds: 1
+string: 2
+arrows: 16

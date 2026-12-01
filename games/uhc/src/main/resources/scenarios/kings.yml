@@ -1,0 +1,4 @@
+description: "<gray>One king per team has extra hearts and powers. Losing the king weakens the team."
+extra-health: 20
+poison-seconds: 15
+weakness-seconds: 180
