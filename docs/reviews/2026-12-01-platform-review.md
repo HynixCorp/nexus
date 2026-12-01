@@ -14,9 +14,9 @@ Status column is updated by the agents that fix each finding.
 | 7 | high | operator/agent | S3 commit OK but annotation patch fails → world stuck Failed with no requeue. Persist retirement id in manifest; reconcile with backoff. `run.go:329`, `server.go:303` | hardening-ops | open |
 | 8 | high | operator/agent | Fleet scale-down can delete a server a player just joined (stale counts). Close admission first; require fresh agent ack of zero players for that drain. `server.go:145,352`, `agent/kubernetes.go:139` | hardening-ops | open |
 | 9 | high | operator | Runtime/spec drift retires ephemeral/custom servers mid-match. Defer disruptive updates until match ends unless forced. `server.go:231,330` | hardening-ops | open |
-| 10 | high | paper-core | Drain cancel never reopens admissions (`drainRequested` only set true). Assign from every heartbeat response. `HeartbeatStatus.java:113` | hardening-java | open |
+| 10 | high | paper-core | Drain cancel never reopens admissions (`drainRequested` only set true). Assign from every heartbeat response. `HeartbeatStatus.java:113` | hardening-java | fixed: heartbeat responses restore admissions and advertised slots |
 | 11 | high | game-api | Rejected ReportMatchResult is swallowed during recycle → lost stats. Stable result id + retryable outbox; idempotent ingestion. `DefaultGameSession.java:296`, `agent/local.go:83`, `controlplane/players.go:204` | game-api follow-up | open |
-| 12 | high | client/proxy/matchmaker | Assignment lost if published before proxy subscription is ready / while disconnected; ticket removed on publish. Proxy ack or recoverable assignment record; gate readiness. `NatsNexusEvents.java:80`, `NexusProxyPlugin.java:73`, `matchmaking.go:236` | hardening-java + proxy-fixes + integration | open |
+| 12 | high | client/proxy/matchmaker | Assignment lost if published before proxy subscription is ready / while disconnected; ticket removed on publish. Proxy ack or recoverable assignment record; gate readiness. `NatsNexusEvents.java:80`, `NexusProxyPlugin.java:73`, `matchmaking.go:236` | hardening-java + proxy-fixes + integration | client fixed: initial broker subscription readiness; proxy and matchmaker work tracked by their owners |
 | 13 | medium | proxy | Stale async assignment overrides a newer routing choice (/hub, /join, party warp). Per-player routing generation. `NexusProxyPlugin.java:140,168` | proxy-fixes | open |
 | 14 | medium | proxy | In-session `/join` denial disconnects the player. Send reason, keep connection. `NexusProxyPlugin.java:223` | proxy-fixes | open |
 | 15 | medium | proxy | Cross-proxy reconnect leaves wrong KV location (unconditional first write). Ordered ownership token + conditional writes. `PlayerLocations.java:68` | proxy-fixes | open |
@@ -24,8 +24,8 @@ Status column is updated by the agents that fix each finding.
 | 17 | medium | operator | Fleet accepts Persistent templates and forces Ephemeral → disposable "persistent" world. Reject invalid kind/persistence combos. `fleet.go:147,203` | hardening-ops | open |
 | 18 | medium | operator | `cmp.Or` treats explicit 0 overrides as unset (backup interval/idle/lifetime). Preserve field presence. `template.go:117` | hardening-ops | open |
 | 19 | medium | game-api | Reentrant `end()` from a PhaseChangeEvent listener emits GameStartEvent after GameEndEvent. Termination supersedes pending start/enter. `DefaultGameSession.java:89`, `PhaseDriver.java:45` | game-api follow-up | open |
-| 20 | medium | client | Connect responses unbounded in memory. Streaming byte limit. `ConnectTransport.java:96` | hardening-java | open |
-| 21 | medium | paper-core | Scheduler futures never complete if tasks are cancelled on disable. Track + cancel per plugin. `Schedulers.java:35` | hardening-java | open |
+| 20 | medium | client | Connect responses unbounded in memory. Streaming byte limit. `ConnectTransport.java:96` | hardening-java | fixed: configurable streaming byte limit |
+| 21 | medium | paper-core | Scheduler futures never complete if tasks are cancelled on disable. Track + cancel per plugin. `Schedulers.java:35` | hardening-java | fixed: pending futures cancel with their tasks or owning plugin |
 
 ## Highest-value missing tests
 - Retirement with a periodic backup after the last pre-delete read; final-upload failure; S3 commit + failed annotation patch → assert phase and restored world.
