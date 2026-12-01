@@ -39,6 +39,8 @@ Owners and admins moderate with the plugin's own commands and the **Local bans**
 
 Nobody can act against the owner or against themselves, and an admin cannot pardon a profile that still manages the world. The server console and RCON belong to the host and are not restricted. Reasons are limited to 120 characters. These commands replace the vanilla ones on the bare labels. The vanilla versions stay reachable as `minecraft:ban`, `minecraft:kick` and `minecraft:pardon` for senders who hold those permissions from another source, such as an operator. Bans use Paper's UUID profile ban list, so `/banlist` shows them.
 
+When a world starts or refreshes its roster, the plugin clears any local profile ban for the current owner's UUID and logs the pardon. It repeats the check before Paper evaluates the owner's login. This recovers worlds whose snapshots contain an owner ban in `banned-players.json`. IP bans and other admission checks still apply.
+
 ## Settings and persistence
 
 - **World settings** reads live values. Difficulty, PvP, border diameter, TNT, fire spread, mob griefing, daylight cycle and keep-inventory apply across the currently loaded dimensions and persist with Paper's world data. Turning fire spread back on uses the vanilla radius for this version. The whitelist switch uses Paper's native whitelist configuration. Listed members and owners also pass its admission check. When it blocks a login, the online owner gets a message. An offline owner sees the most recent blocked name on return.

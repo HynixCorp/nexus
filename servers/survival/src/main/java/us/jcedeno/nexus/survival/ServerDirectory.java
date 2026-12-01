@@ -114,6 +114,7 @@ final class ServerDirectory {
         try { owner = UUID.fromString(ownerId()); }
         catch (IllegalArgumentException ignored) { /* Never elect an owner on a managed server. */ }
         roles = new Roles(owner, ids(confirmed.getMemberUuidsList()), ids(confirmed.getAdminMemberUuidsList()));
+        plugin.moderation.pardonOwner(owner);
         plugin.refreshAttachments();
     }
 

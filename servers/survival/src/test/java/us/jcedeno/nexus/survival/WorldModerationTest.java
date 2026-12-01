@@ -11,6 +11,7 @@ import io.papermc.paper.ban.BanListType;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.ban.ProfileBanList;
@@ -18,6 +19,7 @@ import org.bukkit.command.BlockCommandSender;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -170,6 +172,36 @@ class WorldModerationTest {
         verifyNoInteractions(bans);
         verify(member, never()).kick(any(Component.class));
         assertThat(moderation.ban(admin, profile(member), "x".repeat(WorldModeration.MAX_REASON))).isTrue();
+    }
+
+    @Test void ownerLoginPardonsOnlyTheLocalOwnerBanAndKeepsOtherAdmissionChecks() {
+        var ownerId = owner.getUniqueId();
+        var ownerProfile = profile(owner);
+        bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
+        bukkit.when(() -> Bukkit.createProfile(ownerId)).thenReturn(ownerProfile);
+        when(bans.isBanned(ownerProfile)).thenReturn(true, false);
+        when(plugin.getLogger()).thenReturn(mock(Logger.class));
+        when(plugin.isEnabled()).thenReturn(true);
+        plugin.moderation = moderation;
+        var login = new VisitorSafety(plugin);
+        var event = mock(AsyncPlayerPreLoginEvent.class);
+        when(event.getLoginResult()).thenReturn(AsyncPlayerPreLoginEvent.Result.ALLOWED);
+        UUID adminId = admin.getUniqueId();
+        when(event.getUniqueId()).thenReturn(adminId);
+        login.ownerLogin(event);
+        verifyNoInteractions(bans);
+
+        when(event.getUniqueId()).thenReturn(ownerId);
+        login.ownerLogin(event);
+        login.ownerLogin(event);
+        verify(bans, times(2)).isBanned(ownerProfile);
+        verify(bans).pardon(ownerProfile);
+        verify(plugin.getLogger()).info(contains(ownerId.toString()));
+
+        when(event.getLoginResult()).thenReturn(AsyncPlayerPreLoginEvent.Result.KICK_OTHER);
+        login.ownerLogin(event);
+        verifyNoMoreInteractions(bans);
+        verify(event, never()).allow();
     }
 
     @Test void findsLocallyBannedProfilesByNameIgnoringCase() {

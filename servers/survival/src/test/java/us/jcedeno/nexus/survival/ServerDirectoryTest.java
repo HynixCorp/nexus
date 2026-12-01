@@ -38,6 +38,7 @@ class ServerDirectoryTest {
         bukkit = mockStatic(Bukkit.class);
         bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
         plugin.api = mock(NexusApi.class);
+        plugin.moderation = mock(WorldModeration.class);
         var context = mock(ServerContext.class);
         when(context.ownerUuid()).thenReturn(Optional.of(owner.toString()));
         when(context.serverId()).thenReturn("alpha");
@@ -54,6 +55,14 @@ class ServerDirectoryTest {
     }
 
     @AfterEach void close() { bukkit.close(); }
+
+    @Test void initialAndRefreshedOwnersAreCheckedForLegacyBans() {
+        verify(plugin.moderation).pardonOwner(owner);
+        when(client.getServer("alpha")).thenReturn(CompletableFuture.completedFuture(
+            record.toBuilder().setOwnerUuid(target.toString()).build()));
+        directory.refresh();
+        verify(plugin.moderation).pardonOwner(target);
+    }
 
     @Test void failedWriteRollsBackThePreviewAndReloadsTheConfirmedRecord() {
         var request = ServerEdit.by("alpha", owner).setMotd("New MOTD").build();

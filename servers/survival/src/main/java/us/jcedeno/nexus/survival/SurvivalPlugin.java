@@ -42,9 +42,9 @@ public final class SurvivalPlugin extends JavaPlugin implements Listener {
         writer = new ConfigWriter(getDataFolder().toPath().resolve("config.yml"), getLogger());
         api = NexusApi.get();
         api.messages().registerBundle(this);
+        moderation = new WorldModeration(this);
         directory = new ServerDirectory(this);
         world = new WorldOptions(this);
-        moderation = new WorldModeration(this);
         menus = new ServerMenus(this);
         var moderationCommands = new ModerationCommands(this, moderation);
         idleSeconds = getConfig().getInt("idle-timeout-seconds");

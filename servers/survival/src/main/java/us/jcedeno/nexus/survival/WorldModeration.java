@@ -103,6 +103,17 @@ final class WorldModeration {
         return true;
     }
 
+    /** Clears a persisted local profile ban when the owner becomes known, including after restore. */
+    void pardonOwner(UUID owner) {
+        if (owner == null) return;
+        var profile = Bukkit.createProfile(owner);
+        var bans = Bukkit.getBanList(BanListType.PROFILE);
+        if (bans.isBanned(profile)) {
+            bans.pardon(profile);
+            plugin.getLogger().info("Pardoned local profile ban for world owner " + owner);
+        }
+    }
+
     /** Finds the locally banned profile with this name, ignoring case. */
     Optional<PlayerProfile> banned(String name) {
         for (var entry : Bukkit.getBanList(BanListType.PROFILE).getEntries()) {

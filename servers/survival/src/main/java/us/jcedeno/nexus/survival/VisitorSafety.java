@@ -2,6 +2,7 @@ package us.jcedeno.nexus.survival;
 
 import com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent;
 import io.papermc.paper.event.player.AsyncChatEvent;
+import java.util.UUID;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -68,6 +69,17 @@ final class VisitorSafety implements Listener {
     void ping(ServerListPingEvent event) {
         String motd = plugin.directory.confirmed().getMotd();
         if (!motd.isBlank()) event.motd(Component.text(motd));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    void ownerLogin(AsyncPlayerPreLoginEvent event) {
+        UUID id = event.getUniqueId();
+        if (event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED
+            || plugin.directory.roles().of(id) != Roles.Role.OWNER) return;
+        // Finish on the login worker before Paper checks its local ban list on the main thread.
+        Schedulers.sync(plugin, () -> {
+            if (plugin.directory.roles().of(id) == Roles.Role.OWNER) plugin.moderation.pardonOwner(id);
+        }).join();
     }
 
     @EventHandler
