@@ -20,7 +20,10 @@ Flags override environment variables. Durations use Go syntax such as `30s` or `
 | `NEXUS_JWT_PUBLIC_KEY_FILE` | `--jwt-public-key-file` | Optional verification-only Ed25519 PKIX PEM or base64 public key. Takes precedence on the API server |
 | `NEXUS_PING_COOLDOWN` | `--ping-cooldown` | `1m` per server. Pings and authenticated guest joins have independent cooldowns |
 | `NEXUS_SNAPSHOT_ISSUER` | `--snapshot-issuer` | `disabled`. Choose `minio`, `b2`, or explicitly opt in to `shared` |
-| `NEXUS_S3_ENDPOINT`, `NEXUS_S3_BUCKET` | `--s3-endpoint`, `--s3-bucket` | MinIO issuer endpoint and bucket |
+| `NEXUS_S3_ENDPOINT`, `NEXUS_S3_BUCKET` | `--s3-endpoint`, `--s3-bucket` | MinIO issuer endpoint and bucket. The environment variables also name the snapshot store for new worlds and for deletion cleanup |
+| `NEXUS_S3_REGION` | | Region of the snapshot store used by deletion cleanup |
+| `NEXUS_SNAPSHOT_CLEANUP_ACCESS_KEY_ID`, `NEXUS_SNAPSHOT_CLEANUP_SECRET_ACCESS_KEY` | | Key pair that lists and deletes object versions beneath `servers/`. Defaults to the ambient AWS identity |
+| `NEXUS_REGION_PLANS` | | Placement catalog as `region=plan` pairs, such as `ewr=free,fra=plus`. A bare region is open to every plan. Empty disables region selection by players |
 | `NEXUS_MINIO_ADMIN_ACCESS_KEY_ID`, `NEXUS_MINIO_ADMIN_SECRET_ACCESS_KEY` | | MinIO administrative issuer credentials |
 | `NEXUS_B2_BUCKET_ID` | | Native B2 ID for the S3 bucket configured in the operator |
 | `NEXUS_B2_ADMIN_ACCESS_KEY_ID`, `NEXUS_B2_ADMIN_SECRET_ACCESS_KEY` | | B2 application key pair with `listKeys`, `writeKeys` and `deleteKeys` |
@@ -59,16 +62,31 @@ The `proxy` and `lobby` roles may act for players. Use `proxy:<id>` and `server:
 
 The MinecraftServer informer reconciles owned `nexus-token-<id>` Secrets for all Lobby CRs, including fleet members, and for player-owned Persistent CRs. They contain `NEXUS_TOKEN` with Ed25519 role `lobby` or `server`, respectively, and subject `server:<id>`. The signed `server_uid` claims bind these tokens to a live CR and invalidate them after deletion or name reuse. Restart pods when changing signing keys so they load the newly issued Secret. Other workloads receive no issued control-plane token.
 
-An issued Persistent token may call GetServer, UpdateServer and StopServer for its own ID. The API checks the stored actor UUID for mutations. The owner may update visibility, MOTD and membership. Use `add_admin_member_uuids` and `remove_admin_member_uuids` to manage admins among current members. A DB-authorized admin member can update visibility or MOTD and request hibernation. Removing ordinary membership also removes the admin grant. The API returns the grants as `Server.admin_member_uuids`. Existing unbound `server:<id>` service tokens retain their original read permissions. An `agent:<id>` token can get its own server. Admin tokens use `admin:<name>` and bypass ownership and plan checks. Hold lobby and admin credentials only in workloads trusted to exercise those permissions.
+An issued Persistent token may call GetServer, UpdateServer and StopServer for its own ID. It can change visibility and MOTD and request hibernation, and only for an actor who is the stored owner or an admin member **and** whom the proxy currently reports on that world. It cannot start the server or change display name, description or settings.
+
+Membership and admin changes (`add_member_uuids`, `remove_member_uuids`, `add_admin_member_uuids`, `remove_admin_member_uuids`) need a caller that authenticated the acting player: a lobby or proxy token, the player's web session, or an admin token. The world's own token is refused with `permission_denied`, because the world could otherwise assert its owner's UUID. A world plugin sends roster edits through a lobby or the dashboard. Only the owner changes the roster. Admins are chosen among current members, and removing ordinary membership also removes the admin grant. The API returns the grants as `Server.admin_member_uuids`.
+
+On the moderation service, a token bound to a MinecraftServer (`server_uid`) must belong to the live object it names. It may then call `GetActivePunishments` and `CreateReport` and nothing else. This lets a persistent world and a lobby enforce mutes and file reports.
+
+Existing unbound `server:<id>` service tokens retain their original read permissions. An `agent:<id>` token can get its own server. Admin tokens use `admin:<name>` and bypass ownership and plan checks. Hold lobby and admin credentials only in workloads trusted to exercise those permissions.
 
 ## Servers and routes
 
 - Creation validates the selected ServerTemplate and its typed settings. A user-facing option can define a default, and the template's `defaultSettings` take precedence. Updates with an empty value remove a setting override. When `defaultSettings` defines that key, the operator's merge restores its configured default.
-- Servers get `srv-<8 characters>` IDs and unique DNS slugs. An explicit slug must be available and unreserved. Generated slugs use the display name with a suffix when needed. Each server projects a dedicated `<slug>.<play-domain>` route.
-- Owners can update membership, stop or delete servers, and request custom domains. Owners and members can start their server. An authenticated guest can start a sleeping public or unlisted server unless its `wakeOnJoin` setting is `false`. Guest starts share the same per-server cooldown with guest logins. A viewer UUID limits listings to public, owned, or member servers. Private hostname access requires ownership or membership.
+- Servers get `srv-<26 characters>` IDs (128 random bits) and unique DNS slugs. An ID is never issued twice, so `servers/<id>/` names one world's storage for good. Servers created earlier keep their 8-character IDs. An explicit slug must be available and unreserved. Generated slugs use the display name with a suffix when needed. Each server projects a dedicated `<slug>.<play-domain>` route.
+- A player can request a region only from the placement catalog (`NEXUS_REGION_PLANS`) and only when their plan meets the region's minimum plan. An unknown region is `invalid_argument` and a region above the plan is `permission_denied`. The template's own region needs no catalog entry. Admin tokens can place a server anywhere.
+- Owners can update membership, stop or delete servers, and request custom domains. Owners and members can start their server. An authenticated guest can start a sleeping public or unlisted server unless its `wakeOnJoin` setting is `false`. A guest's StartServer reply carries the public directory fields and the phase only, without members, admins, settings, owner or address. Guest starts share the same per-server cooldown with guest logins. A viewer UUID limits listings to public, owned, or member servers. Private hostname access requires ownership or membership.
+- ListServers filters, orders and limits in the store. PostgreSQL returns one page per query with a keyset cursor. The memory store applies the same rules.
 - Create and management RPCs durably record desired changes. The control plane submits the MinecraftServer change and retries transient Kubernetes failures. The operator controls status and pod lifecycle. Start requests `Running`. Stop requests `Hibernated` for persistent worlds and `Terminated` for ephemeral games. Delete hides the server from routing and listings immediately, then retires it through the operator before removing its CR and metadata.
+- The control plane treats a server's runtime as gone only when the operator's `RetirementConfirmed` status condition is True for the current `metadata.generation`. A deleted or terminated server counts against its owner's server limit until then, and a deleted server's CR is removed only then. A pod that cannot be retired (never scheduled, snapshot store unavailable, lost before its save was verified) therefore keeps its slot, and nothing is discarded. A hibernated world already has the confirmation, so deleting it removes the CR at once.
 - Login through an authorized hostname wakes a hibernated server when its join policy permits. Owner and member logins can wake it even when guest wakes are disabled. A ping can wake it when `lifecycle.wakeOnPing` is enabled and its per-server cooldown has elapsed. IP addresses never trigger hostname wakes. The proxy gets an immediate reply with a boot estimate derived from prior successful boots where available.
-- A custom hostname is reserved immediately and becomes routable after DNS returns both the exact verification token in TXT at `_nexus-verify.<hostname>` and a CNAME from the requested hostname to its dedicated route. Pending and verified claims count towards the owner's total custom-domain quota.
+- A custom hostname becomes routable after DNS returns both the exact verification token in TXT at `_nexus-verify.<hostname>` and a CNAME from the requested hostname to its dedicated route. Unverified and verified claims count towards the owner's total custom-domain quota.
+
+### Custom-domain leases
+
+- An unverified claim holds the hostname for 72 hours. Calling AddCustomDomain again returns the same token and renews the lease. An expired claim is removed and stops counting against the plan.
+- When another server already holds the hostname, AddCustomDomain records a challenge with its own token and CNAME target instead of failing. The verification worker gives the hostname to whichever claim DNS proves. A hostname's CNAME names one target, so a proven challenge replaces the earlier holder. A challenge counts against the challenger's quota and expires like any unverified claim.
+- A verified route is rechecked every 6 hours: its CNAME must still name the server's dedicated route. A failed lookup proves nothing and is retried after an hour. After three consecutive definitive mismatches, an hour apart, the route stops resolving and becomes an unverified claim with a fresh lease.
 
 ### Seed plans
 
@@ -78,7 +96,16 @@ An issued Persistent token may call GetServer, UpdateServer and StopServer for i
 | plus | 3 | 4 GiB | Yes | 3 |
 | pro | 10 | 8 GiB | Yes | 10 |
 
-Plans are seeded by the migration and read from PostgreSQL. Limits apply across the player's owned servers. Terminated servers release an ownership slot. Only player-creatable templates and plans that meet the template's minimum rank are available for player creation.
+Plans are seeded by the migration and read from PostgreSQL. Limits apply across the player's owned servers. A terminated or deleted server releases its slot once the operator confirms that its runtime is gone. Only player-creatable templates and plans that meet the template's minimum rank are available for player creation.
+
+### Plan changes
+
+The billing webhook writes the plan and reconciles what it covers in one transaction. Every start and wake path reconciles again before it wakes a server: owner or member StartServer, guest StartServer, login through a hostname and ping through a hostname.
+
+- Servers an administrator created for the player and servers still being retired hold their slots first. The remaining slots go to the player's oldest servers. A server is over quota when it is beyond the slot count, above the plan's memory limit, from a template that needs a higher plan, or in a region that needs a higher plan.
+- An over-quota server is kept. A persistent world is asked to hibernate with its snapshot and an ephemeral game is asked to terminate. It carries the tag `over-quota` in `Server.tags` and a lifecycle `updated` event. StartServer returns `failed_precondition`. A login that would have woken it is denied with a message that the world is paused, and a ping does not wake it. Admin tokens can still start it.
+- Custom domains beyond the plan's limit stay reserved but stop routing. Verified routes are kept before unverified claims, then the oldest claims.
+- Nothing is deleted. An upgrade, or deleting another server, clears the mark at the next reconciliation. Hostname routing follows within the 15-second route cache.
 
 ## Queues and events
 
@@ -88,12 +115,23 @@ When no server can fit a ticket, the control plane sets the fleet's `nexus.jcede
 
 The control plane creates `nexus_servers` and `nexus_players` JetStream KV buckets with 30-second and 60-second TTLs when absent. It reads server heartbeats from KV and confirms readiness against the MinecraftServer status projection. The durable stats consumer ingests `nexus.match.result`, deduplicates by `(server_id, result_id)` when the result has a stable ID and by deterministic protobuf content for legacy results, and applies stat deltas in the same transaction as the result record.
 
-Lifecycle and party events use the subjects and protobuf messages in `events.proto`. The transaction outbox retries publication across restarts. Subscribers should tolerate duplicates. A separate JetStream subject, `nexus.server.snapshot.delete`, receives requests after explicit deletion of a managed persistent world. The request is JSON with `server_id` and `snapshot_prefix`, where the prefix is `servers/<id>/`.
+Lifecycle and party events use the subjects and protobuf messages in `events.proto`. The transaction outbox retries publication across restarts. Subscribers should tolerate duplicates. A separate JetStream subject, `nexus.server.snapshot.delete`, announces the explicit deletion of a managed persistent world. The message is JSON with `server_id` and `snapshot_prefix`, where the prefix is `servers/<id>/`. It is a notification. The control plane performs the cleanup itself.
+
+### World deletion cleanup
+
+Removing an explicitly deleted world writes a row to `snapshot_cleanups` in the same transaction that removes the server. The row records the prefix and the object store the world was created in (endpoint, region and bucket), so cleanup keeps addressing that store after the deployment moves to another bucket. A worker on the leader purges every object version beneath the prefix and confirms that none remains. A failure is recorded with its error and retried with a backoff from one minute up to one hour, for as long as it takes. A completed row is kept for 30 days. Inspect progress with:
+
+```sql
+SELECT id, group_id AS state, document->>'attempts' AS attempts, document->>'last_error' AS last_error
+FROM snapshot_cleanups ORDER BY document->>'requested_at';
+```
+
+Only an owner's or administrator's DeleteServer discards a world. A MinecraftServer that disappears from Kubernetes on its own removes the metadata and leaves the archives in place. The worker refuses a prefix that is not `servers/<id>/` for its own row and a row whose ID a server still uses. Without `NEXUS_S3_BUCKET`, rows stay pending until it is configured.
 
 ## Deployment limits
 
 - Run a single active control-plane process per namespace and database. Tickets and seat reservations live in process memory. Replace the active process without overlapping replicas. Server operations, profiles, parties, stats, and the outbox survive PostgreSQL-backed restarts.
-- Snapshot deletion requests are durable for 30 days on the default stream. An S3 cleanup consumer is a separate deployment task.
+- Deleted worlds are purged by the control plane's cleanup worker. Give its identity permission to list and delete object versions beneath `servers/` in every bucket that still holds worlds. On B2, the Terraform module's lifecycle rule also removes hidden versions after `hidden_version_days`.
 - Snapshot writers are issued in owned `nexus-snapshot-<id>` Secrets with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. MinIO and B2 writers are scoped to `servers/<id>/`. Backed snapshot resources carry a finalizer that keeps track of provider revocation. Keep the issuer's service, bucket and admin credentials available through deletion. Hibernation retains the credential for the next wake. See [deployment](deployment.md) for reader credentials and storage configuration.
 
 ## Optional services
@@ -111,4 +149,4 @@ go vet ./cmd/controlplane ./internal/controlplane/... ./internal/platform/...
 go test ./cmd/controlplane ./internal/controlplane/... ./internal/platform/...
 ```
 
-Tests use a memory store, a fake Kubernetes client, and embedded JetStream. They exercise authenticated Connect JSON and gRPC, server quotas and authorization, reconciliation after a transient failure, hostname wake policy and DNS verification, matchmaking and fleet demand, party membership, and result aggregation.
+Tests use a memory store, a fake Kubernetes client, and embedded JetStream. They exercise authenticated Connect JSON and gRPC, server quotas and authorization, reconciliation after a transient failure, hostname wake policy and DNS verification, matchmaking and fleet demand, party membership, and result aggregation. Set `NEXUS_TEST_POSTGRES_URL` to also run the store contracts (migrations, directory paging, plan changes through the billing store, custom-domain leases and deletion cleanup) against PostgreSQL. Each run uses its own schema.
