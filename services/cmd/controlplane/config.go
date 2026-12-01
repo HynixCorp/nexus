@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 
 	cp "github.com/InfinityZ25/nexus/services/internal/controlplane"
@@ -15,17 +16,26 @@ import (
 
 type config struct {
 	cp.Config
-	apiAddr, metricsAddr  string
-	store, database, nats string
-	kubeconfig, leaseName string
-	privateKeyFile        string
-	publicKeyFile         string
-	snapshotMode          string
-	s3Endpoint, s3Bucket  string
+	apiAddr, metricsAddr                                             string
+	store, database, nats                                            string
+	kubeconfig, leaseName                                            string
+	privateKeyFile                                                   string
+	publicKeyFile                                                    string
+	snapshotMode                                                     string
+	natsWorkloadURL, natsAuthAccount, natsSigningSeed, natsCurveSeed string
+	workloadTokenTTL                                                 time.Duration
+	s3Endpoint, s3Bucket                                             string
 }
 
 func parseConfig(args []string) (config, error) {
-	cfg := config{Config: cp.DefaultConfig()}
+	cfg := config{Config: cp.DefaultConfig(), workloadTokenTTL: cp.DefaultWorkloadTokenTTL}
+	if value := os.Getenv("NEXUS_PAPER_MODERATION"); value != "" {
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return cfg, errors.New("NEXUS_PAPER_MODERATION must be a boolean")
+		}
+		cfg.PaperModeration = enabled
+	}
 	fs := flag.NewFlagSet("controlplane", flag.ContinueOnError)
 	fs.StringVar(&cfg.apiAddr, "addr", platform.Env("NEXUS_CONTROLPLANE_ADDR", ":8080"), "Connect and probe listen address")
 	fs.StringVar(&cfg.metricsAddr, "metrics-addr", platform.Env("NEXUS_METRICS_ADDR", ":9090"), "Prometheus listen address")
@@ -39,6 +49,11 @@ func parseConfig(args []string) (config, error) {
 	fs.StringVar(&cfg.privateKeyFile, "jwt-private-key-file", platform.Env("NEXUS_JWT_PRIVATE_KEY_FILE", ""), "Ed25519 signing key file")
 	fs.StringVar(&cfg.publicKeyFile, "jwt-public-key-file", platform.Env("NEXUS_JWT_PUBLIC_KEY_FILE", ""), "Ed25519 verification key file")
 	fs.StringVar(&cfg.snapshotMode, "snapshot-issuer", platform.Env("NEXUS_SNAPSHOT_ISSUER", "disabled"), "snapshot credential issuer (disabled, shared, minio, or b2)")
+	fs.StringVar(&cfg.natsWorkloadURL, "nats-workload-url", os.Getenv("NEXUS_NATS_WORKLOAD_URL"), "broker URL written into per-server workload Secrets; enables the NATS auth callout")
+	fs.StringVar(&cfg.natsAuthAccount, "nats-auth-account", platform.Env("NEXUS_NATS_AUTH_ACCOUNT", "$G"), "NATS account that per-server workload logins join")
+	fs.StringVar(&cfg.natsSigningSeed, "nats-signing-seed-file", os.Getenv("NEXUS_NATS_AUTH_SIGNING_SEED_FILE"), "NATS account seed file for the auth callout")
+	fs.StringVar(&cfg.natsCurveSeed, "nats-curve-seed-file", os.Getenv("NEXUS_NATS_AUTH_CURVE_SEED_FILE"), "NATS curve seed file for the auth callout")
+	fs.BoolVar(&cfg.PaperModeration, "paper-moderation", cfg.PaperModeration, "issue tokens and moderation event grants to Paper workloads that enforce moderation")
 	fs.StringVar(&cfg.s3Endpoint, "s3-endpoint", os.Getenv("NEXUS_S3_ENDPOINT"), "MinIO endpoint for snapshot credential issuance")
 	fs.StringVar(&cfg.s3Bucket, "s3-bucket", os.Getenv("NEXUS_S3_BUCKET"), "bucket for the MinIO snapshot policy")
 
@@ -51,6 +66,7 @@ func parseConfig(args []string) (config, error) {
 		{env: "NEXUS_DEFAULT_BOOT_TIME", name: "default-boot-time", description: "initial boot ETA", target: &cfg.DefaultBootTime},
 		{env: "NEXUS_TICKET_TIMEOUT", name: "ticket-timeout", description: "matchmaking ticket lifetime", target: &cfg.TicketTimeout},
 		{env: "NEXUS_RESERVATION_TTL", name: "reservation-ttl", description: "reserved slot lifetime", target: &cfg.ReservationTTL},
+		{env: "NEXUS_WORKLOAD_TOKEN_TTL", name: "workload-token-ttl", description: "lifetime of issued workload tokens, renewed at half-life", target: &cfg.workloadTokenTTL},
 	}
 	for i := range durations {
 		d := &durations[i]
@@ -83,10 +99,34 @@ func parseConfig(args []string) (config, error) {
 	if cfg.store == "postgres" && cfg.database == "" {
 		return cfg, errors.New("NEXUS_DATABASE_URL is required for the postgres store")
 	}
+	if cfg.workloadTokenTTL < cp.MinWorkloadTokenTTL {
+		return cfg, fmt.Errorf("--workload-token-ttl must be at least %s", cp.MinWorkloadTokenTTL)
+	}
+	if (cfg.natsWorkloadURL == "") != (cfg.natsSigningSeed == "") || (cfg.natsWorkloadURL == "") != (cfg.natsCurveSeed == "") {
+		return cfg, errors.New("per-server NATS credentials need the workload URL, the account seed file and the curve seed file together")
+	}
 	if cfg.apiAddr == "" || cfg.metricsAddr == "" || cfg.nats == "" {
 		return cfg, errors.New("API address, metrics address and NATS URL are required")
 	}
 	return cfg, nil
+}
+
+// natsAuth loads the auth callout keys when per-server NATS credentials are configured.
+func (cfg config) natsAuth() (*cp.NATSAuth, error) {
+	if cfg.natsWorkloadURL == "" {
+		return nil, nil
+	}
+	signing, err := os.ReadFile(cfg.natsSigningSeed)
+	if err != nil {
+		return nil, fmt.Errorf("read NATS auth account seed: %w", err)
+	}
+	defer clear(signing)
+	curve, err := os.ReadFile(cfg.natsCurveSeed)
+	if err != nil {
+		return nil, fmt.Errorf("read NATS auth curve seed: %w", err)
+	}
+	defer clear(curve)
+	return cp.NewNATSAuth(cfg.natsWorkloadURL, cfg.natsAuthAccount, bytes.TrimSpace(signing), bytes.TrimSpace(curve))
 }
 
 func (cfg config) verificationKey(signingKey ed25519.PrivateKey) (ed25519.PublicKey, error) {

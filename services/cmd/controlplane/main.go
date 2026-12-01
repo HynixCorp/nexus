@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/InfinityZ25/nexus/services/internal/platform"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
 	"golang.org/x/sync/errgroup"
 	core "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -48,6 +51,9 @@ func run(args []string, log *slog.Logger) error {
 	if len(args) > 0 && args[0] == "token" {
 		return printToken(args[1:])
 	}
+	if len(args) > 0 && args[0] == "nats-keys" {
+		return generateNATSKeys(args[1:], os.Stdout)
+	}
 	cfg, err := parseConfig(args)
 	if err != nil {
 		return err
@@ -66,33 +72,54 @@ func run(args []string, log *slog.Logger) error {
 	}
 	ctx, stop := platform.SignalContext()
 	defer stop()
-	init, cancelInit := context.WithTimeout(ctx, time.Minute)
-	defer cancelInit()
 
+	// Probes answer from the first moment: a dependency that is still starting
+	// leaves the process alive and unready instead of restarting it.
+	gate := new(startupGate)
+	httpAPI := &http.Server{
+		Addr: cfg.apiAddr, Handler: gate,
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: time.Minute,
+		Protocols: new(http.Protocols),
+	}
+	httpAPI.Protocols.SetHTTP1(true)
+	httpAPI.Protocols.SetUnencryptedHTTP2(true)
+	group, ctx := errgroup.WithContext(ctx)
+	group.Go(func() error { return platform.ServeHTTP(ctx, httpAPI) })
+	group.Go(func() error { return platform.ServeHTTP(ctx, platform.MetricsServer(cfg.metricsAddr)) })
+	group.Go(func() error { return start(ctx, cfg, signingKey, key, gate, log) })
+	return group.Wait()
+}
+
+// start connects the control plane's dependencies, then serves until ctx ends.
+func start(ctx context.Context, cfg config, signingKey ed25519.PrivateKey, key ed25519.PublicKey, gate *startupGate, log *slog.Logger) error {
 	var store cp.Store
 	var pool *pgxpool.Pool
 	if cfg.store == "memory" {
 		store = cp.NewMemoryStore()
 	} else {
-		pool, err = platform.OpenPostgres(init, cfg.database)
+		gate.waitingFor("PostgreSQL")
+		open, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		var err error
+		pool, err = platform.OpenPostgres(open, cfg.database)
 		if err != nil {
 			return fmt.Errorf("open control-plane database: %w", err)
 		}
 		defer pool.Close()
-		store, err = cp.NewPostgresStore(init, pool)
+		store, err = cp.NewPostgresStore(open, pool)
 		if err != nil {
 			return err
 		}
 	}
-	conn, err := platform.ConnectNATS(cfg.nats, "nexus-controlplane")
-	if err != nil {
-		return errors.New("could not connect to NATS with the configured URL")
-	}
-	defer conn.Close()
-	bus, err := cp.NewNATSBus(init, conn, log)
+	gate.waitingFor("NATS JetStream")
+	conn, bus, err := connectBus(ctx, cfg.nats, natsRetry, log)
 	if err != nil {
 		return err
 	}
+	defer conn.Close()
+	gate.waitingFor("Kubernetes")
+	init, cancelInit := context.WithTimeout(ctx, time.Minute)
+	defer cancelInit()
 	kube, catalog, lease, err := kubernetes(cfg)
 	if err != nil {
 		return err
@@ -110,12 +137,125 @@ func run(args []string, log *slog.Logger) error {
 		log.Warn("shared snapshot writer is enabled; snapshot workloads share all permissions of the configured writer")
 	}
 	service.UseCredentialIssuance(signingKey, issuer)
+	if err := service.UseWorkloadTokenTTL(cfg.workloadTokenTTL); err != nil {
+		return err
+	}
+	auth, err := cfg.natsAuth()
+	if err != nil {
+		return err
+	}
+	if auth != nil {
+		defer auth.Close()
+		service.UseNATSAuth(auth)
+		stopAuth, err := service.StartNATSAuth(ctx, conn)
+		if err != nil {
+			return err
+		}
+		defer stopAuth()
+		log.Info("answering per-server NATS authorization requests")
+	}
 	extensions, err := configureExtensions(init, pool, service, key, log)
 	if err != nil {
 		return err
 	}
 	defer clear(extensions.webKey)
-	return serve(ctx, cfg, service, catalog, lease, bus, key, extensions, log)
+	return serve(ctx, cfg, service, catalog, lease, bus, key, extensions, gate, log)
+}
+
+// natsRetry bounds the delay between attempts to reach the broker at startup.
+var natsRetry = retryPolicy{initial: 500 * time.Millisecond, limit: 15 * time.Second, attempt: 30 * time.Second}
+
+type retryPolicy struct {
+	// initial doubles after each failure up to limit.
+	initial, limit time.Duration
+	// attempt bounds one connection and JetStream provisioning attempt.
+	attempt time.Duration
+}
+
+// connectBus waits for the broker and its JetStream resources. Failures are
+// retried with a capped backoff until ctx ends, so a broker that is still
+// starting does not crash-loop the control plane. A malformed URL is permanent.
+func connectBus(ctx context.Context, urls string, retry retryPolicy, log *slog.Logger) (*nats.Conn, *cp.NATSBus, error) {
+	var secrets []string
+	for _, raw := range strings.Split(urls, ",") {
+		u, err := url.Parse(strings.TrimSpace(raw))
+		if err != nil || u.Host == "" {
+			return nil, nil, errors.New("the configured NATS URL is invalid")
+		}
+		if password, ok := u.User.Password(); ok && password != "" {
+			secrets = append(secrets, password)
+		}
+	}
+	delay := retry.initial
+	for attempt := 1; ; attempt++ {
+		conn, bus, err := openBus(ctx, urls, retry.attempt, log)
+		if err == nil {
+			if attempt > 1 {
+				log.Info("connected to NATS JetStream", "attempts", attempt)
+			}
+			return conn, bus, nil
+		}
+		if ctx.Err() != nil {
+			return nil, nil, ctx.Err()
+		}
+		reason := err.Error()
+		for _, secret := range secrets {
+			reason = strings.ReplaceAll(reason, secret, "REDACTED")
+		}
+		log.Warn("NATS JetStream is not ready; the control plane stays unready and retries",
+			"attempt", attempt, "retry_in", delay.String(), "error", reason)
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, nil, ctx.Err()
+		case <-timer.C:
+		}
+		delay = min(2*delay, retry.limit)
+	}
+}
+
+func openBus(ctx context.Context, urls string, limit time.Duration, log *slog.Logger) (*nats.Conn, *cp.NATSBus, error) {
+	conn, err := platform.ConnectNATS(urls, "nexus-controlplane")
+	if err != nil {
+		return nil, nil, err
+	}
+	attempt, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	bus, err := cp.NewNATSBus(attempt, conn, log)
+	if err != nil {
+		conn.Close()
+		return nil, nil, err
+	}
+	return conn, bus, nil
+}
+
+// startupGate answers probes while dependencies come up and hands every
+// request to the API handler once it is installed.
+type startupGate struct {
+	handler atomic.Pointer[http.Handler]
+	waiting atomic.Pointer[string]
+}
+
+func (g *startupGate) waitingFor(dependency string) { g.waiting.Store(&dependency) }
+
+func (g *startupGate) ready(handler http.Handler) { g.handler.Store(&handler) }
+
+func (g *startupGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if handler := g.handler.Load(); handler != nil {
+		(*handler).ServeHTTP(w, r)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/healthz" {
+		fmt.Fprintln(w, "ok")
+		return
+	}
+	message := "control plane is starting"
+	if dependency := g.waiting.Load(); dependency != nil {
+		message += ": waiting for " + *dependency
+	}
+	w.Header().Set("Retry-After", "5")
+	http.Error(w, message, http.StatusServiceUnavailable)
 }
 
 func kubernetes(cfg config) (client.Client, cache.Cache, *resourcelock.LeaseLock, error) {
@@ -156,7 +296,7 @@ func kubernetes(cfg config) (client.Client, cache.Cache, *resourcelock.LeaseLock
 	return kube, catalog, lease, nil
 }
 
-func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.Cache, lease *resourcelock.LeaseLock, bus *cp.NATSBus, key ed25519.PublicKey, extensions extensions, log *slog.Logger) error {
+func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.Cache, lease *resourcelock.LeaseLock, bus *cp.NATSBus, key ed25519.PublicKey, extensions extensions, gate *startupGate, log *slog.Logger) error {
 	group, ctx := errgroup.WithContext(ctx)
 	templateInformer, err := catalog.GetInformer(ctx, &api.ServerTemplate{}, cache.BlockUntilSynced(false))
 	if err != nil {
@@ -212,15 +352,7 @@ func serve(ctx context.Context, cfg config, service *cp.Service, catalog cache.C
 		})
 	})
 	group.Go(func() error { return bus.Run(ctx, service) })
-	httpAPI := &http.Server{
-		Addr: cfg.apiAddr, Handler: extensions.handler(service, key, synced.Load, log),
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: time.Minute,
-		Protocols: new(http.Protocols),
-	}
-	httpAPI.Protocols.SetHTTP1(true)
-	httpAPI.Protocols.SetUnencryptedHTTP2(true)
-	group.Go(func() error { return platform.ServeHTTP(ctx, httpAPI) })
-	group.Go(func() error { return platform.ServeHTTP(ctx, platform.MetricsServer(cfg.metricsAddr)) })
+	gate.ready(extensions.handler(service, key, synced.Load, log))
 	log.Info("starting control plane", "version", platform.Version(), "namespace", cfg.Namespace,
 		"api_addr", cfg.apiAddr, "metrics_addr", cfg.metricsAddr, "store", cfg.store)
 	return group.Wait()
