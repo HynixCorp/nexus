@@ -178,7 +178,7 @@ Moles and UHC Run must be chosen in the lobby. Other scenarios can be toggled un
 
 ## Announcements
 
-A boss bar tracks the lobby roster, the countdown, preparation and scatter progress, then the time to the next milestone. Chat announces each milestone as it happens. Ahead of each one, chat warnings fire at the lead times in `milestone-warning-seconds`. Milestones close together each get their own warnings. With `announcement-titles` on, players also get a title for the last five countdown seconds, the end of scatter, each milestone and the result, each with its sound cue. Turning titles off keeps the chat lines and the boss bar.
+A boss bar tracks the lobby roster, the countdown, preparation and scatter progress, then the time to the next milestone. Chat announces each milestone as it happens. Ahead of each one, chat warnings fire at the lead times in `milestone-warning-seconds`. Milestones close together each get their own warnings. The final shrink starts with meetup and shares its warnings and title. With `announcement-titles` on, players also get a title for the last five countdown seconds, the end of scatter, each milestone and the result, each with its sound cue. Turning titles off keeps the chat lines and the boss bar.
 
 ## Commands
 

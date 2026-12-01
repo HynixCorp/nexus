@@ -945,7 +945,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                 }
                 case TIME_LIMIT -> finish(decideWinner(true).orElse(List.of()), true);
             }
-            if (stage != ENDING) announcer.reached(milestone.type());
+            if (stage != ENDING) announcer.reached(milestone);
         }
     }
 

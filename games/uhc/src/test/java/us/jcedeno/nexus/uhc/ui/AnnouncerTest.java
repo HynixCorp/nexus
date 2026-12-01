@@ -49,7 +49,7 @@ class AnnouncerTest {
         announce(rules, announcer -> {
             announcer.countdown(3);
             announcer.started(1200);
-            announcer.reached(MatchClock.Type.PVP);
+            announcer.reached(new MatchClock.Milestone(1200, MatchClock.Type.PVP, null));
             announcer.result(List.of("Winner"));
             announcer.warn(clock.upcoming(), 300);
         });
@@ -67,7 +67,7 @@ class AnnouncerTest {
             announcer.countdown(0);
             verify(player, never()).showTitle(any(Title.class));
             announcer.countdown(5);
-            announcer.reached(MatchClock.Type.TIME_LIMIT);
+            announcer.reached(new MatchClock.Milestone(4500, MatchClock.Type.TIME_LIMIT, null));
             announcer.result(List.of());
         });
 
@@ -88,9 +88,25 @@ class AnnouncerTest {
             announcer.countdown(2);
             announcer.result(List.of("Winner"));
             verify(player, never()).playSound(any(Sound.class), any(Sound.Emitter.class));
-            announcer.reached(MatchClock.Type.MEETUP);
+            announcer.reached(new MatchClock.Milestone(3000, MatchClock.Type.MEETUP, null));
             verify(player).playSound(any(Sound.class), eq(Sound.Emitter.self()));
         }
+    }
+
+    @Test void meetupSpeaksForTheFinalShrinkThatStartsWithIt() {
+        var rules = SettingsFixtures.rules(Map.of("uhc.milestone-warning-seconds", "60"));
+        var clock = new MatchClock(rules);
+        clock.advance(20L * 2900);
+
+        announce(rules, announcer -> {
+            announcer.warn(clock.upcoming(), 2940);
+            for (MatchClock.Milestone reached : clock.advance(20L * 3000)) announcer.reached(reached);
+        });
+
+        verify(messages).translate(eq(player), eq("uhc.milestone.meetup"), any(TagResolver[].class));
+        verify(messages, never()).translate(eq(player), eq("uhc.milestone.border"), any(TagResolver[].class));
+        verify(player).sendMessage(any(Component.class));
+        verify(player).showTitle(any(Title.class));
     }
 
     @Test void summarizesLargeWinningTeams() {

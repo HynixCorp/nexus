@@ -1,6 +1,7 @@
 package us.jcedeno.nexus.uhc.ui;
 
 import static us.jcedeno.nexus.uhc.config.Rule.ANNOUNCEMENTS;
+import static us.jcedeno.nexus.uhc.config.Rule.MEETUP;
 
 import java.time.Duration;
 import java.util.EnumMap;
@@ -81,7 +82,7 @@ public final class Announcer {
         if (warnings.isEmpty()) return;
         for (MatchClock.Milestone milestone : upcoming) {
             long remaining = milestone.second() - elapsedSeconds;
-            if (remaining > Integer.MAX_VALUE || !warnings.contains((int) remaining)) continue;
+            if (remaining > Integer.MAX_VALUE || !warnings.contains((int) remaining) || finalShrink(milestone)) continue;
             String key = milestoneKey(milestone.type());
             everyone(player -> {
                 text.send(player, "announce.warning", "milestone", text.get(player, "milestone." + key),
@@ -91,9 +92,15 @@ public final class Announcer {
         }
     }
 
+    /** The final shrink begins with meetup, which announces both. */
+    private boolean finalShrink(MatchClock.Milestone milestone) {
+        return milestone.type() == MatchClock.Type.BORDER && milestone.second() == rules.get().number(MEETUP);
+    }
+
     /** Shows the title for a milestone that has just taken effect. */
-    public void reached(MatchClock.Type type) {
-        if (!titles() || type == MatchClock.Type.TIME_LIMIT) return;
+    public void reached(MatchClock.Milestone milestone) {
+        MatchClock.Type type = milestone.type();
+        if (!titles() || type == MatchClock.Type.TIME_LIMIT || finalShrink(milestone)) return;
         String key = milestoneKey(type);
         everyone(player -> {
             player.showTitle(Title.title(text.get(player, "announce.title." + key),
