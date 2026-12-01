@@ -31,6 +31,12 @@ Flags override environment variables. Durations use Go syntax such as `30s` or `
 | `NEXUS_DEFAULT_BOOT_TIME` | `--default-boot-time` | `30s` before a server has boot history |
 | `NEXUS_TICKET_TIMEOUT` | `--ticket-timeout` | `5m` |
 | `NEXUS_RESERVATION_TTL` | `--reservation-ttl` | `15s` to confirm an assignment. Seats remain reserved through the deadline and are counted once when also present in a heartbeat |
+| `NEXUS_LEASE_NAME` | `--lease-name` | `nexus-controlplane`. Namespace-local Lease; only its holder runs the background workers |
+| `NEXUS_WORKLOAD_TOKEN_TTL` | `--workload-token-ttl` | `24h`, at least `10m`. Lifetime of issued workload tokens, renewed at half-life |
+| `NEXUS_PAPER_MODERATION` | | `false`. Issue moderation-only `server` tokens to Minigame and CustomGame servers so Paper can enforce mutes and file reports |
+| `NEXUS_NATS_WORKLOAD_URL` | `--nats-workload-url` | Broker URL written into per-server workload Secrets. Setting it, with both seed files, enables [per-server NATS credentials](#per-server-nats-credentials) |
+| `NEXUS_NATS_AUTH_ACCOUNT` | `--nats-auth-account` | `$G`. Broker account that per-server logins join |
+| `NEXUS_NATS_AUTH_SIGNING_SEED_FILE`, `NEXUS_NATS_AUTH_CURVE_SEED_FILE` | `--nats-signing-seed-file`, `--nats-curve-seed-file` | Account seed trusted as callout issuer and X25519 seed that decrypts the broker's requests. Create both with `controlplane nats-keys <new-directory>` |
 | `NEXUS_LOG_LEVEL` | | `info`. Logs use structured JSON |
 
 The PostgreSQL account needs permission to apply the embedded goose migrations on startup. The Kubernetes account needs namespace-scoped read and watch access to MinecraftServers, ServerTemplates, and ServerFleets, plus create, patch, and delete on MinecraftServers and patch on ServerFleets. Credential issuance also needs get, create and patch on Secrets, and get on pods for foreground deletion. The NATS account needs access to the Nexus subjects and permission to provision the KV buckets, streams and stats consumer.
@@ -60,7 +66,10 @@ curl -sS http://localhost:8080/nexus.v1.ServerService/ResolveHost \
 
 The `proxy` and `lobby` roles may act for players. Use `proxy:<id>` and `server:<id>` subjects, respectively. Proxy tokens also authorize hostname resolution and profile login updates. In a deployment with a shared proxy token, mint subject `proxy:*`. TouchProfile takes the replica ID from `proxy_id` when the subject is shared. A credential for a single replica requires an exact match.
 
-The MinecraftServer informer reconciles owned `nexus-token-<id>` Secrets for all Lobby CRs, including fleet members, and for player-owned Persistent CRs. They contain `NEXUS_TOKEN` with Ed25519 role `lobby` or `server`, respectively, and subject `server:<id>`. The signed `server_uid` claims bind these tokens to a live CR and invalidate them after deletion or name reuse. Restart pods when changing signing keys so they load the newly issued Secret. Other workloads receive no issued control-plane token.
+The MinecraftServer informer reconciles owned `nexus-token-<id>` Secrets for all Lobby CRs, including fleet members, and for player-owned Persistent CRs. They contain `NEXUS_TOKEN` with Ed25519 role `lobby` or `server`, respectively, and subject `server:<id>`. With `NEXUS_PAPER_MODERATION=true`, Minigame and CustomGame CRs also get a `server` token that may call only the two moderation RPCs below. The signed `server_uid` claims bind these tokens to a live CR and invalidate them after deletion or name reuse. Other workloads receive no issued control-plane token.
+
+- **Expiry and renewal.** An issued token expires after `NEXUS_WORKLOAD_TOKEN_TTL` and is rewritten in its Secret once half of that has elapsed. The operator mounts the Secret as a projected file, and the agent relays Paper's control-plane calls on `http://127.0.0.1:9100`, signing each with the newest token, so running pods follow renewals and key rotations without a restart. Paper itself receives no token while the relay is active ([agent](agent.md)).
+- **Revocation generation.** Each token carries a generation that must match the MinecraftServer. Replacing the Secret moves to a new generation and retires every earlier token, keeping the previous one briefly while pods pick up the new file. Hibernation retires the token the last pod used, and tokens are refused while the server is Hibernated or Terminated. Tokens issued before generations existed stay valid for one more lifetime.
 
 An issued Persistent token may call GetServer, UpdateServer and StopServer for its own ID. It can change visibility and MOTD and request hibernation, and only for an actor who is the stored owner or an admin member **and** whom the proxy currently reports on that world. It cannot start the server or change display name, description or settings.
 
@@ -69,6 +78,16 @@ Membership and admin changes (`add_member_uuids`, `remove_member_uuids`, `add_ad
 On the moderation service, a token bound to a MinecraftServer (`server_uid`) must belong to the live object it names. It may then call `GetActivePunishments` and `CreateReport` and nothing else. This lets a persistent world and a lobby enforce mutes and file reports.
 
 Existing unbound `server:<id>` service tokens retain their original read permissions. An `agent:<id>` token can get its own server. Admin tokens use `admin:<name>` and bypass ownership and plan checks. Hold lobby and admin credentials only in workloads trusted to exercise those permissions.
+
+## Per-server NATS credentials
+
+By default every game pod shares the `agent` or `lobby` broker user, so a game credential could publish another server's heartbeat or result. Per-server credentials are opt-in (chart `nats.perServer.enabled`, or the three `NEXUS_NATS_*` workload settings above):
+
+- The control plane writes an owned `nexus-nats-server-<id>` Secret with the broker URL and a random password for login `nexus-server-<id>`.
+- The broker forwards each such login to the control plane over the NATS auth callout (`$SYS.REQ.USER.AUTH`). Static broker users bypass it. The control plane compares the password with the live server's Secret and answers with a user grant limited to `nexus.server.heartbeat.<id>`, `nexus.match.result.<id>`, the `nexus_servers` key `<id>` and the login's reply inbox, plus the two moderation subjects when Paper moderation is enabled.
+- Tests run an embedded broker and reject cross-server publishes, KV writes and reply subscriptions (`TestPerServerNATSCredentials`, `TestChartPerServerNATS`).
+
+The callout makes the control plane part of every workload login. Its availability, grant lifetime and revocation are tracked in [review 3](reviews/2026-12-01-review-3.md) (#4, #5, #10).
 
 ## Servers and routes
 
@@ -86,6 +105,8 @@ Existing unbound `server:<id>` service tokens retain their original read permiss
 
 - An unverified claim holds the hostname for 72 hours. Calling AddCustomDomain again returns the same token and renews the lease. An expired claim is removed and stops counting against the plan.
 - When another server already holds the hostname, AddCustomDomain records a challenge with its own token and CNAME target instead of failing. The verification worker gives the hostname to whichever claim DNS proves. A hostname's CNAME names one target, so a proven challenge replaces the earlier holder. A challenge counts against the challenger's quota and expires like any unverified claim.
+- `AddCustomDomainResponse` reports `challenge` and, for an unverified claim, `lease_expires_at`. A reply without a lease is a verified hostname.
+- `Server.pending_domains` lists every reserved hostname that does not route: unverified claims and challenges with their records and lease, and verified domains paused by the plan (`verified`, `plan_blocked`). Trusted services and the server's owner and delegated admins on the dashboard receive it. Public projections and lifecycle events omit it.
 - A verified route is rechecked every 6 hours: its CNAME must still name the server's dedicated route. A failed lookup proves nothing and is retried after an hour. After three consecutive definitive mismatches, an hour apart, the route stops resolving and becomes an unverified claim with a fresh lease.
 
 ### Seed plans
@@ -113,7 +134,7 @@ Queues are identified by game, mode, and preferred region. Each game and mode ma
 
 When no server can fit a ticket, the control plane sets the fleet's `nexus.jcedeno.us/demand` annotation to the additional server count implied by the unmatched parties. The annotation is a nonnegative base-10 integer. The operator adds it to the fleet buffer subject to `maxReplicas`. The control plane removes the annotation when demand reaches zero.
 
-The control plane creates `nexus_servers` and `nexus_players` JetStream KV buckets with 30-second and 60-second TTLs when absent. It reads server heartbeats from KV and confirms readiness against the MinecraftServer status projection. The durable stats consumer ingests `nexus.match.result`, deduplicates by `(server_id, result_id)` when the result has a stable ID and by deterministic protobuf content for legacy results, and applies stat deltas in the same transaction as the result record.
+The control plane creates `nexus_servers` and `nexus_players` JetStream KV buckets with 30-second and 60-second TTLs when absent. It reads server heartbeats from KV and confirms readiness against the MinecraftServer status projection. The durable stats consumer ingests `nexus.match.result` and the server-scoped `nexus.match.result.<id>` subjects, deduplicates by `(server_id, result_id)` when the result has a stable ID and by deterministic protobuf content for legacy results, and applies stat deltas in the same transaction as the result record.
 
 Lifecycle and party events use the subjects and protobuf messages in `events.proto`. The transaction outbox retries publication across restarts. Subscribers should tolerate duplicates. A separate JetStream subject, `nexus.server.snapshot.delete`, announces the explicit deletion of a managed persistent world. The message is JSON with `server_id` and `snapshot_prefix`, where the prefix is `servers/<id>/`. It is a notification. The control plane performs the cleanup itself.
 
@@ -130,7 +151,7 @@ Only an owner's or administrator's DeleteServer discards a world. A MinecraftSer
 
 ## Deployment limits
 
-- Run a single active control-plane process per namespace and database. Tickets and seat reservations live in process memory. Replace the active process without overlapping replicas. Server operations, profiles, parties, stats, and the outbox survive PostgreSQL-backed restarts.
+- Every replica serves the API. Catalog sync, reconciliation, credential issuance, domain verification and cleanup run only on the holder of the `NEXUS_LEASE_NAME` Lease. With PostgreSQL, tickets, seat reservations, server operations, profiles, parties, stats and the outbox survive restarts; the memory store loses them. The base chart runs one replica.
 - Deleted worlds are purged by the control plane's cleanup worker. Give its identity permission to list and delete object versions beneath `servers/` in every bucket that still holds worlds. On B2, the Terraform module's lifecycle rule also removes hidden versions after `hidden_version_days`.
 - Snapshot writers are issued in owned `nexus-snapshot-<id>` Secrets with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. MinIO and B2 writers are scoped to `servers/<id>/`. Backed snapshot resources carry a finalizer that keeps track of provider revocation. Keep the issuer's service, bucket and admin credentials available through deletion. Hibernation retains the credential for the next wake. See [deployment](deployment.md) for reader credentials and storage configuration.
 

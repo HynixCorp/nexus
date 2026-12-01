@@ -41,6 +41,7 @@ Use PostgreSQL in replicated deployments. The store commits each successful muta
 ### Credentials
 
 - `admin` and `moderator` claims authorize staff RPCs. A regular `proxy` credential can query active punishments and record hashed sightings. `server` and `lobby` credentials can query active punishments and file reports for their signed server ID.
+- A token the control plane issued to a workload (`server_uid` claim) must belong to the live MinecraftServer it names, and may then call only `GetActivePunishments` and `CreateReport`. Lobbies and player-owned persistent worlds always get one. Minigame and CustomGame servers get a moderation-only `server` token when the chart sets `auth.paperModeration` (`NEXUS_PAPER_MODERATION=true`). The agent holds the token and relays Paper's calls, so Paper needs no `NEXUS_TOKEN` of its own.
 - Give Velocity its usual `NEXUS_TOKEN` for enforcement and a dedicated `NEXUS_MODERATION_STAFF_TOKEN` with role `moderator` and subject `moderator:proxy/<proxy-id>` for staff commands. Velocity checks the Minecraft permission and supplies the authenticated staff player's UUID. The API records both the signed proxy principal and the actor. Console actions use the signed principal as actor.
 - Direct staff credentials use `admin:<name>` or `moderator:<name>` and act as their signed subject. Restrict private signing keys and moderator bearer tokens to trusted operators and proxies.
 - Produce the delegated credential on the machine holding the private key. Inject the output through the deployment's secret management and rotate it before expiration. Restart Velocity to pick up a changed staff credential.
@@ -53,7 +54,7 @@ go run ./internal/moderation/cmd/moderation-token \
 
 ### NATS subjects
 
-All payloads are binary protobuf. Give the control plane publish access and grant subscriptions as shown.
+All payloads are binary protobuf. Give the control plane publish access and grant subscriptions as shown. With `auth.paperModeration`, the bundled chart lets the shared `agent` and `lobby` broker users, and every eligible [per-server login](controlplane.md#per-server-nats-credentials), subscribe to the punishment and report subjects.
 
 | Subject | Event | Subscribers |
 | --- | --- | --- |
