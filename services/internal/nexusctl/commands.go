@@ -21,6 +21,8 @@ func apiCommand(name string, opts *options, stderr io.Writer) (command, prepareO
 		return newCommand(name, "", opts, stderr), growthAnalytics
 	case "growth announce":
 		return newCommand(name, "", opts, stderr), growthAnnounce
+	case "growth delete-player-data":
+		return newCommand(name, " UUID", opts, stderr), growthDeletePlayerData
 	case "servers list":
 		return newCommand(name, "", opts, stderr), listServers
 	case "servers create":

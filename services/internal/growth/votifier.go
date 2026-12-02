@@ -124,7 +124,9 @@ func (s *Service) receiveVote(ctx context.Context, conn net.Conn, sites map[stri
 	defer conn.Close()
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	_ = conn.SetDeadline(s.now().Add(7 * time.Second))
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
 	var random [24]byte
 	rand.Read(random[:])
 	challenge := base64.RawURLEncoding.EncodeToString(random[:])
@@ -136,6 +138,7 @@ func (s *Service) receiveVote(ctx context.Context, conn net.Conn, sites map[stri
 	if err != nil {
 		return
 	}
+	_ = conn.SetDeadline(time.Now().Add(4 * time.Second))
 	if binary.BigEndian.Uint16(first) == v2Magic {
 		// Peek leaves the magic in the buffer. The decoder starts at the length.
 		_, _ = reader.Discard(2)
@@ -170,6 +173,10 @@ func (s *Service) RunVotifier(ctx context.Context) error {
 		return err
 	}
 	defer listener.Close()
+	return s.serveVotifier(ctx, listener)
+}
+
+func (s *Service) serveVotifier(ctx context.Context, listener net.Listener) error {
 	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
 	defer stop()
 
@@ -178,7 +185,10 @@ func (s *Service) RunVotifier(ctx context.Context) error {
 		sites[site.Service] = site
 	}
 	const maxClients = 64
-	clients := make(chan struct{}, maxClients)
+	const maxClientsPerIP = 4
+	var mu sync.Mutex
+	var active int
+	byIP := make(map[netip.Addr]int)
 	var workers sync.WaitGroup
 	defer workers.Wait()
 	for {
@@ -189,14 +199,28 @@ func (s *Service) RunVotifier(ctx context.Context) error {
 			}
 			return err
 		}
-		select {
-		case clients <- struct{}{}:
-			workers.Go(func() {
-				defer func() { <-clients }()
-				s.receiveVote(ctx, conn, sites)
-			})
-		default:
+		peer, err := netip.ParseAddrPort(conn.RemoteAddr().String())
+		ip := peer.Addr().Unmap().WithZone("")
+		mu.Lock()
+		if err != nil || active == maxClients || byIP[ip] == maxClientsPerIP {
+			mu.Unlock()
 			_ = conn.Close()
+			continue
 		}
+		active++
+		byIP[ip]++
+		mu.Unlock()
+		workers.Go(func() {
+			defer func() {
+				mu.Lock()
+				defer mu.Unlock()
+				active--
+				byIP[ip]--
+				if byIP[ip] == 0 {
+					delete(byIP, ip)
+				}
+			}()
+			s.receiveVote(ctx, conn, sites)
+		})
 	}
 }

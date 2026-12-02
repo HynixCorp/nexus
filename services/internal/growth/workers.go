@@ -62,6 +62,19 @@ func (s *Service) RunWorker(ctx context.Context) error {
 		s.sweep(ctx, presenceKey, func(ctx context.Context, key string) error { return s.expirePresence(ctx, key) }, 30*time.Second)
 		return nil
 	})
+	group.Go(func() error {
+		for ctx.Err() == nil {
+			attempt, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			if err := s.purgeAnalytics(attempt); err != nil && ctx.Err() == nil {
+				s.log.WarnContext(ctx, "growth analytics purge will retry", "error", err)
+			}
+			cancel()
+			if !pause(ctx, time.Hour) {
+				break
+			}
+		}
+		return nil
+	})
 	if s.config.ReferralGames > 0 && s.deps.GamesPlayed != nil && s.deps.ReferralRisk != nil && s.deps.Granter != nil {
 		group.Go(func() error {
 			s.sweep(ctx, pendingReferral, func(ctx context.Context, key string) error {
@@ -207,7 +220,7 @@ func (s *Service) dispatch(ctx context.Context, j job) error {
 		if err := json.Unmarshal(j.Payload, &fact); err != nil {
 			return err
 		}
-		return s.observeEconomy(ctx, fact)
+		return s.recordEconomy(ctx, fact, j.ID)
 	case "shoutout":
 		return s.shoutout(ctx, j)
 	default:

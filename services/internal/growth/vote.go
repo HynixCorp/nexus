@@ -62,9 +62,6 @@ func (s *Service) acceptVote(ctx context.Context, vote receivedVote) error {
 		if !s.validVoteTime(now, vote.cast) {
 			return errInvalid
 		}
-		if seen, err := read[bool](tx, id); err != nil || seen {
-			return err
-		}
 		key := "votes:" + player
 		state, err := read[voting](tx, key)
 		if err != nil {
@@ -72,6 +69,9 @@ func (s *Service) acceptVote(ctx context.Context, vote receivedVote) error {
 		}
 		if now.Before(voteNext(state, vote.site)) {
 			return nil
+		}
+		if recorded, err := tx.recordOnce(event{ID: id, Kind: "vote", Player: player, At: now}); err != nil || !recorded {
+			return err
 		}
 		if state.Last == nil {
 			state.Last = make(map[string]time.Time)
@@ -82,12 +82,6 @@ func (s *Service) acceptVote(ctx context.Context, vote receivedVote) error {
 			state.Day = today
 		}
 		if err := tx.put(key, state); err != nil {
-			return err
-		}
-		if err := tx.put(id, true); err != nil {
-			return err
-		}
-		if err := tx.record(event{ID: id, Kind: "vote", Player: player, At: now}); err != nil {
 			return err
 		}
 		if err := s.grant(tx, "vote", id, player, vote.site.RewardCoins, now); err != nil {

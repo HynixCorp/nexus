@@ -25,7 +25,7 @@ Commands:
   queues [list]
   players roles get|set
   staff list
-  growth analytics|announce
+  growth analytics|announce|delete-player-data
   economy grant|revoke|adjust|payouts
   progression season start|end
   progression grant-xp|reset

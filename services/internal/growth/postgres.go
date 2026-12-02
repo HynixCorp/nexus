@@ -52,6 +52,9 @@ type postgresTx struct {
 
 func (s *PostgresStore) update(ctx context.Context, scope string, fn func(transaction) error) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(743018004)"); err != nil {
+			return err
+		}
 		if scope != "" {
 			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 43191255))", scope); err != nil {
 				return err
@@ -132,21 +135,30 @@ func (s *PostgresStore) finish(ctx context.Context, j job, retry time.Time) erro
 }
 
 func (tx postgresTx) record(e event) error {
+	_, err := tx.recordOnce(e)
+	return err
+}
+
+func (tx postgresTx) recordOnce(e event) (bool, error) {
+	date := day(e.At)
 	var err error
 	// Playtime is in the same transaction as the advancing presence cursor.
 	// The cursor already deduplicates it, avoiding a row per player heartbeat.
 	if e.Kind != "playtime" {
-		tag, err := tx.Exec(tx.ctx, "INSERT INTO growth_event_ids VALUES($1) ON CONFLICT DO NOTHING", e.ID)
+		tag, err := tx.Exec(tx.ctx, `INSERT INTO growth_event_ids(id,player,day)
+			SELECT $1, nullif($2,'')::uuid, $3::date
+			WHERE NOT EXISTS (SELECT 1 FROM growth_retention WHERE $3::date < cutoff)
+			ON CONFLICT DO NOTHING`, e.ID, e.Player, date)
 		if err != nil || tag.RowsAffected() == 0 {
-			return err
+			return false, err
 		}
 	}
-	date := day(e.At)
 	switch e.Kind {
 	case "playtime":
-		_, err = tx.Exec(tx.ctx, `INSERT INTO growth_playtime VALUES($1,$2,$3)
+		_, err = tx.Exec(tx.ctx, `INSERT INTO growth_playtime
+			SELECT $1::date,$2,$3 WHERE NOT EXISTS (SELECT 1 FROM growth_retention WHERE $1::date < cutoff)
 			ON CONFLICT(day,game) DO UPDATE SET seconds=growth_playtime.seconds+excluded.seconds`, date, e.Game, e.Seconds)
-		return err
+		return err == nil, err
 	case "refund", "purchase":
 		if e.Currency != "" {
 			_, err = tx.Exec(tx.ctx, `INSERT INTO growth_revenue VALUES($1,$2,$3,$4,$5,$6)
@@ -154,7 +166,7 @@ func (tx postgresTx) record(e event) error {
 				refunds=growth_revenue.refunds+excluded.refunds,purchases=growth_revenue.purchases+excluded.purchases`,
 				date, e.Product, e.Currency, e.Gross, e.Refund, count(e.Kind == "purchase"))
 			if err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
@@ -164,11 +176,11 @@ func (tx postgresTx) record(e event) error {
 			ON CONFLICT(player) DO UPDATE SET day=least(growth_first_activity.day,excluded.day)
 			WHERE growth_first_activity.day > excluded.day`, e.Player, date)
 		if err != nil {
-			return err
+			return false, err
 		}
 	}
 	if !active && e.Kind != "checkout" && e.Kind != "purchase" && e.Kind != "vote" && e.Kind != "referral" {
-		return nil
+		return true, nil
 	}
 	_, err = tx.Exec(tx.ctx, `INSERT INTO growth_activity(day,player,active,joined,checkout,paid,votes,referrals,session_starts,session_ends)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(day,player) DO UPDATE SET
@@ -178,5 +190,5 @@ func (tx postgresTx) record(e event) error {
 		session_starts=growth_activity.session_starts+excluded.session_starts, session_ends=growth_activity.session_ends+excluded.session_ends`,
 		date, e.Player, active, e.Kind == "game_join", e.Kind == "checkout", e.Kind == "purchase" && e.Currency != "", count(e.Kind == "vote"), count(e.Kind == "referral"),
 		count(e.Kind == "session_start"), count(e.Kind == "session_end"))
-	return err
+	return err == nil, err
 }

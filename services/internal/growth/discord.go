@@ -7,17 +7,21 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/webauth"
 )
 
 type discordClient struct {
 	http                       *http.Client
 	api, webhook, token, guild string
+	clientID                   string
 	roles                      map[string]string
 }
 
@@ -27,7 +31,7 @@ func newDiscordClient(cfg Config) discordClient {
 			return http.ErrUseLastResponse
 		}},
 		api: "https://discord.com/api/v10", webhook: cfg.DiscordWebhook, token: cfg.DiscordBotToken,
-		guild: cfg.DiscordGuild, roles: cfg.DiscordRoles,
+		guild: cfg.DiscordGuild, roles: cfg.DiscordRoles, clientID: cfg.DiscordClientID,
 	}
 }
 
@@ -53,7 +57,7 @@ func (d discordClient) identity(ctx context.Context, token string) (string, erro
 	if len(token) < 16 || len(token) > 1024 || strings.ContainsAny(token, " \r\n\t") {
 		return "", errInvalid
 	}
-	response, err := d.request(ctx, http.MethodGet, d.api+"/users/@me", "Bearer "+token, nil)
+	response, err := d.request(ctx, http.MethodGet, d.api+"/oauth2/@me", "Bearer "+token, nil)
 	if err != nil {
 		return "", err
 	}
@@ -61,12 +65,41 @@ func (d discordClient) identity(ctx context.Context, token string) (string, erro
 	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
 		return "", connect.NewError(connect.CodeUnauthenticated, errors.New("Discord identify token is invalid"))
 	}
-	var identity struct{ ID string }
-	if response.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(response.Body, 16<<10)).Decode(&identity) != nil ||
-		!snowflake.MatchString(identity.ID) {
+	var authorization struct {
+		Application struct{ ID string }
+		User        struct{ ID string }
+		Scopes      []string
+	}
+	if response.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(response.Body, 16<<10)).Decode(&authorization) != nil {
 		return "", errors.New("Discord identity lookup failed")
 	}
-	return identity.ID, nil
+	if d.clientID == "" || authorization.Application.ID != d.clientID ||
+		!slices.Contains(authorization.Scopes, "identify") || !snowflake.MatchString(authorization.User.ID) {
+		return "", connect.NewError(connect.CodeUnauthenticated, errors.New("Discord token is not authorized for this application"))
+	}
+	return authorization.User.ID, nil
+}
+
+type discordLinkLimiter struct {
+	mu      sync.Mutex
+	minute  int64
+	clients map[string]int
+}
+
+func (l *discordLinkLimiter) allow(key string, now time.Time, limit int) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	minute := now.Unix() / 60
+	if l.clients == nil || l.minute != minute {
+		l.minute = minute
+		l.clients = make(map[string]int)
+	}
+	used := l.clients[key]
+	if used >= limit || used == 0 && len(l.clients) >= 4096 {
+		return false
+	}
+	l.clients[key] = used + 1
+	return true
 }
 
 type announcement struct {
@@ -164,12 +197,15 @@ func (s *Service) LinkDiscord(ctx context.Context, req *connect.Request[v1.LinkD
 	if len(code) != 6 || strings.Trim(code, "23456789ABCDEFGHJKLMNPQRSTUVWXYZ") != "" {
 		return nil, s.rpcError(ctx, errInvalid)
 	}
-	if !s.discordLinkLimit.Allow() {
+	if !s.discordIPLimit.allow(webauth.ClientBucket(ctx, req.Peer().Addr), s.now(), 12) {
 		return nil, s.rpcError(ctx, errRate)
 	}
 	id, err := s.discord.identity(ctx, req.Msg.DiscordAccessToken)
 	if err != nil {
 		return nil, s.rpcError(ctx, err)
+	}
+	if !s.discordUserLimit.allow(id, s.now(), 6) {
+		return nil, s.rpcError(ctx, errRate)
 	}
 	player, err := s.deps.RedeemLink(ctx, code, req.Peer().Addr, req.Header())
 	if err != nil {

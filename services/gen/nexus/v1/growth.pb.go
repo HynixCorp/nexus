@@ -71,6 +71,94 @@ func (GrowthAnnouncementKind) EnumDescriptor() ([]byte, []int) {
 	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{0}
 }
 
+type DeleteGrowthPlayerDataRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerUuid    string                 `protobuf:"bytes,1,opt,name=player_uuid,json=playerUuid,proto3" json:"player_uuid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteGrowthPlayerDataRequest) Reset() {
+	*x = DeleteGrowthPlayerDataRequest{}
+	mi := &file_nexus_v1_growth_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteGrowthPlayerDataRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteGrowthPlayerDataRequest) ProtoMessage() {}
+
+func (x *DeleteGrowthPlayerDataRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_growth_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteGrowthPlayerDataRequest.ProtoReflect.Descriptor instead.
+func (*DeleteGrowthPlayerDataRequest) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *DeleteGrowthPlayerDataRequest) GetPlayerUuid() string {
+	if x != nil {
+		return x.PlayerUuid
+	}
+	return ""
+}
+
+type DeleteGrowthPlayerDataResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerUuid    string                 `protobuf:"bytes,1,opt,name=player_uuid,json=playerUuid,proto3" json:"player_uuid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteGrowthPlayerDataResponse) Reset() {
+	*x = DeleteGrowthPlayerDataResponse{}
+	mi := &file_nexus_v1_growth_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteGrowthPlayerDataResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteGrowthPlayerDataResponse) ProtoMessage() {}
+
+func (x *DeleteGrowthPlayerDataResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_growth_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteGrowthPlayerDataResponse.ProtoReflect.Descriptor instead.
+func (*DeleteGrowthPlayerDataResponse) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *DeleteGrowthPlayerDataResponse) GetPlayerUuid() string {
+	if x != nil {
+		return x.PlayerUuid
+	}
+	return ""
+}
+
 type DailyReward struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// ISO date in UTC. Reuse this day on claim retries.
@@ -87,7 +175,7 @@ type DailyReward struct {
 
 func (x *DailyReward) Reset() {
 	*x = DailyReward{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[0]
+	mi := &file_nexus_v1_growth_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -99,7 +187,7 @@ func (x *DailyReward) String() string {
 func (*DailyReward) ProtoMessage() {}
 
 func (x *DailyReward) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[0]
+	mi := &file_nexus_v1_growth_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -112,7 +200,7 @@ func (x *DailyReward) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DailyReward.ProtoReflect.Descriptor instead.
 func (*DailyReward) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{0}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *DailyReward) GetDay() string {
@@ -173,7 +261,7 @@ type GetDailyRewardRequest struct {
 
 func (x *GetDailyRewardRequest) Reset() {
 	*x = GetDailyRewardRequest{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[1]
+	mi := &file_nexus_v1_growth_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -185,7 +273,7 @@ func (x *GetDailyRewardRequest) String() string {
 func (*GetDailyRewardRequest) ProtoMessage() {}
 
 func (x *GetDailyRewardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[1]
+	mi := &file_nexus_v1_growth_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -198,7 +286,7 @@ func (x *GetDailyRewardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDailyRewardRequest.ProtoReflect.Descriptor instead.
 func (*GetDailyRewardRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{1}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GetDailyRewardRequest) GetPlayerUuid() string {
@@ -217,7 +305,7 @@ type GetDailyRewardResponse struct {
 
 func (x *GetDailyRewardResponse) Reset() {
 	*x = GetDailyRewardResponse{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[2]
+	mi := &file_nexus_v1_growth_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -229,7 +317,7 @@ func (x *GetDailyRewardResponse) String() string {
 func (*GetDailyRewardResponse) ProtoMessage() {}
 
 func (x *GetDailyRewardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[2]
+	mi := &file_nexus_v1_growth_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -242,7 +330,7 @@ func (x *GetDailyRewardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDailyRewardResponse.ProtoReflect.Descriptor instead.
 func (*GetDailyRewardResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{2}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetDailyRewardResponse) GetReward() *DailyReward {
@@ -262,7 +350,7 @@ type ClaimDailyRewardRequest struct {
 
 func (x *ClaimDailyRewardRequest) Reset() {
 	*x = ClaimDailyRewardRequest{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[3]
+	mi := &file_nexus_v1_growth_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -274,7 +362,7 @@ func (x *ClaimDailyRewardRequest) String() string {
 func (*ClaimDailyRewardRequest) ProtoMessage() {}
 
 func (x *ClaimDailyRewardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[3]
+	mi := &file_nexus_v1_growth_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -287,7 +375,7 @@ func (x *ClaimDailyRewardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimDailyRewardRequest.ProtoReflect.Descriptor instead.
 func (*ClaimDailyRewardRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{3}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ClaimDailyRewardRequest) GetPlayerUuid() string {
@@ -313,7 +401,7 @@ type ClaimDailyRewardResponse struct {
 
 func (x *ClaimDailyRewardResponse) Reset() {
 	*x = ClaimDailyRewardResponse{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[4]
+	mi := &file_nexus_v1_growth_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -325,7 +413,7 @@ func (x *ClaimDailyRewardResponse) String() string {
 func (*ClaimDailyRewardResponse) ProtoMessage() {}
 
 func (x *ClaimDailyRewardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[4]
+	mi := &file_nexus_v1_growth_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -338,7 +426,7 @@ func (x *ClaimDailyRewardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimDailyRewardResponse.ProtoReflect.Descriptor instead.
 func (*ClaimDailyRewardResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{4}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ClaimDailyRewardResponse) GetReward() *DailyReward {
@@ -361,7 +449,7 @@ type GrowthVoteSite struct {
 
 func (x *GrowthVoteSite) Reset() {
 	*x = GrowthVoteSite{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[5]
+	mi := &file_nexus_v1_growth_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -373,7 +461,7 @@ func (x *GrowthVoteSite) String() string {
 func (*GrowthVoteSite) ProtoMessage() {}
 
 func (x *GrowthVoteSite) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[5]
+	mi := &file_nexus_v1_growth_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -386,7 +474,7 @@ func (x *GrowthVoteSite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrowthVoteSite.ProtoReflect.Descriptor instead.
 func (*GrowthVoteSite) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{5}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GrowthVoteSite) GetId() string {
@@ -433,7 +521,7 @@ type GetVoteStatusRequest struct {
 
 func (x *GetVoteStatusRequest) Reset() {
 	*x = GetVoteStatusRequest{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[6]
+	mi := &file_nexus_v1_growth_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -445,7 +533,7 @@ func (x *GetVoteStatusRequest) String() string {
 func (*GetVoteStatusRequest) ProtoMessage() {}
 
 func (x *GetVoteStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[6]
+	mi := &file_nexus_v1_growth_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -458,7 +546,7 @@ func (x *GetVoteStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetVoteStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetVoteStatusRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{6}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetVoteStatusRequest) GetPlayerUuid() string {
@@ -480,7 +568,7 @@ type GetVoteStatusResponse struct {
 
 func (x *GetVoteStatusResponse) Reset() {
 	*x = GetVoteStatusResponse{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[7]
+	mi := &file_nexus_v1_growth_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -492,7 +580,7 @@ func (x *GetVoteStatusResponse) String() string {
 func (*GetVoteStatusResponse) ProtoMessage() {}
 
 func (x *GetVoteStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[7]
+	mi := &file_nexus_v1_growth_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -505,7 +593,7 @@ func (x *GetVoteStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetVoteStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetVoteStatusResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{7}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetVoteStatusResponse) GetSites() []*GrowthVoteSite {
@@ -545,7 +633,7 @@ type GetReferralCodeRequest struct {
 
 func (x *GetReferralCodeRequest) Reset() {
 	*x = GetReferralCodeRequest{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[8]
+	mi := &file_nexus_v1_growth_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -557,7 +645,7 @@ func (x *GetReferralCodeRequest) String() string {
 func (*GetReferralCodeRequest) ProtoMessage() {}
 
 func (x *GetReferralCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[8]
+	mi := &file_nexus_v1_growth_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -570,7 +658,7 @@ func (x *GetReferralCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReferralCodeRequest.ProtoReflect.Descriptor instead.
 func (*GetReferralCodeRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{8}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetReferralCodeRequest) GetPlayerUuid() string {
@@ -592,7 +680,7 @@ type GetReferralCodeResponse struct {
 
 func (x *GetReferralCodeResponse) Reset() {
 	*x = GetReferralCodeResponse{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[9]
+	mi := &file_nexus_v1_growth_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -604,7 +692,7 @@ func (x *GetReferralCodeResponse) String() string {
 func (*GetReferralCodeResponse) ProtoMessage() {}
 
 func (x *GetReferralCodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[9]
+	mi := &file_nexus_v1_growth_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -617,7 +705,7 @@ func (x *GetReferralCodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReferralCodeResponse.ProtoReflect.Descriptor instead.
 func (*GetReferralCodeResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{9}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetReferralCodeResponse) GetCode() string {
@@ -658,7 +746,7 @@ type RedeemReferralCodeRequest struct {
 
 func (x *RedeemReferralCodeRequest) Reset() {
 	*x = RedeemReferralCodeRequest{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[10]
+	mi := &file_nexus_v1_growth_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -670,7 +758,7 @@ func (x *RedeemReferralCodeRequest) String() string {
 func (*RedeemReferralCodeRequest) ProtoMessage() {}
 
 func (x *RedeemReferralCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[10]
+	mi := &file_nexus_v1_growth_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -683,7 +771,7 @@ func (x *RedeemReferralCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RedeemReferralCodeRequest.ProtoReflect.Descriptor instead.
 func (*RedeemReferralCodeRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{10}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RedeemReferralCodeRequest) GetPlayerUuid() string {
@@ -709,7 +797,7 @@ type RedeemReferralCodeResponse struct {
 
 func (x *RedeemReferralCodeResponse) Reset() {
 	*x = RedeemReferralCodeResponse{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[11]
+	mi := &file_nexus_v1_growth_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -721,7 +809,7 @@ func (x *RedeemReferralCodeResponse) String() string {
 func (*RedeemReferralCodeResponse) ProtoMessage() {}
 
 func (x *RedeemReferralCodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[11]
+	mi := &file_nexus_v1_growth_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -734,7 +822,7 @@ func (x *RedeemReferralCodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RedeemReferralCodeResponse.ProtoReflect.Descriptor instead.
 func (*RedeemReferralCodeResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{11}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *RedeemReferralCodeResponse) GetReferral() *GetReferralCodeResponse {
@@ -753,7 +841,7 @@ type GetDiscordStatusRequest struct {
 
 func (x *GetDiscordStatusRequest) Reset() {
 	*x = GetDiscordStatusRequest{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[12]
+	mi := &file_nexus_v1_growth_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -765,7 +853,7 @@ func (x *GetDiscordStatusRequest) String() string {
 func (*GetDiscordStatusRequest) ProtoMessage() {}
 
 func (x *GetDiscordStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[12]
+	mi := &file_nexus_v1_growth_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -778,7 +866,7 @@ func (x *GetDiscordStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDiscordStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetDiscordStatusRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{12}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetDiscordStatusRequest) GetPlayerUuid() string {
@@ -798,7 +886,7 @@ type GetDiscordStatusResponse struct {
 
 func (x *GetDiscordStatusResponse) Reset() {
 	*x = GetDiscordStatusResponse{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[13]
+	mi := &file_nexus_v1_growth_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -810,7 +898,7 @@ func (x *GetDiscordStatusResponse) String() string {
 func (*GetDiscordStatusResponse) ProtoMessage() {}
 
 func (x *GetDiscordStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[13]
+	mi := &file_nexus_v1_growth_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -823,7 +911,7 @@ func (x *GetDiscordStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDiscordStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetDiscordStatusResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{13}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetDiscordStatusResponse) GetDiscordUserId() string {
@@ -852,7 +940,7 @@ type LinkDiscordRequest struct {
 
 func (x *LinkDiscordRequest) Reset() {
 	*x = LinkDiscordRequest{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[14]
+	mi := &file_nexus_v1_growth_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -864,7 +952,7 @@ func (x *LinkDiscordRequest) String() string {
 func (*LinkDiscordRequest) ProtoMessage() {}
 
 func (x *LinkDiscordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[14]
+	mi := &file_nexus_v1_growth_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -877,7 +965,7 @@ func (x *LinkDiscordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkDiscordRequest.ProtoReflect.Descriptor instead.
 func (*LinkDiscordRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{14}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *LinkDiscordRequest) GetLinkCode() string {
@@ -903,7 +991,7 @@ type LinkDiscordResponse struct {
 
 func (x *LinkDiscordResponse) Reset() {
 	*x = LinkDiscordResponse{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[15]
+	mi := &file_nexus_v1_growth_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -915,7 +1003,7 @@ func (x *LinkDiscordResponse) String() string {
 func (*LinkDiscordResponse) ProtoMessage() {}
 
 func (x *LinkDiscordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[15]
+	mi := &file_nexus_v1_growth_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -928,7 +1016,7 @@ func (x *LinkDiscordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkDiscordResponse.ProtoReflect.Descriptor instead.
 func (*LinkDiscordResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{15}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *LinkDiscordResponse) GetStatus() *GetDiscordStatusResponse {
@@ -947,7 +1035,7 @@ type UnlinkDiscordRequest struct {
 
 func (x *UnlinkDiscordRequest) Reset() {
 	*x = UnlinkDiscordRequest{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[16]
+	mi := &file_nexus_v1_growth_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -959,7 +1047,7 @@ func (x *UnlinkDiscordRequest) String() string {
 func (*UnlinkDiscordRequest) ProtoMessage() {}
 
 func (x *UnlinkDiscordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[16]
+	mi := &file_nexus_v1_growth_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -972,7 +1060,7 @@ func (x *UnlinkDiscordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnlinkDiscordRequest.ProtoReflect.Descriptor instead.
 func (*UnlinkDiscordRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{16}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UnlinkDiscordRequest) GetPlayerUuid() string {
@@ -990,7 +1078,7 @@ type UnlinkDiscordResponse struct {
 
 func (x *UnlinkDiscordResponse) Reset() {
 	*x = UnlinkDiscordResponse{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[17]
+	mi := &file_nexus_v1_growth_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1002,7 +1090,7 @@ func (x *UnlinkDiscordResponse) String() string {
 func (*UnlinkDiscordResponse) ProtoMessage() {}
 
 func (x *UnlinkDiscordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[17]
+	mi := &file_nexus_v1_growth_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1015,7 +1103,7 @@ func (x *UnlinkDiscordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnlinkDiscordResponse.ProtoReflect.Descriptor instead.
 func (*UnlinkDiscordResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{17}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{19}
 }
 
 type SetPurchaseShoutoutsRequest struct {
@@ -1028,7 +1116,7 @@ type SetPurchaseShoutoutsRequest struct {
 
 func (x *SetPurchaseShoutoutsRequest) Reset() {
 	*x = SetPurchaseShoutoutsRequest{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[18]
+	mi := &file_nexus_v1_growth_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1040,7 +1128,7 @@ func (x *SetPurchaseShoutoutsRequest) String() string {
 func (*SetPurchaseShoutoutsRequest) ProtoMessage() {}
 
 func (x *SetPurchaseShoutoutsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[18]
+	mi := &file_nexus_v1_growth_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1053,7 +1141,7 @@ func (x *SetPurchaseShoutoutsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPurchaseShoutoutsRequest.ProtoReflect.Descriptor instead.
 func (*SetPurchaseShoutoutsRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{18}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SetPurchaseShoutoutsRequest) GetPlayerUuid() string {
@@ -1079,7 +1167,7 @@ type SetPurchaseShoutoutsResponse struct {
 
 func (x *SetPurchaseShoutoutsResponse) Reset() {
 	*x = SetPurchaseShoutoutsResponse{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[19]
+	mi := &file_nexus_v1_growth_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1091,7 +1179,7 @@ func (x *SetPurchaseShoutoutsResponse) String() string {
 func (*SetPurchaseShoutoutsResponse) ProtoMessage() {}
 
 func (x *SetPurchaseShoutoutsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[19]
+	mi := &file_nexus_v1_growth_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1104,7 +1192,7 @@ func (x *SetPurchaseShoutoutsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPurchaseShoutoutsResponse.ProtoReflect.Descriptor instead.
 func (*SetPurchaseShoutoutsResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{19}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SetPurchaseShoutoutsResponse) GetStatus() *GetDiscordStatusResponse {
@@ -1125,7 +1213,7 @@ type GetGrowthAnalyticsRequest struct {
 
 func (x *GetGrowthAnalyticsRequest) Reset() {
 	*x = GetGrowthAnalyticsRequest{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[20]
+	mi := &file_nexus_v1_growth_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1137,7 +1225,7 @@ func (x *GetGrowthAnalyticsRequest) String() string {
 func (*GetGrowthAnalyticsRequest) ProtoMessage() {}
 
 func (x *GetGrowthAnalyticsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[20]
+	mi := &file_nexus_v1_growth_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1150,7 +1238,7 @@ func (x *GetGrowthAnalyticsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGrowthAnalyticsRequest.ProtoReflect.Descriptor instead.
 func (*GetGrowthAnalyticsRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{20}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetGrowthAnalyticsRequest) GetFromDay() string {
@@ -1189,7 +1277,7 @@ type GrowthAnalyticsDay struct {
 
 func (x *GrowthAnalyticsDay) Reset() {
 	*x = GrowthAnalyticsDay{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[21]
+	mi := &file_nexus_v1_growth_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1201,7 +1289,7 @@ func (x *GrowthAnalyticsDay) String() string {
 func (*GrowthAnalyticsDay) ProtoMessage() {}
 
 func (x *GrowthAnalyticsDay) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[21]
+	mi := &file_nexus_v1_growth_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1214,7 +1302,7 @@ func (x *GrowthAnalyticsDay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrowthAnalyticsDay.ProtoReflect.Descriptor instead.
 func (*GrowthAnalyticsDay) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{21}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GrowthAnalyticsDay) GetDay() string {
@@ -1323,7 +1411,7 @@ type GrowthRevenueDay struct {
 
 func (x *GrowthRevenueDay) Reset() {
 	*x = GrowthRevenueDay{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[22]
+	mi := &file_nexus_v1_growth_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1335,7 +1423,7 @@ func (x *GrowthRevenueDay) String() string {
 func (*GrowthRevenueDay) ProtoMessage() {}
 
 func (x *GrowthRevenueDay) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[22]
+	mi := &file_nexus_v1_growth_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1348,7 +1436,7 @@ func (x *GrowthRevenueDay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrowthRevenueDay.ProtoReflect.Descriptor instead.
 func (*GrowthRevenueDay) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{22}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GrowthRevenueDay) GetDay() string {
@@ -1410,7 +1498,7 @@ type GrowthGamePlaytime struct {
 
 func (x *GrowthGamePlaytime) Reset() {
 	*x = GrowthGamePlaytime{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[23]
+	mi := &file_nexus_v1_growth_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1422,7 +1510,7 @@ func (x *GrowthGamePlaytime) String() string {
 func (*GrowthGamePlaytime) ProtoMessage() {}
 
 func (x *GrowthGamePlaytime) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[23]
+	mi := &file_nexus_v1_growth_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1435,7 +1523,7 @@ func (x *GrowthGamePlaytime) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrowthGamePlaytime.ProtoReflect.Descriptor instead.
 func (*GrowthGamePlaytime) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{23}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GrowthGamePlaytime) GetGameType() string {
@@ -1463,7 +1551,7 @@ type GetGrowthAnalyticsResponse struct {
 
 func (x *GetGrowthAnalyticsResponse) Reset() {
 	*x = GetGrowthAnalyticsResponse{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[24]
+	mi := &file_nexus_v1_growth_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1475,7 +1563,7 @@ func (x *GetGrowthAnalyticsResponse) String() string {
 func (*GetGrowthAnalyticsResponse) ProtoMessage() {}
 
 func (x *GetGrowthAnalyticsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[24]
+	mi := &file_nexus_v1_growth_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1488,7 +1576,7 @@ func (x *GetGrowthAnalyticsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGrowthAnalyticsResponse.ProtoReflect.Descriptor instead.
 func (*GetGrowthAnalyticsResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{24}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetGrowthAnalyticsResponse) GetDays() []*GrowthAnalyticsDay {
@@ -1524,7 +1612,7 @@ type PublishGrowthAnnouncementRequest struct {
 
 func (x *PublishGrowthAnnouncementRequest) Reset() {
 	*x = PublishGrowthAnnouncementRequest{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[25]
+	mi := &file_nexus_v1_growth_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1536,7 +1624,7 @@ func (x *PublishGrowthAnnouncementRequest) String() string {
 func (*PublishGrowthAnnouncementRequest) ProtoMessage() {}
 
 func (x *PublishGrowthAnnouncementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[25]
+	mi := &file_nexus_v1_growth_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1549,7 +1637,7 @@ func (x *PublishGrowthAnnouncementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishGrowthAnnouncementRequest.ProtoReflect.Descriptor instead.
 func (*PublishGrowthAnnouncementRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{25}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *PublishGrowthAnnouncementRequest) GetKind() GrowthAnnouncementKind {
@@ -1588,7 +1676,7 @@ type PublishGrowthAnnouncementResponse struct {
 
 func (x *PublishGrowthAnnouncementResponse) Reset() {
 	*x = PublishGrowthAnnouncementResponse{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[26]
+	mi := &file_nexus_v1_growth_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1600,7 +1688,7 @@ func (x *PublishGrowthAnnouncementResponse) String() string {
 func (*PublishGrowthAnnouncementResponse) ProtoMessage() {}
 
 func (x *PublishGrowthAnnouncementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[26]
+	mi := &file_nexus_v1_growth_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1613,7 +1701,7 @@ func (x *PublishGrowthAnnouncementResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use PublishGrowthAnnouncementResponse.ProtoReflect.Descriptor instead.
 func (*PublishGrowthAnnouncementResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{26}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{28}
 }
 
 // Protobuf on nexus.growth.vote, nexus.growth.party and nexus.growth.reminder.
@@ -1631,7 +1719,7 @@ type GrowthVoteEvent struct {
 
 func (x *GrowthVoteEvent) Reset() {
 	*x = GrowthVoteEvent{}
-	mi := &file_nexus_v1_growth_proto_msgTypes[27]
+	mi := &file_nexus_v1_growth_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1643,7 +1731,7 @@ func (x *GrowthVoteEvent) String() string {
 func (*GrowthVoteEvent) ProtoMessage() {}
 
 func (x *GrowthVoteEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_growth_proto_msgTypes[27]
+	mi := &file_nexus_v1_growth_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1656,7 +1744,7 @@ func (x *GrowthVoteEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrowthVoteEvent.ProtoReflect.Descriptor instead.
 func (*GrowthVoteEvent) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{27}
+	return file_nexus_v1_growth_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GrowthVoteEvent) GetId() string {
@@ -1698,7 +1786,13 @@ var File_nexus_v1_growth_proto protoreflect.FileDescriptor
 
 const file_nexus_v1_growth_proto_rawDesc = "" +
 	"\n" +
-	"\x15nexus/v1/growth.proto\x12\bnexus.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xeb\x01\n" +
+	"\x15nexus/v1/growth.proto\x12\bnexus.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"@\n" +
+	"\x1dDeleteGrowthPlayerDataRequest\x12\x1f\n" +
+	"\vplayer_uuid\x18\x01 \x01(\tR\n" +
+	"playerUuid\"A\n" +
+	"\x1eDeleteGrowthPlayerDataResponse\x12\x1f\n" +
+	"\vplayer_uuid\x18\x01 \x01(\tR\n" +
+	"playerUuid\"\xeb\x01\n" +
 	"\vDailyReward\x12\x10\n" +
 	"\x03day\x18\x01 \x01(\tR\x03day\x12\x18\n" +
 	"\aclaimed\x18\x02 \x01(\bR\aclaimed\x12\x16\n" +
@@ -1824,7 +1918,7 @@ const file_nexus_v1_growth_proto_rawDesc = "" +
 	"\x16GrowthAnnouncementKind\x12(\n" +
 	"$GROWTH_ANNOUNCEMENT_KIND_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"GROWTH_ANNOUNCEMENT_KIND_HIGHLIGHT\x10\x01\x12#\n" +
-	"\x1fGROWTH_ANNOUNCEMENT_KIND_SEASON\x10\x022\x81\b\n" +
+	"\x1fGROWTH_ANNOUNCEMENT_KIND_SEASON\x10\x022\xee\b\n" +
 	"\rGrowthService\x12S\n" +
 	"\x0eGetDailyReward\x12\x1f.nexus.v1.GetDailyRewardRequest\x1a .nexus.v1.GetDailyRewardResponse\x12Y\n" +
 	"\x10ClaimDailyReward\x12!.nexus.v1.ClaimDailyRewardRequest\x1a\".nexus.v1.ClaimDailyRewardResponse\x12P\n" +
@@ -1836,7 +1930,8 @@ const file_nexus_v1_growth_proto_rawDesc = "" +
 	"\rUnlinkDiscord\x12\x1e.nexus.v1.UnlinkDiscordRequest\x1a\x1f.nexus.v1.UnlinkDiscordResponse\x12e\n" +
 	"\x14SetPurchaseShoutouts\x12%.nexus.v1.SetPurchaseShoutoutsRequest\x1a&.nexus.v1.SetPurchaseShoutoutsResponse\x12_\n" +
 	"\x12GetGrowthAnalytics\x12#.nexus.v1.GetGrowthAnalyticsRequest\x1a$.nexus.v1.GetGrowthAnalyticsResponse\x12t\n" +
-	"\x19PublishGrowthAnnouncement\x12*.nexus.v1.PublishGrowthAnnouncementRequest\x1a+.nexus.v1.PublishGrowthAnnouncementResponseB\x96\x01\n" +
+	"\x19PublishGrowthAnnouncement\x12*.nexus.v1.PublishGrowthAnnouncementRequest\x1a+.nexus.v1.PublishGrowthAnnouncementResponse\x12k\n" +
+	"\x16DeleteGrowthPlayerData\x12'.nexus.v1.DeleteGrowthPlayerDataRequest\x1a(.nexus.v1.DeleteGrowthPlayerDataResponseB\x96\x01\n" +
 	"\fcom.nexus.v1B\vGrowthProtoP\x01Z8github.com/HynixCorp/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
 
 var (
@@ -1852,76 +1947,80 @@ func file_nexus_v1_growth_proto_rawDescGZIP() []byte {
 }
 
 var file_nexus_v1_growth_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_nexus_v1_growth_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_nexus_v1_growth_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_nexus_v1_growth_proto_goTypes = []any{
 	(GrowthAnnouncementKind)(0),               // 0: nexus.v1.GrowthAnnouncementKind
-	(*DailyReward)(nil),                       // 1: nexus.v1.DailyReward
-	(*GetDailyRewardRequest)(nil),             // 2: nexus.v1.GetDailyRewardRequest
-	(*GetDailyRewardResponse)(nil),            // 3: nexus.v1.GetDailyRewardResponse
-	(*ClaimDailyRewardRequest)(nil),           // 4: nexus.v1.ClaimDailyRewardRequest
-	(*ClaimDailyRewardResponse)(nil),          // 5: nexus.v1.ClaimDailyRewardResponse
-	(*GrowthVoteSite)(nil),                    // 6: nexus.v1.GrowthVoteSite
-	(*GetVoteStatusRequest)(nil),              // 7: nexus.v1.GetVoteStatusRequest
-	(*GetVoteStatusResponse)(nil),             // 8: nexus.v1.GetVoteStatusResponse
-	(*GetReferralCodeRequest)(nil),            // 9: nexus.v1.GetReferralCodeRequest
-	(*GetReferralCodeResponse)(nil),           // 10: nexus.v1.GetReferralCodeResponse
-	(*RedeemReferralCodeRequest)(nil),         // 11: nexus.v1.RedeemReferralCodeRequest
-	(*RedeemReferralCodeResponse)(nil),        // 12: nexus.v1.RedeemReferralCodeResponse
-	(*GetDiscordStatusRequest)(nil),           // 13: nexus.v1.GetDiscordStatusRequest
-	(*GetDiscordStatusResponse)(nil),          // 14: nexus.v1.GetDiscordStatusResponse
-	(*LinkDiscordRequest)(nil),                // 15: nexus.v1.LinkDiscordRequest
-	(*LinkDiscordResponse)(nil),               // 16: nexus.v1.LinkDiscordResponse
-	(*UnlinkDiscordRequest)(nil),              // 17: nexus.v1.UnlinkDiscordRequest
-	(*UnlinkDiscordResponse)(nil),             // 18: nexus.v1.UnlinkDiscordResponse
-	(*SetPurchaseShoutoutsRequest)(nil),       // 19: nexus.v1.SetPurchaseShoutoutsRequest
-	(*SetPurchaseShoutoutsResponse)(nil),      // 20: nexus.v1.SetPurchaseShoutoutsResponse
-	(*GetGrowthAnalyticsRequest)(nil),         // 21: nexus.v1.GetGrowthAnalyticsRequest
-	(*GrowthAnalyticsDay)(nil),                // 22: nexus.v1.GrowthAnalyticsDay
-	(*GrowthRevenueDay)(nil),                  // 23: nexus.v1.GrowthRevenueDay
-	(*GrowthGamePlaytime)(nil),                // 24: nexus.v1.GrowthGamePlaytime
-	(*GetGrowthAnalyticsResponse)(nil),        // 25: nexus.v1.GetGrowthAnalyticsResponse
-	(*PublishGrowthAnnouncementRequest)(nil),  // 26: nexus.v1.PublishGrowthAnnouncementRequest
-	(*PublishGrowthAnnouncementResponse)(nil), // 27: nexus.v1.PublishGrowthAnnouncementResponse
-	(*GrowthVoteEvent)(nil),                   // 28: nexus.v1.GrowthVoteEvent
-	(*timestamppb.Timestamp)(nil),             // 29: google.protobuf.Timestamp
+	(*DeleteGrowthPlayerDataRequest)(nil),     // 1: nexus.v1.DeleteGrowthPlayerDataRequest
+	(*DeleteGrowthPlayerDataResponse)(nil),    // 2: nexus.v1.DeleteGrowthPlayerDataResponse
+	(*DailyReward)(nil),                       // 3: nexus.v1.DailyReward
+	(*GetDailyRewardRequest)(nil),             // 4: nexus.v1.GetDailyRewardRequest
+	(*GetDailyRewardResponse)(nil),            // 5: nexus.v1.GetDailyRewardResponse
+	(*ClaimDailyRewardRequest)(nil),           // 6: nexus.v1.ClaimDailyRewardRequest
+	(*ClaimDailyRewardResponse)(nil),          // 7: nexus.v1.ClaimDailyRewardResponse
+	(*GrowthVoteSite)(nil),                    // 8: nexus.v1.GrowthVoteSite
+	(*GetVoteStatusRequest)(nil),              // 9: nexus.v1.GetVoteStatusRequest
+	(*GetVoteStatusResponse)(nil),             // 10: nexus.v1.GetVoteStatusResponse
+	(*GetReferralCodeRequest)(nil),            // 11: nexus.v1.GetReferralCodeRequest
+	(*GetReferralCodeResponse)(nil),           // 12: nexus.v1.GetReferralCodeResponse
+	(*RedeemReferralCodeRequest)(nil),         // 13: nexus.v1.RedeemReferralCodeRequest
+	(*RedeemReferralCodeResponse)(nil),        // 14: nexus.v1.RedeemReferralCodeResponse
+	(*GetDiscordStatusRequest)(nil),           // 15: nexus.v1.GetDiscordStatusRequest
+	(*GetDiscordStatusResponse)(nil),          // 16: nexus.v1.GetDiscordStatusResponse
+	(*LinkDiscordRequest)(nil),                // 17: nexus.v1.LinkDiscordRequest
+	(*LinkDiscordResponse)(nil),               // 18: nexus.v1.LinkDiscordResponse
+	(*UnlinkDiscordRequest)(nil),              // 19: nexus.v1.UnlinkDiscordRequest
+	(*UnlinkDiscordResponse)(nil),             // 20: nexus.v1.UnlinkDiscordResponse
+	(*SetPurchaseShoutoutsRequest)(nil),       // 21: nexus.v1.SetPurchaseShoutoutsRequest
+	(*SetPurchaseShoutoutsResponse)(nil),      // 22: nexus.v1.SetPurchaseShoutoutsResponse
+	(*GetGrowthAnalyticsRequest)(nil),         // 23: nexus.v1.GetGrowthAnalyticsRequest
+	(*GrowthAnalyticsDay)(nil),                // 24: nexus.v1.GrowthAnalyticsDay
+	(*GrowthRevenueDay)(nil),                  // 25: nexus.v1.GrowthRevenueDay
+	(*GrowthGamePlaytime)(nil),                // 26: nexus.v1.GrowthGamePlaytime
+	(*GetGrowthAnalyticsResponse)(nil),        // 27: nexus.v1.GetGrowthAnalyticsResponse
+	(*PublishGrowthAnnouncementRequest)(nil),  // 28: nexus.v1.PublishGrowthAnnouncementRequest
+	(*PublishGrowthAnnouncementResponse)(nil), // 29: nexus.v1.PublishGrowthAnnouncementResponse
+	(*GrowthVoteEvent)(nil),                   // 30: nexus.v1.GrowthVoteEvent
+	(*timestamppb.Timestamp)(nil),             // 31: google.protobuf.Timestamp
 }
 var file_nexus_v1_growth_proto_depIdxs = []int32{
-	1,  // 0: nexus.v1.GetDailyRewardResponse.reward:type_name -> nexus.v1.DailyReward
-	1,  // 1: nexus.v1.ClaimDailyRewardResponse.reward:type_name -> nexus.v1.DailyReward
-	29, // 2: nexus.v1.GrowthVoteSite.next_vote_at:type_name -> google.protobuf.Timestamp
-	6,  // 3: nexus.v1.GetVoteStatusResponse.sites:type_name -> nexus.v1.GrowthVoteSite
-	10, // 4: nexus.v1.RedeemReferralCodeResponse.referral:type_name -> nexus.v1.GetReferralCodeResponse
-	14, // 5: nexus.v1.LinkDiscordResponse.status:type_name -> nexus.v1.GetDiscordStatusResponse
-	14, // 6: nexus.v1.SetPurchaseShoutoutsResponse.status:type_name -> nexus.v1.GetDiscordStatusResponse
-	22, // 7: nexus.v1.GetGrowthAnalyticsResponse.days:type_name -> nexus.v1.GrowthAnalyticsDay
-	23, // 8: nexus.v1.GetGrowthAnalyticsResponse.revenue:type_name -> nexus.v1.GrowthRevenueDay
-	24, // 9: nexus.v1.GetGrowthAnalyticsResponse.top_games:type_name -> nexus.v1.GrowthGamePlaytime
+	3,  // 0: nexus.v1.GetDailyRewardResponse.reward:type_name -> nexus.v1.DailyReward
+	3,  // 1: nexus.v1.ClaimDailyRewardResponse.reward:type_name -> nexus.v1.DailyReward
+	31, // 2: nexus.v1.GrowthVoteSite.next_vote_at:type_name -> google.protobuf.Timestamp
+	8,  // 3: nexus.v1.GetVoteStatusResponse.sites:type_name -> nexus.v1.GrowthVoteSite
+	12, // 4: nexus.v1.RedeemReferralCodeResponse.referral:type_name -> nexus.v1.GetReferralCodeResponse
+	16, // 5: nexus.v1.LinkDiscordResponse.status:type_name -> nexus.v1.GetDiscordStatusResponse
+	16, // 6: nexus.v1.SetPurchaseShoutoutsResponse.status:type_name -> nexus.v1.GetDiscordStatusResponse
+	24, // 7: nexus.v1.GetGrowthAnalyticsResponse.days:type_name -> nexus.v1.GrowthAnalyticsDay
+	25, // 8: nexus.v1.GetGrowthAnalyticsResponse.revenue:type_name -> nexus.v1.GrowthRevenueDay
+	26, // 9: nexus.v1.GetGrowthAnalyticsResponse.top_games:type_name -> nexus.v1.GrowthGamePlaytime
 	0,  // 10: nexus.v1.PublishGrowthAnnouncementRequest.kind:type_name -> nexus.v1.GrowthAnnouncementKind
-	29, // 11: nexus.v1.GrowthVoteEvent.at:type_name -> google.protobuf.Timestamp
-	2,  // 12: nexus.v1.GrowthService.GetDailyReward:input_type -> nexus.v1.GetDailyRewardRequest
-	4,  // 13: nexus.v1.GrowthService.ClaimDailyReward:input_type -> nexus.v1.ClaimDailyRewardRequest
-	7,  // 14: nexus.v1.GrowthService.GetVoteStatus:input_type -> nexus.v1.GetVoteStatusRequest
-	9,  // 15: nexus.v1.GrowthService.GetReferralCode:input_type -> nexus.v1.GetReferralCodeRequest
-	11, // 16: nexus.v1.GrowthService.RedeemReferralCode:input_type -> nexus.v1.RedeemReferralCodeRequest
-	13, // 17: nexus.v1.GrowthService.GetDiscordStatus:input_type -> nexus.v1.GetDiscordStatusRequest
-	15, // 18: nexus.v1.GrowthService.LinkDiscord:input_type -> nexus.v1.LinkDiscordRequest
-	17, // 19: nexus.v1.GrowthService.UnlinkDiscord:input_type -> nexus.v1.UnlinkDiscordRequest
-	19, // 20: nexus.v1.GrowthService.SetPurchaseShoutouts:input_type -> nexus.v1.SetPurchaseShoutoutsRequest
-	21, // 21: nexus.v1.GrowthService.GetGrowthAnalytics:input_type -> nexus.v1.GetGrowthAnalyticsRequest
-	26, // 22: nexus.v1.GrowthService.PublishGrowthAnnouncement:input_type -> nexus.v1.PublishGrowthAnnouncementRequest
-	3,  // 23: nexus.v1.GrowthService.GetDailyReward:output_type -> nexus.v1.GetDailyRewardResponse
-	5,  // 24: nexus.v1.GrowthService.ClaimDailyReward:output_type -> nexus.v1.ClaimDailyRewardResponse
-	8,  // 25: nexus.v1.GrowthService.GetVoteStatus:output_type -> nexus.v1.GetVoteStatusResponse
-	10, // 26: nexus.v1.GrowthService.GetReferralCode:output_type -> nexus.v1.GetReferralCodeResponse
-	12, // 27: nexus.v1.GrowthService.RedeemReferralCode:output_type -> nexus.v1.RedeemReferralCodeResponse
-	14, // 28: nexus.v1.GrowthService.GetDiscordStatus:output_type -> nexus.v1.GetDiscordStatusResponse
-	16, // 29: nexus.v1.GrowthService.LinkDiscord:output_type -> nexus.v1.LinkDiscordResponse
-	18, // 30: nexus.v1.GrowthService.UnlinkDiscord:output_type -> nexus.v1.UnlinkDiscordResponse
-	20, // 31: nexus.v1.GrowthService.SetPurchaseShoutouts:output_type -> nexus.v1.SetPurchaseShoutoutsResponse
-	25, // 32: nexus.v1.GrowthService.GetGrowthAnalytics:output_type -> nexus.v1.GetGrowthAnalyticsResponse
-	27, // 33: nexus.v1.GrowthService.PublishGrowthAnnouncement:output_type -> nexus.v1.PublishGrowthAnnouncementResponse
-	23, // [23:34] is the sub-list for method output_type
-	12, // [12:23] is the sub-list for method input_type
+	31, // 11: nexus.v1.GrowthVoteEvent.at:type_name -> google.protobuf.Timestamp
+	4,  // 12: nexus.v1.GrowthService.GetDailyReward:input_type -> nexus.v1.GetDailyRewardRequest
+	6,  // 13: nexus.v1.GrowthService.ClaimDailyReward:input_type -> nexus.v1.ClaimDailyRewardRequest
+	9,  // 14: nexus.v1.GrowthService.GetVoteStatus:input_type -> nexus.v1.GetVoteStatusRequest
+	11, // 15: nexus.v1.GrowthService.GetReferralCode:input_type -> nexus.v1.GetReferralCodeRequest
+	13, // 16: nexus.v1.GrowthService.RedeemReferralCode:input_type -> nexus.v1.RedeemReferralCodeRequest
+	15, // 17: nexus.v1.GrowthService.GetDiscordStatus:input_type -> nexus.v1.GetDiscordStatusRequest
+	17, // 18: nexus.v1.GrowthService.LinkDiscord:input_type -> nexus.v1.LinkDiscordRequest
+	19, // 19: nexus.v1.GrowthService.UnlinkDiscord:input_type -> nexus.v1.UnlinkDiscordRequest
+	21, // 20: nexus.v1.GrowthService.SetPurchaseShoutouts:input_type -> nexus.v1.SetPurchaseShoutoutsRequest
+	23, // 21: nexus.v1.GrowthService.GetGrowthAnalytics:input_type -> nexus.v1.GetGrowthAnalyticsRequest
+	28, // 22: nexus.v1.GrowthService.PublishGrowthAnnouncement:input_type -> nexus.v1.PublishGrowthAnnouncementRequest
+	1,  // 23: nexus.v1.GrowthService.DeleteGrowthPlayerData:input_type -> nexus.v1.DeleteGrowthPlayerDataRequest
+	5,  // 24: nexus.v1.GrowthService.GetDailyReward:output_type -> nexus.v1.GetDailyRewardResponse
+	7,  // 25: nexus.v1.GrowthService.ClaimDailyReward:output_type -> nexus.v1.ClaimDailyRewardResponse
+	10, // 26: nexus.v1.GrowthService.GetVoteStatus:output_type -> nexus.v1.GetVoteStatusResponse
+	12, // 27: nexus.v1.GrowthService.GetReferralCode:output_type -> nexus.v1.GetReferralCodeResponse
+	14, // 28: nexus.v1.GrowthService.RedeemReferralCode:output_type -> nexus.v1.RedeemReferralCodeResponse
+	16, // 29: nexus.v1.GrowthService.GetDiscordStatus:output_type -> nexus.v1.GetDiscordStatusResponse
+	18, // 30: nexus.v1.GrowthService.LinkDiscord:output_type -> nexus.v1.LinkDiscordResponse
+	20, // 31: nexus.v1.GrowthService.UnlinkDiscord:output_type -> nexus.v1.UnlinkDiscordResponse
+	22, // 32: nexus.v1.GrowthService.SetPurchaseShoutouts:output_type -> nexus.v1.SetPurchaseShoutoutsResponse
+	27, // 33: nexus.v1.GrowthService.GetGrowthAnalytics:output_type -> nexus.v1.GetGrowthAnalyticsResponse
+	29, // 34: nexus.v1.GrowthService.PublishGrowthAnnouncement:output_type -> nexus.v1.PublishGrowthAnnouncementResponse
+	2,  // 35: nexus.v1.GrowthService.DeleteGrowthPlayerData:output_type -> nexus.v1.DeleteGrowthPlayerDataResponse
+	24, // [24:36] is the sub-list for method output_type
+	12, // [12:24] is the sub-list for method input_type
 	12, // [12:12] is the sub-list for extension type_name
 	12, // [12:12] is the sub-list for extension extendee
 	0,  // [0:12] is the sub-list for field type_name
@@ -1932,14 +2031,14 @@ func file_nexus_v1_growth_proto_init() {
 	if File_nexus_v1_growth_proto != nil {
 		return
 	}
-	file_nexus_v1_growth_proto_msgTypes[21].OneofWrappers = []any{}
+	file_nexus_v1_growth_proto_msgTypes[23].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexus_v1_growth_proto_rawDesc), len(file_nexus_v1_growth_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   28,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

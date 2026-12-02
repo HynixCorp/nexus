@@ -21,7 +21,11 @@ service GrowthService {
   rpc SetPurchaseShoutouts(SetPurchaseShoutoutsRequest) returns (SetPurchaseShoutoutsResponse);
   rpc GetGrowthAnalytics(GetGrowthAnalyticsRequest) returns (GetGrowthAnalyticsResponse);
   rpc PublishGrowthAnnouncement(PublishGrowthAnnouncementRequest) returns (PublishGrowthAnnouncementResponse);
+  rpc DeleteGrowthPlayerData(DeleteGrowthPlayerDataRequest) returns (DeleteGrowthPlayerDataResponse);
 }
+
+message DeleteGrowthPlayerDataRequest { string player_uuid = 1; }
+message DeleteGrowthPlayerDataResponse { string player_uuid = 1; }
 
 message DailyReward {
   // ISO date in UTC. Reuse this day on claim retries.

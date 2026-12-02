@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 )
 
 // MemoryStore retains growth state for a single development process.
@@ -20,13 +22,19 @@ type MemoryStore struct {
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{memoryTx: memoryTx{
 		values: make(map[string]json.RawMessage), jobs: make(map[string]job), events: make(map[string]event),
+		totals: make(map[aggregateEventKey]event), first: make(map[string]time.Time),
+		archive: make(map[string]*v1.GrowthAnalyticsDay),
 	}}
 }
 
 type memoryTx struct {
-	values map[string]json.RawMessage
-	jobs   map[string]job
-	events map[string]event
+	values  map[string]json.RawMessage
+	jobs    map[string]job
+	events  map[string]event
+	totals  map[aggregateEventKey]event
+	first   map[string]time.Time
+	archive map[string]*v1.GrowthAnalyticsDay
+	cutoff  time.Time
 }
 
 func (s *MemoryStore) update(ctx context.Context, _ string, fn func(transaction) error) error {
@@ -35,7 +43,9 @@ func (s *MemoryStore) update(ctx context.Context, _ string, fn func(transaction)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	tx := memoryTx{maps.Clone(s.values), maps.Clone(s.jobs), maps.Clone(s.events)}
+	tx := s.memoryTx
+	tx.values, tx.jobs, tx.events = maps.Clone(s.values), maps.Clone(s.jobs), maps.Clone(s.events)
+	tx.first = maps.Clone(s.first)
 	if err := fn(tx); err != nil {
 		return err
 	}
@@ -77,10 +87,19 @@ func (tx memoryTx) pending(id string) (bool, error) {
 }
 
 func (tx memoryTx) record(e event) error {
-	if _, exists := tx.events[e.ID]; !exists {
-		tx.events[e.ID] = e
+	_, err := tx.recordOnce(e)
+	return err
+}
+
+func (tx memoryTx) recordOnce(e event) (bool, error) {
+	if _, exists := tx.events[e.ID]; exists || e.At.Before(tx.cutoff) {
+		return false, nil
 	}
-	return nil
+	tx.events[e.ID] = e
+	if at, exists := tx.first[e.Player]; isActivity(e.Kind) && (!exists || day(e.At).Before(at)) {
+		tx.first[e.Player] = day(e.At)
+	}
+	return true, nil
 }
 
 func (s *MemoryStore) keys(_ context.Context, prefix, after string, limit int) ([]string, error) {

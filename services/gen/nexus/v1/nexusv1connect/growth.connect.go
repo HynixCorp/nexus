@@ -66,6 +66,9 @@ const (
 	// GrowthServicePublishGrowthAnnouncementProcedure is the fully-qualified name of the
 	// GrowthService's PublishGrowthAnnouncement RPC.
 	GrowthServicePublishGrowthAnnouncementProcedure = "/nexus.v1.GrowthService/PublishGrowthAnnouncement"
+	// GrowthServiceDeleteGrowthPlayerDataProcedure is the fully-qualified name of the GrowthService's
+	// DeleteGrowthPlayerData RPC.
+	GrowthServiceDeleteGrowthPlayerDataProcedure = "/nexus.v1.GrowthService/DeleteGrowthPlayerData"
 )
 
 // GrowthServiceClient is a client for the nexus.v1.GrowthService service.
@@ -81,6 +84,7 @@ type GrowthServiceClient interface {
 	SetPurchaseShoutouts(context.Context, *connect.Request[v1.SetPurchaseShoutoutsRequest]) (*connect.Response[v1.SetPurchaseShoutoutsResponse], error)
 	GetGrowthAnalytics(context.Context, *connect.Request[v1.GetGrowthAnalyticsRequest]) (*connect.Response[v1.GetGrowthAnalyticsResponse], error)
 	PublishGrowthAnnouncement(context.Context, *connect.Request[v1.PublishGrowthAnnouncementRequest]) (*connect.Response[v1.PublishGrowthAnnouncementResponse], error)
+	DeleteGrowthPlayerData(context.Context, *connect.Request[v1.DeleteGrowthPlayerDataRequest]) (*connect.Response[v1.DeleteGrowthPlayerDataResponse], error)
 }
 
 // NewGrowthServiceClient constructs a client for the nexus.v1.GrowthService service. By default, it
@@ -160,6 +164,12 @@ func NewGrowthServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(growthServiceMethods.ByName("PublishGrowthAnnouncement")),
 			connect.WithClientOptions(opts...),
 		),
+		deleteGrowthPlayerData: connect.NewClient[v1.DeleteGrowthPlayerDataRequest, v1.DeleteGrowthPlayerDataResponse](
+			httpClient,
+			baseURL+GrowthServiceDeleteGrowthPlayerDataProcedure,
+			connect.WithSchema(growthServiceMethods.ByName("DeleteGrowthPlayerData")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -176,6 +186,7 @@ type growthServiceClient struct {
 	setPurchaseShoutouts      *connect.Client[v1.SetPurchaseShoutoutsRequest, v1.SetPurchaseShoutoutsResponse]
 	getGrowthAnalytics        *connect.Client[v1.GetGrowthAnalyticsRequest, v1.GetGrowthAnalyticsResponse]
 	publishGrowthAnnouncement *connect.Client[v1.PublishGrowthAnnouncementRequest, v1.PublishGrowthAnnouncementResponse]
+	deleteGrowthPlayerData    *connect.Client[v1.DeleteGrowthPlayerDataRequest, v1.DeleteGrowthPlayerDataResponse]
 }
 
 // GetDailyReward calls nexus.v1.GrowthService.GetDailyReward.
@@ -233,6 +244,11 @@ func (c *growthServiceClient) PublishGrowthAnnouncement(ctx context.Context, req
 	return c.publishGrowthAnnouncement.CallUnary(ctx, req)
 }
 
+// DeleteGrowthPlayerData calls nexus.v1.GrowthService.DeleteGrowthPlayerData.
+func (c *growthServiceClient) DeleteGrowthPlayerData(ctx context.Context, req *connect.Request[v1.DeleteGrowthPlayerDataRequest]) (*connect.Response[v1.DeleteGrowthPlayerDataResponse], error) {
+	return c.deleteGrowthPlayerData.CallUnary(ctx, req)
+}
+
 // GrowthServiceHandler is an implementation of the nexus.v1.GrowthService service.
 type GrowthServiceHandler interface {
 	GetDailyReward(context.Context, *connect.Request[v1.GetDailyRewardRequest]) (*connect.Response[v1.GetDailyRewardResponse], error)
@@ -246,6 +262,7 @@ type GrowthServiceHandler interface {
 	SetPurchaseShoutouts(context.Context, *connect.Request[v1.SetPurchaseShoutoutsRequest]) (*connect.Response[v1.SetPurchaseShoutoutsResponse], error)
 	GetGrowthAnalytics(context.Context, *connect.Request[v1.GetGrowthAnalyticsRequest]) (*connect.Response[v1.GetGrowthAnalyticsResponse], error)
 	PublishGrowthAnnouncement(context.Context, *connect.Request[v1.PublishGrowthAnnouncementRequest]) (*connect.Response[v1.PublishGrowthAnnouncementResponse], error)
+	DeleteGrowthPlayerData(context.Context, *connect.Request[v1.DeleteGrowthPlayerDataRequest]) (*connect.Response[v1.DeleteGrowthPlayerDataResponse], error)
 }
 
 // NewGrowthServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -321,6 +338,12 @@ func NewGrowthServiceHandler(svc GrowthServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(growthServiceMethods.ByName("PublishGrowthAnnouncement")),
 		connect.WithHandlerOptions(opts...),
 	)
+	growthServiceDeleteGrowthPlayerDataHandler := connect.NewUnaryHandler(
+		GrowthServiceDeleteGrowthPlayerDataProcedure,
+		svc.DeleteGrowthPlayerData,
+		connect.WithSchema(growthServiceMethods.ByName("DeleteGrowthPlayerData")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/nexus.v1.GrowthService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GrowthServiceGetDailyRewardProcedure:
@@ -345,6 +368,8 @@ func NewGrowthServiceHandler(svc GrowthServiceHandler, opts ...connect.HandlerOp
 			growthServiceGetGrowthAnalyticsHandler.ServeHTTP(w, r)
 		case GrowthServicePublishGrowthAnnouncementProcedure:
 			growthServicePublishGrowthAnnouncementHandler.ServeHTTP(w, r)
+		case GrowthServiceDeleteGrowthPlayerDataProcedure:
+			growthServiceDeleteGrowthPlayerDataHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -396,4 +421,8 @@ func (UnimplementedGrowthServiceHandler) GetGrowthAnalytics(context.Context, *co
 
 func (UnimplementedGrowthServiceHandler) PublishGrowthAnnouncement(context.Context, *connect.Request[v1.PublishGrowthAnnouncementRequest]) (*connect.Response[v1.PublishGrowthAnnouncementResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.GrowthService.PublishGrowthAnnouncement is not implemented"))
+}
+
+func (UnimplementedGrowthServiceHandler) DeleteGrowthPlayerData(context.Context, *connect.Request[v1.DeleteGrowthPlayerDataRequest]) (*connect.Response[v1.DeleteGrowthPlayerDataResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.GrowthService.DeleteGrowthPlayerData is not implemented"))
 }

@@ -3,6 +3,7 @@ package growth
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
@@ -10,11 +11,15 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestVotifierV2KnownHMAC(t *testing.T) {
@@ -120,6 +125,69 @@ func TestVotifierTCPResigningReplay(t *testing.T) {
 	if len(grant) != 1 {
 		t.Fatalf("re-signing one timestamp earned %d rewards", len(grant))
 	}
+}
+
+func TestVotifierIdleConnectionsLeaveRoomForAnotherSource(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	now := time.Now()
+	s := testService(t, NewMemoryStore(), DefaultConfig(), Dependencies{}, &now)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- s.serveVotifier(ctx, &votePeerListener{Listener: listener}) }()
+	var held []net.Conn
+	for i := range 65 {
+		conn, err := net.DialTimeout("tcp", listener.Addr().String(), time.Second)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = conn.Close() })
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(time.Second)))
+		greeting, err := bufio.NewReader(conn).ReadString('\n')
+		switch {
+		case i < 4, i == 64:
+			require.NoError(t, err)
+			require.True(t, strings.HasPrefix(greeting, "VOTIFIER 2 "))
+			held = append(held, conn)
+		default:
+			require.Error(t, err)
+			require.Empty(t, greeting)
+			var networkErr net.Error
+			if errors.As(err, &networkErr) {
+				require.False(t, networkErr.Timeout(), "excess peers must be closed immediately")
+			}
+		}
+	}
+	for _, conn := range held {
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(3*time.Second)))
+		_, err := conn.Read(make([]byte, 1))
+		require.ErrorIs(t, err, io.EOF)
+	}
+	cancel()
+	require.NoError(t, <-done)
+}
+
+type votePeerListener struct {
+	net.Listener
+	accepted int
+}
+
+func (l *votePeerListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	l.accepted++
+	if l.accepted == 65 {
+		return votePeerConn{Conn: conn}, nil
+	}
+	return conn, nil
+}
+
+type votePeerConn struct{ net.Conn }
+
+func (c votePeerConn) RemoteAddr() net.Addr {
+	return net.TCPAddrFromAddrPort(netip.MustParseAddrPort("192.0.2.2:1234"))
 }
 
 func sendV2Vote(t *testing.T, address string, site VoteSite, at time.Time) string {

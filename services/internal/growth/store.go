@@ -18,7 +18,7 @@ type job struct {
 type event struct {
 	ID, Kind, Player, Game, Product, Currency string
 	At                                        time.Time
-	Gross, Refund, Seconds                    int64
+	Gross, Refund, Seconds, Purchases         int64
 }
 
 type transaction interface {
@@ -28,6 +28,7 @@ type transaction interface {
 	enqueue(job) error
 	pending(id string) (bool, error)
 	record(event) error
+	recordOnce(event) (bool, error)
 }
 
 // Store provides atomic growth state changes and durable delivery.
@@ -37,6 +38,8 @@ type Store interface {
 	take(context.Context, time.Time) (*job, error)
 	finish(context.Context, job, time.Time) error
 	report(context.Context, time.Time, time.Time, time.Time) (*report, error)
+	purge(context.Context, time.Time, time.Time) error
+	erase(context.Context, string, func(transaction, string) error) error
 }
 
 func read[T any](tx transaction, key string) (T, error) {

@@ -41,27 +41,31 @@ func changeEconomyCapture(ctx context.Context, pool *pgxpool.Pool, query string)
 var currencyCode = regexp.MustCompile(`^[a-z]{3}$`)
 
 func (s *Service) observeEconomy(ctx context.Context, fact event) error {
+	return s.recordEconomy(ctx, fact, "")
+}
+
+func (s *Service) recordEconomy(ctx context.Context, fact event, delivery string) error {
 	if playerID(fact.Player) != fact.Player || fact.At.IsZero() || len(fact.ID) > 160 ||
 		(fact.Kind != "checkout" && fact.Kind != "purchase" && fact.Kind != "refund") ||
 		fact.Currency != "" && !currencyCode.MatchString(fact.Currency) {
 		return errors.New("invalid economy event")
 	}
 	return s.db.update(ctx, "discord", func(tx transaction) error {
-		if err := tx.record(fact); err != nil {
+		if delivery != "" {
+			if pending, err := tx.pending(delivery); err != nil || !pending {
+				return err
+			}
+		}
+		recorded, err := tx.recordOnce(fact)
+		if err != nil || !recorded {
 			return err
 		}
 		if fact.Kind != "purchase" || fact.Currency == "" || s.discord.webhook == "" || !label.MatchString(fact.Product) {
 			return nil
 		}
 		key := "shoutout:" + fact.ID
-		if sent, err := read[bool](tx, key); err != nil || sent {
-			return err
-		}
 		prefs, err := read[discordPreferences](tx, "discord-player:"+fact.Player)
 		if err != nil || !prefs.Shoutouts || prefs.ShoutoutsSince.After(fact.At) {
-			return err
-		}
-		if err := tx.put(key, true); err != nil {
 			return err
 		}
 		return enqueue(tx, "shoutout", key, fact.Player, fact.Product, s.now())

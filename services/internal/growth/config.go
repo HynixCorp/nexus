@@ -33,28 +33,30 @@ type VoteSite struct {
 
 // Config contains fixed rewards and integration settings.
 type Config struct {
-	DailyCoins          []int64
-	VoteSites           []VoteSite
-	VoteListen          string          `json:"-"`
-	LegacyKey           *rsa.PrivateKey `json:"-"`
-	VotePartyThreshold  int64
-	VotePartyCoins      int64
-	VoteMaxAgeMinutes   int
-	VoteReminder        string
-	VotePartyMessage    string
-	ReferralGames       int32
-	ReferralCoins       int64
-	ReferralAccountDays int
-	ReferralRedeemDays  int
-	ReferralExpiryDays  int
-	ReferralMonthlyCap  int
-	ReferralLifetimeCap int
-	ReferralDigestDays  int
-	DiscordEnabled      bool
-	DiscordWebhook      string `json:"-"`
-	DiscordBotToken     string `json:"-"`
-	DiscordGuild        string
-	DiscordRoles        map[string]string
+	DailyCoins             []int64
+	VoteSites              []VoteSite
+	VoteListen             string          `json:"-"`
+	LegacyKey              *rsa.PrivateKey `json:"-"`
+	VotePartyThreshold     int64
+	VotePartyCoins         int64
+	VoteMaxAgeMinutes      int
+	VoteReminder           string
+	VotePartyMessage       string
+	ReferralGames          int32
+	ReferralCoins          int64
+	ReferralAccountDays    int
+	ReferralRedeemDays     int
+	ReferralExpiryDays     int
+	ReferralMonthlyCap     int
+	ReferralLifetimeCap    int
+	ReferralDigestDays     int
+	AnalyticsRetentionDays int
+	DiscordEnabled         bool
+	DiscordClientID        string
+	DiscordWebhook         string `json:"-"`
+	DiscordBotToken        string `json:"-"`
+	DiscordGuild           string
+	DiscordRoles           map[string]string
 }
 
 // DefaultConfig defines the standalone service defaults.
@@ -63,6 +65,7 @@ func DefaultConfig() Config {
 		DailyCoins: []int64{10, 15, 20, 25, 30, 40, 60}, VotePartyThreshold: 50, VotePartyCoins: 25,
 		VoteMaxAgeMinutes: 60, ReferralGames: 10, ReferralCoins: 100, ReferralAccountDays: 7,
 		ReferralRedeemDays: 2, ReferralExpiryDays: 30, ReferralMonthlyCap: 5, ReferralLifetimeCap: 30, ReferralDigestDays: 30,
+		AnalyticsRetentionDays: 120,
 	}
 }
 
@@ -112,6 +115,9 @@ func validHTTPS(raw string) bool {
 }
 
 func (c *Config) validate() error {
+	if c.AnalyticsRetentionDays < 60 || c.AnalyticsRetentionDays > 3660 {
+		return errors.New("analyticsRetentionDays must be between 60 and 3660")
+	}
 	const maxCoins = 1_000_000
 	if len(c.DailyCoins) == 0 || len(c.DailyCoins) > 31 {
 		return errors.New("dailyCoins requires 1–31 reward tiers")
@@ -168,6 +174,9 @@ func (c *Config) validate() error {
 			len(regexp.MustCompile(`^/api(?:/v[0-9]+)?/webhooks/[0-9]+/[A-Za-z0-9_.-]+$`).FindString(u.Path)) == 0 {
 			return errors.New("Discord webhook must be an HTTPS discord.com webhook URL")
 		}
+	}
+	if c.DiscordEnabled && !snowflake.MatchString(c.DiscordClientID) {
+		return errors.New("Discord linking requires a Discord OAuth client ID")
 	}
 	if c.DiscordBotToken != "" || len(c.DiscordRoles) != 0 {
 		if !c.DiscordEnabled || c.DiscordBotToken == "" || !snowflake.MatchString(c.DiscordGuild) || len(c.DiscordRoles) == 0 {

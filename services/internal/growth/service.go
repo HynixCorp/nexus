@@ -19,7 +19,6 @@ import (
 	"github.com/HynixCorp/nexus/services/internal/platform"
 	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"github.com/google/uuid"
-	"golang.org/x/time/rate"
 )
 
 // Dependencies connects the service to authoritative player and economy data.
@@ -48,7 +47,8 @@ type Service struct {
 	now              func() time.Time
 	log              *slog.Logger
 	discord          discordClient
-	discordLinkLimit *rate.Limiter
+	discordIPLimit   discordLinkLimiter
+	discordUserLimit discordLinkLimiter
 }
 
 // NewService initializes the service with validated configuration and dependencies.
@@ -60,7 +60,7 @@ func NewService(cfg Config, db Store, deps Dependencies, log *slog.Logger) (*Ser
 		log = slog.Default()
 	}
 	return &Service{config: cfg, db: db, deps: deps, now: time.Now, log: log,
-		discord: newDiscordClient(cfg), discordLinkLimit: rate.NewLimiter(rate.Every(time.Second), 12)}, nil
+		discord: newDiscordClient(cfg)}, nil
 }
 
 // Handler protects personal and operator methods with the corresponding credentials.
@@ -82,7 +82,8 @@ func (s *Service) Handler(key ed25519.PublicKey) (string, http.Handler) {
 					return next(ctx, req)
 				}
 				fallthrough
-			case nexusv1connect.GrowthServicePublishGrowthAnnouncementProcedure:
+			case nexusv1connect.GrowthServicePublishGrowthAnnouncementProcedure,
+				nexusv1connect.GrowthServiceDeleteGrowthPlayerDataProcedure:
 				claims, err := s.claims(key, req.Header())
 				if err != nil {
 					return nil, err

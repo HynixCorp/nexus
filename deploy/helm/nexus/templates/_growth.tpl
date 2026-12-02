@@ -2,7 +2,7 @@
 {{- $growth := .Values.growth -}}
 - {name: NEXUS_GROWTH_ENABLED, value: {{ $growth.enabled | quote }}}
 {{- if $growth.enabled }}
-{{- $config := mergeOverwrite (deepCopy $growth.config) (dict "discordEnabled" $growth.discord.linking "discordGuild" $growth.discord.guild "discordRoles" $growth.discord.roles) }}
+{{- $config := mergeOverwrite (deepCopy $growth.config) (dict "discordEnabled" $growth.discord.linking "discordClientId" (toString $growth.discord.clientId) "discordGuild" $growth.discord.guild "discordRoles" $growth.discord.roles) }}
 - {name: NEXUS_GROWTH_CONFIG, value: {{ $config | toJson | quote }}}
 {{- if $growth.votifier.enabled }}
 - {name: NEXUS_GROWTH_VOTE_LISTEN, value: {{ printf ":%d" (int $growth.votifier.port) | quote }}}

@@ -27,6 +27,8 @@ For legacy v1, give the list the RSA-2048 public key. Set `growth.votifier.legac
 
 Vote timestamps must be Unix seconds or milliseconds within the configured age window. A site may send a signed UUID with v2. A vote with only a player name resolves to the most recently seen matching Nexus profile, so that player must have joined the network first. Retries of an accepted vote return success without another reward. A second vote during the configured per-site cooldown has no effect. The streak counts consecutive UTC days with an accepted vote from any site. When the party threshold is reached, every distinct voter in that round gets the configured coin bonus and online players see the party announcement. The next round starts at zero. An eligible online player can receive one targeted reminder per UTC day.
 
+Each Votifier replica accepts up to 64 simultaneous connections and up to four from one source IP. Send the first two bytes of the vote within two seconds of connecting.
+
 For external NATS, grant the control plane publish on `nexus.growth.vote`, `nexus.growth.party`, `nexus.growth.reminder`, `nexus.player.message` and `nexus.broadcast`. Consumers that need growth event payloads subscribe to the specific growth subjects. Normal in-game reminder and party text uses the existing proxy message and broadcast subjects. Votifier receipt, wallet delivery, and event publication have separate retry semantics. Clients can deduplicate growth events by their ID.
 
 ## Daily rewards and referrals
@@ -39,7 +41,9 @@ Production referrals require PostgreSQL and moderation IP observations from the 
 
 ## Discord
 
-Enable `growth.discord.linking` with web authentication enabled. A Discord OAuth client requests the `identify` scope and passes its short-lived user access token with the player's current in-game `/link` code to `LinkDiscord`. Growth verifies the token at Discord and consumes the existing five-minute Minecraft code. Each Minecraft and Discord account can participate in a single link. The caller can provide their own OAuth page or bot-assisted sign-in to obtain the token. [Discord OAuth2 and scopes](https://docs.discord.com/developers/topics/oauth2)
+Enable `growth.discord.linking` with web authentication enabled and set `growth.discord.clientId` to the OAuth application's ID as a quoted string. Standalone control planes set `discordClientId` in `NEXUS_GROWTH_CONFIG`. Your OAuth page or bot-assisted sign-in requests the `identify` scope and passes the user's access token with the current in-game `/link` code to `LinkDiscord`. Growth checks the application and user with Discord before consuming the five-minute Minecraft code. Each Minecraft and Discord account can participate in a single link. [Discord authorization information](https://docs.discord.com/developers/topics/oauth2#get-current-authorization-information)
+
+Each replica limits linking to 12 requests per UTC minute per client IP bucket and six per verified Discord account. Client IPs use the web authentication trusted-proxy configuration. IPv6 addresses share a bucket per /64.
 
 Configure `growth.discord.webhookSecret` with an HTTPS Discord webhook URL at `webhook-url`. Purchase shout-outs start disabled and require explicit player consent through `SetPurchaseShoutouts`. Shout-outs omit the payment amount and suppress mention notifications. The webhook can also publish tournament or match highlights and new-season announcements submitted by an operator.
 
@@ -65,5 +69,15 @@ The PostgreSQL projections include distinct active players for each day and the 
 Goose tracks the PostgreSQL schema in `goose_growth_version`. The growth outbox receives purchase, refund and successful checkout creation events in the originating PostgreSQL transaction. Its worker updates idempotent rollups and delivers growth NATS events and Discord announcements. Discord can receive a duplicate message if the destination accepted it and the control plane lost the delivery acknowledgment. Economy grants remain idempotent via their stable keys.
 
 Use the chart's `monitoring.enabled` and `monitoring.dashboard` to load the Nexus Growth Grafana dashboard. Prometheus receives aggregate active player windows, daily counters, currency totals and delivery outcomes. Metrics labels contain no personal data.
+
+### Retention and player data deletion
+
+Growth stores recent daily activity, game-join, checkout and payer flags, vote and referral counts, and session counts by player UUID. Set `growth.config.analyticsRetentionDays` in Helm or `analyticsRetentionDays` in `NEXUS_GROWTH_CONFIG`. The default is 120 UTC days and the allowed range is 60–3,660. The leader purges rows, event deduplication keys, and daily reward receipts older than the cutoff at startup and then hourly. It saves mature aggregate activity, funnel and cohort statistics before removing their source rows. Historical revenue and game playtime totals are stored as aggregates. After a player has been absent for the full retention window, a return can count as a new first observation.
+
+```sh
+nexusctl growth delete-player-data PLAYER_UUID
+```
+
+`DeleteGrowthPlayerData` requires an operator bearer credential and can be retried for the same UUID. It removes the player's growth activity, current presence, daily rewards, voting history, referral code and relationships as referrer or referee, Discord link and consent, and queued personal growth deliveries. Linked roles are queued for removal when Discord role sync is enabled. Historical aggregate reports and economy transactions remain available. New network activity can create new growth records for the same UUID.
 
 For isolated development, the memory store supports daily rewards, voting and presence analytics and loses data on restart. Use PostgreSQL for end-to-end revenue capture and verified referrals. Run focused tests with `go test ./internal/growth ./internal/nexusctl` from `services/`, and provide `NEXUS_TEST_POSTGRES_URL` to exercise the PostgreSQL variants.

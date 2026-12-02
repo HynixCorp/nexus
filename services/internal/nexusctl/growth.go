@@ -64,3 +64,13 @@ func growthAnnounce(c command, args []string) (operation, error) {
 }
 
 func growthNumber(n int64) string { return strconv.FormatInt(n, 10) }
+
+func growthDeletePlayerData(c command, args []string) (operation, error) {
+	if err := parse(c, args, 1); err != nil {
+		return nil, err
+	}
+	req := &v1.DeleteGrowthPlayerDataRequest{PlayerUuid: c.flags.Arg(0)}
+	return func(ctx context.Context, client api) (proto.Message, error) {
+		return response(client.growth.DeleteGrowthPlayerData(ctx, connect.NewRequest(req)))
+	}, nil
+}

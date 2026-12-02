@@ -113,6 +113,13 @@ func (s *Service) redeemReferral(ctx context.Context, player, raw string) (*v1.G
 	}
 	var status *v1.GetReferralCodeResponse
 	err = s.db.update(ctx, "referral", func(tx transaction) error {
+		owner, err := read[string](tx, "referral-owner:"+code)
+		if err != nil {
+			return err
+		}
+		if owner != referrer {
+			return errIneligible
+		}
 		current, err := read[referral](tx, key)
 		if err != nil {
 			return err
@@ -179,7 +186,13 @@ func (s *Service) finishReferral(ctx context.Context, player string) error {
 		return err
 	}
 	if !now.Before(state.Redeemed.AddDate(0, 0, s.config.ReferralExpiryDays)) {
-		return s.db.update(ctx, "referral", func(tx transaction) error { return tx.remove(pendingReferral + player) })
+		return s.db.update(ctx, "referral", func(tx transaction) error {
+			current, err := read[referral](tx, key)
+			if err != nil || current != state {
+				return err
+			}
+			return tx.remove(pendingReferral + player)
+		})
 	}
 	games, err := s.deps.GamesPlayed(ctx, player)
 	if err != nil || games < int64(s.config.ReferralGames) {
@@ -191,7 +204,7 @@ func (s *Service) finishReferral(ctx context.Context, player string) error {
 	}
 	return s.db.update(ctx, "referral", func(tx transaction) error {
 		current, err := read[referral](tx, key)
-		if err != nil || current.Rewarded {
+		if err != nil || current != state {
 			return err
 		}
 		capKey := "referral-cap:" + current.Referrer

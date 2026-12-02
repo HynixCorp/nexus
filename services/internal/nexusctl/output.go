@@ -71,6 +71,8 @@ func printResponse(out io.Writer, format string, message proto.Message) error {
 		}
 	case *v1.PublishGrowthAnnouncementResponse:
 		row("Announcement queued")
+	case *v1.DeleteGrowthPlayerDataResponse:
+		row("Deleted growth data for", value.PlayerUuid)
 	case *v1.GetProfileResponse:
 		profileRows(value.Profile)
 	case *v1.SetPlayerRolesResponse:
