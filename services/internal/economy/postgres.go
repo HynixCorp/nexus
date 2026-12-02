@@ -131,7 +131,7 @@ func (s *PostgresStore) transact(ctx context.Context, players []string, run func
 		return nil
 	}
 	if billing, ok := ctx.Value(billingTxKey{}).(pgx.Tx); ok {
-		return apply(billing)
+		return pgx.BeginFunc(ctx, billing, apply)
 	}
 	return pgx.BeginFunc(ctx, s.pool, apply)
 }
@@ -191,6 +191,42 @@ func (t postgresTx) savePurchase(p *purchase) error {
 	_, err := t.Exec(t.ctx, `INSERT INTO economy_purchases VALUES ($1,$2,$3,$4)
 		ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data`, p.Id, p.PlayerUuid, p.PurchasedAt.AsTime(), p)
 	return err
+}
+
+func (t postgresTx) gemPurchases(player string) ([]*purchase, error) {
+	rows, err := t.Query(t.ctx, `SELECT data FROM economy_purchases
+		WHERE player_uuid=$1 AND (data->>'currency')::integer=$2
+		ORDER BY purchased_at DESC,id DESC`, player, gems)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*purchase, error) {
+		var p *purchase
+		err := row.Scan(&p)
+		return p, err
+	})
+}
+
+func (t postgresTx) rewardEntries(player, keyPrefix string) ([]journalEntry, error) {
+	rows, err := t.Query(t.ctx, `SELECT player_uuid::text,operation_key,actor,reason,coins,gems,at
+		FROM economy_journal WHERE player_uuid=$1 AND starts_with(operation_key,$2) ORDER BY id`, player, keyPrefix)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[journalEntry])
+}
+
+func (t postgresTx) paymentException(pay Payment, order CheckoutOrder, reason string, at time.Time) (bool, error) {
+	tag, err := t.Exec(t.ctx, `INSERT INTO economy_payment_exceptions
+		(player_uuid,payment_id,order_id,reason,observed,expected,first_seen,last_seen)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$7) ON CONFLICT (player_uuid,payment_id) DO NOTHING`,
+		pay.Player, pay.ID, pay.OrderID, reason, pay, order, at)
+	if err != nil || tag.RowsAffected() == 1 {
+		return err == nil, err
+	}
+	_, err = t.Exec(t.ctx, `UPDATE economy_payment_exceptions SET reason=$3,observed=$4,last_seen=$5
+		WHERE player_uuid=$1 AND payment_id=$2`, pay.Player, pay.ID, reason, pay, at)
+	return false, err
 }
 
 func (t postgresTx) attribute(a attribution) error {

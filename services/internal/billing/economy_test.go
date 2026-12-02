@@ -29,7 +29,7 @@ import (
 
 func TestStripeEconomyWebhook(t *testing.T) {
 	t.Run("memory", func(t *testing.T) {
-		testEconomyWebhook(t, economy.NewMemoryStore(), &testStore{customer: testCustomer})
+		testEconomyWebhook(t, economy.NewMemoryStore(), &testStore{customer: testCustomer}, nil)
 	})
 	t.Run("postgres", func(t *testing.T) {
 		dbURL := os.Getenv("NEXUS_TEST_POSTGRES_URL")
@@ -59,16 +59,17 @@ func TestStripeEconomyWebhook(t *testing.T) {
 		b, err := NewPostgresStore(t.Context(), pool, func(context.Context, pgx.Tx, string, string) error { return nil })
 		require.NoError(t, err)
 		require.NoError(t, b.WithAccount(t.Context(), testPlayer, func(a Account) error { return a.SetCustomer(testCustomer) }))
-		testEconomyWebhook(t, e, b)
+		testEconomyWebhook(t, e, b, pool)
 	})
 }
 
-func testEconomyWebhook(t *testing.T, econ economy.Store, store Store) {
+func testEconomyWebhook(t *testing.T, econ economy.Store, store Store, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := t.Context()
 	cfg, err := economy.LoadConfig("")
 	require.NoError(t, err)
-	cfg.Creators["spark"] = economy.Creator{PlayerUUID: "66c3a368-6765-41ac-a5ee-b80b63892526", BasisPoints: 1000}
+	const recipient = "66c3a368-6765-41ac-a5ee-b80b63892526"
+	cfg.Creators["spark"] = economy.Creator{PlayerUUID: recipient, BasisPoints: 1000}
 	service := economy.NewService(cfg, econ)
 	now := time.Now().UTC()
 	type terms struct {
@@ -77,13 +78,16 @@ func testEconomyWebhook(t *testing.T, econ economy.Store, store Store) {
 		month       bool
 	}
 	type fixture struct {
-		Metadata           map[string]string
-		Price              terms
-		Refund             int64
-		Dispute, SubStatus string
+		Metadata                    map[string]string
+		Price                       terms
+		Refund                      int64
+		Dispute, SubStatus          string
+		PaidCurrency, InvoicedPrice string
+		PaidAmount                  int64
 	}
 	prices := []terms{{"gems-500", "price_gems", 499, false}, {"season-1-premium", "price_pass", 799, false},
-		{"beacon-monthly", "price_beacon", 799, true}}
+		{"beacon-monthly", "price_beacon", 799, true}, {"gems-1100", "price_wrong_currency", 999, false},
+		{"gems-2400", "price_wrong_amount", 1999, false}}
 	byPrice := make(map[string]terms)
 	for _, term := range prices {
 		cfg.StripePrices[term.product] = term.id
@@ -125,6 +129,9 @@ func testEconomyWebhook(t *testing.T, econ economy.Store, store Store) {
 			if r.Form.Get("mode") != mode {
 				t.Errorf("checkout mode %q", r.Form.Get("mode"))
 			}
+			if r.Form.Get("automatic_tax[enabled]") != "false" || r.Form.Get("adaptive_pricing[enabled]") != "false" {
+				t.Error("economy checkout must preserve the reserved currency and price")
+			}
 			for _, key := range []string{economyOrder, "nexus_player", "nexus_economy_product", "nexus_economy_price", "nexus_creator_code"} {
 				metadata[key] = r.Form.Get("metadata[" + key + "]")
 				if metadata[key] != r.Form.Get(child+"[metadata]["+key+"]") {
@@ -134,12 +141,13 @@ func testEconomyWebhook(t *testing.T, econ economy.Store, store Store) {
 			if got := r.Header.Get("Idempotency-Key"); !strings.HasSuffix(got, metadata[economyOrder]) || metadata["nexus_creator_code"] != "spark" {
 				t.Errorf("invalid checkout idempotency or creator metadata %q %v", got, metadata)
 			}
-			fixtures[term.id] = &fixture{Metadata: metadata, Price: term, SubStatus: "active"}
+			fixtures[term.id] = &fixture{Metadata: metadata, Price: term, SubStatus: "active",
+				PaidCurrency: "usd", PaidAmount: term.amount, InvoicedPrice: term.id}
 			out = map[string]any{"url": "https://checkout.stripe.test/session"}
 		case "payment_intents":
 			f := fixtures["price_"+strings.TrimPrefix(suffix, "pi_")]
 			out = map[string]any{"id": suffix, "status": "succeeded", "customer": testCustomer, "latest_charge": "ch_" + suffix,
-				"amount_received": f.Price.amount, "currency": "usd"}
+				"amount_received": f.PaidAmount, "currency": f.PaidCurrency}
 			if !f.Price.month {
 				out.(map[string]any)["metadata"] = f.Metadata
 			}
@@ -147,7 +155,7 @@ func testEconomyWebhook(t *testing.T, econ economy.Store, store Store) {
 			intent := strings.TrimPrefix(suffix, "ch_")
 			f := fixtures["price_"+strings.TrimPrefix(intent, "pi_")]
 			out = map[string]any{"id": suffix, "payment_intent": intent, "customer": testCustomer,
-				"amount": f.Price.amount, "currency": "usd", "amount_refunded": f.Refund,
+				"amount": f.PaidAmount, "currency": f.PaidCurrency, "amount_refunded": f.Refund,
 				"created": now.Unix(), "disputed": f.Dispute != ""}
 		case "disputes":
 			intent := strings.TrimPrefix(r.URL.Query().Get("charge"), "ch_pi_")
@@ -160,10 +168,10 @@ func testEconomyWebhook(t *testing.T, econ economy.Store, store Store) {
 		case "invoices":
 			f := fixtures["price_beacon"]
 			out = map[string]any{"id": "in_beacon", "status": "paid", "customer": testCustomer,
-				"amount_paid": f.Price.amount, "currency": "usd",
+				"amount_paid": f.Price.amount, "currency": "usd", "created": now.Unix(),
 				"parent": map[string]any{"subscription_details": map[string]any{"subscription": "sub_beacon", "metadata": f.Metadata}},
 				"lines": map[string]any{"data": []map[string]any{{
-					"pricing": map[string]any{"price_details": map[string]any{"price": f.Price.id}},
+					"pricing": map[string]any{"price_details": map[string]any{"price": f.InvoicedPrice}},
 					"period":  map[string]int64{"start": now.Unix(), "end": now.AddDate(0, 1, 0).Unix()},
 				}}},
 			}
@@ -235,13 +243,20 @@ func testEconomyWebhook(t *testing.T, econ economy.Store, store Store) {
 		require.Equal(t, wantRank, res.Msg.Entitlements.GetSupporter().GetRankId())
 		require.Equal(t, wantSeason, len(res.Msg.Entitlements.PremiumSeasonIds) > 0)
 	}
-	oneTime := func(kind string, closed bool, want int) {
+	oneTime := func(kind string, closed bool, want int, adjust ...func(*fixture)) {
 		t.Helper()
 		// Capture metadata on the provider worker. It is stored for the checkout
 		// and retrieved independently for subsequent signed webhook delivery.
 		var md map[string]string
 		done := make(chan struct{})
-		changes <- func() { md = fixtures["price_"+kind].Metadata; close(done) }
+		changes <- func() {
+			f := fixtures["price_"+kind]
+			for _, update := range adjust {
+				update(f)
+			}
+			md = f.Metadata
+			close(done)
+		}
 		response, err := http.Get(adapter.config.APIURL + "/v1/prices/price_" + kind)
 		require.NoError(t, err)
 		require.NoError(t, response.Body.Close())
@@ -256,9 +271,20 @@ func testEconomyWebhook(t *testing.T, econ economy.Store, store Store) {
 	oneTime("gems", true, http.StatusNoContent)
 	oneTime("gems", true, http.StatusNoContent)
 	wallet(500)
+	_, err = client.GiftProduct(ctx, connect.NewRequest(&v1.GiftProductRequest{
+		PlayerUuid: testPlayer, RecipientUuid: recipient, ProductId: "supernova", IdempotencyKey: "gift",
+		Currency: v1.EconomyCurrency_ECONOMY_CURRENCY_GEMS,
+	}))
+	require.NoError(t, err)
+	inventory, err := client.GetInventory(ctx, connect.NewRequest(&v1.GetInventoryRequest{PlayerUuid: recipient}))
+	require.NoError(t, err)
+	require.Len(t, inventory.Msg.Items, 1)
 	changes <- func() { fixtures["price_gems"].Refund = 499 }
 	send("charge.refunded", map[string]any{"payment_intent": "pi_gems"}, true, http.StatusNoContent)
 	wallet(0)
+	inventory, err = client.GetInventory(ctx, connect.NewRequest(&v1.GetInventoryRequest{PlayerUuid: recipient}))
+	require.NoError(t, err)
+	require.Empty(t, inventory.Msg.Items)
 
 	checkout("season-1-premium")
 	oneTime("pass", true, http.StatusNoContent)
@@ -270,7 +296,33 @@ func testEconomyWebhook(t *testing.T, econ economy.Store, store Store) {
 	send("charge.dispute.closed", map[string]any{"payment_intent": "pi_pass"}, true, http.StatusNoContent)
 	access("", true)
 
+	checkout("gems-1100")
+	oneTime("wrong_currency", true, http.StatusNoContent, func(f *fixture) { f.PaidCurrency = "eur" })
+	oneTime("wrong_currency", true, http.StatusNoContent)
+	checkout("gems-2400")
+	oneTime("wrong_amount", true, http.StatusNoContent, func(f *fixture) { f.PaidAmount++ })
+	wallet(0)
+
 	checkout("beacon-monthly")
+	changes <- func() { fixtures["price_beacon"].InvoicedPrice = "price_portal_switch" }
+	send("invoice.paid", map[string]any{"id": "in_beacon"}, true, http.StatusNoContent)
+	access("", true)
+	wallet(0)
+	if pool != nil {
+		var count int
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM economy_payment_exceptions WHERE player_uuid=$1`, testPlayer).Scan(&count))
+		require.Equal(t, 3, count)
+		var expected, actual string
+		require.NoError(t, pool.QueryRow(ctx, `SELECT expected->>'Currency', observed->>'Currency'
+			FROM economy_payment_exceptions WHERE payment_id='pi_wrong_currency'`).Scan(&expected, &actual))
+		require.Equal(t, "usd", expected)
+		require.Equal(t, "eur", actual)
+		require.NoError(t, pool.QueryRow(ctx, `SELECT expected->>'StripePrice', observed->>'StripePrice'
+			FROM economy_payment_exceptions WHERE payment_id='in_beacon'`).Scan(&expected, &actual))
+		require.Equal(t, "price_beacon", expected)
+		require.Equal(t, "price_portal_switch", actual)
+	}
+	changes <- func() { fixtures["price_beacon"].InvoicedPrice = "price_beacon" }
 	send("invoice.paid", map[string]any{"id": "in_beacon"}, true, http.StatusNoContent)
 	send("invoice.payment_succeeded", map[string]any{"id": "in_beacon"}, true, http.StatusNoContent)
 	access("beacon", true)

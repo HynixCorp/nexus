@@ -22,7 +22,7 @@ func (s *Service) purchaseVirtual(ctx context.Context, req virtualPurchase) (*v1
 	}
 	var p *v1.EconomyPurchase
 	var wallet *v1.EconomyWallet
-	err := s.store.transact(ctx, []string{req.Payer, req.Recipient}, func(tx transaction) error {
+	err := s.transactRecovery(ctx, []string{req.Payer, req.Recipient}, func(tx transaction) error {
 		key := "purchase:" + req.Key
 		id, err := once(tx, req.Payer, key, req, func() (string, error) {
 			return s.applyVirtualPurchase(tx, req, key, s.now())
@@ -58,9 +58,15 @@ func (s *Service) applyVirtualPurchase(tx transaction, req virtualPurchase, key 
 	e := journalEntry{Player: req.Payer, Key: key, Actor: req.Payer, Reason: "Purchase " + p.Id, At: now}
 	var cost int64
 	if req.Currency == coins {
+		if tx.account(req.Payer).CoinDebt > 0 {
+			return "", errFunds
+		}
 		cost = p.Price.Coins
 		e.Coins = -cost
 	} else {
+		if tx.account(req.Payer).GemDebt > 0 {
+			return "", errFunds
+		}
 		cost = p.Price.Gems
 		e.Gems = -cost
 	}
@@ -109,12 +115,18 @@ func (s *Service) applyVirtualPurchase(tx transaction, req virtualPurchase, key 
 	if err := s.changeBalance(tx, e); err != nil {
 		return "", err
 	}
+	if err := tx.savePurchase(record); err != nil {
+		return "", err
+	}
+	if err := s.reconcilePremiumRewards(tx, record, now); err != nil {
+		return "", err
+	}
 	if record.RankID != "" {
 		if err := s.grantLifetimeStipend(tx, req.Payer, now); err != nil {
 			return "", err
 		}
 	}
-	return record.Id, tx.savePurchase(record)
+	return record.Id, nil
 }
 
 func (s *Service) buyItems(tx transaction, recipient string, p *v1.EconomyProduct, source string, now time.Time) error {

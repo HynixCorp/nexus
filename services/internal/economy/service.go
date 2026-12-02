@@ -179,21 +179,27 @@ func (s *Service) changeBalance(tx transaction, e journalEntry) error {
 	if e.Coins < -a.Coins || e.Gems < -a.Gems {
 		return errFunds
 	}
+	coinPaid := min(max(e.Coins, 0), a.CoinDebt)
+	gemPaid := min(max(e.Gems, 0), a.GemDebt)
+	e.Coins -= coinPaid
+	e.Gems -= gemPaid
 	if e.Coins > math.MaxInt64-a.Coins || e.Gems > math.MaxInt64-a.Gems {
 		return errLimit
 	}
-	if e.Gems > 0 && a.GemDebt > 0 {
-		paid := min(a.GemDebt, e.Gems)
-		a.GemDebt -= paid
-		e.Gems -= paid
-		e.Reason += " (gem debt repayment: " + strconv.FormatInt(paid, 10) + ")"
+	a.CoinDebt -= coinPaid
+	a.GemDebt -= gemPaid
+	if coinPaid > 0 {
+		e.Reason += " (coin debt repayment: " + strconv.FormatInt(coinPaid, 10) + ")"
+	}
+	if gemPaid > 0 {
+		e.Reason += " (gem debt repayment: " + strconv.FormatInt(gemPaid, 10) + ")"
 	}
 	a.Coins += e.Coins
 	a.Gems += e.Gems
 	if err := tx.journal(e); err != nil {
 		return err
 	}
-	if e.Coins != 0 || e.Gems != 0 {
+	if e.Coins != 0 || e.Gems != 0 || coinPaid != 0 || gemPaid != 0 {
 		return tx.emit(WalletSubject, e.Player)
 	}
 	return nil
@@ -272,6 +278,15 @@ func (s *Service) grantLifetimeStipend(tx transaction, player string, now time.T
 	for id, grant := range a.Entitlements {
 		perk := s.config.ranks[grant.RankID]
 		gems := perk.GetMonthlyGems()
+		if a.GemDebt > 0 && gems > 0 && grant.Expires.IsZero() {
+			p, err := tx.purchase(id, player)
+			if err != nil {
+				return err
+			}
+			if p != nil && p.Currency == v1.EconomyCurrency_ECONOMY_CURRENCY_GEMS {
+				continue
+			}
+		}
 		if grant.Expires.IsZero() && (gems > amount || gems > 0 && gems == amount && id < source) {
 			source, amount = id, gems
 		}
@@ -360,6 +375,12 @@ func (s *Service) Grant(ctx context.Context, req GrantRequest) error {
 				if p.GetKind() != cosmetic {
 					return struct{}{}, errMissing
 				}
+			}
+			if season := s.premiumRewardSeason(a, req); season != "" {
+				return struct{}{}, s.registerPremiumReward(tx, a, season, req, key, now)
+			}
+			for _, id := range req.ItemIDs {
+				p := s.config.byID[id]
 				addItem(a, p, key, now)
 			}
 			if len(req.ItemIDs) > 0 {

@@ -19,18 +19,27 @@ type entitlement struct {
 }
 
 type account struct {
-	Coins, Gems  int64 `json:"-"`
-	CreatorCode  string
-	Items        map[string]holding
-	Equipped     map[string]string
-	Entitlements map[string]entitlement
-	GemDebt      int64
-	StipendMonth time.Time
-	StipendGems  int64
-	Pending      map[string]CheckoutOrder
+	Coins, Gems    int64 `json:"-"`
+	CreatorCode    string
+	Items          map[string]holding
+	Equipped       map[string]string
+	Entitlements   map[string]entitlement
+	GemDebt        int64
+	CoinDebt       int64
+	PremiumRewards map[string]premiumReward
+	PassSeasons    map[string]bool
+	StipendMonth   time.Time
+	StipendGems    int64
+	Pending        map[string]CheckoutOrder
 }
 
 func (a *account) prepare() {
+	if a.PremiumRewards == nil {
+		a.PremiumRewards = make(map[string]premiumReward)
+	}
+	if a.PassSeasons == nil {
+		a.PassSeasons = make(map[string]bool)
+	}
 	if a.Pending == nil {
 		a.Pending = make(map[string]CheckoutOrder)
 	}
@@ -63,6 +72,9 @@ type purchase struct {
 	CreatorPayout    int64
 	PackGems         int64
 	ClawedGems       int64
+	GemRecovery      gemRecovery
+	RecoveredGems    int64
+	RevokedItems     map[string]string
 	StipendGems      int64
 	RankID, SeasonID string
 	SubscriptionID   string
@@ -89,7 +101,10 @@ type transaction interface {
 	earned(string, string, int64) (int64, error)
 	claimMatch(string, time.Time) (bool, error)
 	purchase(string, string) (*purchase, error)
+	gemPurchases(string) ([]*purchase, error)
 	savePurchase(*purchase) error
+	rewardEntries(string, string) ([]journalEntry, error)
+	paymentException(Payment, CheckoutOrder, string, time.Time) (bool, error)
 	attribute(attribution) error
 	emit(string, string) error
 	schedule(string, time.Time) error

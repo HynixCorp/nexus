@@ -61,8 +61,10 @@ func (s *Stripe) CheckoutEconomy(ctx context.Context, order economy.CheckoutOrde
 	form := url.Values{
 		"mode": {mode}, "customer": {customer}, "client_reference_id": {order.Player},
 		"line_items[0][price]": {order.StripePrice}, "line_items[0][quantity]": {"1"},
-		"payment_method_types[0]": {"card"},
-		"success_url":             {s.config.Origin + "/store?checkout=complete"}, "cancel_url": {s.config.Origin + "/store"},
+		"payment_method_types[0]":   {"card"},
+		"adaptive_pricing[enabled]": {"false"}, "automatic_tax[enabled]": {"false"},
+		"allow_promotion_codes": {"false"},
+		"success_url":           {s.config.Origin + "/store?checkout=complete"}, "cancel_url": {s.config.Origin + "/store"},
 		"expires_at": {strconv.FormatInt(order.ExpiresAt.Unix(), 10)},
 	}
 	for key, value := range map[string]string{
@@ -116,6 +118,9 @@ func (s *Stripe) ensureCustomer(ctx context.Context, player string) (string, err
 
 type paidInvoice struct {
 	stripeObject
+	StatusTransitions struct {
+		PaidAt int64 `json:"paid_at"`
+	} `json:"status_transitions"`
 	Parent struct {
 		Subscription struct {
 			ID       string            `json:"subscription"`
@@ -265,32 +270,51 @@ func (s *Stripe) reconcileInvoice(ctx context.Context, id, customer, player stri
 	if err != nil {
 		return err
 	}
-	if sub.Metadata[economyOrder] != meta[economyOrder] {
-		return errors.New("Stripe subscription order did not match the invoice")
-	}
-	price := meta["nexus_economy_price"]
 	lines := invoice.Lines.Data
-	if invoice.Lines.HasMore || len(lines) != 1 || lines[0].Pricing.PriceDetails.Price != price {
-		return errors.New("Stripe subscription invoice must contain one matching supporter price")
+	observed := economy.Payment{
+		ID: id, OrderID: meta[economyOrder], Player: player, Product: meta["nexus_economy_product"],
+		Currency: invoice.Currency, Amount: invoice.AmountPaid, SubscriptionID: subID,
+		PaidAt:            time.Unix(max(invoice.StatusTransitions.PaidAt, invoice.Created), 0),
+		SubscriptionEnded: subscriptionEnded(sub.Status) || paused(sub),
+	}
+	if len(lines) == 1 {
+		observed.StripePrice = lines[0].Pricing.PriceDetails.Price
+		period := lines[0].Period
+		if period.Start > 0 && period.End > period.Start {
+			observed.PeriodStart, observed.PeriodEnd = time.Unix(period.Start, 0), time.Unix(period.End, 0)
+		}
+	}
+	review := func(reason string) error {
+		observed.ReviewReason = reason
+		return s.config.Economy.ReconcilePayment(ctx, observed)
+	}
+	if sub.Metadata[economyOrder] != meta[economyOrder] {
+		return review("subscription order differs from the invoice")
+	}
+	if invoice.Lines.HasMore || len(lines) != 1 || observed.StripePrice != meta["nexus_economy_price"] {
+		return review("invoice does not contain one matching supporter price")
 	}
 	links, err := s.invoicePayments(ctx, url.Values{"invoice": {id}, "status": {"paid"}})
+	if errors.Is(err, errMultipleInvoicePayments) {
+		return review(err.Error())
+	}
 	if err != nil {
 		return err
 	}
 	if len(links) != 1 || links[0].AmountPaid != invoice.AmountPaid || !validStripeID(links[0].Payment.Intent, "pi_") {
-		return errors.New("Stripe subscription invoice must have one paid PaymentIntent")
+		return review("invoice does not have one PaymentIntent for its paid total")
 	}
 	pay, err := s.paymentState(ctx, links[0].Payment.Intent, customer, meta)
 	if err != nil {
 		return err
 	}
 	if pay.Amount != invoice.AmountPaid || pay.Currency != invoice.Currency {
-		return errors.New("Stripe invoice payment did not match the invoice total")
+		return review("PaymentIntent amount or currency differs from the invoice")
 	}
 	pay.ID, pay.SubscriptionID = id, subID
-	pay.PeriodStart = time.Unix(lines[0].Period.Start, 0)
-	pay.PeriodEnd = time.Unix(lines[0].Period.End, 0)
-	pay.SubscriptionEnded = subscriptionEnded(sub.Status) || paused(sub)
+	pay.StripePrice = observed.StripePrice
+	pay.PeriodStart, pay.PeriodEnd = observed.PeriodStart, observed.PeriodEnd
+	pay.SubscriptionEnded = observed.SubscriptionEnded
 	return s.config.Economy.ReconcilePayment(ctx, pay)
 }
 
@@ -302,6 +326,8 @@ type invoicePayment struct {
 	} `json:"payment"`
 }
 
+var errMultipleInvoicePayments = errors.New("invoice has multiple paid payment links")
+
 func (s *Stripe) invoicePayments(ctx context.Context, params url.Values) ([]invoicePayment, error) {
 	params.Set("limit", "2")
 	var list struct {
@@ -312,7 +338,7 @@ func (s *Stripe) invoicePayments(ctx context.Context, params url.Values) ([]invo
 		return nil, err
 	}
 	if list.HasMore || len(list.Data) > 1 {
-		return nil, errors.New("multiple Stripe invoice payments require review")
+		return nil, errMultipleInvoicePayments
 	}
 	return list.Data, nil
 }
@@ -366,13 +392,16 @@ func (s *Stripe) paymentState(ctx context.Context, id, customer string, metadata
 	}
 	if (intent.Metadata[economyOrder] != "" && (metadata[economyOrder] != intent.Metadata[economyOrder] ||
 		metadata["nexus_player"] != intent.Metadata["nexus_player"])) || charge.PaymentIntent != id ||
-		charge.Customer != customer || charge.Amount != intent.AmountReceived || charge.Currency != intent.Currency || charge.Created <= 0 {
+		charge.Customer != customer || charge.Created <= 0 {
 		return economy.Payment{}, errors.New("Stripe charge did not match the PaymentIntent")
 	}
 	pay := economy.Payment{
 		ID: id, OrderID: metadata[economyOrder], Player: metadata["nexus_player"], Product: metadata["nexus_economy_product"],
 		StripePrice: metadata["nexus_economy_price"], Currency: charge.Currency, Amount: charge.Amount,
 		Refunded: charge.AmountRefunded, PaidAt: time.Unix(charge.Created, 0),
+	}
+	if charge.Amount != intent.AmountReceived || charge.Currency != intent.Currency {
+		pay.ReviewReason = "charge amount or currency differs from the PaymentIntent"
 	}
 	if charge.Disputed {
 		disputes, err := s.list(ctx, "/v1/disputes", url.Values{"charge": {intent.LatestCharge}})

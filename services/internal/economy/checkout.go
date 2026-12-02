@@ -3,14 +3,15 @@ package economy
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"math"
+	"log/slog"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -37,7 +38,21 @@ type Payment struct {
 	Amount, Refunded, Disputed                                          int64
 	PaidAt, PeriodStart, PeriodEnd                                      time.Time
 	SubscriptionEnded                                                   bool
+	// ReviewReason describes a verified invoice shape that cannot be fulfilled.
+	ReviewReason string
 }
+
+type paymentException struct {
+	Payment Payment
+	Order   CheckoutOrder
+	Reason  string
+	At      time.Time
+}
+
+var paymentReviewCount = promauto.NewCounter(prometheus.CounterOpts{
+	Name: "nexus_economy_payment_exceptions_total",
+	Help: "New verified Stripe economy payments held for operator review.",
+})
 
 func (s *rpc) CreateEconomyCheckout(ctx context.Context, req *connect.Request[v1.CreateEconomyCheckoutRequest]) (*connect.Response[v1.CreateEconomyCheckoutResponse], error) {
 	player, err := player(ctx, req.Msg)
@@ -154,27 +169,37 @@ func checkoutGroup(order CheckoutOrder) string {
 // the same wallet lock. The provider must serialize authoritative reads per payer.
 func (s *Service) ReconcilePayment(ctx context.Context, pay Payment) error {
 	if !validUUID(pay.Player) || !validUUID(pay.OrderID) || !keyPattern.MatchString(pay.ID) ||
-		pay.Amount < 1 || pay.Amount > maxAmount || pay.Refunded < 0 || pay.Disputed < 0 ||
+		pay.Amount < 1 || pay.Refunded < 0 || pay.Disputed < 0 ||
 		pay.Refunded > pay.Amount || pay.Disputed > pay.Amount || pay.PaidAt.IsZero() {
 		return errInvalid
 	}
-	return s.store.transact(ctx, []string{pay.Player}, func(tx transaction) error {
+	var alert string
+	err := s.transactRecovery(ctx, []string{pay.Player}, func(tx transaction) error {
 		op, err := tx.operation(pay.Player, orderKey(pay.OrderID))
 		if err != nil {
 			return err
 		}
-		if op.Fingerprint == "" {
-			return fmt.Errorf("Stripe payment %s references a missing order", pay.ID)
-		}
 		var order CheckoutOrder
+		recordException := func(reason string) error {
+			fresh, err := tx.paymentException(pay, order, reason, s.now())
+			if fresh {
+				alert = reason
+			}
+			return err
+		}
+		if op.Fingerprint == "" {
+			return recordException("reserved order missing")
+		}
 		if err := json.Unmarshal(op.Receipt, &order); err != nil {
 			return err
 		}
-		if pay.Amount != order.AmountMinor || pay.Currency != order.Currency || pay.Product != order.Product ||
-			pay.StripePrice != "" && pay.StripePrice != order.StripePrice ||
-			order.Monthly != (pay.SubscriptionID != "") ||
-			order.Monthly && (pay.PeriodStart.IsZero() || !pay.PeriodEnd.After(pay.PeriodStart)) {
-			return fmt.Errorf("Stripe payment %s differs from the reserved order", pay.ID)
+		switch {
+		case pay.ReviewReason != "":
+			return recordException(pay.ReviewReason)
+		case pay.Amount != order.AmountMinor || pay.Currency != order.Currency || pay.Product != order.Product ||
+			pay.StripePrice != order.StripePrice || order.Monthly != (pay.SubscriptionID != "") ||
+			order.Monthly && (pay.PeriodStart.IsZero() || !pay.PeriodEnd.After(pay.PeriodStart)):
+			return recordException("payment terms differ from the reserved order")
 		}
 		var id string
 		if order.Monthly {
@@ -199,10 +224,16 @@ func (s *Service) ReconcilePayment(ctx context.Context, pay Payment) error {
 				SubscriptionID: pay.SubscriptionID, ProviderPayment: pay.ID,
 			}
 		} else if p.ProviderPayment != pay.ID {
-			return fmt.Errorf("Stripe sent multiple payments for order %s", order.ID)
+			return recordException("order already has a different payment")
 		}
 		return s.reconcilePurchase(tx, pay, order, p, fresh)
 	})
+	if err == nil && alert != "" {
+		paymentReviewCount.Inc()
+		slog.ErrorContext(ctx, "Stripe economy payment requires review", "payment_id", pay.ID, "order_id", pay.OrderID,
+			"reason", alert)
+	}
+	return err
 }
 
 func (s *Service) reconcilePurchase(tx transaction, pay Payment, order CheckoutOrder, p *purchase, fresh bool) error {
@@ -232,6 +263,9 @@ func (s *Service) reconcilePurchase(tx transaction, pay Payment, order CheckoutO
 			return err
 		}
 	}
+	if err := s.reconcilePremiumRewards(tx, p, now); err != nil {
+		return err
+	}
 	if p.PackGems > 0 {
 		packLoss := p.PackGems * loss / pay.Amount
 		if pay.Disputed > 0 {
@@ -243,7 +277,9 @@ func (s *Service) reconcilePurchase(tx transaction, pay Payment, order CheckoutO
 			}
 			p.ClawedGems = packLoss
 		}
-		if err := s.clawback(tx, pay.Player, p.Id, packLoss-p.ClawedGems, now); err != nil {
+		if err := s.reconcileGemLoss(tx, recoverySource{
+			player: pay.Player, key: "stripe:" + p.Id, since: pay.PaidAt, protectRanks: true,
+		}, &p.GemRecovery, packLoss-p.ClawedGems, now); err != nil {
 			return err
 		}
 		p.ClawedGems = packLoss
@@ -264,7 +300,9 @@ func (s *Service) reconcilePurchase(tx transaction, pay Payment, order CheckoutO
 		if !p.Reversed {
 			delta = -delta
 		}
-		if err := s.clawback(tx, pay.Player, p.Id, delta, now); err != nil {
+		if err := s.reconcileGemLoss(tx, recoverySource{
+			player: pay.Player, key: "stripe:" + p.Id, since: pay.PaidAt,
+		}, &p.GemRecovery, delta, now); err != nil {
 			return err
 		}
 	}
@@ -279,27 +317,6 @@ func (s *Service) reconcilePurchase(tx transaction, pay Payment, order CheckoutO
 
 func (s *Service) paymentBalance(tx transaction, player, id, reason string, delta int64, now time.Time) error {
 	return s.changeBalance(tx, journalEntry{Player: player, Key: "stripe:" + id, Actor: "stripe", Reason: reason, Gems: delta, At: now})
-}
-
-func (s *Service) clawback(tx transaction, player, id string, delta int64, now time.Time) error {
-	if delta == 0 {
-		return nil
-	}
-	if delta < 0 {
-		return s.paymentBalance(tx, player, id, "Restore previously reversed gems", -delta, now)
-	}
-	a := tx.account(player)
-	debit := min(delta, a.Gems)
-	debt := delta - debit
-	reason := "Reverse purchased gems"
-	if debt > 0 {
-		if debt > math.MaxInt64-a.GemDebt {
-			return errLimit
-		}
-		a.GemDebt += debt
-		reason = fmt.Sprintf("Reverse purchased gems, %d gems outstanding for review", debt)
-	}
-	return s.paymentBalance(tx, player, id, reason, -debit, now)
 }
 
 func (s *Service) updateAttribution(tx transaction, p *purchase, amount, previous, loss int64, now time.Time, fresh bool) error {

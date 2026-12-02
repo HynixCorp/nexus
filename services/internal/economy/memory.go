@@ -27,6 +27,7 @@ type MemoryStore struct {
 	outbox       []event
 	nextEvent    int64
 	expirations  map[string]time.Time
+	exceptions   map[playerKey]paymentException
 }
 
 // NewMemoryStore returns an empty, process-local economy store.
@@ -34,6 +35,7 @@ func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{
 		accounts: make(map[string]*account), operations: make(map[playerKey]operation),
 		earnings: make(map[playerKey]int64), matches: make(map[string]time.Time), purchases: make(map[string]*purchase), expirations: make(map[string]time.Time),
+		exceptions: make(map[playerKey]paymentException),
 	}
 }
 
@@ -54,6 +56,12 @@ func cloneAccount(prev *account) *account {
 		a.Equipped = maps.Clone(prev.Equipped)
 		a.Pending = maps.Clone(prev.Pending)
 		a.Entitlements = maps.Clone(prev.Entitlements)
+		a.PassSeasons = maps.Clone(prev.PassSeasons)
+		a.PremiumRewards = maps.Clone(prev.PremiumRewards)
+		for key, reward := range a.PremiumRewards {
+			reward.GemRecovery.Purchases = slices.Clone(reward.GemRecovery.Purchases)
+			a.PremiumRewards[key] = reward
+		}
 	}
 	a.prepare()
 	return a
@@ -80,6 +88,7 @@ func (s *MemoryStore) transact(ctx context.Context, players []string, run func(t
 	maps.Copy(s.earnings, staged.earnings)
 	maps.Copy(s.matches, staged.matches)
 	maps.Copy(s.purchases, staged.purchases)
+	maps.Copy(s.exceptions, staged.exceptions)
 	for player, due := range staged.expirations {
 		if due.IsZero() {
 			delete(s.expirations, player)
@@ -146,7 +155,48 @@ func (t memoryTx) purchase(id, player string) (*purchase, error) {
 	}
 	p := *prev
 	p.EconomyPurchase = proto.CloneOf(prev.EconomyPurchase)
+	p.GemRecovery.Purchases = slices.Clone(prev.GemRecovery.Purchases)
+	p.RevokedItems = maps.Clone(prev.RevokedItems)
 	return &p, nil
+}
+
+func (t memoryTx) gemPurchases(player string) ([]*purchase, error) {
+	var out []*purchase
+	for id := range t.store.purchases {
+		if t.purchases[id] == nil {
+			copy, _ := t.purchase(id, player)
+			if copy != nil && copy.Currency == gems {
+				out = append(out, copy)
+			}
+		}
+	}
+	for id, p := range t.purchases {
+		if p.PlayerUuid == player && p.Currency == gems {
+			copy, _ := t.purchase(id, player)
+			out = append(out, copy)
+		}
+	}
+	slices.SortFunc(out, func(a, b *purchase) int { return comparePurchase(a.EconomyPurchase, b.EconomyPurchase) })
+	return out, nil
+}
+
+func (t memoryTx) rewardEntries(player, keyPrefix string) ([]journalEntry, error) {
+	var out []journalEntry
+	for _, source := range [][]journalEntry{t.store.ledger, t.ledger} {
+		for _, row := range source {
+			if row.Player == player && strings.HasPrefix(row.Key, keyPrefix) {
+				out = append(out, row)
+			}
+		}
+	}
+	return out, nil
+}
+
+func (t memoryTx) paymentException(pay Payment, order CheckoutOrder, reason string, at time.Time) (bool, error) {
+	key := playerKey{pay.Player, pay.ID}
+	_, exists := t.store.exceptions[key]
+	t.exceptions[key] = paymentException{Payment: pay, Order: order, Reason: reason, At: at}
+	return !exists, nil
 }
 
 func (t memoryTx) savePurchase(p *purchase) error {
