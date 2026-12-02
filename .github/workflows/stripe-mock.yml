@@ -1,0 +1,68 @@
+name: Stripe mock
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/stripe-mock.yml'
+      - 'services/internal/billing/**'
+      - 'services/internal/economy/**'
+      - 'services/internal/nexusctl/**'
+      - 'services/cmd/controlplane/economy.go'
+      - 'services/go.mod'
+      - 'services/go.sum'
+      - 'deploy/helm/nexus/economy/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stripe-mock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      STRIPE_MOCK_VERSION: '0.206.0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: services/go.mod
+          cache-dependency-path: services/go.sum
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/stripe-mock/stripe-mock.tar.gz
+          key: stripe-mock-linux-amd64-${{ env.STRIPE_MOCK_VERSION }}
+      - name: Verify and unpack the official stripe-mock binary
+        run: |
+          cd "$RUNNER_TEMP"
+          mkdir -p stripe-mock
+          cd stripe-mock
+          if [[ ! -f stripe-mock.tar.gz ]]; then
+            release="https://github.com/stripe/stripe-mock/releases/download/v$STRIPE_MOCK_VERSION"
+            curl --fail --silent --show-error --location --retry 3 --retry-all-errors --max-time 30 \
+              "$release/stripe-mock_${STRIPE_MOCK_VERSION}_linux_amd64.tar.gz" -o stripe-mock.tar.gz
+          fi
+          sha256sum -c <<< 'b6fe5a8f02aaeb5a5001710b304fc93a222f1983a9a6050a38f55cfdc48b8d19  stripe-mock.tar.gz'
+          tar -xzf stripe-mock.tar.gz stripe-mock
+      - name: Run the payment suite with memory and PostgreSQL
+        working-directory: services
+        env:
+          NEXUS_TEST_STRIPE_MOCK_URL: http://127.0.0.1:12111
+          NEXUS_TEST_POSTGRES_URL: postgres://postgres@127.0.0.1:54917/postgres?sslmode=disable
+        run: |
+          pg_bin="$(pg_config --bindir)"
+          pg_data="$RUNNER_TEMP/stripe-postgres"
+          "$pg_bin/initdb" -D "$pg_data" -U postgres -A trust --no-locale > "$RUNNER_TEMP/postgres-init.log"
+          "$RUNNER_TEMP/stripe-mock/stripe-mock" -http-port 12111 > "$RUNNER_TEMP/stripe-mock.log" 2>&1 &
+          mock_pid=$!
+          cleanup() {
+            kill "$mock_pid" 2>/dev/null || true
+            "$pg_bin/pg_ctl" -D "$pg_data" -m fast -w stop || true
+          }
+          trap cleanup EXIT
+          "$pg_bin/pg_ctl" -D "$pg_data" -l "$RUNNER_TEMP/postgres.log" \
+            -o "-h 127.0.0.1 -p 54917 -k $RUNNER_TEMP" -w start
+          curl --fail --silent --show-error --retry 5 --retry-connrefused \
+            --max-time 3 -u sk_test_nexusfixture: "$NEXUS_TEST_STRIPE_MOCK_URL/v1/charges" >/dev/null
+          go test -race -mod=readonly -count=1 ./internal/billing ./internal/economy ./internal/nexusctl

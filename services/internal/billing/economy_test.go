@@ -28,8 +28,16 @@ import (
 )
 
 func TestStripeEconomyWebhook(t *testing.T) {
+	eachStripeEconomyStore(t, func(t *testing.T, econ economy.Store, store Store, pool *pgxpool.Pool) {
+		require.NoError(t, store.WithAccount(t.Context(), testPlayer, func(a Account) error { return a.SetCustomer(testCustomer) }))
+		testEconomyWebhook(t, econ, store, pool)
+	})
+}
+
+func eachStripeEconomyStore(t *testing.T, run func(*testing.T, economy.Store, Store, *pgxpool.Pool)) {
+	t.Helper()
 	t.Run("memory", func(t *testing.T) {
-		testEconomyWebhook(t, economy.NewMemoryStore(), &testStore{customer: testCustomer}, nil)
+		run(t, economy.NewMemoryStore(), &testStore{}, nil)
 	})
 	t.Run("postgres", func(t *testing.T) {
 		dbURL := os.Getenv("NEXUS_TEST_POSTGRES_URL")
@@ -58,9 +66,24 @@ func TestStripeEconomyWebhook(t *testing.T) {
 		require.NoError(t, err)
 		b, err := NewPostgresStore(t.Context(), pool, func(context.Context, pgx.Tx, string, string) error { return nil })
 		require.NoError(t, err)
-		require.NoError(t, b.WithAccount(t.Context(), testPlayer, func(a Account) error { return a.SetCustomer(testCustomer) }))
-		testEconomyWebhook(t, e, b, pool)
+		run(t, e, b, pool)
 	})
+}
+
+func sendStripeEvent(t *testing.T, webhook http.Handler, kind string, object any, signed bool, want int) {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{"type": kind, "livemode": false, "data": map[string]any{"object": object}})
+	require.NoError(t, err)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/stripe", bytes.NewReader(body))
+	stamp := time.Now().Unix()
+	mac := hmac.New(sha256.New, []byte(testSecret))
+	fmt.Fprintf(mac, "%d.%s", stamp, body)
+	if signed {
+		req.Header.Set("Stripe-Signature", fmt.Sprintf("t=%d,v1=%x", stamp, mac.Sum(nil)))
+	}
+	w := httptest.NewRecorder()
+	webhook.ServeHTTP(w, req)
+	require.Equal(t, want, w.Code, w.Body.String())
 }
 
 func testEconomyWebhook(t *testing.T, econ economy.Store, store Store, pool *pgxpool.Pool) {
@@ -217,18 +240,7 @@ func testEconomyWebhook(t *testing.T, econ economy.Store, store Store, pool *pgx
 	}
 	send := func(kind string, object map[string]any, signed bool, want int) {
 		t.Helper()
-		body, err := json.Marshal(map[string]any{"type": kind, "livemode": false, "data": map[string]any{"object": object}})
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPost, "/webhooks/stripe", bytes.NewReader(body))
-		stamp := time.Now().Unix()
-		mac := hmac.New(sha256.New, []byte(testSecret))
-		fmt.Fprintf(mac, "%d.%s", stamp, body)
-		if signed {
-			req.Header.Set("Stripe-Signature", fmt.Sprintf("t=%d,v1=%x", stamp, mac.Sum(nil)))
-		}
-		w := httptest.NewRecorder()
-		adapter.Webhook().ServeHTTP(w, req)
-		require.Equal(t, want, w.Code, w.Body.String())
+		sendStripeEvent(t, adapter.Webhook(), kind, object, signed, want)
 	}
 	wallet := func(want int64) {
 		t.Helper()
