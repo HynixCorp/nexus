@@ -9,6 +9,7 @@ close
 command lobby store
 wait 12 menu NEXUS / Store
 slot 4 500 coins
+pause 1
 click 22
 wait 12 menu Cosmetic slots
 slot 10 Walk trail
@@ -26,12 +27,14 @@ wait 12 chat Purchased Spark Trail
 use 4
 wait 12 menu Profile & stats
 slot 4 Level 2
+pause 1
 click 47
 wait 12 menu Quest board
 slot 10 Play a match
 close
 command lobby daily
 wait 12 menu Daily rewards
+pause 1
 mark
 click 49
 wait 12 chat Today's reward is claimed
@@ -43,6 +46,7 @@ close
 command lobby parkour
 wait 12 chat Parkour started
 command lobby parkour leave
+pause 1
 use 0
 wait 12 menu NEXUS / Play
 click 29
