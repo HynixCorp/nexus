@@ -1,0 +1,43 @@
+# Two real clients play both sides across halftime. Console staging only shortens arena travel.
+join
+actor 1
+wait 60 chat Round 1 buy phase
+command defusal buy
+wait 5 chat Equipment.*800 credits
+command defusal buy reed
+wait 5 chat Purchased Reed.*100 credits
+actor 2
+command defusal buy kit
+wait 5 chat Purchased Defuse Kit.*400 credits
+actor 1
+wait 15 chat Round live
+fixture defusal-plant
+wait 5 chat defusal-plant ready
+use 7
+wait 5 chat Planting the charge
+move 1 0 0
+wait 5 chat Objective interrupted
+use 7
+wait 5 chat Planting the charge
+wait 6 chat Charge planted at site A
+actor 2
+fixture defusal-defuse
+wait 5 chat defusal-defuse ready
+use 6
+wait 5 chat Defusing the charge
+wait 6 chat Tide won the round by defuse.*Ember 0.*1 Tide
+wait 8 chat Halftime. Sides swapped and credits reset
+wait 5 chat Round 2 buy phase
+command defusal buy reed
+wait 5 chat Purchased Reed.*100 credits
+wait 12 chat Round live
+fixture defusal-duel
+wait 5 chat defusal-duel ready
+look -90 0
+use 0
+pause 1
+use 0
+wait 7 chat NexusBot02 eliminated NexusBot01
+wait 5 chat Tide won the round by elimination.*Ember 0.*2 Tide
+wait 5 chat Victory for NexusBot02
+shutdown 30

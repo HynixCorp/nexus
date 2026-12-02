@@ -799,6 +799,25 @@ serverTemplates:
       memoryMB: 1536
       maxPlayers: 10
       placement: {priorityClassName: nexus-minigame}
+  defusal-custom:
+    spec:
+      displayName: Custom Defusal
+      kind: CustomGame
+      gameType: defusal
+      icon: RESPAWN_ANCHOR
+      plugins: [nexus-core.jar, nexus-defusal.jar, nexus-cosmetics.jar]
+      memoryMB: 1536
+      maxPlayers: 10
+      playerCreatable: true
+      requiredPlan: plus
+      defaultVisibility: Private
+      defaultSettings: {game.mode: classic}
+      options:
+        - {key: teams.size, displayName: Players per team, type: int, defaultValue: "5", min: 1, max: 5}
+        - {key: defusal.wins-needed, displayName: Rounds to win, type: int, defaultValue: "7", min: 1, max: 30}
+        - {key: defusal.halftime-rounds, displayName: Rounds before side swap, type: int, defaultValue: "6", min: 1, max: 29}
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
+      placement: {priorityClassName: nexus-minigame}
   survival-vanilla:
     spec:
       displayName: Vanilla Survival

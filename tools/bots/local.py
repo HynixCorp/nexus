@@ -29,6 +29,7 @@ import bedwars_fixture
 import arcade_fixture
 import classic_modes
 import ctw_fixture
+import defusal_fixture
 
 MODULE = Path(__file__).resolve().parent
 ROOT = MODULE.parents[1]
@@ -48,6 +49,7 @@ SETTINGS = {
     "buildbattle": {"ballot-seconds": 5, "build-seconds": 10, "review-seconds": 5, "podium-seconds": 2},
     "proxy": {},
     "ctw": {},
+    "defusal": defusal_fixture.SETTINGS,
     "bridge": {"goals-to-win": 2, "cage-seconds": 2, "mutator": "none"},
     "fightclub": {"countdown-seconds": 5, "duel-seconds": 80, "preparation-seconds": 2},
     "skywars": {"countdown-seconds": 5, "spawn-islands.solo": 2, "arena.side-islands": 0, "arena.island-gap": 3, "seed": "17"},
@@ -400,6 +402,8 @@ def run(name, count, reports, built_plugins, fixture):
             overrides.update(bedwars_fixture.OVERRIDES)
             if name == "eggwars":
                 overrides["game.mode"] = "eggwars-doubles"
+        if game == "defusal":
+            overrides.update(defusal_fixture.OVERRIDES)
         if game == "arcade":
             overrides.update(arcade_fixture.configure(name, count))
         if name in classic_modes.MODES:
@@ -546,6 +550,8 @@ def run(name, count, reports, built_plugins, fixture):
                 bedwars_fixture.stage_reports(client_log.read_text(), proc.stdin, handled)
             if game == "ctw":
                 ctw_fixture.stage(client_log.read_text(), proc.stdin, handled)
+            if game == "defusal":
+                defusal_fixture.stage(client_log.read_text(), proc.stdin, handled)
             if name in classic_modes.MODES:
                 classic_modes.stage(name, client_log.read_text(), proc.stdin, handled)
             if not staged and name == "equipment" and "E2E equipment setup" in client_log.read_text():
