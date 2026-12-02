@@ -207,6 +207,10 @@ func TestPreferenceRPCContracts(t *testing.T) {
 		require.EqualValues(t, 1, kitLayout.Msg.WritableSlots)
 		require.Len(t, kitLayout.Msg.Documents, 1)
 		require.Equal(t, "102345678", string(kitLayout.Msg.Documents[0].Data))
+		_, err = client.DeletePreference(ctx, request(&v1.DeletePreferenceRequest{
+			Scope: kit, ExpectedVersion: kitLayout.Msg.Documents[0].Version,
+		}, kitpvp))
+		require.NoError(t, err)
 		_, err = put(&v1.PutPreferenceRequest{Slot: 3, Data: []byte("extra")})
 		require.NoError(t, err)
 		extra.Store(0)

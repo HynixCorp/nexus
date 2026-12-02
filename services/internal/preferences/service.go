@@ -18,7 +18,10 @@ import (
 	"github.com/google/uuid"
 )
 
-const groupNamespace = "buildbattle.recent-themes"
+const (
+	groupNamespace  = "buildbattle.recent-themes"
+	localeNamespace = "ui.locale"
+)
 
 var namespacePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)+$`)
 
@@ -144,7 +147,8 @@ func (s *service) authorize(ctx context.Context, req connect.AnyRequest, key ed2
 			return access{}, failure(connect.CodeInvalidArgument, "a valid player UUID is required")
 		}
 		if namespace == groupNamespace ||
-			(claims.Role != "lobby" && namespace != "cosmetics.visibility" && !gameNamespace(game, namespace)) ||
+			(claims.Role != "lobby" && namespace != "cosmetics.visibility" && namespace != localeNamespace &&
+				!gameNamespace(game, namespace)) ||
 			!workloads.PlayerOnWorkload(claims, player) {
 			return access{}, denied
 		}

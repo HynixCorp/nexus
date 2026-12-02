@@ -19,6 +19,7 @@ A version conflict returns `aborted`. Read the latest value before resolving the
 - Web sessions use the same-origin cookie. Omit `player_uuid` to select the account from the session.
 - An issued Lobby token can access a player's namespace while the proxy reports that player on the lobby. With `auth.gameServerReads`, issued Minigame and CustomGame tokens can access player namespaces that begin with their exact game ID followed by a dot, such as `kitpvp.kit.classic`. They can also access `cosmetics.visibility`. The control plane verifies the MinecraftServer incarnation, token generation and the player's current proxy location.
 - Build Battle uses `server_group = true`, `namespace = buildbattle.recent-themes` and an empty player UUID. Official servers share history by fleet, falling back to their template when there is no fleet. Custom games share history by owner and template. This scope has one slot and is available only to the corresponding Build Battle workload.
+- Shared `ui.*` namespaces are enabled individually. `ui.locale` stores the player's language across games and the lobby in slot 0, as a UTF-8 locale code such as `en_US`. The player's own web session and eligible workloads can read and write it under the same presence and credential rules as `cosmetics.visibility`.
 - The agent relay signs managed Paper calls with the current credential. The API uses the same `auth.gameServerReads` flag as game role and entitlement reads. [Workload tokens](deployment.md#workload-tokens)
 
 ### Java adoption
