@@ -1,5 +1,6 @@
 {
   "initialSeasonDays": 90,
+  "bestStats": {"races": ["best_time_ms"]},
   "defaultXp": {"minSeconds": 45, "minParticipants": 2, "perStat": {"games_played": 30, "wins": 25, "kills": 3}, "dailySoftCap": 1200, "afterCapPercent": 20},
   "xp": [
     {"game": "duels", "minSeconds": 15, "minParticipants": 2, "perStat": {"games_played": 15, "wins": 15}, "dailySoftCap": 600, "afterCapPercent": 20},

@@ -187,15 +187,21 @@ func (s *Service) playerActivityStats(tx transaction, m match, active season, id
 	if len(deltas) == 0 {
 		return scores, nil
 	}
-	if err := accumulate(tx, "stats", id, m.Game+":"+m.Mode, m.Game, m.Mode, deltas); err != nil {
+	if err := s.accumulate(tx, "stats", id, m.Game+":"+m.Mode, m.Game, m.Mode, deltas); err != nil {
 		return nil, err
 	}
 	if active.ID != "" {
-		if err := accumulate(tx, "stats:"+active.ID, id, m.Game, m.Game, "", deltas); err != nil {
+		if err := s.accumulate(tx, "stats:"+active.ID, id, m.Game, m.Game, "", deltas); err != nil {
 			return nil, err
 		}
 	}
 	for stat, delta := range deltas {
+		if s.config.bestStat(m.Game, stat) {
+			if delta > 0 {
+				scores = bestScores(m, active.ID, id, stat, delta, scores)
+			}
+			continue
+		}
 		for _, b := range boards(m.At, active.ID, statMetric, m.Game, stat) {
 			scores = append(scores, scoreChange{Board: b, Player: id, Value: delta, At: m.At})
 		}
@@ -209,6 +215,14 @@ func (s *Service) playerActivityStats(tx transaction, m match, active season, id
 func (s *Service) playerActivityReward(tx transaction, m match, active season, rule XPRule, multiplier, duration int64,
 	participants int, id string, p *player, scores []scoreChange,
 ) ([]scoreChange, error) {
+	// A time or other minimum measurement is not additive quest or XP progress.
+	if len(s.config.BestStats[m.Game]) != 0 {
+		deltas := maps.Clone(m.Stats[id])
+		for _, stat := range s.config.BestStats[m.Game] {
+			delete(deltas, stat)
+		}
+		m.Stats = map[string]map[string]int64{id: deltas}
+	}
 	if err := s.progressQuests(tx, m, id); err != nil {
 		return nil, err
 	}
@@ -228,7 +242,7 @@ func (s *Service) playerActivityReward(tx transaction, m match, active season, r
 	return s.awardXP(tx, id, p, credit, active, m.At, m.ID, scores)
 }
 
-func accumulate(tx transaction, kind, player, id, game, mode string, deltas map[string]int64) error {
+func (s *Service) accumulate(tx transaction, kind, player, id, game, mode string, deltas map[string]int64) error {
 	group, found, err := load[statGroup](tx, kind, player, id)
 	if err != nil {
 		return err
@@ -237,7 +251,12 @@ func accumulate(tx transaction, kind, player, id, game, mode string, deltas map[
 		group = statGroup{Game: game, Mode: mode, Values: make(map[string]int64)}
 	}
 	for key, delta := range deltas {
-		group.Values[key] = add(group.Values[key], delta)
+		if !s.config.bestStat(game, key) {
+			group.Values[key] = add(group.Values[key], delta)
+		} else if delta > 0 {
+			key = bestValuePrefix + key
+			group.Values[key] = lowerPositive(group.Values[key], delta)
+		}
 	}
 	return save(tx, kind, player, id, group)
 }

@@ -56,9 +56,7 @@ func (s *Service) profile(tx transaction, id string, p player, at time.Time) (*v
 			stats = &v1.ProgressionGameStats{GameType: group.Game, Lifetime: make(map[string]int64)}
 			games[group.Game] = stats
 		}
-		for key, value := range group.Values {
-			stats.Lifetime[key] = add(stats.Lifetime[key], value)
-		}
+		s.mergeProfileStats(stats.Lifetime, group)
 	}
 	if active.ID != "" {
 		seasonStats, err := loadAll[statGroup](tx, "stats:"+active.ID, id)
@@ -67,7 +65,8 @@ func (s *Service) profile(tx transaction, id string, p player, at time.Time) (*v
 		}
 		for _, group := range seasonStats {
 			if stats := games[group.Game]; stats != nil {
-				stats.Season = group.Values
+				stats.Season = make(map[string]int64, len(group.Values))
+				s.mergeProfileStats(stats.Season, group)
 			}
 		}
 		ranks, err := loadAll[rank](tx, "rank:"+active.ID, id)

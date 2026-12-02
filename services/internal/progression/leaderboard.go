@@ -28,7 +28,7 @@ func (s *Service) GetProgressionLeaderboard(ctx context.Context, req *connect.Re
 	var reply v1.GetProgressionLeaderboardResponse
 	at := s.now()
 	err = s.store.read(ctx, func(tx transaction) error {
-		b, err := boardFor(tx, req.Msg, at)
+		b, err := s.boardFor(tx, req.Msg, at)
 		if err != nil {
 			return err
 		}
@@ -60,7 +60,7 @@ func (s *Service) GetProgressionLeaderboard(ctx context.Context, req *connect.Re
 	return respond(&reply, err)
 }
 
-func boardFor(tx transaction, msg *v1.GetProgressionLeaderboardRequest, at time.Time) (board, error) {
+func (s *Service) boardFor(tx transaction, msg *v1.GetProgressionLeaderboardRequest, at time.Time) (board, error) {
 	b := board{Period: cmp.Or(msg.Period, allTime), Metric: cmp.Or(msg.Metric, statMetric), Game: msg.GameType}
 	if b.Period != seasonal && msg.SeasonId != "" {
 		return b, invalid("season_id requires the season period")
@@ -89,9 +89,14 @@ func boardFor(tx transaction, msg *v1.GetProgressionLeaderboardRequest, at time.
 				return b, invalid("a parkour course ID is required")
 			}
 			b.Key = parkourKey(msg.Mode)
+		} else if s.config.bestStat(b.Game, b.Key) {
+			if msg.Mode != "" && !labelPattern.MatchString(msg.Mode) {
+				return b, invalid("invalid best stat leaderboard mode")
+			}
+			b.Key = bestScoreKey(b.Key, msg.Mode)
 		} else if msg.Mode != "" {
 			if !labelPattern.MatchString(msg.Mode) || !isStreak(msg.StatKey) {
-				return b, invalid("only streak stat leaderboards support a mode")
+				return b, invalid("only streak and best stat leaderboards support a mode")
 			}
 			b.Key = streakScoreKey(msg.StatKey, msg.Mode)
 		}
@@ -111,7 +116,7 @@ func boardFor(tx transaction, msg *v1.GetProgressionLeaderboardRequest, at time.
 }
 
 func (s *Service) top(tx transaction, b board, at time.Time) ([]score, error) {
-	if b.isParkour() {
+	if b.isParkour() || b.isBestStat() {
 		return tx.top(b, maxTop)
 	}
 	revision, err := tx.visibilityRevision()
@@ -150,7 +155,7 @@ func (s *Service) top(tx transaction, b board, at time.Time) ([]score, error) {
 func (s *Service) boardEntry(b board, entry score) *v1.ProgressionLeaderboardEntry {
 	value := entry.Value
 	switch {
-	case b.isParkour():
+	case b.isParkour() || b.isBestStat():
 		value = -value
 	case b.Metric == levelMetric:
 		value = int64(s.config.levelFor(value).Level)

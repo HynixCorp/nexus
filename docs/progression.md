@@ -13,7 +13,7 @@ Progression uses the unary Connect service in [progression.proto](../proto/nexus
 | Free and premium tier progress and rewards | `GetBattlePass`, `ClaimBattlePassReward` |
 | Operator season and player management | `StartProgressionSeason`, `EndProgressionSeason`, `GrantProgressionXp`, `ResetProgression` |
 
-Periods use UTC calendar days, Monday-start weeks, calendar months, explicit seasons, and all time. UUID breaks score ties. Stat boards require a game and stat key. Winstreak boards also take an optional mode. Rating boards require a game and ranked mode. Level boards are network-wide. A season board defaults to the active season. Personal reward claims are keyed by quest assignment or season/tier/track and can be retried. Premium claims require the matching economy entitlement. The starter season is `season-1`.
+Periods use UTC calendar days, Monday-start weeks, calendar months, explicit seasons, and all time. UUID breaks score ties. Stat boards require a game and stat key. Winstreak and configured minimum-stat boards also take an optional mode. Rating boards require a game and ranked mode. Level boards are network-wide. A season board defaults to the active season. Personal reward claims are keyed by quest assignment or season/tier/track and can be retried. Premium claims require the matching economy entitlement. The starter season is `season-1`.
 
 Game results carry signed, additive snake_case counters in `MatchResult.stats`. Games document their counters in `docs/games/<game>.md`. New counters flow through aggregates without a migration. Verified results are delivered on `nexus.match.verified.<server-id>` and deduplicated by server and result ID. Modes containing `ranked` signal ranked play.
 
@@ -36,6 +36,12 @@ Achievements evaluate configured thresholds against lifetime counters, including
 ### Continuous sessions
 
 Verified session events are eligible for eight days from the end of the reported window. The control-plane leader prunes their receipts and UTC-day play counters after the nine-day deduplication period. Session quest, network XP and pass XP credit requires 45 seconds of proxy-observed presence or the configured game or mode threshold, whichever is higher. Progression accepts one session play per window and eight per player per UTC day across continuous games. Prison play credit comes from qualified mining activity.
+
+## Lower-is-better match stats
+
+Declare game-specific minimum measurements in `progression.config.bestStats`. The bundled configuration declares `races: [best_time_ms]`. Each verified match contributes one positive measurement per participant and key. Progression retains the smallest observation in each period, both across the game and separately for each reported mode. Zero and negative values are ignored. Measurements do not count as additive quest or XP progress.
+
+Query a stat board with `game_type=races`, `stat_key=best_time_ms` and, for example, `mode=boat`. Omit the mode for a game-wide board. Values are positive milliseconds for Races. Faster scores rank first, UUID breaks ties, and profile privacy and caller rank work as for other stat boards. The profile's lifetime and season maps display the minimum across modes. Recorded additive totals from before a key was configured as a minimum do not populate these boards.
 
 ## Parkour times
 

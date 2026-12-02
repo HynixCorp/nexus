@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"time"
 
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
@@ -94,17 +95,18 @@ type RankedRule struct {
 
 // Config defines progression rules and the starter season.
 type Config struct {
-	InitialSeasonDays int               `json:"initialSeasonDays"`
-	DefaultXP         XPRule            `json:"defaultXp"`
-	XP                []XPRule          `json:"xp"`
-	LevelBaseXP       int64             `json:"levelBaseXp"`
-	LevelStepXP       int64             `json:"levelStepXp"`
-	MaxLevel          int32             `json:"maxLevel"`
-	LevelRewards      map[int32]Reward  `json:"levelRewards"`
-	Quests            []QuestRule       `json:"quests"`
-	Achievements      []AchievementRule `json:"achievements"`
-	Pass              []TierRule        `json:"pass"`
-	Ranked            RankedRule        `json:"ranked"`
+	InitialSeasonDays int                 `json:"initialSeasonDays"`
+	DefaultXP         XPRule              `json:"defaultXp"`
+	XP                []XPRule            `json:"xp"`
+	LevelBaseXP       int64               `json:"levelBaseXp"`
+	LevelStepXP       int64               `json:"levelStepXp"`
+	MaxLevel          int32               `json:"maxLevel"`
+	LevelRewards      map[int32]Reward    `json:"levelRewards"`
+	Quests            []QuestRule         `json:"quests"`
+	Achievements      []AchievementRule   `json:"achievements"`
+	Pass              []TierRule          `json:"pass"`
+	Ranked            RankedRule          `json:"ranked"`
+	BestStats         map[string][]string `json:"bestStats"`
 }
 
 // LoadConfig overlays a JSON configuration document on the bundled defaults.
@@ -142,6 +144,18 @@ func (cfg Config) validate() error {
 			return fmt.Errorf("invalid or duplicate XP rule for %s", key)
 		}
 		queues[key] = true
+	}
+	for game, stats := range cfg.BestStats {
+		if !labelPattern.MatchString(game) {
+			return fmt.Errorf("invalid game %q in bestStats", game)
+		}
+		keys := map[string]bool{}
+		for _, stat := range stats {
+			if !statPattern.MatchString(stat) || keys[stat] || isStreak(stat) || game == parkourGame && stat == parkourStat {
+				return fmt.Errorf("invalid or duplicate best stat %q for %s", stat, game)
+			}
+			keys[stat] = true
+		}
 	}
 	for level, reward := range cfg.LevelRewards {
 		if level < 2 || level > cfg.MaxLevel || !validReward(reward) {
@@ -223,6 +237,10 @@ func validReward(r Reward) bool {
 		}
 	}
 	return true
+}
+
+func (cfg Config) bestStat(game, stat string) bool {
+	return slices.Contains(cfg.BestStats[game], stat)
 }
 
 func (cfg Config) xpRule(game, mode string) XPRule {
