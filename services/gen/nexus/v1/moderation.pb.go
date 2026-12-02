@@ -208,6 +208,7 @@ type Punishment struct {
 	RevokedBy     string                 `protobuf:"bytes,11,opt,name=revoked_by,json=revokedBy,proto3" json:"revoked_by,omitempty"`
 	RevokeReason  string                 `protobuf:"bytes,12,opt,name=revoke_reason,json=revokeReason,proto3" json:"revoke_reason,omitempty"`
 	MatchesIp     bool                   `protobuf:"varint,13,opt,name=matches_ip,json=matchesIp,proto3" json:"matches_ip,omitempty"`
+	IssuerRank    int32                  `protobuf:"varint,14,opt,name=issuer_rank,json=issuerRank,proto3" json:"issuer_rank,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -331,6 +332,13 @@ func (x *Punishment) GetMatchesIp() bool {
 		return x.MatchesIp
 	}
 	return false
+}
+
+func (x *Punishment) GetIssuerRank() int32 {
+	if x != nil {
+		return x.IssuerRank
+	}
+	return 0
 }
 
 type IssuePunishmentRequest struct {
@@ -479,6 +487,119 @@ func (x *IssuePunishmentResponse) GetPunishment() *Punishment {
 	return nil
 }
 
+type ExtendPunishmentRequest struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	PunishmentId string                 `protobuf:"bytes,1,opt,name=punishment_id,json=punishmentId,proto3" json:"punishment_id,omitempty"`
+	// Absolute expiry makes a retry of the same extension safe.
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	ActorUuid     string                 `protobuf:"bytes,4,opt,name=actor_uuid,json=actorUuid,proto3" json:"actor_uuid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExtendPunishmentRequest) Reset() {
+	*x = ExtendPunishmentRequest{}
+	mi := &file_nexus_v1_moderation_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExtendPunishmentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExtendPunishmentRequest) ProtoMessage() {}
+
+func (x *ExtendPunishmentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_moderation_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExtendPunishmentRequest.ProtoReflect.Descriptor instead.
+func (*ExtendPunishmentRequest) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ExtendPunishmentRequest) GetPunishmentId() string {
+	if x != nil {
+		return x.PunishmentId
+	}
+	return ""
+}
+
+func (x *ExtendPunishmentRequest) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *ExtendPunishmentRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ExtendPunishmentRequest) GetActorUuid() string {
+	if x != nil {
+		return x.ActorUuid
+	}
+	return ""
+}
+
+type ExtendPunishmentResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Punishment    *Punishment            `protobuf:"bytes,1,opt,name=punishment,proto3" json:"punishment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExtendPunishmentResponse) Reset() {
+	*x = ExtendPunishmentResponse{}
+	mi := &file_nexus_v1_moderation_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExtendPunishmentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExtendPunishmentResponse) ProtoMessage() {}
+
+func (x *ExtendPunishmentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_moderation_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExtendPunishmentResponse.ProtoReflect.Descriptor instead.
+func (*ExtendPunishmentResponse) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ExtendPunishmentResponse) GetPunishment() *Punishment {
+	if x != nil {
+		return x.Punishment
+	}
+	return nil
+}
+
 type RevokePunishmentRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Supply a punishment ID or the player, kind and scope. The latter revokes all
@@ -495,7 +616,7 @@ type RevokePunishmentRequest struct {
 
 func (x *RevokePunishmentRequest) Reset() {
 	*x = RevokePunishmentRequest{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[3]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -507,7 +628,7 @@ func (x *RevokePunishmentRequest) String() string {
 func (*RevokePunishmentRequest) ProtoMessage() {}
 
 func (x *RevokePunishmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[3]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -520,7 +641,7 @@ func (x *RevokePunishmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokePunishmentRequest.ProtoReflect.Descriptor instead.
 func (*RevokePunishmentRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{3}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RevokePunishmentRequest) GetPunishmentId() string {
@@ -574,7 +695,7 @@ type RevokePunishmentResponse struct {
 
 func (x *RevokePunishmentResponse) Reset() {
 	*x = RevokePunishmentResponse{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[4]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -586,7 +707,7 @@ func (x *RevokePunishmentResponse) String() string {
 func (*RevokePunishmentResponse) ProtoMessage() {}
 
 func (x *RevokePunishmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[4]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -599,7 +720,7 @@ func (x *RevokePunishmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokePunishmentResponse.ProtoReflect.Descriptor instead.
 func (*RevokePunishmentResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{4}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RevokePunishmentResponse) GetPunishments() []*Punishment {
@@ -626,7 +747,7 @@ type GetActivePunishmentsRequest struct {
 
 func (x *GetActivePunishmentsRequest) Reset() {
 	*x = GetActivePunishmentsRequest{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[5]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -638,7 +759,7 @@ func (x *GetActivePunishmentsRequest) String() string {
 func (*GetActivePunishmentsRequest) ProtoMessage() {}
 
 func (x *GetActivePunishmentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[5]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -651,7 +772,7 @@ func (x *GetActivePunishmentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetActivePunishmentsRequest.ProtoReflect.Descriptor instead.
 func (*GetActivePunishmentsRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{5}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetActivePunishmentsRequest) GetPlayerUuid() string {
@@ -691,7 +812,7 @@ type GetActivePunishmentsResponse struct {
 
 func (x *GetActivePunishmentsResponse) Reset() {
 	*x = GetActivePunishmentsResponse{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[6]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -703,7 +824,7 @@ func (x *GetActivePunishmentsResponse) String() string {
 func (*GetActivePunishmentsResponse) ProtoMessage() {}
 
 func (x *GetActivePunishmentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[6]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -716,7 +837,7 @@ func (x *GetActivePunishmentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetActivePunishmentsResponse.ProtoReflect.Descriptor instead.
 func (*GetActivePunishmentsResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{6}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetActivePunishmentsResponse) GetPunishments() []*Punishment {
@@ -738,7 +859,7 @@ type HistoryRequest struct {
 
 func (x *HistoryRequest) Reset() {
 	*x = HistoryRequest{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[7]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -750,7 +871,7 @@ func (x *HistoryRequest) String() string {
 func (*HistoryRequest) ProtoMessage() {}
 
 func (x *HistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[7]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -763,7 +884,7 @@ func (x *HistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryRequest.ProtoReflect.Descriptor instead.
 func (*HistoryRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{7}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *HistoryRequest) GetPlayerUuid() string {
@@ -804,7 +925,7 @@ type HistoryResponse struct {
 
 func (x *HistoryResponse) Reset() {
 	*x = HistoryResponse{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[8]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -816,7 +937,7 @@ func (x *HistoryResponse) String() string {
 func (*HistoryResponse) ProtoMessage() {}
 
 func (x *HistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[8]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -829,7 +950,7 @@ func (x *HistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryResponse.ProtoReflect.Descriptor instead.
 func (*HistoryResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{8}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *HistoryResponse) GetPunishments() []*Punishment {
@@ -856,7 +977,7 @@ type FindAltsRequest struct {
 
 func (x *FindAltsRequest) Reset() {
 	*x = FindAltsRequest{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[9]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -868,7 +989,7 @@ func (x *FindAltsRequest) String() string {
 func (*FindAltsRequest) ProtoMessage() {}
 
 func (x *FindAltsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[9]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -881,7 +1002,7 @@ func (x *FindAltsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindAltsRequest.ProtoReflect.Descriptor instead.
 func (*FindAltsRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{9}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *FindAltsRequest) GetPlayerUuid() string {
@@ -909,7 +1030,7 @@ type FindAltsResponse struct {
 
 func (x *FindAltsResponse) Reset() {
 	*x = FindAltsResponse{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[10]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -921,7 +1042,7 @@ func (x *FindAltsResponse) String() string {
 func (*FindAltsResponse) ProtoMessage() {}
 
 func (x *FindAltsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[10]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -934,7 +1055,7 @@ func (x *FindAltsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindAltsResponse.ProtoReflect.Descriptor instead.
 func (*FindAltsResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{10}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *FindAltsResponse) GetPlayerUuids() []string {
@@ -963,7 +1084,7 @@ type ModerationChatLine struct {
 
 func (x *ModerationChatLine) Reset() {
 	*x = ModerationChatLine{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[11]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -975,7 +1096,7 @@ func (x *ModerationChatLine) String() string {
 func (*ModerationChatLine) ProtoMessage() {}
 
 func (x *ModerationChatLine) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[11]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -988,7 +1109,7 @@ func (x *ModerationChatLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModerationChatLine.ProtoReflect.Descriptor instead.
 func (*ModerationChatLine) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{11}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ModerationChatLine) GetPlayerUuid() string {
@@ -1035,13 +1156,14 @@ type Report struct {
 	ResolvedBy    string                 `protobuf:"bytes,12,opt,name=resolved_by,json=resolvedBy,proto3" json:"resolved_by,omitempty"`
 	ResolvedAt    *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=resolved_at,json=resolvedAt,proto3" json:"resolved_at,omitempty"`
 	Resolution    string                 `protobuf:"bytes,14,opt,name=resolution,proto3" json:"resolution,omitempty"`
+	Notes         []*ReportNote          `protobuf:"bytes,15,rep,name=notes,proto3" json:"notes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Report) Reset() {
 	*x = Report{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[12]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1053,7 +1175,7 @@ func (x *Report) String() string {
 func (*Report) ProtoMessage() {}
 
 func (x *Report) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[12]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1066,7 +1188,7 @@ func (x *Report) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Report.ProtoReflect.Descriptor instead.
 func (*Report) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{12}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Report) GetId() string {
@@ -1167,6 +1289,73 @@ func (x *Report) GetResolution() string {
 	return ""
 }
 
+func (x *Report) GetNotes() []*ReportNote {
+	if x != nil {
+		return x.Notes
+	}
+	return nil
+}
+
+type ReportNote struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Actor         string                 `protobuf:"bytes,1,opt,name=actor,proto3" json:"actor,omitempty"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
+	Message       string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportNote) Reset() {
+	*x = ReportNote{}
+	mi := &file_nexus_v1_moderation_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportNote) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportNote) ProtoMessage() {}
+
+func (x *ReportNote) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_moderation_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportNote.ProtoReflect.Descriptor instead.
+func (*ReportNote) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ReportNote) GetActor() string {
+	if x != nil {
+		return x.Actor
+	}
+	return ""
+}
+
+func (x *ReportNote) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *ReportNote) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
 type CreateReportRequest struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	ReporterUuid string                 `protobuf:"bytes,1,opt,name=reporter_uuid,json=reporterUuid,proto3" json:"reporter_uuid,omitempty"`
@@ -1183,7 +1372,7 @@ type CreateReportRequest struct {
 
 func (x *CreateReportRequest) Reset() {
 	*x = CreateReportRequest{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[13]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1195,7 +1384,7 @@ func (x *CreateReportRequest) String() string {
 func (*CreateReportRequest) ProtoMessage() {}
 
 func (x *CreateReportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[13]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1208,7 +1397,7 @@ func (x *CreateReportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateReportRequest.ProtoReflect.Descriptor instead.
 func (*CreateReportRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{13}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CreateReportRequest) GetReporterUuid() string {
@@ -1269,7 +1458,7 @@ type CreateReportResponse struct {
 
 func (x *CreateReportResponse) Reset() {
 	*x = CreateReportResponse{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[14]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1281,7 +1470,7 @@ func (x *CreateReportResponse) String() string {
 func (*CreateReportResponse) ProtoMessage() {}
 
 func (x *CreateReportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[14]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1294,7 +1483,7 @@ func (x *CreateReportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateReportResponse.ProtoReflect.Descriptor instead.
 func (*CreateReportResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{14}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CreateReportResponse) GetReport() *Report {
@@ -1312,13 +1501,16 @@ type ListReportsRequest struct {
 	PageToken     string      `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	ReportId      string      `protobuf:"bytes,4,opt,name=report_id,json=reportId,proto3" json:"report_id,omitempty"`
 	ActorUuid     string      `protobuf:"bytes,5,opt,name=actor_uuid,json=actorUuid,proto3" json:"actor_uuid,omitempty"`
+	TargetUuid    string      `protobuf:"bytes,6,opt,name=target_uuid,json=targetUuid,proto3" json:"target_uuid,omitempty"`
+	ServerId      string      `protobuf:"bytes,7,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	GuardOnly     bool        `protobuf:"varint,8,opt,name=guard_only,json=guardOnly,proto3" json:"guard_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListReportsRequest) Reset() {
 	*x = ListReportsRequest{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[15]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1330,7 +1522,7 @@ func (x *ListReportsRequest) String() string {
 func (*ListReportsRequest) ProtoMessage() {}
 
 func (x *ListReportsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[15]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1343,7 +1535,7 @@ func (x *ListReportsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReportsRequest.ProtoReflect.Descriptor instead.
 func (*ListReportsRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{15}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListReportsRequest) GetState() ReportState {
@@ -1381,6 +1573,27 @@ func (x *ListReportsRequest) GetActorUuid() string {
 	return ""
 }
 
+func (x *ListReportsRequest) GetTargetUuid() string {
+	if x != nil {
+		return x.TargetUuid
+	}
+	return ""
+}
+
+func (x *ListReportsRequest) GetServerId() string {
+	if x != nil {
+		return x.ServerId
+	}
+	return ""
+}
+
+func (x *ListReportsRequest) GetGuardOnly() bool {
+	if x != nil {
+		return x.GuardOnly
+	}
+	return false
+}
+
 type ListReportsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Reports       []*Report              `protobuf:"bytes,1,rep,name=reports,proto3" json:"reports,omitempty"`
@@ -1391,7 +1604,7 @@ type ListReportsResponse struct {
 
 func (x *ListReportsResponse) Reset() {
 	*x = ListReportsResponse{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[16]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1403,7 +1616,7 @@ func (x *ListReportsResponse) String() string {
 func (*ListReportsResponse) ProtoMessage() {}
 
 func (x *ListReportsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[16]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1416,7 +1629,7 @@ func (x *ListReportsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReportsResponse.ProtoReflect.Descriptor instead.
 func (*ListReportsResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{16}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListReportsResponse) GetReports() []*Report {
@@ -1443,7 +1656,7 @@ type ClaimReportRequest struct {
 
 func (x *ClaimReportRequest) Reset() {
 	*x = ClaimReportRequest{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[17]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1455,7 +1668,7 @@ func (x *ClaimReportRequest) String() string {
 func (*ClaimReportRequest) ProtoMessage() {}
 
 func (x *ClaimReportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[17]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1468,7 +1681,7 @@ func (x *ClaimReportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimReportRequest.ProtoReflect.Descriptor instead.
 func (*ClaimReportRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{17}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ClaimReportRequest) GetReportId() string {
@@ -1494,7 +1707,7 @@ type ClaimReportResponse struct {
 
 func (x *ClaimReportResponse) Reset() {
 	*x = ClaimReportResponse{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[18]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1506,7 +1719,7 @@ func (x *ClaimReportResponse) String() string {
 func (*ClaimReportResponse) ProtoMessage() {}
 
 func (x *ClaimReportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[18]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1519,10 +1732,114 @@ func (x *ClaimReportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimReportResponse.ProtoReflect.Descriptor instead.
 func (*ClaimReportResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{18}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ClaimReportResponse) GetReport() *Report {
+	if x != nil {
+		return x.Report
+	}
+	return nil
+}
+
+type AddReportNoteRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ReportId      string                 `protobuf:"bytes,1,opt,name=report_id,json=reportId,proto3" json:"report_id,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	ActorUuid     string                 `protobuf:"bytes,3,opt,name=actor_uuid,json=actorUuid,proto3" json:"actor_uuid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AddReportNoteRequest) Reset() {
+	*x = AddReportNoteRequest{}
+	mi := &file_nexus_v1_moderation_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddReportNoteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddReportNoteRequest) ProtoMessage() {}
+
+func (x *AddReportNoteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_moderation_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddReportNoteRequest.ProtoReflect.Descriptor instead.
+func (*AddReportNoteRequest) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *AddReportNoteRequest) GetReportId() string {
+	if x != nil {
+		return x.ReportId
+	}
+	return ""
+}
+
+func (x *AddReportNoteRequest) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *AddReportNoteRequest) GetActorUuid() string {
+	if x != nil {
+		return x.ActorUuid
+	}
+	return ""
+}
+
+type AddReportNoteResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Report        *Report                `protobuf:"bytes,1,opt,name=report,proto3" json:"report,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AddReportNoteResponse) Reset() {
+	*x = AddReportNoteResponse{}
+	mi := &file_nexus_v1_moderation_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddReportNoteResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddReportNoteResponse) ProtoMessage() {}
+
+func (x *AddReportNoteResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_moderation_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddReportNoteResponse.ProtoReflect.Descriptor instead.
+func (*AddReportNoteResponse) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *AddReportNoteResponse) GetReport() *Report {
 	if x != nil {
 		return x.Report
 	}
@@ -1540,7 +1857,7 @@ type ResolveReportRequest struct {
 
 func (x *ResolveReportRequest) Reset() {
 	*x = ResolveReportRequest{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[19]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1552,7 +1869,7 @@ func (x *ResolveReportRequest) String() string {
 func (*ResolveReportRequest) ProtoMessage() {}
 
 func (x *ResolveReportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[19]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1565,7 +1882,7 @@ func (x *ResolveReportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveReportRequest.ProtoReflect.Descriptor instead.
 func (*ResolveReportRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{19}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ResolveReportRequest) GetReportId() string {
@@ -1598,7 +1915,7 @@ type ResolveReportResponse struct {
 
 func (x *ResolveReportResponse) Reset() {
 	*x = ResolveReportResponse{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[20]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1610,7 +1927,7 @@ func (x *ResolveReportResponse) String() string {
 func (*ResolveReportResponse) ProtoMessage() {}
 
 func (x *ResolveReportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[20]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1623,7 +1940,7 @@ func (x *ResolveReportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveReportResponse.ProtoReflect.Descriptor instead.
 func (*ResolveReportResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{20}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ResolveReportResponse) GetReport() *Report {
@@ -1645,7 +1962,7 @@ type PunishmentEvent struct {
 
 func (x *PunishmentEvent) Reset() {
 	*x = PunishmentEvent{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[21]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1657,7 +1974,7 @@ func (x *PunishmentEvent) String() string {
 func (*PunishmentEvent) ProtoMessage() {}
 
 func (x *PunishmentEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[21]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1670,7 +1987,7 @@ func (x *PunishmentEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PunishmentEvent.ProtoReflect.Descriptor instead.
 func (*PunishmentEvent) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{21}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *PunishmentEvent) GetEventId() string {
@@ -1700,7 +2017,7 @@ type ReportEvent struct {
 
 func (x *ReportEvent) Reset() {
 	*x = ReportEvent{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[22]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1712,7 +2029,7 @@ func (x *ReportEvent) String() string {
 func (*ReportEvent) ProtoMessage() {}
 
 func (x *ReportEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[22]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1725,7 +2042,7 @@ func (x *ReportEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportEvent.ProtoReflect.Descriptor instead.
 func (*ReportEvent) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{22}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ReportEvent) GetReportId() string {
@@ -1767,7 +2084,7 @@ type SendStaffChatRequest struct {
 
 func (x *SendStaffChatRequest) Reset() {
 	*x = SendStaffChatRequest{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[23]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1779,7 +2096,7 @@ func (x *SendStaffChatRequest) String() string {
 func (*SendStaffChatRequest) ProtoMessage() {}
 
 func (x *SendStaffChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[23]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1792,7 +2109,7 @@ func (x *SendStaffChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendStaffChatRequest.ProtoReflect.Descriptor instead.
 func (*SendStaffChatRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{23}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SendStaffChatRequest) GetSenderName() string {
@@ -1824,7 +2141,7 @@ type SendStaffChatResponse struct {
 
 func (x *SendStaffChatResponse) Reset() {
 	*x = SendStaffChatResponse{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[24]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1836,7 +2153,7 @@ func (x *SendStaffChatResponse) String() string {
 func (*SendStaffChatResponse) ProtoMessage() {}
 
 func (x *SendStaffChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[24]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1849,7 +2166,7 @@ func (x *SendStaffChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendStaffChatResponse.ProtoReflect.Descriptor instead.
 func (*SendStaffChatResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{24}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{29}
 }
 
 // Binary protobuf on nexus.moderation.staff-chat (control plane -> proxies).
@@ -1865,7 +2182,7 @@ type StaffChatEvent struct {
 
 func (x *StaffChatEvent) Reset() {
 	*x = StaffChatEvent{}
-	mi := &file_nexus_v1_moderation_proto_msgTypes[25]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1877,7 +2194,7 @@ func (x *StaffChatEvent) String() string {
 func (*StaffChatEvent) ProtoMessage() {}
 
 func (x *StaffChatEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_moderation_proto_msgTypes[25]
+	mi := &file_nexus_v1_moderation_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1890,7 +2207,7 @@ func (x *StaffChatEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StaffChatEvent.ProtoReflect.Descriptor instead.
 func (*StaffChatEvent) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{25}
+	return file_nexus_v1_moderation_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *StaffChatEvent) GetSenderName() string {
@@ -1925,7 +2242,7 @@ var File_nexus_v1_moderation_proto protoreflect.FileDescriptor
 
 const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"\n" +
-	"\x19nexus/v1/moderation.proto\x12\bnexus.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xeb\x03\n" +
+	"\x19nexus/v1/moderation.proto\x12\bnexus.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8c\x04\n" +
 	"\n" +
 	"Punishment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
@@ -1946,7 +2263,9 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"revoked_by\x18\v \x01(\tR\trevokedBy\x12#\n" +
 	"\rrevoke_reason\x18\f \x01(\tR\frevokeReason\x12\x1d\n" +
 	"\n" +
-	"matches_ip\x18\r \x01(\bR\tmatchesIp\"\xa7\x02\n" +
+	"matches_ip\x18\r \x01(\bR\tmatchesIp\x12\x1f\n" +
+	"\vissuer_rank\x18\x0e \x01(\x05R\n" +
+	"issuerRank\"\xa7\x02\n" +
 	"\x16IssuePunishmentRequest\x12\x1f\n" +
 	"\vplayer_uuid\x18\x01 \x01(\tR\n" +
 	"playerUuid\x12,\n" +
@@ -1959,6 +2278,17 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"\n" +
 	"actor_uuid\x18\b \x01(\tR\tactorUuid\"O\n" +
 	"\x17IssuePunishmentResponse\x124\n" +
+	"\n" +
+	"punishment\x18\x01 \x01(\v2\x14.nexus.v1.PunishmentR\n" +
+	"punishment\"\xb0\x01\n" +
+	"\x17ExtendPunishmentRequest\x12#\n" +
+	"\rpunishment_id\x18\x01 \x01(\tR\fpunishmentId\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1d\n" +
+	"\n" +
+	"actor_uuid\x18\x04 \x01(\tR\tactorUuid\"P\n" +
+	"\x18ExtendPunishmentResponse\x124\n" +
 	"\n" +
 	"punishment\x18\x01 \x01(\v2\x14.nexus.v1.PunishmentR\n" +
 	"punishment\"\xe1\x01\n" +
@@ -2007,7 +2337,7 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"\vplayer_name\x18\x02 \x01(\tR\n" +
 	"playerName\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12*\n" +
-	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\xcc\x04\n" +
+	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\xf8\x04\n" +
 	"\x06Report\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12#\n" +
 	"\rreporter_uuid\x18\x02 \x01(\tR\freporterUuid\x12\x1f\n" +
@@ -2031,7 +2361,13 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"resolvedAt\x12\x1e\n" +
 	"\n" +
 	"resolution\x18\x0e \x01(\tR\n" +
-	"resolution\"\xb0\x02\n" +
+	"resolution\x12*\n" +
+	"\x05notes\x18\x0f \x03(\v2\x14.nexus.v1.ReportNoteR\x05notes\"h\n" +
+	"\n" +
+	"ReportNote\x12\x14\n" +
+	"\x05actor\x18\x01 \x01(\tR\x05actor\x12*\n" +
+	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x18\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\"\xb0\x02\n" +
 	"\x13CreateReportRequest\x12#\n" +
 	"\rreporter_uuid\x18\x01 \x01(\tR\freporterUuid\x12\x1f\n" +
 	"\vtarget_uuid\x18\x02 \x01(\tR\n" +
@@ -2042,7 +2378,7 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"\fchat_context\x18\x06 \x03(\v2\x1c.nexus.v1.ModerationChatLineR\vchatContext\x12%\n" +
 	"\x0eguard_evidence\x18\a \x01(\bR\rguardEvidence\"@\n" +
 	"\x14CreateReportResponse\x12(\n" +
-	"\x06report\x18\x01 \x01(\v2\x10.nexus.v1.ReportR\x06report\"\xb9\x01\n" +
+	"\x06report\x18\x01 \x01(\v2\x10.nexus.v1.ReportR\x06report\"\x96\x02\n" +
 	"\x12ListReportsRequest\x12+\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x15.nexus.v1.ReportStateR\x05state\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
@@ -2050,7 +2386,12 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tR\tpageToken\x12\x1b\n" +
 	"\treport_id\x18\x04 \x01(\tR\breportId\x12\x1d\n" +
 	"\n" +
-	"actor_uuid\x18\x05 \x01(\tR\tactorUuid\"i\n" +
+	"actor_uuid\x18\x05 \x01(\tR\tactorUuid\x12\x1f\n" +
+	"\vtarget_uuid\x18\x06 \x01(\tR\n" +
+	"targetUuid\x12\x1b\n" +
+	"\tserver_id\x18\a \x01(\tR\bserverId\x12\x1d\n" +
+	"\n" +
+	"guard_only\x18\b \x01(\bR\tguardOnly\"i\n" +
 	"\x13ListReportsResponse\x12*\n" +
 	"\areports\x18\x01 \x03(\v2\x10.nexus.v1.ReportR\areports\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"P\n" +
@@ -2059,6 +2400,13 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"\n" +
 	"actor_uuid\x18\x02 \x01(\tR\tactorUuid\"?\n" +
 	"\x13ClaimReportResponse\x12(\n" +
+	"\x06report\x18\x01 \x01(\v2\x10.nexus.v1.ReportR\x06report\"l\n" +
+	"\x14AddReportNoteRequest\x12\x1b\n" +
+	"\treport_id\x18\x01 \x01(\tR\breportId\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12\x1d\n" +
+	"\n" +
+	"actor_uuid\x18\x03 \x01(\tR\tactorUuid\"A\n" +
+	"\x15AddReportNoteResponse\x12(\n" +
 	"\x06report\x18\x01 \x01(\v2\x10.nexus.v1.ReportR\x06report\"r\n" +
 	"\x14ResolveReportRequest\x12\x1b\n" +
 	"\treport_id\x18\x01 \x01(\tR\breportId\x12\x1e\n" +
@@ -2111,9 +2459,10 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"\x18REPORT_STATE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11REPORT_STATE_OPEN\x10\x01\x12\x18\n" +
 	"\x14REPORT_STATE_CLAIMED\x10\x02\x12\x19\n" +
-	"\x15REPORT_STATE_RESOLVED\x10\x032\xbb\x06\n" +
+	"\x15REPORT_STATE_RESOLVED\x10\x032\xe8\a\n" +
 	"\x11ModerationService\x12V\n" +
 	"\x0fIssuePunishment\x12 .nexus.v1.IssuePunishmentRequest\x1a!.nexus.v1.IssuePunishmentResponse\x12Y\n" +
+	"\x10ExtendPunishment\x12!.nexus.v1.ExtendPunishmentRequest\x1a\".nexus.v1.ExtendPunishmentResponse\x12Y\n" +
 	"\x10RevokePunishment\x12!.nexus.v1.RevokePunishmentRequest\x1a\".nexus.v1.RevokePunishmentResponse\x12e\n" +
 	"\x14GetActivePunishments\x12%.nexus.v1.GetActivePunishmentsRequest\x1a&.nexus.v1.GetActivePunishmentsResponse\x12>\n" +
 	"\aHistory\x12\x18.nexus.v1.HistoryRequest\x1a\x19.nexus.v1.HistoryResponse\x12A\n" +
@@ -2121,6 +2470,7 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"\fCreateReport\x12\x1d.nexus.v1.CreateReportRequest\x1a\x1e.nexus.v1.CreateReportResponse\x12J\n" +
 	"\vListReports\x12\x1c.nexus.v1.ListReportsRequest\x1a\x1d.nexus.v1.ListReportsResponse\x12J\n" +
 	"\vClaimReport\x12\x1c.nexus.v1.ClaimReportRequest\x1a\x1d.nexus.v1.ClaimReportResponse\x12P\n" +
+	"\rAddReportNote\x12\x1e.nexus.v1.AddReportNoteRequest\x1a\x1f.nexus.v1.AddReportNoteResponse\x12P\n" +
 	"\rResolveReport\x12\x1e.nexus.v1.ResolveReportRequest\x1a\x1f.nexus.v1.ResolveReportResponse\x12P\n" +
 	"\rSendStaffChat\x12\x1e.nexus.v1.SendStaffChatRequest\x1a\x1f.nexus.v1.SendStaffChatResponseB\x9a\x01\n" +
 	"\fcom.nexus.v1B\x0fModerationProtoP\x01Z8github.com/HynixCorp/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
@@ -2138,7 +2488,7 @@ func file_nexus_v1_moderation_proto_rawDescGZIP() []byte {
 }
 
 var file_nexus_v1_moderation_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_nexus_v1_moderation_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_nexus_v1_moderation_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_nexus_v1_moderation_proto_goTypes = []any{
 	(PunishmentKind)(0),                  // 0: nexus.v1.PunishmentKind
 	(ReportCategory)(0),                  // 1: nexus.v1.ReportCategory
@@ -2146,86 +2496,100 @@ var file_nexus_v1_moderation_proto_goTypes = []any{
 	(*Punishment)(nil),                   // 3: nexus.v1.Punishment
 	(*IssuePunishmentRequest)(nil),       // 4: nexus.v1.IssuePunishmentRequest
 	(*IssuePunishmentResponse)(nil),      // 5: nexus.v1.IssuePunishmentResponse
-	(*RevokePunishmentRequest)(nil),      // 6: nexus.v1.RevokePunishmentRequest
-	(*RevokePunishmentResponse)(nil),     // 7: nexus.v1.RevokePunishmentResponse
-	(*GetActivePunishmentsRequest)(nil),  // 8: nexus.v1.GetActivePunishmentsRequest
-	(*GetActivePunishmentsResponse)(nil), // 9: nexus.v1.GetActivePunishmentsResponse
-	(*HistoryRequest)(nil),               // 10: nexus.v1.HistoryRequest
-	(*HistoryResponse)(nil),              // 11: nexus.v1.HistoryResponse
-	(*FindAltsRequest)(nil),              // 12: nexus.v1.FindAltsRequest
-	(*FindAltsResponse)(nil),             // 13: nexus.v1.FindAltsResponse
-	(*ModerationChatLine)(nil),           // 14: nexus.v1.ModerationChatLine
-	(*Report)(nil),                       // 15: nexus.v1.Report
-	(*CreateReportRequest)(nil),          // 16: nexus.v1.CreateReportRequest
-	(*CreateReportResponse)(nil),         // 17: nexus.v1.CreateReportResponse
-	(*ListReportsRequest)(nil),           // 18: nexus.v1.ListReportsRequest
-	(*ListReportsResponse)(nil),          // 19: nexus.v1.ListReportsResponse
-	(*ClaimReportRequest)(nil),           // 20: nexus.v1.ClaimReportRequest
-	(*ClaimReportResponse)(nil),          // 21: nexus.v1.ClaimReportResponse
-	(*ResolveReportRequest)(nil),         // 22: nexus.v1.ResolveReportRequest
-	(*ResolveReportResponse)(nil),        // 23: nexus.v1.ResolveReportResponse
-	(*PunishmentEvent)(nil),              // 24: nexus.v1.PunishmentEvent
-	(*ReportEvent)(nil),                  // 25: nexus.v1.ReportEvent
-	(*SendStaffChatRequest)(nil),         // 26: nexus.v1.SendStaffChatRequest
-	(*SendStaffChatResponse)(nil),        // 27: nexus.v1.SendStaffChatResponse
-	(*StaffChatEvent)(nil),               // 28: nexus.v1.StaffChatEvent
-	(*timestamppb.Timestamp)(nil),        // 29: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),          // 30: google.protobuf.Duration
+	(*ExtendPunishmentRequest)(nil),      // 6: nexus.v1.ExtendPunishmentRequest
+	(*ExtendPunishmentResponse)(nil),     // 7: nexus.v1.ExtendPunishmentResponse
+	(*RevokePunishmentRequest)(nil),      // 8: nexus.v1.RevokePunishmentRequest
+	(*RevokePunishmentResponse)(nil),     // 9: nexus.v1.RevokePunishmentResponse
+	(*GetActivePunishmentsRequest)(nil),  // 10: nexus.v1.GetActivePunishmentsRequest
+	(*GetActivePunishmentsResponse)(nil), // 11: nexus.v1.GetActivePunishmentsResponse
+	(*HistoryRequest)(nil),               // 12: nexus.v1.HistoryRequest
+	(*HistoryResponse)(nil),              // 13: nexus.v1.HistoryResponse
+	(*FindAltsRequest)(nil),              // 14: nexus.v1.FindAltsRequest
+	(*FindAltsResponse)(nil),             // 15: nexus.v1.FindAltsResponse
+	(*ModerationChatLine)(nil),           // 16: nexus.v1.ModerationChatLine
+	(*Report)(nil),                       // 17: nexus.v1.Report
+	(*ReportNote)(nil),                   // 18: nexus.v1.ReportNote
+	(*CreateReportRequest)(nil),          // 19: nexus.v1.CreateReportRequest
+	(*CreateReportResponse)(nil),         // 20: nexus.v1.CreateReportResponse
+	(*ListReportsRequest)(nil),           // 21: nexus.v1.ListReportsRequest
+	(*ListReportsResponse)(nil),          // 22: nexus.v1.ListReportsResponse
+	(*ClaimReportRequest)(nil),           // 23: nexus.v1.ClaimReportRequest
+	(*ClaimReportResponse)(nil),          // 24: nexus.v1.ClaimReportResponse
+	(*AddReportNoteRequest)(nil),         // 25: nexus.v1.AddReportNoteRequest
+	(*AddReportNoteResponse)(nil),        // 26: nexus.v1.AddReportNoteResponse
+	(*ResolveReportRequest)(nil),         // 27: nexus.v1.ResolveReportRequest
+	(*ResolveReportResponse)(nil),        // 28: nexus.v1.ResolveReportResponse
+	(*PunishmentEvent)(nil),              // 29: nexus.v1.PunishmentEvent
+	(*ReportEvent)(nil),                  // 30: nexus.v1.ReportEvent
+	(*SendStaffChatRequest)(nil),         // 31: nexus.v1.SendStaffChatRequest
+	(*SendStaffChatResponse)(nil),        // 32: nexus.v1.SendStaffChatResponse
+	(*StaffChatEvent)(nil),               // 33: nexus.v1.StaffChatEvent
+	(*timestamppb.Timestamp)(nil),        // 34: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),          // 35: google.protobuf.Duration
 }
 var file_nexus_v1_moderation_proto_depIdxs = []int32{
 	0,  // 0: nexus.v1.Punishment.kind:type_name -> nexus.v1.PunishmentKind
-	29, // 1: nexus.v1.Punishment.issued_at:type_name -> google.protobuf.Timestamp
-	29, // 2: nexus.v1.Punishment.expires_at:type_name -> google.protobuf.Timestamp
-	29, // 3: nexus.v1.Punishment.revoked_at:type_name -> google.protobuf.Timestamp
+	34, // 1: nexus.v1.Punishment.issued_at:type_name -> google.protobuf.Timestamp
+	34, // 2: nexus.v1.Punishment.expires_at:type_name -> google.protobuf.Timestamp
+	34, // 3: nexus.v1.Punishment.revoked_at:type_name -> google.protobuf.Timestamp
 	0,  // 4: nexus.v1.IssuePunishmentRequest.kind:type_name -> nexus.v1.PunishmentKind
-	30, // 5: nexus.v1.IssuePunishmentRequest.duration:type_name -> google.protobuf.Duration
+	35, // 5: nexus.v1.IssuePunishmentRequest.duration:type_name -> google.protobuf.Duration
 	3,  // 6: nexus.v1.IssuePunishmentResponse.punishment:type_name -> nexus.v1.Punishment
-	0,  // 7: nexus.v1.RevokePunishmentRequest.kind:type_name -> nexus.v1.PunishmentKind
-	3,  // 8: nexus.v1.RevokePunishmentResponse.punishments:type_name -> nexus.v1.Punishment
-	3,  // 9: nexus.v1.GetActivePunishmentsResponse.punishments:type_name -> nexus.v1.Punishment
-	3,  // 10: nexus.v1.HistoryResponse.punishments:type_name -> nexus.v1.Punishment
-	29, // 11: nexus.v1.ModerationChatLine.at:type_name -> google.protobuf.Timestamp
-	1,  // 12: nexus.v1.Report.category:type_name -> nexus.v1.ReportCategory
-	14, // 13: nexus.v1.Report.chat_context:type_name -> nexus.v1.ModerationChatLine
-	2,  // 14: nexus.v1.Report.state:type_name -> nexus.v1.ReportState
-	29, // 15: nexus.v1.Report.created_at:type_name -> google.protobuf.Timestamp
-	29, // 16: nexus.v1.Report.claimed_at:type_name -> google.protobuf.Timestamp
-	29, // 17: nexus.v1.Report.resolved_at:type_name -> google.protobuf.Timestamp
-	1,  // 18: nexus.v1.CreateReportRequest.category:type_name -> nexus.v1.ReportCategory
-	14, // 19: nexus.v1.CreateReportRequest.chat_context:type_name -> nexus.v1.ModerationChatLine
-	15, // 20: nexus.v1.CreateReportResponse.report:type_name -> nexus.v1.Report
-	2,  // 21: nexus.v1.ListReportsRequest.state:type_name -> nexus.v1.ReportState
-	15, // 22: nexus.v1.ListReportsResponse.reports:type_name -> nexus.v1.Report
-	15, // 23: nexus.v1.ClaimReportResponse.report:type_name -> nexus.v1.Report
-	15, // 24: nexus.v1.ResolveReportResponse.report:type_name -> nexus.v1.Report
-	3,  // 25: nexus.v1.PunishmentEvent.punishment:type_name -> nexus.v1.Punishment
-	1,  // 26: nexus.v1.ReportEvent.category:type_name -> nexus.v1.ReportCategory
-	29, // 27: nexus.v1.StaffChatEvent.sent_at:type_name -> google.protobuf.Timestamp
-	4,  // 28: nexus.v1.ModerationService.IssuePunishment:input_type -> nexus.v1.IssuePunishmentRequest
-	6,  // 29: nexus.v1.ModerationService.RevokePunishment:input_type -> nexus.v1.RevokePunishmentRequest
-	8,  // 30: nexus.v1.ModerationService.GetActivePunishments:input_type -> nexus.v1.GetActivePunishmentsRequest
-	10, // 31: nexus.v1.ModerationService.History:input_type -> nexus.v1.HistoryRequest
-	12, // 32: nexus.v1.ModerationService.FindAlts:input_type -> nexus.v1.FindAltsRequest
-	16, // 33: nexus.v1.ModerationService.CreateReport:input_type -> nexus.v1.CreateReportRequest
-	18, // 34: nexus.v1.ModerationService.ListReports:input_type -> nexus.v1.ListReportsRequest
-	20, // 35: nexus.v1.ModerationService.ClaimReport:input_type -> nexus.v1.ClaimReportRequest
-	22, // 36: nexus.v1.ModerationService.ResolveReport:input_type -> nexus.v1.ResolveReportRequest
-	26, // 37: nexus.v1.ModerationService.SendStaffChat:input_type -> nexus.v1.SendStaffChatRequest
-	5,  // 38: nexus.v1.ModerationService.IssuePunishment:output_type -> nexus.v1.IssuePunishmentResponse
-	7,  // 39: nexus.v1.ModerationService.RevokePunishment:output_type -> nexus.v1.RevokePunishmentResponse
-	9,  // 40: nexus.v1.ModerationService.GetActivePunishments:output_type -> nexus.v1.GetActivePunishmentsResponse
-	11, // 41: nexus.v1.ModerationService.History:output_type -> nexus.v1.HistoryResponse
-	13, // 42: nexus.v1.ModerationService.FindAlts:output_type -> nexus.v1.FindAltsResponse
-	17, // 43: nexus.v1.ModerationService.CreateReport:output_type -> nexus.v1.CreateReportResponse
-	19, // 44: nexus.v1.ModerationService.ListReports:output_type -> nexus.v1.ListReportsResponse
-	21, // 45: nexus.v1.ModerationService.ClaimReport:output_type -> nexus.v1.ClaimReportResponse
-	23, // 46: nexus.v1.ModerationService.ResolveReport:output_type -> nexus.v1.ResolveReportResponse
-	27, // 47: nexus.v1.ModerationService.SendStaffChat:output_type -> nexus.v1.SendStaffChatResponse
-	38, // [38:48] is the sub-list for method output_type
-	28, // [28:38] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	34, // 7: nexus.v1.ExtendPunishmentRequest.expires_at:type_name -> google.protobuf.Timestamp
+	3,  // 8: nexus.v1.ExtendPunishmentResponse.punishment:type_name -> nexus.v1.Punishment
+	0,  // 9: nexus.v1.RevokePunishmentRequest.kind:type_name -> nexus.v1.PunishmentKind
+	3,  // 10: nexus.v1.RevokePunishmentResponse.punishments:type_name -> nexus.v1.Punishment
+	3,  // 11: nexus.v1.GetActivePunishmentsResponse.punishments:type_name -> nexus.v1.Punishment
+	3,  // 12: nexus.v1.HistoryResponse.punishments:type_name -> nexus.v1.Punishment
+	34, // 13: nexus.v1.ModerationChatLine.at:type_name -> google.protobuf.Timestamp
+	1,  // 14: nexus.v1.Report.category:type_name -> nexus.v1.ReportCategory
+	16, // 15: nexus.v1.Report.chat_context:type_name -> nexus.v1.ModerationChatLine
+	2,  // 16: nexus.v1.Report.state:type_name -> nexus.v1.ReportState
+	34, // 17: nexus.v1.Report.created_at:type_name -> google.protobuf.Timestamp
+	34, // 18: nexus.v1.Report.claimed_at:type_name -> google.protobuf.Timestamp
+	34, // 19: nexus.v1.Report.resolved_at:type_name -> google.protobuf.Timestamp
+	18, // 20: nexus.v1.Report.notes:type_name -> nexus.v1.ReportNote
+	34, // 21: nexus.v1.ReportNote.at:type_name -> google.protobuf.Timestamp
+	1,  // 22: nexus.v1.CreateReportRequest.category:type_name -> nexus.v1.ReportCategory
+	16, // 23: nexus.v1.CreateReportRequest.chat_context:type_name -> nexus.v1.ModerationChatLine
+	17, // 24: nexus.v1.CreateReportResponse.report:type_name -> nexus.v1.Report
+	2,  // 25: nexus.v1.ListReportsRequest.state:type_name -> nexus.v1.ReportState
+	17, // 26: nexus.v1.ListReportsResponse.reports:type_name -> nexus.v1.Report
+	17, // 27: nexus.v1.ClaimReportResponse.report:type_name -> nexus.v1.Report
+	17, // 28: nexus.v1.AddReportNoteResponse.report:type_name -> nexus.v1.Report
+	17, // 29: nexus.v1.ResolveReportResponse.report:type_name -> nexus.v1.Report
+	3,  // 30: nexus.v1.PunishmentEvent.punishment:type_name -> nexus.v1.Punishment
+	1,  // 31: nexus.v1.ReportEvent.category:type_name -> nexus.v1.ReportCategory
+	34, // 32: nexus.v1.StaffChatEvent.sent_at:type_name -> google.protobuf.Timestamp
+	4,  // 33: nexus.v1.ModerationService.IssuePunishment:input_type -> nexus.v1.IssuePunishmentRequest
+	6,  // 34: nexus.v1.ModerationService.ExtendPunishment:input_type -> nexus.v1.ExtendPunishmentRequest
+	8,  // 35: nexus.v1.ModerationService.RevokePunishment:input_type -> nexus.v1.RevokePunishmentRequest
+	10, // 36: nexus.v1.ModerationService.GetActivePunishments:input_type -> nexus.v1.GetActivePunishmentsRequest
+	12, // 37: nexus.v1.ModerationService.History:input_type -> nexus.v1.HistoryRequest
+	14, // 38: nexus.v1.ModerationService.FindAlts:input_type -> nexus.v1.FindAltsRequest
+	19, // 39: nexus.v1.ModerationService.CreateReport:input_type -> nexus.v1.CreateReportRequest
+	21, // 40: nexus.v1.ModerationService.ListReports:input_type -> nexus.v1.ListReportsRequest
+	23, // 41: nexus.v1.ModerationService.ClaimReport:input_type -> nexus.v1.ClaimReportRequest
+	25, // 42: nexus.v1.ModerationService.AddReportNote:input_type -> nexus.v1.AddReportNoteRequest
+	27, // 43: nexus.v1.ModerationService.ResolveReport:input_type -> nexus.v1.ResolveReportRequest
+	31, // 44: nexus.v1.ModerationService.SendStaffChat:input_type -> nexus.v1.SendStaffChatRequest
+	5,  // 45: nexus.v1.ModerationService.IssuePunishment:output_type -> nexus.v1.IssuePunishmentResponse
+	7,  // 46: nexus.v1.ModerationService.ExtendPunishment:output_type -> nexus.v1.ExtendPunishmentResponse
+	9,  // 47: nexus.v1.ModerationService.RevokePunishment:output_type -> nexus.v1.RevokePunishmentResponse
+	11, // 48: nexus.v1.ModerationService.GetActivePunishments:output_type -> nexus.v1.GetActivePunishmentsResponse
+	13, // 49: nexus.v1.ModerationService.History:output_type -> nexus.v1.HistoryResponse
+	15, // 50: nexus.v1.ModerationService.FindAlts:output_type -> nexus.v1.FindAltsResponse
+	20, // 51: nexus.v1.ModerationService.CreateReport:output_type -> nexus.v1.CreateReportResponse
+	22, // 52: nexus.v1.ModerationService.ListReports:output_type -> nexus.v1.ListReportsResponse
+	24, // 53: nexus.v1.ModerationService.ClaimReport:output_type -> nexus.v1.ClaimReportResponse
+	26, // 54: nexus.v1.ModerationService.AddReportNote:output_type -> nexus.v1.AddReportNoteResponse
+	28, // 55: nexus.v1.ModerationService.ResolveReport:output_type -> nexus.v1.ResolveReportResponse
+	32, // 56: nexus.v1.ModerationService.SendStaffChat:output_type -> nexus.v1.SendStaffChatResponse
+	45, // [45:57] is the sub-list for method output_type
+	33, // [33:45] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_moderation_proto_init() }
@@ -2239,7 +2603,7 @@ func file_nexus_v1_moderation_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexus_v1_moderation_proto_rawDesc), len(file_nexus_v1_moderation_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   26,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

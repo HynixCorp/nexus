@@ -632,7 +632,7 @@ func reportLimitContracts(t *testing.T, store Store) {
 		return err
 	}
 	stored := func(reporter string) int {
-		found, err := store.Reports(f.ctx, "", 0, Page{Limit: 100})
+		found, err := store.Reports(f.ctx, ReportFilter{}, Page{Limit: 100})
 		require.NoError(t, err)
 		count := 0
 		for _, report := range found {

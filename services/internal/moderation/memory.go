@@ -194,7 +194,9 @@ func (s *MemoryStore) History(_ context.Context, player string, page Page) ([]*v
 	for _, record := range s.punishments {
 		p := record.record
 		if p.PlayerUuid == player && (page.Before == "" || p.Id < page.Before) {
-			found = append(found, proto.CloneOf(p))
+			copy := proto.CloneOf(p)
+			copy.IssuerRank = int32(record.issuer)
+			found = append(found, copy)
 		}
 	}
 	sortPunishments(found)
@@ -224,12 +226,14 @@ func (s *MemoryStore) Alts(_ context.Context, player string, since time.Time, li
 	return found[:min(limit, len(found))], nil
 }
 
-func (s *MemoryStore) Reports(_ context.Context, id string, state v1.ReportState, page Page) ([]*v1.Report, error) {
+func (s *MemoryStore) Reports(_ context.Context, f ReportFilter, page Page) ([]*v1.Report, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var found []*v1.Report
 	for _, r := range s.reports {
-		if (id == "" || r.Id == id) && (state == 0 || r.State == state) && (page.Before == "" || r.Id < page.Before) {
+		if (f.ID == "" || r.Id == f.ID) && (f.Target == "" || r.TargetUuid == f.Target) &&
+			(f.Server == "" || r.ServerId == f.Server) && (f.State == 0 || r.State == f.State) &&
+			(!f.GuardOnly || strings.HasPrefix(r.Message, guardTag)) && (page.Before == "" || r.Id < page.Before) {
 			found = append(found, proto.CloneOf(r))
 		}
 	}

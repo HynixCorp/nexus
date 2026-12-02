@@ -1,0 +1,87 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "google/protobuf/timestamp.proto";
+import "nexus/v1/common.proto";
+import "nexus/v1/player.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+service StaffService {
+  rpc LookupStaffPlayer(LookupStaffPlayerRequest) returns (LookupStaffPlayerResponse);
+  rpc ListStaffAudit(ListStaffAuditRequest) returns (ListStaffAuditResponse);
+  rpc GetStaffOverview(GetStaffOverviewRequest) returns (GetStaffOverviewResponse);
+}
+
+message LookupStaffPlayerRequest {
+  string query = 1;
+}
+
+message LookupStaffPlayerResponse {
+  PlayerProfile profile = 1;
+  string current_server_id = 2;
+  bool presence_available = 3;
+  int64 helper_mute_max_seconds = 4;
+}
+
+enum StaffAuditSource {
+  STAFF_AUDIT_SOURCE_UNSPECIFIED = 0;
+  STAFF_AUDIT_SOURCE_MODERATION = 1;
+  STAFF_AUDIT_SOURCE_ROLES = 2;
+  STAFF_AUDIT_SOURCE_TOURNAMENTS = 3;
+  STAFF_AUDIT_SOURCE_HOSTING_CONSOLE = 4;
+  STAFF_AUDIT_SOURCE_RANKED_REVIEWS = 5;
+}
+
+message ListStaffAuditRequest {
+  StaffAuditSource source = 1;
+  // Exact filters. Empty values match all.
+  string actor = 2;
+  string target = 3;
+  string action = 4;
+}
+
+message ListStaffAuditResponse {
+  repeated StaffAuditEntry entries = 1;
+  bool truncated = 2;
+}
+
+message StaffAuditEntry {
+  google.protobuf.Timestamp at = 1;
+  string actor = 2;
+  string principal = 3;
+  string action = 4;
+  string target = 5;
+  string result = 6;
+  string detail = 7;
+}
+
+message GetStaffOverviewRequest {}
+
+message GetStaffOverviewResponse {
+  repeated StaffFleetOverview fleets = 1;
+  repeated StaffRealmOverview official_realms = 2;
+  int32 reporting_servers = 3;
+  int32 online_players = 4;
+  bool live_counts_available = 5;
+}
+
+message StaffFleetOverview {
+  string id = 1;
+  string template = 2;
+  int32 replicas = 3;
+  int32 ready = 4;
+  int32 joinable = 5;
+  int32 in_game = 6;
+  int32 players = 7;
+}
+
+message StaffRealmOverview {
+  string id = 1;
+  string name = 2;
+  string realm = 3;
+  ServerPhase phase = 4;
+  int32 players = 5;
+}

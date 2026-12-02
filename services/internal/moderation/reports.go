@@ -115,11 +115,23 @@ func (s *service) ListReports(ctx context.Context, req *connect.Request[v1.ListR
 		if err != nil {
 			return nil, err
 		}
-		if r.PageToken != "" || r.State != 0 {
-			return nil, invalid("report ID cannot be combined with state or cursor filters")
+		if r.PageToken != "" || r.State != 0 || r.TargetUuid != "" || r.ServerId != "" || r.GuardOnly {
+			return nil, invalid("report ID cannot be combined with other filters")
 		}
 	}
-	found, err := s.store.Reports(ctx, id, r.State, page)
+	var target string
+	if r.TargetUuid != "" {
+		target, err = parseID(r.TargetUuid)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if r.ServerId != "" && !serverPattern.MatchString(r.ServerId) {
+		return nil, invalid("invalid server ID")
+	}
+	found, err := s.store.Reports(ctx, ReportFilter{
+		ID: id, Target: target, Server: r.ServerId, State: r.State, GuardOnly: r.GuardOnly,
+	}, page)
 	if err != nil {
 		return nil, err
 	}

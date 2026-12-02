@@ -47,6 +47,7 @@ type extensions struct {
 	webKey          ed25519.PrivateKey
 	// moderationOptions configures the moderation handler, such as the helper mute limit.
 	moderationOptions []moderation.Option
+	staffHelperMute   time.Duration
 }
 
 func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Service, key ed25519.PublicKey, log *slog.Logger) (extensions, error) {
@@ -61,6 +62,7 @@ func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Se
 	if err != nil {
 		return ext, err
 	}
+	ext.staffHelperMute = helperMute
 	ext.moderationOptions = append(ext.moderationOptions, moderation.WithHelperMuteLimit(helperMute))
 	if pool == nil {
 		ext.moderation = moderation.NewMemoryStore()
@@ -178,6 +180,7 @@ func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced
 	if ext.auth == nil {
 		return mux
 	}
+	mux.Handle(ext.staffHandler())
 	mux.Handle(ext.auth.Handler())
 	mux.Handle(ext.billing.Handler())
 	mux.Handle("/webhooks/stripe", ext.billing.Webhook())

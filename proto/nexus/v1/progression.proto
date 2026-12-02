@@ -24,6 +24,7 @@ service ProgressionService {
   rpc EndProgressionSeason(EndProgressionSeasonRequest) returns (EndProgressionSeasonResponse);
   rpc GrantProgressionXp(GrantProgressionXpRequest) returns (GrantProgressionXpResponse);
   rpc ResetProgression(ResetProgressionRequest) returns (ResetProgressionResponse);
+  rpc ListRankedReviews(ListRankedReviewsRequest) returns (ListRankedReviewsResponse);
   rpc ReviewRankedResult(ReviewRankedResultRequest) returns (ReviewRankedResultResponse);
   rpc RecordParkourTime(RecordParkourTimeRequest) returns (RecordParkourTimeResponse);
 }
@@ -276,4 +277,24 @@ message ProgressionEvent {
   ProgressionAchievement achievement = 7;
   string season_id = 8;
   int32 battle_pass_tier = 9;
+}
+
+message ListRankedReviewsRequest {
+  // A player filter includes matches in which this player participated.
+  string player_uuid = 1;
+  string page_token = 2;
+}
+
+message ListRankedReviewsResponse {
+  repeated RankedReviewHold holds = 1;
+  string next_page_token = 2;
+}
+
+message RankedReviewHold {
+  string server_id = 1;
+  string result_id = 2;
+  string flagged_player_uuid = 3;
+  string game = 4;
+  string mode = 5;
+  google.protobuf.Timestamp played_at = 6;
 }

@@ -111,10 +111,12 @@ func (s *service) requirementFor(msg any) requirement {
 		default:
 			return requirement{moderatorRank, "bans and permanent mutes require the moderator role or higher"}
 		}
-	case *v1.ListReportsRequest, *v1.ClaimReportRequest, *v1.SendStaffChatRequest:
+	case *v1.ListReportsRequest, *v1.ClaimReportRequest, *v1.AddReportNoteRequest, *v1.SendStaffChatRequest:
 		return requirement{helperRank, ""}
 	case *v1.ResolveReportRequest:
 		return requirement{moderatorRank, "resolving reports requires the moderator role or higher"}
+	case *v1.ExtendPunishmentRequest:
+		return requirement{moderatorRank, "extending punishments requires the moderator role or higher"}
 	case *v1.RevokePunishmentRequest:
 		return requirement{moderatorRank, "lifting punishments requires the moderator role or higher"}
 	case *v1.HistoryRequest, *v1.FindAltsRequest:

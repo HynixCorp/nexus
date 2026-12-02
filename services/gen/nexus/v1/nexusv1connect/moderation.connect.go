@@ -36,6 +36,9 @@ const (
 	// ModerationServiceIssuePunishmentProcedure is the fully-qualified name of the ModerationService's
 	// IssuePunishment RPC.
 	ModerationServiceIssuePunishmentProcedure = "/nexus.v1.ModerationService/IssuePunishment"
+	// ModerationServiceExtendPunishmentProcedure is the fully-qualified name of the ModerationService's
+	// ExtendPunishment RPC.
+	ModerationServiceExtendPunishmentProcedure = "/nexus.v1.ModerationService/ExtendPunishment"
 	// ModerationServiceRevokePunishmentProcedure is the fully-qualified name of the ModerationService's
 	// RevokePunishment RPC.
 	ModerationServiceRevokePunishmentProcedure = "/nexus.v1.ModerationService/RevokePunishment"
@@ -57,6 +60,9 @@ const (
 	// ModerationServiceClaimReportProcedure is the fully-qualified name of the ModerationService's
 	// ClaimReport RPC.
 	ModerationServiceClaimReportProcedure = "/nexus.v1.ModerationService/ClaimReport"
+	// ModerationServiceAddReportNoteProcedure is the fully-qualified name of the ModerationService's
+	// AddReportNote RPC.
+	ModerationServiceAddReportNoteProcedure = "/nexus.v1.ModerationService/AddReportNote"
 	// ModerationServiceResolveReportProcedure is the fully-qualified name of the ModerationService's
 	// ResolveReport RPC.
 	ModerationServiceResolveReportProcedure = "/nexus.v1.ModerationService/ResolveReport"
@@ -68,6 +74,7 @@ const (
 // ModerationServiceClient is a client for the nexus.v1.ModerationService service.
 type ModerationServiceClient interface {
 	IssuePunishment(context.Context, *connect.Request[v1.IssuePunishmentRequest]) (*connect.Response[v1.IssuePunishmentResponse], error)
+	ExtendPunishment(context.Context, *connect.Request[v1.ExtendPunishmentRequest]) (*connect.Response[v1.ExtendPunishmentResponse], error)
 	RevokePunishment(context.Context, *connect.Request[v1.RevokePunishmentRequest]) (*connect.Response[v1.RevokePunishmentResponse], error)
 	GetActivePunishments(context.Context, *connect.Request[v1.GetActivePunishmentsRequest]) (*connect.Response[v1.GetActivePunishmentsResponse], error)
 	History(context.Context, *connect.Request[v1.HistoryRequest]) (*connect.Response[v1.HistoryResponse], error)
@@ -75,6 +82,7 @@ type ModerationServiceClient interface {
 	CreateReport(context.Context, *connect.Request[v1.CreateReportRequest]) (*connect.Response[v1.CreateReportResponse], error)
 	ListReports(context.Context, *connect.Request[v1.ListReportsRequest]) (*connect.Response[v1.ListReportsResponse], error)
 	ClaimReport(context.Context, *connect.Request[v1.ClaimReportRequest]) (*connect.Response[v1.ClaimReportResponse], error)
+	AddReportNote(context.Context, *connect.Request[v1.AddReportNoteRequest]) (*connect.Response[v1.AddReportNoteResponse], error)
 	ResolveReport(context.Context, *connect.Request[v1.ResolveReportRequest]) (*connect.Response[v1.ResolveReportResponse], error)
 	SendStaffChat(context.Context, *connect.Request[v1.SendStaffChatRequest]) (*connect.Response[v1.SendStaffChatResponse], error)
 }
@@ -94,6 +102,12 @@ func NewModerationServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			httpClient,
 			baseURL+ModerationServiceIssuePunishmentProcedure,
 			connect.WithSchema(moderationServiceMethods.ByName("IssuePunishment")),
+			connect.WithClientOptions(opts...),
+		),
+		extendPunishment: connect.NewClient[v1.ExtendPunishmentRequest, v1.ExtendPunishmentResponse](
+			httpClient,
+			baseURL+ModerationServiceExtendPunishmentProcedure,
+			connect.WithSchema(moderationServiceMethods.ByName("ExtendPunishment")),
 			connect.WithClientOptions(opts...),
 		),
 		revokePunishment: connect.NewClient[v1.RevokePunishmentRequest, v1.RevokePunishmentResponse](
@@ -138,6 +152,12 @@ func NewModerationServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(moderationServiceMethods.ByName("ClaimReport")),
 			connect.WithClientOptions(opts...),
 		),
+		addReportNote: connect.NewClient[v1.AddReportNoteRequest, v1.AddReportNoteResponse](
+			httpClient,
+			baseURL+ModerationServiceAddReportNoteProcedure,
+			connect.WithSchema(moderationServiceMethods.ByName("AddReportNote")),
+			connect.WithClientOptions(opts...),
+		),
 		resolveReport: connect.NewClient[v1.ResolveReportRequest, v1.ResolveReportResponse](
 			httpClient,
 			baseURL+ModerationServiceResolveReportProcedure,
@@ -156,6 +176,7 @@ func NewModerationServiceClient(httpClient connect.HTTPClient, baseURL string, o
 // moderationServiceClient implements ModerationServiceClient.
 type moderationServiceClient struct {
 	issuePunishment      *connect.Client[v1.IssuePunishmentRequest, v1.IssuePunishmentResponse]
+	extendPunishment     *connect.Client[v1.ExtendPunishmentRequest, v1.ExtendPunishmentResponse]
 	revokePunishment     *connect.Client[v1.RevokePunishmentRequest, v1.RevokePunishmentResponse]
 	getActivePunishments *connect.Client[v1.GetActivePunishmentsRequest, v1.GetActivePunishmentsResponse]
 	history              *connect.Client[v1.HistoryRequest, v1.HistoryResponse]
@@ -163,6 +184,7 @@ type moderationServiceClient struct {
 	createReport         *connect.Client[v1.CreateReportRequest, v1.CreateReportResponse]
 	listReports          *connect.Client[v1.ListReportsRequest, v1.ListReportsResponse]
 	claimReport          *connect.Client[v1.ClaimReportRequest, v1.ClaimReportResponse]
+	addReportNote        *connect.Client[v1.AddReportNoteRequest, v1.AddReportNoteResponse]
 	resolveReport        *connect.Client[v1.ResolveReportRequest, v1.ResolveReportResponse]
 	sendStaffChat        *connect.Client[v1.SendStaffChatRequest, v1.SendStaffChatResponse]
 }
@@ -170,6 +192,11 @@ type moderationServiceClient struct {
 // IssuePunishment calls nexus.v1.ModerationService.IssuePunishment.
 func (c *moderationServiceClient) IssuePunishment(ctx context.Context, req *connect.Request[v1.IssuePunishmentRequest]) (*connect.Response[v1.IssuePunishmentResponse], error) {
 	return c.issuePunishment.CallUnary(ctx, req)
+}
+
+// ExtendPunishment calls nexus.v1.ModerationService.ExtendPunishment.
+func (c *moderationServiceClient) ExtendPunishment(ctx context.Context, req *connect.Request[v1.ExtendPunishmentRequest]) (*connect.Response[v1.ExtendPunishmentResponse], error) {
+	return c.extendPunishment.CallUnary(ctx, req)
 }
 
 // RevokePunishment calls nexus.v1.ModerationService.RevokePunishment.
@@ -207,6 +234,11 @@ func (c *moderationServiceClient) ClaimReport(ctx context.Context, req *connect.
 	return c.claimReport.CallUnary(ctx, req)
 }
 
+// AddReportNote calls nexus.v1.ModerationService.AddReportNote.
+func (c *moderationServiceClient) AddReportNote(ctx context.Context, req *connect.Request[v1.AddReportNoteRequest]) (*connect.Response[v1.AddReportNoteResponse], error) {
+	return c.addReportNote.CallUnary(ctx, req)
+}
+
 // ResolveReport calls nexus.v1.ModerationService.ResolveReport.
 func (c *moderationServiceClient) ResolveReport(ctx context.Context, req *connect.Request[v1.ResolveReportRequest]) (*connect.Response[v1.ResolveReportResponse], error) {
 	return c.resolveReport.CallUnary(ctx, req)
@@ -220,6 +252,7 @@ func (c *moderationServiceClient) SendStaffChat(ctx context.Context, req *connec
 // ModerationServiceHandler is an implementation of the nexus.v1.ModerationService service.
 type ModerationServiceHandler interface {
 	IssuePunishment(context.Context, *connect.Request[v1.IssuePunishmentRequest]) (*connect.Response[v1.IssuePunishmentResponse], error)
+	ExtendPunishment(context.Context, *connect.Request[v1.ExtendPunishmentRequest]) (*connect.Response[v1.ExtendPunishmentResponse], error)
 	RevokePunishment(context.Context, *connect.Request[v1.RevokePunishmentRequest]) (*connect.Response[v1.RevokePunishmentResponse], error)
 	GetActivePunishments(context.Context, *connect.Request[v1.GetActivePunishmentsRequest]) (*connect.Response[v1.GetActivePunishmentsResponse], error)
 	History(context.Context, *connect.Request[v1.HistoryRequest]) (*connect.Response[v1.HistoryResponse], error)
@@ -227,6 +260,7 @@ type ModerationServiceHandler interface {
 	CreateReport(context.Context, *connect.Request[v1.CreateReportRequest]) (*connect.Response[v1.CreateReportResponse], error)
 	ListReports(context.Context, *connect.Request[v1.ListReportsRequest]) (*connect.Response[v1.ListReportsResponse], error)
 	ClaimReport(context.Context, *connect.Request[v1.ClaimReportRequest]) (*connect.Response[v1.ClaimReportResponse], error)
+	AddReportNote(context.Context, *connect.Request[v1.AddReportNoteRequest]) (*connect.Response[v1.AddReportNoteResponse], error)
 	ResolveReport(context.Context, *connect.Request[v1.ResolveReportRequest]) (*connect.Response[v1.ResolveReportResponse], error)
 	SendStaffChat(context.Context, *connect.Request[v1.SendStaffChatRequest]) (*connect.Response[v1.SendStaffChatResponse], error)
 }
@@ -242,6 +276,12 @@ func NewModerationServiceHandler(svc ModerationServiceHandler, opts ...connect.H
 		ModerationServiceIssuePunishmentProcedure,
 		svc.IssuePunishment,
 		connect.WithSchema(moderationServiceMethods.ByName("IssuePunishment")),
+		connect.WithHandlerOptions(opts...),
+	)
+	moderationServiceExtendPunishmentHandler := connect.NewUnaryHandler(
+		ModerationServiceExtendPunishmentProcedure,
+		svc.ExtendPunishment,
+		connect.WithSchema(moderationServiceMethods.ByName("ExtendPunishment")),
 		connect.WithHandlerOptions(opts...),
 	)
 	moderationServiceRevokePunishmentHandler := connect.NewUnaryHandler(
@@ -286,6 +326,12 @@ func NewModerationServiceHandler(svc ModerationServiceHandler, opts ...connect.H
 		connect.WithSchema(moderationServiceMethods.ByName("ClaimReport")),
 		connect.WithHandlerOptions(opts...),
 	)
+	moderationServiceAddReportNoteHandler := connect.NewUnaryHandler(
+		ModerationServiceAddReportNoteProcedure,
+		svc.AddReportNote,
+		connect.WithSchema(moderationServiceMethods.ByName("AddReportNote")),
+		connect.WithHandlerOptions(opts...),
+	)
 	moderationServiceResolveReportHandler := connect.NewUnaryHandler(
 		ModerationServiceResolveReportProcedure,
 		svc.ResolveReport,
@@ -302,6 +348,8 @@ func NewModerationServiceHandler(svc ModerationServiceHandler, opts ...connect.H
 		switch r.URL.Path {
 		case ModerationServiceIssuePunishmentProcedure:
 			moderationServiceIssuePunishmentHandler.ServeHTTP(w, r)
+		case ModerationServiceExtendPunishmentProcedure:
+			moderationServiceExtendPunishmentHandler.ServeHTTP(w, r)
 		case ModerationServiceRevokePunishmentProcedure:
 			moderationServiceRevokePunishmentHandler.ServeHTTP(w, r)
 		case ModerationServiceGetActivePunishmentsProcedure:
@@ -316,6 +364,8 @@ func NewModerationServiceHandler(svc ModerationServiceHandler, opts ...connect.H
 			moderationServiceListReportsHandler.ServeHTTP(w, r)
 		case ModerationServiceClaimReportProcedure:
 			moderationServiceClaimReportHandler.ServeHTTP(w, r)
+		case ModerationServiceAddReportNoteProcedure:
+			moderationServiceAddReportNoteHandler.ServeHTTP(w, r)
 		case ModerationServiceResolveReportProcedure:
 			moderationServiceResolveReportHandler.ServeHTTP(w, r)
 		case ModerationServiceSendStaffChatProcedure:
@@ -331,6 +381,10 @@ type UnimplementedModerationServiceHandler struct{}
 
 func (UnimplementedModerationServiceHandler) IssuePunishment(context.Context, *connect.Request[v1.IssuePunishmentRequest]) (*connect.Response[v1.IssuePunishmentResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.ModerationService.IssuePunishment is not implemented"))
+}
+
+func (UnimplementedModerationServiceHandler) ExtendPunishment(context.Context, *connect.Request[v1.ExtendPunishmentRequest]) (*connect.Response[v1.ExtendPunishmentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.ModerationService.ExtendPunishment is not implemented"))
 }
 
 func (UnimplementedModerationServiceHandler) RevokePunishment(context.Context, *connect.Request[v1.RevokePunishmentRequest]) (*connect.Response[v1.RevokePunishmentResponse], error) {
@@ -359,6 +413,10 @@ func (UnimplementedModerationServiceHandler) ListReports(context.Context, *conne
 
 func (UnimplementedModerationServiceHandler) ClaimReport(context.Context, *connect.Request[v1.ClaimReportRequest]) (*connect.Response[v1.ClaimReportResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.ModerationService.ClaimReport is not implemented"))
+}
+
+func (UnimplementedModerationServiceHandler) AddReportNote(context.Context, *connect.Request[v1.AddReportNoteRequest]) (*connect.Response[v1.AddReportNoteResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.ModerationService.AddReportNote is not implemented"))
 }
 
 func (UnimplementedModerationServiceHandler) ResolveReport(context.Context, *connect.Request[v1.ResolveReportRequest]) (*connect.Response[v1.ResolveReportResponse], error) {

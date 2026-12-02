@@ -15,6 +15,7 @@ import (
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/HynixCorp/nexus/services/internal/platform"
+	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 )
@@ -84,14 +85,16 @@ func NewHandler(store Store, key ed25519.PublicKey, log *slog.Logger, profiles P
 
 type identityKey struct{}
 type identity struct {
-	claims                platform.Claims
-	actor, action, target string
+	claims                        platform.Claims
+	actor, action, target, detail string
 	// rank is the profile rank of a staff player the trusted proxy acts for.
 	rank rank
 }
 
 // delegatedPlayer reports whether a trusted proxy supplied the acting staff player.
-func (id identity) delegatedPlayer() bool { return id.actor != id.claims.Subject }
+func (id identity) delegatedPlayer() bool {
+	return id.claims.Role == "player" || id.actor != id.claims.Subject
+}
 
 func caller(ctx context.Context) identity { return ctx.Value(identityKey{}).(identity) }
 
@@ -99,16 +102,27 @@ func (s *service) authorize(key ed25519.PublicKey) connect.UnaryInterceptorFunc 
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			fields := strings.Fields(req.Header().Get("Authorization"))
-			if len(fields) != 2 || !strings.EqualFold(fields[0], "Bearer") {
-				return nil, rpcError(connect.CodeUnauthenticated, "a bearer token is required")
-			}
 			now := s.now()
-			claims, err := verifyToken(key, fields[1], now)
-			if err != nil {
-				return nil, rpcError(connect.CodeUnauthenticated, "invalid bearer token")
+			var claims platform.Claims
+			var err error
+			session := webauth.Session(ctx)
+			browser := req.Header().Get("Authorization") == "" && session.GetPlayer().GetUuid() != ""
+			if browser {
+				claims = platform.Claims{Role: "player", Subject: "player:" + session.GetPlayer().GetUuid()}
+			} else {
+				if len(fields) != 2 || !strings.EqualFold(fields[0], "Bearer") {
+					return nil, rpcError(connect.CodeUnauthenticated, "a bearer token or browser session is required")
+				}
+				claims, err = verifyToken(key, fields[1], now)
+				if err != nil {
+					return nil, rpcError(connect.CodeUnauthenticated, "invalid bearer token")
+				}
 			}
 			procedure := req.Spec().Procedure
 			id := identity{claims: claims, actor: claims.Subject, action: strings.TrimPrefix(procedure, "/"+nexusv1connect.ModerationServiceName+"/"), target: auditTarget(req.Any())}
+			if browser {
+				id.actor = session.GetPlayer().GetUuid()
+			}
 			delegated := strings.HasPrefix(claims.Subject, delegatedPrefix)
 			if msg, ok := req.Any().(interface{ GetActorUuid() string }); ok && msg.GetActorUuid() != "" {
 				if !delegated {
@@ -122,7 +136,7 @@ func (s *service) authorize(key ed25519.PublicKey) connect.UnaryInterceptorFunc 
 				}
 			}
 			var response connect.AnyResponse
-			if err == nil && !allowed(claims, procedure) {
+			if err == nil && !(browser && browserProcedure(procedure) || allowed(claims, procedure)) {
 				err = rpcError(connect.CodePermissionDenied, "service role cannot perform this action")
 			}
 			if err == nil && backend(claims) {
@@ -139,7 +153,7 @@ func (s *service) authorize(key ed25519.PublicKey) connect.UnaryInterceptorFunc 
 				response, err = next(context.WithValue(ctx, identityKey{}, id), req)
 			}
 			err = s.rpcFailure(ctx, err)
-			if staff(claims) && (err != nil || readProcedure(procedure)) {
+			if (browser || staff(claims)) && (err != nil || readProcedure(procedure)) {
 				result := "ok"
 				if err != nil {
 					result = connect.CodeOf(err).String()
@@ -162,7 +176,7 @@ func (s *service) authorize(key ed25519.PublicKey) connect.UnaryInterceptorFunc 
 }
 
 func (id identity) audit(now time.Time, result string) Audit {
-	return Audit{Principal: id.claims.Subject, Actor: id.actor, Action: id.action, Target: id.target, At: now, Result: result}
+	return Audit{Principal: id.claims.Subject, Actor: id.actor, Action: id.action, Target: id.target, At: now, Result: result, Detail: id.detail}
 }
 
 func auditTarget(msg any) string {
@@ -184,6 +198,23 @@ func auditTarget(msg any) string {
 	}
 	id, _ := parseID(raw)
 	return id
+}
+
+func browserProcedure(procedure string) bool {
+	switch procedure {
+	case nexusv1connect.ModerationServiceIssuePunishmentProcedure,
+		nexusv1connect.ModerationServiceExtendPunishmentProcedure,
+		nexusv1connect.ModerationServiceRevokePunishmentProcedure,
+		nexusv1connect.ModerationServiceHistoryProcedure,
+		nexusv1connect.ModerationServiceFindAltsProcedure,
+		nexusv1connect.ModerationServiceListReportsProcedure,
+		nexusv1connect.ModerationServiceClaimReportProcedure,
+		nexusv1connect.ModerationServiceAddReportNoteProcedure,
+		nexusv1connect.ModerationServiceResolveReportProcedure:
+		return true
+	default:
+		return false
+	}
 }
 
 func allowed(claims platform.Claims, procedure string) bool {

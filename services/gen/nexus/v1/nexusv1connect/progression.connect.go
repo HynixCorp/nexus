@@ -69,6 +69,9 @@ const (
 	// ProgressionServiceResetProgressionProcedure is the fully-qualified name of the
 	// ProgressionService's ResetProgression RPC.
 	ProgressionServiceResetProgressionProcedure = "/nexus.v1.ProgressionService/ResetProgression"
+	// ProgressionServiceListRankedReviewsProcedure is the fully-qualified name of the
+	// ProgressionService's ListRankedReviews RPC.
+	ProgressionServiceListRankedReviewsProcedure = "/nexus.v1.ProgressionService/ListRankedReviews"
 	// ProgressionServiceReviewRankedResultProcedure is the fully-qualified name of the
 	// ProgressionService's ReviewRankedResult RPC.
 	ProgressionServiceReviewRankedResultProcedure = "/nexus.v1.ProgressionService/ReviewRankedResult"
@@ -91,6 +94,7 @@ type ProgressionServiceClient interface {
 	EndProgressionSeason(context.Context, *connect.Request[v1.EndProgressionSeasonRequest]) (*connect.Response[v1.EndProgressionSeasonResponse], error)
 	GrantProgressionXp(context.Context, *connect.Request[v1.GrantProgressionXpRequest]) (*connect.Response[v1.GrantProgressionXpResponse], error)
 	ResetProgression(context.Context, *connect.Request[v1.ResetProgressionRequest]) (*connect.Response[v1.ResetProgressionResponse], error)
+	ListRankedReviews(context.Context, *connect.Request[v1.ListRankedReviewsRequest]) (*connect.Response[v1.ListRankedReviewsResponse], error)
 	ReviewRankedResult(context.Context, *connect.Request[v1.ReviewRankedResultRequest]) (*connect.Response[v1.ReviewRankedResultResponse], error)
 	RecordParkourTime(context.Context, *connect.Request[v1.RecordParkourTimeRequest]) (*connect.Response[v1.RecordParkourTimeResponse], error)
 }
@@ -178,6 +182,12 @@ func NewProgressionServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(progressionServiceMethods.ByName("ResetProgression")),
 			connect.WithClientOptions(opts...),
 		),
+		listRankedReviews: connect.NewClient[v1.ListRankedReviewsRequest, v1.ListRankedReviewsResponse](
+			httpClient,
+			baseURL+ProgressionServiceListRankedReviewsProcedure,
+			connect.WithSchema(progressionServiceMethods.ByName("ListRankedReviews")),
+			connect.WithClientOptions(opts...),
+		),
 		reviewRankedResult: connect.NewClient[v1.ReviewRankedResultRequest, v1.ReviewRankedResultResponse](
 			httpClient,
 			baseURL+ProgressionServiceReviewRankedResultProcedure,
@@ -207,6 +217,7 @@ type progressionServiceClient struct {
 	endProgressionSeason      *connect.Client[v1.EndProgressionSeasonRequest, v1.EndProgressionSeasonResponse]
 	grantProgressionXp        *connect.Client[v1.GrantProgressionXpRequest, v1.GrantProgressionXpResponse]
 	resetProgression          *connect.Client[v1.ResetProgressionRequest, v1.ResetProgressionResponse]
+	listRankedReviews         *connect.Client[v1.ListRankedReviewsRequest, v1.ListRankedReviewsResponse]
 	reviewRankedResult        *connect.Client[v1.ReviewRankedResultRequest, v1.ReviewRankedResultResponse]
 	recordParkourTime         *connect.Client[v1.RecordParkourTimeRequest, v1.RecordParkourTimeResponse]
 }
@@ -271,6 +282,11 @@ func (c *progressionServiceClient) ResetProgression(ctx context.Context, req *co
 	return c.resetProgression.CallUnary(ctx, req)
 }
 
+// ListRankedReviews calls nexus.v1.ProgressionService.ListRankedReviews.
+func (c *progressionServiceClient) ListRankedReviews(ctx context.Context, req *connect.Request[v1.ListRankedReviewsRequest]) (*connect.Response[v1.ListRankedReviewsResponse], error) {
+	return c.listRankedReviews.CallUnary(ctx, req)
+}
+
 // ReviewRankedResult calls nexus.v1.ProgressionService.ReviewRankedResult.
 func (c *progressionServiceClient) ReviewRankedResult(ctx context.Context, req *connect.Request[v1.ReviewRankedResultRequest]) (*connect.Response[v1.ReviewRankedResultResponse], error) {
 	return c.reviewRankedResult.CallUnary(ctx, req)
@@ -295,6 +311,7 @@ type ProgressionServiceHandler interface {
 	EndProgressionSeason(context.Context, *connect.Request[v1.EndProgressionSeasonRequest]) (*connect.Response[v1.EndProgressionSeasonResponse], error)
 	GrantProgressionXp(context.Context, *connect.Request[v1.GrantProgressionXpRequest]) (*connect.Response[v1.GrantProgressionXpResponse], error)
 	ResetProgression(context.Context, *connect.Request[v1.ResetProgressionRequest]) (*connect.Response[v1.ResetProgressionResponse], error)
+	ListRankedReviews(context.Context, *connect.Request[v1.ListRankedReviewsRequest]) (*connect.Response[v1.ListRankedReviewsResponse], error)
 	ReviewRankedResult(context.Context, *connect.Request[v1.ReviewRankedResultRequest]) (*connect.Response[v1.ReviewRankedResultResponse], error)
 	RecordParkourTime(context.Context, *connect.Request[v1.RecordParkourTimeRequest]) (*connect.Response[v1.RecordParkourTimeResponse], error)
 }
@@ -378,6 +395,12 @@ func NewProgressionServiceHandler(svc ProgressionServiceHandler, opts ...connect
 		connect.WithSchema(progressionServiceMethods.ByName("ResetProgression")),
 		connect.WithHandlerOptions(opts...),
 	)
+	progressionServiceListRankedReviewsHandler := connect.NewUnaryHandler(
+		ProgressionServiceListRankedReviewsProcedure,
+		svc.ListRankedReviews,
+		connect.WithSchema(progressionServiceMethods.ByName("ListRankedReviews")),
+		connect.WithHandlerOptions(opts...),
+	)
 	progressionServiceReviewRankedResultHandler := connect.NewUnaryHandler(
 		ProgressionServiceReviewRankedResultProcedure,
 		svc.ReviewRankedResult,
@@ -416,6 +439,8 @@ func NewProgressionServiceHandler(svc ProgressionServiceHandler, opts ...connect
 			progressionServiceGrantProgressionXpHandler.ServeHTTP(w, r)
 		case ProgressionServiceResetProgressionProcedure:
 			progressionServiceResetProgressionHandler.ServeHTTP(w, r)
+		case ProgressionServiceListRankedReviewsProcedure:
+			progressionServiceListRankedReviewsHandler.ServeHTTP(w, r)
 		case ProgressionServiceReviewRankedResultProcedure:
 			progressionServiceReviewRankedResultHandler.ServeHTTP(w, r)
 		case ProgressionServiceRecordParkourTimeProcedure:
@@ -475,6 +500,10 @@ func (UnimplementedProgressionServiceHandler) GrantProgressionXp(context.Context
 
 func (UnimplementedProgressionServiceHandler) ResetProgression(context.Context, *connect.Request[v1.ResetProgressionRequest]) (*connect.Response[v1.ResetProgressionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.ProgressionService.ResetProgression is not implemented"))
+}
+
+func (UnimplementedProgressionServiceHandler) ListRankedReviews(context.Context, *connect.Request[v1.ListRankedReviewsRequest]) (*connect.Response[v1.ListRankedReviewsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.ProgressionService.ListRankedReviews is not implemented"))
 }
 
 func (UnimplementedProgressionServiceHandler) ReviewRankedResult(context.Context, *connect.Request[v1.ReviewRankedResultRequest]) (*connect.Response[v1.ReviewRankedResultResponse], error) {

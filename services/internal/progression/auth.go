@@ -13,6 +13,7 @@ import (
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/HynixCorp/nexus/services/internal/platform"
+	"github.com/HynixCorp/nexus/services/internal/platform/roles"
 	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"google.golang.org/protobuf/proto"
 )
@@ -22,6 +23,7 @@ type callerKey struct{}
 type caller struct {
 	role, player, subject string
 	bound                 bool
+	staffRank             roles.Rank
 }
 
 // WorkloadGuard verifies bound service tokens and the proxy's fresh player location.
@@ -97,7 +99,22 @@ func (s *Service) caller(ctx context.Context, req connect.AnyRequest, key ed2551
 	auth := req.Header().Get("Authorization")
 	if auth == "" {
 		if player := webauth.Session(ctx).GetPlayer().GetUuid(); player != "" {
-			return caller{role: "web", player: player}, nil
+			who := caller{role: "web", player: player}
+			switch req.Spec().Procedure {
+			case nexusv1connect.ProgressionServiceListRankedReviewsProcedure, nexusv1connect.ProgressionServiceReviewRankedResultProcedure:
+				reader, ok := guard.(interface {
+					PlayerRoleIDs(context.Context, string) ([]string, error)
+				})
+				if !ok {
+					return caller{}, rpcError(connect.CodeUnavailable, "player roles are unavailable")
+				}
+				held, err := reader.PlayerRoleIDs(ctx, player)
+				if err != nil {
+					return caller{}, rpcError(connect.CodeUnavailable, "player roles are unavailable")
+				}
+				who.staffRank = roles.RankOf(held)
+			}
+			return who, nil
 		}
 		return caller{}, nil
 	}

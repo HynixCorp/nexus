@@ -10,6 +10,7 @@ option java_package = "us.jcedeno.nexus.proto.v1";
 
 service ModerationService {
   rpc IssuePunishment(IssuePunishmentRequest) returns (IssuePunishmentResponse);
+  rpc ExtendPunishment(ExtendPunishmentRequest) returns (ExtendPunishmentResponse);
   rpc RevokePunishment(RevokePunishmentRequest) returns (RevokePunishmentResponse);
   rpc GetActivePunishments(GetActivePunishmentsRequest) returns (GetActivePunishmentsResponse);
   rpc History(HistoryRequest) returns (HistoryResponse);
@@ -17,6 +18,7 @@ service ModerationService {
   rpc CreateReport(CreateReportRequest) returns (CreateReportResponse);
   rpc ListReports(ListReportsRequest) returns (ListReportsResponse);
   rpc ClaimReport(ClaimReportRequest) returns (ClaimReportResponse);
+  rpc AddReportNote(AddReportNoteRequest) returns (AddReportNoteResponse);
   rpc ResolveReport(ResolveReportRequest) returns (ResolveReportResponse);
   rpc SendStaffChat(SendStaffChatRequest) returns (SendStaffChatResponse);
 }
@@ -47,6 +49,7 @@ message Punishment {
   string revoked_by = 11;
   string revoke_reason = 12;
   bool matches_ip = 13;
+  int32 issuer_rank = 14;
 }
 
 message IssuePunishmentRequest {
@@ -63,6 +66,18 @@ message IssuePunishmentRequest {
 }
 
 message IssuePunishmentResponse {
+  Punishment punishment = 1;
+}
+
+message ExtendPunishmentRequest {
+  string punishment_id = 1;
+  // Absolute expiry makes a retry of the same extension safe.
+  google.protobuf.Timestamp expires_at = 2;
+  string reason = 3;
+  string actor_uuid = 4;
+}
+
+message ExtendPunishmentResponse {
   Punishment punishment = 1;
 }
 
@@ -157,6 +172,13 @@ message Report {
   string resolved_by = 12;
   google.protobuf.Timestamp resolved_at = 13;
   string resolution = 14;
+  repeated ReportNote notes = 15;
+}
+
+message ReportNote {
+  string actor = 1;
+  google.protobuf.Timestamp at = 2;
+  string message = 3;
 }
 
 message CreateReportRequest {
@@ -181,6 +203,9 @@ message ListReportsRequest {
   string page_token = 3;
   string report_id = 4;
   string actor_uuid = 5;
+  string target_uuid = 6;
+  string server_id = 7;
+  bool guard_only = 8;
 }
 
 message ListReportsResponse {
@@ -194,6 +219,16 @@ message ClaimReportRequest {
 }
 
 message ClaimReportResponse {
+  Report report = 1;
+}
+
+message AddReportNoteRequest {
+  string report_id = 1;
+  string message = 2;
+  string actor_uuid = 3;
+}
+
+message AddReportNoteResponse {
   Report report = 1;
 }
 

@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/platform/roles"
 )
 
 type rankedReview struct {
@@ -47,7 +48,7 @@ func holdRating(tx transaction, m match, seasonID string, event *v1.MatchResultE
 // ReviewRankedResult applies only the rating portion of an already credited match.
 // The disposition and resulting score changes commit in the same serialized transaction.
 func (s *Service) ReviewRankedResult(ctx context.Context, req *connect.Request[v1.ReviewRankedResultRequest]) (*connect.Response[v1.ReviewRankedResultResponse], error) {
-	actor, err := administrator(ctx)
+	actor, err := rankedReviewer(ctx, roles.Admin)
 	if err != nil {
 		return nil, err
 	}

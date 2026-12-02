@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -25,6 +26,7 @@ var migrations embed.FS
 
 // Store holds tournaments and events. Updates to each document are serialized.
 type Store interface {
+	staffAudit(context.Context, *v1.ListStaffAuditRequest) ([]*v1.StaffAuditEntry, error)
 	get(context.Context, string) ([]byte, error)
 	list(context.Context, string, string, int) ([]string, error)
 	update(context.Context, string, func([]byte) ([]byte, error)) error

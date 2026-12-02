@@ -106,13 +106,16 @@ func (s *PostgresStore) Active(ctx context.Context, player, hash, server string,
 }
 
 func (s *PostgresStore) History(ctx context.Context, player string, page Page) ([]*v1.Punishment, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+punishmentColumns+` FROM moderation_punishments
+	rows, err := s.pool.Query(ctx, `SELECT `+punishmentColumns+`, issuer_rank FROM moderation_punishments
 		WHERE player_uuid=$1::text::uuid AND ($2='' OR id < NULLIF($2,'')::uuid) ORDER BY id DESC LIMIT $3`, player, page.Before, page.Limit)
 	return collect(rows, err, scanPunishment)
 }
 
 func scanPunishment(row pgx.CollectableRow) (*v1.Punishment, error) {
-	return readPunishment(row)
+	var issuer int16
+	p, err := readPunishment(row, &issuer)
+	p.IssuerRank = int32(issuer)
+	return p, err
 }
 
 func readPunishment(row pgx.Row, extra ...any) (*v1.Punishment, error) {
@@ -148,7 +151,7 @@ func (s *PostgresStore) Alts(ctx context.Context, player string, since time.Time
 }
 
 const reportColumns = `id::text, reporter_uuid::text, target_uuid::text, category, message, server_id, chat_context,
-	state, created_at, claimed_by, claimed_at, resolved_by, resolved_at, resolution`
+	state, created_at, claimed_by, claimed_at, resolved_by, resolved_at, resolution, notes`
 
 // reportLockClass namespaces the per-reporter advisory lock in the two-key lock space.
 const reportLockClass int32 = 1308925203
@@ -216,9 +219,12 @@ func (s postgresTx) ChangeReport(ctx context.Context, id string, state v1.Report
 	return report, err
 }
 
-func (s *PostgresStore) Reports(ctx context.Context, id string, state v1.ReportState, page Page) ([]*v1.Report, error) {
+func (s *PostgresStore) Reports(ctx context.Context, f ReportFilter, page Page) ([]*v1.Report, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+reportColumns+` FROM moderation_reports WHERE ($1='' OR id=NULLIF($1,'')::uuid)
-		AND ($2=0 OR state=$2) AND ($3='' OR id < NULLIF($3,'')::uuid) ORDER BY id DESC LIMIT $4`, id, int32(state), page.Before, page.Limit)
+		AND ($2=0 OR state=$2) AND ($3='' OR id < NULLIF($3,'')::uuid)
+		AND ($5='' OR target_uuid=NULLIF($5,'')::uuid) AND ($6='' OR server_id=$6)
+		AND (NOT $7 OR starts_with(message, $8)) ORDER BY id DESC LIMIT $4`,
+		f.ID, int32(f.State), page.Before, page.Limit, f.Target, f.Server, f.GuardOnly, guardTag)
 	return collect(rows, err, func(row pgx.CollectableRow) (*v1.Report, error) { return scanReport(row) })
 }
 
@@ -228,15 +234,15 @@ func scanReport(row pgx.Row) (*v1.Report, error) {
 	var category, state int32
 	r := new(v1.Report)
 	err := row.Scan(&r.Id, &r.ReporterUuid, &r.TargetUuid, &category, &r.Message, &r.ServerId,
-		&r.ChatContext, &state, &created, &r.ClaimedBy, &claimed, &r.ResolvedBy, &resolved, &r.Resolution)
+		&r.ChatContext, &state, &created, &r.ClaimedBy, &claimed, &r.ResolvedBy, &resolved, &r.Resolution, &r.Notes)
 	r.Category, r.State = v1.ReportCategory(category), v1.ReportState(state)
 	r.CreatedAt, r.ClaimedAt, r.ResolvedAt = timestamppb.New(created), timestamp(claimed), timestamp(resolved)
 	return r, err
 }
 
 func (s postgresTx) AppendAudit(ctx context.Context, entry Audit) error {
-	_, err := s.Exec(ctx, `INSERT INTO moderation_audit (at,principal,actor,action,target,result) VALUES ($1,$2,$3,$4,$5,$6)`,
-		entry.At, entry.Principal, entry.Actor, entry.Action, entry.Target, entry.Result)
+	_, err := s.Exec(ctx, `INSERT INTO moderation_audit (at,principal,actor,action,target,result,detail) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		entry.At, entry.Principal, entry.Actor, entry.Action, entry.Target, entry.Result, entry.Detail)
 	return err
 }
 

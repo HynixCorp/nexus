@@ -255,7 +255,7 @@ func TestIssuerRankMigration(t *testing.T) {
 		(id, player_uuid, kind, server_id, reason, evidence, issued_by, issued_at, issuer_rank)
 		VALUES ($1, $2, 6, '', 'conduct', '', 'helper', now(), $3)`, uuid.NewString(), player, int16(helperRank))
 	require.NoError(t, err)
-	_, err = provider.Down(ctx)
+	_, err = provider.DownTo(ctx, 4)
 	require.NoError(t, err)
 	var oldOperator int16
 	require.NoError(t, isolated.QueryRow(ctx, "SELECT issuer_rank FROM moderation_punishments WHERE id = $1", ids["admin:root"]).Scan(&oldOperator))

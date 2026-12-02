@@ -46,6 +46,13 @@ type Page struct {
 	Limit  int
 }
 
+// ReportFilter selects reports by optional identity, state, and evidence source.
+type ReportFilter struct {
+	ID, Target, Server string
+	State              v1.ReportState
+	GuardOnly          bool
+}
+
 // Selection identifies punishments by ID or by player, family and scope.
 type Selection struct {
 	ID, Player, Server string
@@ -54,8 +61,8 @@ type Selection struct {
 
 // Audit records the signed service principal, delegated staff identity and result.
 type Audit struct {
-	Principal, Actor, Action, Target, Result string
-	At                                       time.Time
+	Principal, Actor, Action, Target, Result, Detail string
+	At                                               time.Time
 }
 
 // Event is a binary protobuf message queued for NATS in the mutation transaction.
@@ -75,6 +82,10 @@ type Transaction interface {
 	// or ErrReportDuplicate, measured from the report's creation time.
 	InsertReport(context.Context, *v1.Report, ReportPolicy) error
 	ChangeReport(context.Context, string, v1.ReportState, string, string, bool, time.Time) (*v1.Report, error)
+	// Extend updates an active temporary punishment without changing its identity.
+	Extend(context.Context, string, time.Time, time.Time, rank, bool) (*v1.Punishment, bool, error)
+	// AddReportNote appends to a report claimed by the actor, or any unresolved report for admins.
+	AddReportNote(context.Context, string, *v1.ReportNote, bool) (*v1.Report, error)
 	AppendAudit(context.Context, Audit) error
 	Enqueue(context.Context, Event) error
 }
@@ -91,9 +102,11 @@ type Store interface {
 	ObserveIP(context.Context, string, string, time.Time) error
 	PruneIP(context.Context, time.Time) error
 	Active(context.Context, string, string, string, time.Time) ([]activePunishment, error)
+	PunishmentPlayer(context.Context, string) (string, error)
 	History(context.Context, string, Page) ([]*v1.Punishment, error)
 	Alts(context.Context, string, time.Time, int) ([]string, error)
-	Reports(context.Context, string, v1.ReportState, Page) ([]*v1.Report, error)
+	Reports(context.Context, ReportFilter, Page) ([]*v1.Report, error)
+	StaffAudit(context.Context, *v1.ListStaffAuditRequest) ([]*v1.StaffAuditEntry, error)
 	// Deliver acknowledges one queued event only after send succeeds.
 	Deliver(context.Context, func(Event) error) (bool, error)
 }

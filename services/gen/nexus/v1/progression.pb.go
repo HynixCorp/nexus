@@ -2731,6 +2731,195 @@ func (x *ProgressionEvent) GetBattlePassTier() int32 {
 	return 0
 }
 
+type ListRankedReviewsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A player filter includes matches in which this player participated.
+	PlayerUuid    string `protobuf:"bytes,1,opt,name=player_uuid,json=playerUuid,proto3" json:"player_uuid,omitempty"`
+	PageToken     string `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRankedReviewsRequest) Reset() {
+	*x = ListRankedReviewsRequest{}
+	mi := &file_nexus_v1_progression_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRankedReviewsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRankedReviewsRequest) ProtoMessage() {}
+
+func (x *ListRankedReviewsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_progression_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRankedReviewsRequest.ProtoReflect.Descriptor instead.
+func (*ListRankedReviewsRequest) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ListRankedReviewsRequest) GetPlayerUuid() string {
+	if x != nil {
+		return x.PlayerUuid
+	}
+	return ""
+}
+
+func (x *ListRankedReviewsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListRankedReviewsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Holds         []*RankedReviewHold    `protobuf:"bytes,1,rep,name=holds,proto3" json:"holds,omitempty"`
+	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRankedReviewsResponse) Reset() {
+	*x = ListRankedReviewsResponse{}
+	mi := &file_nexus_v1_progression_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRankedReviewsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRankedReviewsResponse) ProtoMessage() {}
+
+func (x *ListRankedReviewsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_progression_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRankedReviewsResponse.ProtoReflect.Descriptor instead.
+func (*ListRankedReviewsResponse) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *ListRankedReviewsResponse) GetHolds() []*RankedReviewHold {
+	if x != nil {
+		return x.Holds
+	}
+	return nil
+}
+
+func (x *ListRankedReviewsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+type RankedReviewHold struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	ServerId          string                 `protobuf:"bytes,1,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	ResultId          string                 `protobuf:"bytes,2,opt,name=result_id,json=resultId,proto3" json:"result_id,omitempty"`
+	FlaggedPlayerUuid string                 `protobuf:"bytes,3,opt,name=flagged_player_uuid,json=flaggedPlayerUuid,proto3" json:"flagged_player_uuid,omitempty"`
+	Game              string                 `protobuf:"bytes,4,opt,name=game,proto3" json:"game,omitempty"`
+	Mode              string                 `protobuf:"bytes,5,opt,name=mode,proto3" json:"mode,omitempty"`
+	PlayedAt          *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=played_at,json=playedAt,proto3" json:"played_at,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *RankedReviewHold) Reset() {
+	*x = RankedReviewHold{}
+	mi := &file_nexus_v1_progression_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RankedReviewHold) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RankedReviewHold) ProtoMessage() {}
+
+func (x *RankedReviewHold) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_progression_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RankedReviewHold.ProtoReflect.Descriptor instead.
+func (*RankedReviewHold) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *RankedReviewHold) GetServerId() string {
+	if x != nil {
+		return x.ServerId
+	}
+	return ""
+}
+
+func (x *RankedReviewHold) GetResultId() string {
+	if x != nil {
+		return x.ResultId
+	}
+	return ""
+}
+
+func (x *RankedReviewHold) GetFlaggedPlayerUuid() string {
+	if x != nil {
+		return x.FlaggedPlayerUuid
+	}
+	return ""
+}
+
+func (x *RankedReviewHold) GetGame() string {
+	if x != nil {
+		return x.Game
+	}
+	return ""
+}
+
+func (x *RankedReviewHold) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *RankedReviewHold) GetPlayedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PlayedAt
+	}
+	return nil
+}
+
 var File_nexus_v1_progression_proto protoreflect.FileDescriptor
 
 const file_nexus_v1_progression_proto_rawDesc = "" +
@@ -2926,7 +3115,22 @@ const file_nexus_v1_progression_proto_rawDesc = "" +
 	"\x05quest\x18\x06 \x01(\v2\x1a.nexus.v1.ProgressionQuestR\x05quest\x12B\n" +
 	"\vachievement\x18\a \x01(\v2 .nexus.v1.ProgressionAchievementR\vachievement\x12\x1b\n" +
 	"\tseason_id\x18\b \x01(\tR\bseasonId\x12(\n" +
-	"\x10battle_pass_tier\x18\t \x01(\x05R\x0ebattlePassTier*\xd4\x01\n" +
+	"\x10battle_pass_tier\x18\t \x01(\x05R\x0ebattlePassTier\"Z\n" +
+	"\x18ListRankedReviewsRequest\x12\x1f\n" +
+	"\vplayer_uuid\x18\x01 \x01(\tR\n" +
+	"playerUuid\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x02 \x01(\tR\tpageToken\"u\n" +
+	"\x19ListRankedReviewsResponse\x120\n" +
+	"\x05holds\x18\x01 \x03(\v2\x1a.nexus.v1.RankedReviewHoldR\x05holds\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xdd\x01\n" +
+	"\x10RankedReviewHold\x12\x1b\n" +
+	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12\x1b\n" +
+	"\tresult_id\x18\x02 \x01(\tR\bresultId\x12.\n" +
+	"\x13flagged_player_uuid\x18\x03 \x01(\tR\x11flaggedPlayerUuid\x12\x12\n" +
+	"\x04game\x18\x04 \x01(\tR\x04game\x12\x12\n" +
+	"\x04mode\x18\x05 \x01(\tR\x04mode\x127\n" +
+	"\tplayed_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bplayedAt*\xd4\x01\n" +
 	"\x11ProgressionPeriod\x12\"\n" +
 	"\x1ePROGRESSION_PERIOD_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18PROGRESSION_PERIOD_DAILY\x10\x01\x12\x1d\n" +
@@ -2948,8 +3152,7 @@ const file_nexus_v1_progression_proto_rawDesc = "" +
 	"\x1fPROGRESSION_EVENT_KIND_LEVEL_UP\x10\x01\x12*\n" +
 	"&PROGRESSION_EVENT_KIND_QUEST_COMPLETED\x10\x02\x12/\n" +
 	"+PROGRESSION_EVENT_KIND_ACHIEVEMENT_UNLOCKED\x10\x03\x123\n" +
-	"/PROGRESSION_EVENT_KIND_BATTLE_PASS_TIER_REACHED\x10\x042\xc4\n" +
-	"\n" +
+	"/PROGRESSION_EVENT_KIND_BATTLE_PASS_TIER_REACHED\x10\x042\xa2\v\n" +
 	"\x12ProgressionService\x12h\n" +
 	"\x15GetProgressionProfile\x12&.nexus.v1.GetProgressionProfileRequest\x1a'.nexus.v1.GetProgressionProfileResponse\x12h\n" +
 	"\x15SetProgressionPrivacy\x12&.nexus.v1.SetProgressionPrivacyRequest\x1a'.nexus.v1.SetProgressionPrivacyResponse\x12t\n" +
@@ -2963,7 +3166,8 @@ const file_nexus_v1_progression_proto_rawDesc = "" +
 	"\x16StartProgressionSeason\x12'.nexus.v1.StartProgressionSeasonRequest\x1a(.nexus.v1.StartProgressionSeasonResponse\x12e\n" +
 	"\x14EndProgressionSeason\x12%.nexus.v1.EndProgressionSeasonRequest\x1a&.nexus.v1.EndProgressionSeasonResponse\x12_\n" +
 	"\x12GrantProgressionXp\x12#.nexus.v1.GrantProgressionXpRequest\x1a$.nexus.v1.GrantProgressionXpResponse\x12Y\n" +
-	"\x10ResetProgression\x12!.nexus.v1.ResetProgressionRequest\x1a\".nexus.v1.ResetProgressionResponse\x12_\n" +
+	"\x10ResetProgression\x12!.nexus.v1.ResetProgressionRequest\x1a\".nexus.v1.ResetProgressionResponse\x12\\\n" +
+	"\x11ListRankedReviews\x12\".nexus.v1.ListRankedReviewsRequest\x1a#.nexus.v1.ListRankedReviewsResponse\x12_\n" +
 	"\x12ReviewRankedResult\x12#.nexus.v1.ReviewRankedResultRequest\x1a$.nexus.v1.ReviewRankedResultResponse\x12\\\n" +
 	"\x11RecordParkourTime\x12\".nexus.v1.RecordParkourTimeRequest\x1a#.nexus.v1.RecordParkourTimeResponseB\x9b\x01\n" +
 	"\fcom.nexus.v1B\x10ProgressionProtoP\x01Z8github.com/HynixCorp/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
@@ -2981,7 +3185,7 @@ func file_nexus_v1_progression_proto_rawDescGZIP() []byte {
 }
 
 var file_nexus_v1_progression_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_nexus_v1_progression_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
+var file_nexus_v1_progression_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
 var file_nexus_v1_progression_proto_goTypes = []any{
 	(ProgressionPeriod)(0),                    // 0: nexus.v1.ProgressionPeriod
 	(ProgressionMetric)(0),                    // 1: nexus.v1.ProgressionMetric
@@ -3028,18 +3232,21 @@ var file_nexus_v1_progression_proto_goTypes = []any{
 	(*ReviewRankedResultRequest)(nil),         // 42: nexus.v1.ReviewRankedResultRequest
 	(*ReviewRankedResultResponse)(nil),        // 43: nexus.v1.ReviewRankedResultResponse
 	(*ProgressionEvent)(nil),                  // 44: nexus.v1.ProgressionEvent
-	nil,                                       // 45: nexus.v1.ProgressionGameStats.LifetimeEntry
-	nil,                                       // 46: nexus.v1.ProgressionGameStats.SeasonEntry
-	(*timestamppb.Timestamp)(nil),             // 47: google.protobuf.Timestamp
-	(*PlayerRef)(nil),                         // 48: nexus.v1.PlayerRef
+	(*ListRankedReviewsRequest)(nil),          // 45: nexus.v1.ListRankedReviewsRequest
+	(*ListRankedReviewsResponse)(nil),         // 46: nexus.v1.ListRankedReviewsResponse
+	(*RankedReviewHold)(nil),                  // 47: nexus.v1.RankedReviewHold
+	nil,                                       // 48: nexus.v1.ProgressionGameStats.LifetimeEntry
+	nil,                                       // 49: nexus.v1.ProgressionGameStats.SeasonEntry
+	(*timestamppb.Timestamp)(nil),             // 50: google.protobuf.Timestamp
+	(*PlayerRef)(nil),                         // 51: nexus.v1.PlayerRef
 }
 var file_nexus_v1_progression_proto_depIdxs = []int32{
-	47, // 0: nexus.v1.ProgressionSeason.starts_at:type_name -> google.protobuf.Timestamp
-	47, // 1: nexus.v1.ProgressionSeason.ends_at:type_name -> google.protobuf.Timestamp
-	45, // 2: nexus.v1.ProgressionGameStats.lifetime:type_name -> nexus.v1.ProgressionGameStats.LifetimeEntry
-	46, // 3: nexus.v1.ProgressionGameStats.season:type_name -> nexus.v1.ProgressionGameStats.SeasonEntry
+	50, // 0: nexus.v1.ProgressionSeason.starts_at:type_name -> google.protobuf.Timestamp
+	50, // 1: nexus.v1.ProgressionSeason.ends_at:type_name -> google.protobuf.Timestamp
+	48, // 2: nexus.v1.ProgressionGameStats.lifetime:type_name -> nexus.v1.ProgressionGameStats.LifetimeEntry
+	49, // 3: nexus.v1.ProgressionGameStats.season:type_name -> nexus.v1.ProgressionGameStats.SeasonEntry
 	8,  // 4: nexus.v1.ProgressionGameStats.mode_winstreaks:type_name -> nexus.v1.ProgressionModeWinstreak
-	48, // 5: nexus.v1.ProgressionProfile.player:type_name -> nexus.v1.PlayerRef
+	51, // 5: nexus.v1.ProgressionProfile.player:type_name -> nexus.v1.PlayerRef
 	5,  // 6: nexus.v1.ProgressionProfile.level:type_name -> nexus.v1.ProgressionLevel
 	7,  // 7: nexus.v1.ProgressionProfile.games:type_name -> nexus.v1.ProgressionGameStats
 	9,  // 8: nexus.v1.ProgressionProfile.achievements:type_name -> nexus.v1.ProgressionAchievement
@@ -3047,13 +3254,13 @@ var file_nexus_v1_progression_proto_depIdxs = []int32{
 	11, // 10: nexus.v1.GetProgressionProfileResponse.profile:type_name -> nexus.v1.ProgressionProfile
 	0,  // 11: nexus.v1.GetProgressionLeaderboardRequest.period:type_name -> nexus.v1.ProgressionPeriod
 	1,  // 12: nexus.v1.GetProgressionLeaderboardRequest.metric:type_name -> nexus.v1.ProgressionMetric
-	48, // 13: nexus.v1.ProgressionLeaderboardEntry.player:type_name -> nexus.v1.PlayerRef
+	51, // 13: nexus.v1.ProgressionLeaderboardEntry.player:type_name -> nexus.v1.PlayerRef
 	17, // 14: nexus.v1.GetProgressionLeaderboardResponse.entries:type_name -> nexus.v1.ProgressionLeaderboardEntry
 	17, // 15: nexus.v1.GetProgressionLeaderboardResponse.my_rank:type_name -> nexus.v1.ProgressionLeaderboardEntry
-	48, // 16: nexus.v1.RecordParkourTimeRequest.player:type_name -> nexus.v1.PlayerRef
-	47, // 17: nexus.v1.RecordParkourTimeRequest.finished_at:type_name -> google.protobuf.Timestamp
+	51, // 16: nexus.v1.RecordParkourTimeRequest.player:type_name -> nexus.v1.PlayerRef
+	50, // 17: nexus.v1.RecordParkourTimeRequest.finished_at:type_name -> google.protobuf.Timestamp
 	0,  // 18: nexus.v1.ProgressionQuest.period:type_name -> nexus.v1.ProgressionPeriod
-	47, // 19: nexus.v1.ProgressionQuest.expires_at:type_name -> google.protobuf.Timestamp
+	50, // 19: nexus.v1.ProgressionQuest.expires_at:type_name -> google.protobuf.Timestamp
 	4,  // 20: nexus.v1.ProgressionQuest.reward:type_name -> nexus.v1.ProgressionReward
 	21, // 21: nexus.v1.GetQuestsResponse.quests:type_name -> nexus.v1.ProgressionQuest
 	21, // 22: nexus.v1.RerollQuestResponse.quest:type_name -> nexus.v1.ProgressionQuest
@@ -3070,43 +3277,47 @@ var file_nexus_v1_progression_proto_depIdxs = []int32{
 	6,  // 33: nexus.v1.EndProgressionSeasonResponse.season:type_name -> nexus.v1.ProgressionSeason
 	5,  // 34: nexus.v1.GrantProgressionXpResponse.level:type_name -> nexus.v1.ProgressionLevel
 	3,  // 35: nexus.v1.ProgressionEvent.kind:type_name -> nexus.v1.ProgressionEventKind
-	47, // 36: nexus.v1.ProgressionEvent.at:type_name -> google.protobuf.Timestamp
+	50, // 36: nexus.v1.ProgressionEvent.at:type_name -> google.protobuf.Timestamp
 	5,  // 37: nexus.v1.ProgressionEvent.level:type_name -> nexus.v1.ProgressionLevel
 	21, // 38: nexus.v1.ProgressionEvent.quest:type_name -> nexus.v1.ProgressionQuest
 	9,  // 39: nexus.v1.ProgressionEvent.achievement:type_name -> nexus.v1.ProgressionAchievement
-	12, // 40: nexus.v1.ProgressionService.GetProgressionProfile:input_type -> nexus.v1.GetProgressionProfileRequest
-	14, // 41: nexus.v1.ProgressionService.SetProgressionPrivacy:input_type -> nexus.v1.SetProgressionPrivacyRequest
-	16, // 42: nexus.v1.ProgressionService.GetProgressionLeaderboard:input_type -> nexus.v1.GetProgressionLeaderboardRequest
-	22, // 43: nexus.v1.ProgressionService.GetQuests:input_type -> nexus.v1.GetQuestsRequest
-	24, // 44: nexus.v1.ProgressionService.RerollQuest:input_type -> nexus.v1.RerollQuestRequest
-	26, // 45: nexus.v1.ProgressionService.ClaimQuest:input_type -> nexus.v1.ClaimQuestRequest
-	30, // 46: nexus.v1.ProgressionService.GetBattlePass:input_type -> nexus.v1.GetBattlePassRequest
-	32, // 47: nexus.v1.ProgressionService.ClaimBattlePassReward:input_type -> nexus.v1.ClaimBattlePassRewardRequest
-	34, // 48: nexus.v1.ProgressionService.StartProgressionSeason:input_type -> nexus.v1.StartProgressionSeasonRequest
-	36, // 49: nexus.v1.ProgressionService.EndProgressionSeason:input_type -> nexus.v1.EndProgressionSeasonRequest
-	38, // 50: nexus.v1.ProgressionService.GrantProgressionXp:input_type -> nexus.v1.GrantProgressionXpRequest
-	40, // 51: nexus.v1.ProgressionService.ResetProgression:input_type -> nexus.v1.ResetProgressionRequest
-	42, // 52: nexus.v1.ProgressionService.ReviewRankedResult:input_type -> nexus.v1.ReviewRankedResultRequest
-	19, // 53: nexus.v1.ProgressionService.RecordParkourTime:input_type -> nexus.v1.RecordParkourTimeRequest
-	13, // 54: nexus.v1.ProgressionService.GetProgressionProfile:output_type -> nexus.v1.GetProgressionProfileResponse
-	15, // 55: nexus.v1.ProgressionService.SetProgressionPrivacy:output_type -> nexus.v1.SetProgressionPrivacyResponse
-	18, // 56: nexus.v1.ProgressionService.GetProgressionLeaderboard:output_type -> nexus.v1.GetProgressionLeaderboardResponse
-	23, // 57: nexus.v1.ProgressionService.GetQuests:output_type -> nexus.v1.GetQuestsResponse
-	25, // 58: nexus.v1.ProgressionService.RerollQuest:output_type -> nexus.v1.RerollQuestResponse
-	27, // 59: nexus.v1.ProgressionService.ClaimQuest:output_type -> nexus.v1.ClaimQuestResponse
-	31, // 60: nexus.v1.ProgressionService.GetBattlePass:output_type -> nexus.v1.GetBattlePassResponse
-	33, // 61: nexus.v1.ProgressionService.ClaimBattlePassReward:output_type -> nexus.v1.ClaimBattlePassRewardResponse
-	35, // 62: nexus.v1.ProgressionService.StartProgressionSeason:output_type -> nexus.v1.StartProgressionSeasonResponse
-	37, // 63: nexus.v1.ProgressionService.EndProgressionSeason:output_type -> nexus.v1.EndProgressionSeasonResponse
-	39, // 64: nexus.v1.ProgressionService.GrantProgressionXp:output_type -> nexus.v1.GrantProgressionXpResponse
-	41, // 65: nexus.v1.ProgressionService.ResetProgression:output_type -> nexus.v1.ResetProgressionResponse
-	43, // 66: nexus.v1.ProgressionService.ReviewRankedResult:output_type -> nexus.v1.ReviewRankedResultResponse
-	20, // 67: nexus.v1.ProgressionService.RecordParkourTime:output_type -> nexus.v1.RecordParkourTimeResponse
-	54, // [54:68] is the sub-list for method output_type
-	40, // [40:54] is the sub-list for method input_type
-	40, // [40:40] is the sub-list for extension type_name
-	40, // [40:40] is the sub-list for extension extendee
-	0,  // [0:40] is the sub-list for field type_name
+	47, // 40: nexus.v1.ListRankedReviewsResponse.holds:type_name -> nexus.v1.RankedReviewHold
+	50, // 41: nexus.v1.RankedReviewHold.played_at:type_name -> google.protobuf.Timestamp
+	12, // 42: nexus.v1.ProgressionService.GetProgressionProfile:input_type -> nexus.v1.GetProgressionProfileRequest
+	14, // 43: nexus.v1.ProgressionService.SetProgressionPrivacy:input_type -> nexus.v1.SetProgressionPrivacyRequest
+	16, // 44: nexus.v1.ProgressionService.GetProgressionLeaderboard:input_type -> nexus.v1.GetProgressionLeaderboardRequest
+	22, // 45: nexus.v1.ProgressionService.GetQuests:input_type -> nexus.v1.GetQuestsRequest
+	24, // 46: nexus.v1.ProgressionService.RerollQuest:input_type -> nexus.v1.RerollQuestRequest
+	26, // 47: nexus.v1.ProgressionService.ClaimQuest:input_type -> nexus.v1.ClaimQuestRequest
+	30, // 48: nexus.v1.ProgressionService.GetBattlePass:input_type -> nexus.v1.GetBattlePassRequest
+	32, // 49: nexus.v1.ProgressionService.ClaimBattlePassReward:input_type -> nexus.v1.ClaimBattlePassRewardRequest
+	34, // 50: nexus.v1.ProgressionService.StartProgressionSeason:input_type -> nexus.v1.StartProgressionSeasonRequest
+	36, // 51: nexus.v1.ProgressionService.EndProgressionSeason:input_type -> nexus.v1.EndProgressionSeasonRequest
+	38, // 52: nexus.v1.ProgressionService.GrantProgressionXp:input_type -> nexus.v1.GrantProgressionXpRequest
+	40, // 53: nexus.v1.ProgressionService.ResetProgression:input_type -> nexus.v1.ResetProgressionRequest
+	45, // 54: nexus.v1.ProgressionService.ListRankedReviews:input_type -> nexus.v1.ListRankedReviewsRequest
+	42, // 55: nexus.v1.ProgressionService.ReviewRankedResult:input_type -> nexus.v1.ReviewRankedResultRequest
+	19, // 56: nexus.v1.ProgressionService.RecordParkourTime:input_type -> nexus.v1.RecordParkourTimeRequest
+	13, // 57: nexus.v1.ProgressionService.GetProgressionProfile:output_type -> nexus.v1.GetProgressionProfileResponse
+	15, // 58: nexus.v1.ProgressionService.SetProgressionPrivacy:output_type -> nexus.v1.SetProgressionPrivacyResponse
+	18, // 59: nexus.v1.ProgressionService.GetProgressionLeaderboard:output_type -> nexus.v1.GetProgressionLeaderboardResponse
+	23, // 60: nexus.v1.ProgressionService.GetQuests:output_type -> nexus.v1.GetQuestsResponse
+	25, // 61: nexus.v1.ProgressionService.RerollQuest:output_type -> nexus.v1.RerollQuestResponse
+	27, // 62: nexus.v1.ProgressionService.ClaimQuest:output_type -> nexus.v1.ClaimQuestResponse
+	31, // 63: nexus.v1.ProgressionService.GetBattlePass:output_type -> nexus.v1.GetBattlePassResponse
+	33, // 64: nexus.v1.ProgressionService.ClaimBattlePassReward:output_type -> nexus.v1.ClaimBattlePassRewardResponse
+	35, // 65: nexus.v1.ProgressionService.StartProgressionSeason:output_type -> nexus.v1.StartProgressionSeasonResponse
+	37, // 66: nexus.v1.ProgressionService.EndProgressionSeason:output_type -> nexus.v1.EndProgressionSeasonResponse
+	39, // 67: nexus.v1.ProgressionService.GrantProgressionXp:output_type -> nexus.v1.GrantProgressionXpResponse
+	41, // 68: nexus.v1.ProgressionService.ResetProgression:output_type -> nexus.v1.ResetProgressionResponse
+	46, // 69: nexus.v1.ProgressionService.ListRankedReviews:output_type -> nexus.v1.ListRankedReviewsResponse
+	43, // 70: nexus.v1.ProgressionService.ReviewRankedResult:output_type -> nexus.v1.ReviewRankedResultResponse
+	20, // 71: nexus.v1.ProgressionService.RecordParkourTime:output_type -> nexus.v1.RecordParkourTimeResponse
+	57, // [57:72] is the sub-list for method output_type
+	42, // [42:57] is the sub-list for method input_type
+	42, // [42:42] is the sub-list for extension type_name
+	42, // [42:42] is the sub-list for extension extendee
+	0,  // [0:42] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_progression_proto_init() }
@@ -3121,7 +3332,7 @@ func file_nexus_v1_progression_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexus_v1_progression_proto_rawDesc), len(file_nexus_v1_progression_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   43,
+			NumMessages:   46,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
