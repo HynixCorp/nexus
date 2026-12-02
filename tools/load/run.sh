@@ -23,11 +23,10 @@ if [[ -z ${LOAD_DATABASE_URL:-} ]]; then
     pg=$(pg_config --bindir)
   fi
   if [[ ! -x "$pg/initdb" ]]; then
-    shopt -s nullglob
     archives=("$HOME"/.embedded-postgres-go/embedded-postgres-binaries-"$(uname -s | tr '[:upper:]' '[:lower:]')"-*.txz)
     archive=${LOAD_POSTGRES_ARCHIVE:-}
     if [[ -z $archive && ${#archives[@]} == 1 ]]; then archive=${archives[0]}; fi
-    if [[ -z $archive ]]; then
+    if [[ ! -f $archive ]]; then
       echo "Set LOAD_DATABASE_URL, LOAD_POSTGRES_BIN, or LOAD_POSTGRES_ARCHIVE." >&2
       exit 1
     fi
