@@ -519,6 +519,13 @@ def run(name, count, reports, built_plugins, fixture):
                                  "execute at NexusBot01 run tp NexusBot01 -1.5 ~ 0.5\n")
                 proc.stdin.flush()
                 staged = True
+            if name == "spectators" and "spectators-combat" not in handled:
+                if "E2E fixture spectators-combat\n" in client_log.read_text():
+                    # Scatter has finished. Keep the spectator test's melee inside UHC's flat clearing.
+                    proc.stdin.write("minecraft:execute at NexusBot01 run minecraft:spreadplayers "
+                                     "0 0 2 6 false @a[gamemode=survival]\n")
+                    proc.stdin.flush()
+                    handled.add("spectators-combat")
             if game == "bedwars":
                 bedwars_fixture.stage_reports(client_log.read_text(), proc.stdin, handled)
             if name in classic_modes.MODES:
