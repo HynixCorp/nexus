@@ -141,7 +141,29 @@ pnpm generate
 VITE_NEXUS_PLAY_DOMAIN=play.example.test VITE_NEXUS_SITE_URL=https://nexus.example pnpm build
 ```
 
-Serve `web/dist` from an nginx or Caddy container with an ingress on the dashboard hostname. Proxy Connect and webhook paths to the control-plane Service on port 8080. Serve the emitted public page HTML before falling back to `spa.html`. The build generates `robots.txt` and, when a public origin is configured, `sitemap.xml`. The static sitemap includes public route categories and game boards. Product, player, and guild details load through Connect and update their metadata when public data is available. For nginx, replace the upstream host with the Helm Service DNS name:
+### Public HTML and search indexing
+
+Publish the entire `web/dist` directory. The production build renders the guest React tree for each URL. The browser hydrates those same controls and then loads the session and live data through Connect. No control-plane access is needed during the build.
+
+| Routes under each of `/en`, `/es`, `/pt-BR`, `/fr`, and `/de` | Content in the HTML response |
+| --- | --- |
+| Home, `/games`, `/games/:game`, `/plans` | Landing content, hosting plans and a page for each game in the web catalogue. The home activity counters update in the browser. |
+| `/store`, ranks, gems, cosmetics, bundles, seasonal, `/store/battle-pass`, `/store/product/:id` | The configured public product catalogue, prices, fixed contents and pass introduction. Reward tiers, player progress and purchase eligibility load live. |
+| `/browse`, `/leaderboards`, `/leaderboards/:game`, `/tournaments`, `/events`, `/guilds`, `/players` | Localized headings, navigation and applicable filters. Server lists, scores, events, guild standings and tournament entries load live. |
+| `/players/:uuid`, `/guilds/:id`, `/tournaments/:id`, uncatalogued product IDs | A shared, localized detail shell per route family. It contains no identity or standings and starts with `noindex`. The profile, guild and product views update metadata when public data arrives. |
+| `/terms`, `/refunds`, `/privacy` | The reviewed policy in English, with localized navigation, metadata and a language notice. Each wrapper points to the English canonical and advertises the English policy alternate. |
+
+Set `VITE_NEXUS_SITE_URL` to the deployment origin for absolute canonical, alternate and share URLs. The build writes `sitemap.xml` as an index of five files in `sitemaps/` and announces it in `robots.txt`. Sitemaps include the canonical public pages and products available at build time. Private routes and individual live profiles are excluded. Local builds without an origin omit the sitemaps and absolute discovery links. Unprefixed routes retain an English HTML entry point for existing links. A locale prefix selects the language on first paint and on subsequent navigation. Older `?lang=` links are normalized in the browser.
+
+By default, product pages use `services/internal/economy/default.yaml`. For a customized deployment, set `NEXUS_WEB_ECONOMY_CONFIG` to the same economy YAML used by the control plane (relative paths resolve from `web/`). Rebuild when products, prices, or availability windows change. Only the public `products` array enters the web build. Product names and catalogue descriptions retain their configured wording. Monetary offers use the configured ISO currency and its minor-unit precision. Coins and gems remain in-game prices. Checkout requires the live catalogue.
+
+The home and store heroes preload the bundled WebP and reserve space in CSS. System fonts render immediately. Tiny blocking stylesheets are inlined, and larger stylesheets use cacheable hashed URLs.
+
+On December 2, 2026, headless Chrome 158 measured the production Spanish home page at 1280 × 800 over loopback. Across three loads with the HTTP cache cleared, median first contentful paint and largest contentful paint were both 628 ms (range 104–816 ms). Median cumulative layout shift was 0 (maximum 0.000015). The sample used local empty Connect responses, no CPU or network throttling and a 2.5-second observation window. Field performance and interaction latency require production measurements.
+
+### Host routing
+
+Proxy Connect and webhook requests to the control plane. Serve a generated page before the matching detail shell, then use `spa.html` for remaining app routes. The Vite preview server uses this lookup order locally. For nginx, replace the upstream host with the Helm Service DNS name:
 
 ```nginx
 server {
@@ -173,16 +195,21 @@ server {
     try_files $uri =404;
   }
 
+  location ~ ^(?<family>/(?:en/|es/|pt-BR/|fr/|de/)?(?:players|guilds|tournaments|store/product))/[^/]+/?$ {
+    add_header Cache-Control "no-cache";
+    try_files $uri/index.html $family/detail.html =404;
+  }
+
   location / {
     add_header Cache-Control "no-cache";
-    try_files $uri $uri/index.html /spa.html;
+    try_files $uri/index.html $uri /spa.html;
   }
 }
 ```
 
 The footer's **Source code** link follows `GET /source` to the `global.sourceUrl` configured by Helm. If the dashboard is served without the control-plane redirect, build with `VITE_NEXUS_SOURCE_URL` set to the corresponding repository or revision URL.
 
-Keep the Origin and Cookie headers, body and Connect response headers intact. Avoid recording callback query strings in ingress access logs. Rate-limit sign-in and checkout requests at the ingress by client IP to supplement the auth challenge limits. The same static routes can be mounted on the control plane with a file server and an `index.html` fallback if the Helm deployment serves both from a single container.
+Keep the Origin and Cookie headers, body and Connect response headers intact. Avoid recording callback query strings in ingress access logs. Rate-limit sign-in and checkout requests at the ingress by client IP to supplement the auth challenge limits. The same static routes can be mounted on the control plane with a file server and the same detail-shell and `spa.html` fallbacks if the Helm deployment serves both from a single container.
 
 ### Trusted proxies
 
