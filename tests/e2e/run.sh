@@ -172,7 +172,11 @@ pause_fleet() {
 }
 
 fleet_drained() {
-  fleet_members "$1" | jq -e '.items | length == 0' >/dev/null &&
+  # The operator retains terminated fleet records for a minute. Only their pods
+  # consume the memory budget, and each retained record must confirm retirement.
+  fleet_members "$1" | jq -e 'all(.items[]; .metadata.generation as $generation |
+    .status.phase == "Terminated" and any(.status.conditions[]?;
+      .type == "RetirementConfirmed" and .status == "True" and .observedGeneration == $generation))' >/dev/null &&
     [[ -z "$(k get pods -l "nexus.jcedeno.us/fleet=$1" -o name)" ]]
 }
 

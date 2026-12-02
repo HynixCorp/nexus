@@ -192,7 +192,7 @@ upgrade() {
     fi
     printf 'Existing bot stayed connected through the rollout\n'
   else
-    jq -e 'any(.steps[]; .status == "FAIL" and .step == "pause 60" and (.evidence | contains("disconnected:")))' \
+    jq -e 'any(.tests[]?; .status == "FAIL" and .action == "pause 60" and (.evidence | contains("disconnected:")))' \
       "$report" >/dev/null || { cat "$log"; return 1; }
     printf 'OBSERVED K Velocity disconnected the existing bot during the rollout\n'
     sed -n '/^FAIL /p' "$log"
