@@ -50,9 +50,11 @@ SETTINGS.update({
                                          "disconnect-dq-seconds": 90}),
     "spectators": dict(SETTINGS["uhc"]),
     "survival": {}, "survival-moderation": {}, "survival-managed": {}, "equipment": {}, "moderation": {},
+    "tntrun": {"arena.radius": 5, "modes.tntrun.layers": 2, "run.vanish-ticks": 6, "seed": "17"},
+    "tnttag": {"arena.radius": 5, "tag.round-ticks": 200, "tag.pass-lock-ticks": 40, "seed": "17"},
 })
 # Scenarios whose assertions need more than the default two clients.
-MIN_BOTS = {"spectators": 3, "survival-moderation": 3, "moderation": 3}
+MIN_BOTS = {"spectators": 3, "survival-moderation": 3, "moderation": 3, "tntrun": 3}
 # Scenarios played through Velocity with NexusProxy and a JetStream broker.
 PROXIED = ("proxy", "moderation")
 # Scenarios backed by the control plane's development mode (and therefore a JetStream broker).
@@ -315,7 +317,7 @@ def verify_plugin_lifecycle(paper_log):
 
 def run(name, count, reports, built_plugins, fixture):
     game = {"proxy": "lobby", "equipment": "survival", "survival-moderation": "survival", "survival-managed": "survival",
-            "spectators": "uhc", "uhc-host": "uhc"}.get(name, name)
+            "spectators": "uhc", "uhc-host": "uhc", "tntrun": "tntgames", "tnttag": "tntgames"}.get(name, name)
     proxied, moderated, controlled = name in PROXIED, name == "moderation", name in CONTROLLED
     managed = name == "survival-managed"
     # Moderation runs NexusCore alone: its /report, mute enforcement and events are the subject.
@@ -362,6 +364,8 @@ def run(name, count, reports, built_plugins, fixture):
             overrides["hungergames.pedestals"] = str(count)
         if game == "skywars":
             overrides.update({"skywars.spawn-islands.solo": str(count), "skywars.min-players.solo": str(count)})
+        if game == "tntgames":
+            overrides.update({"game.mode": name, "game.min-players": str(count), "game.countdown-seconds": "3"})
         fixture["settings"] = overrides
         env.update(NEXUS_GAME_TYPE=game, NEXUS_SETTINGS=json.dumps(overrides))
         if game == "survival" or name == "uhc-host":

@@ -428,6 +428,10 @@ serverFleets:
     spec: {templateRef: tntgames, maxReplicas: 3, buffer: 1, settings: {game.mode: bowspleef, teams.size: "1"}}
   tntgames-spleef:
     spec: {templateRef: tntgames, maxReplicas: 3, buffer: 1, settings: {game.mode: spleef, teams.size: "1"}}
+  tntgames-splegg:
+    spec: {templateRef: tntgames, maxReplicas: 3, buffer: 1, settings: {game.mode: splegg, teams.size: "1"}}
+  tntgames-pvprun:
+    spec: {templateRef: tntgames, maxReplicas: 3, buffer: 1, settings: {game.mode: pvprun, teams.size: "1"}}
   arcade-mixed:
     spec: {templateRef: arcade, maxReplicas: 3, buffer: 1, settings: {game.mode: mixed, teams.size: "1"}}
 

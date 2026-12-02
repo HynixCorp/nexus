@@ -37,4 +37,6 @@ serverFleets:
   tntgames-tnttag: {enabled: false}
   tntgames-bowspleef: {enabled: false}
   tntgames-spleef: {enabled: false}
+  tntgames-splegg: {enabled: false}
+  tntgames-pvprun: {enabled: false}
   arcade-mixed: {enabled: false}
