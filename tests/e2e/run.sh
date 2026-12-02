@@ -280,6 +280,7 @@ hibernate() {
   size=$(jq -er '.size' "$artifacts/latest.json") || return
   jq -e --slurpfile manifest "$artifacts/latest.json" '.spec.lifecycle.desiredState == "Hibernated"
     and (.status.lastSnapshot | .key == $manifest[0].key and .sha256 == $manifest[0].sha256
+      and .sizeBytes == $manifest[0].size
       and .retirement_id == $manifest[0].retirement_id and .pod_uid == $manifest[0].pod_uid)' \
     "$artifacts/hibernated.json" >/dev/null || return
   # The control plane stops charging quota only once the operator confirms retirement for this generation.

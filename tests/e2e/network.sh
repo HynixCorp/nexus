@@ -151,7 +151,7 @@ upgrade() {
     docker image tag "$image:$tag" "$image:$tag-upgrade" || return
     images+=("$image:$tag-upgrade")
   done
-  k3d image import --cluster "$cluster" "${images[@]}" || return
+  k3d image import --mode direct --cluster "$cluster" "${images[@]}" || return
   check_disk || return
   old_proxy=$(k get deploy nexus-proxy -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}') || return
   old_cp=$(k get deploy nexus-controlplane -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}') || return

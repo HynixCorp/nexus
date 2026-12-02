@@ -98,7 +98,8 @@ k3d kubeconfig get "$cluster" >"$KUBECONFIG.tmp"
 mv "$KUBECONFIG.tmp" "$KUBECONFIG"
 kubectl wait --for=condition=Ready node --all --timeout=120s
 check_disk
-k3d image import --cluster "$cluster" "${images[@]}"
+k3d image import --mode direct --cluster "$cluster" "${images[@]}"
+check_disk
 k create namespace "$namespace" --dry-run=client -o yaml | k apply -f -
 k apply --server-side -f deploy/helm/nexus/crds
 k wait --for=condition=Established crd "${crds[@]}" --timeout=60s
