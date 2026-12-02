@@ -71,3 +71,7 @@ nexusctl progression reset -key support-43 -reason 'Requested progression reset'
 A player reset removes their progression counters, assignments, ratings and score rows. Player identity, visibility, audit records, and reward receipts survive a reset. Retained receipts prevent a reset from paying previously issued economy rewards again. An old match delivered after the reset is ignored for the reset player.
 
 Plugins can use the asynchronous [ProgressionClient](../platform/client/src/main/java/us/jcedeno/nexus/client/progression/ProgressionClient.java). Marshal Bukkit changes from completions onto the server thread.
+
+### Ranked integrity holds
+
+An official ranked result can identify a participant in `MatchResult.review_participant_uuid`. Match admission checks roster membership before signing the result. Progression stores the hold alongside its ordinary match receipt and defers the whole roster's rating and placement changes. Staff with an admin credential can clear the hold or confirm exclusion using the server and result IDs from NexusGuard. Review applies once, records the operator and reason, respects participant resets and retains the original UTC day's pairing cap. A cleared result uses ratings at processing time, with the original match season and timestamp. See [Guard operations](guard.md).

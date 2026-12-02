@@ -15,6 +15,8 @@ import (
 
 func progressionCommand(name string, opts *options, stderr io.Writer) (command, prepareOperation) {
 	switch name {
+	case "progression review-ranked":
+		return newCommand(name, " SERVER_ID RESULT_ID clear|confirm", opts, stderr), reviewRanked
 	case "progression season start":
 		return newCommand(name, " SEASON_ID", opts, stderr), startProgressionSeason
 	case "progression season end":
@@ -24,6 +26,22 @@ func progressionCommand(name string, opts *options, stderr io.Writer) (command, 
 	default:
 		return command{}, nil
 	}
+}
+
+func reviewRanked(c command, args []string) (operation, error) {
+	reason := c.flags.String("reason", "", "reason for the review decision")
+	if err := parse(c, args, 3); err != nil {
+		return nil, err
+	}
+	a := c.flags.Args()
+	if *reason == "" || (a[2] != "clear" && a[2] != "confirm") {
+		return nil, errors.New("supply -reason and clear or confirm")
+	}
+	return func(ctx context.Context, api api) (proto.Message, error) {
+		return response(api.progression.ReviewRankedResult(ctx, connect.NewRequest(&v1.ReviewRankedResultRequest{
+			ServerId: a[0], ResultId: a[1], Decision: a[2], Reason: *reason,
+		})))
+	}, nil
 }
 
 func startProgressionSeason(c command, args []string) (operation, error) {
@@ -112,6 +130,8 @@ func progressionRows(message proto.Message, row func(...string)) bool {
 		row("LEVEL", "TOTAL XP", "LEVEL XP", "NEXT LEVEL XP")
 		row(number(v.Level.GetLevel()), strconv.FormatInt(v.Level.GetTotalXp(), 10),
 			strconv.FormatInt(v.Level.GetLevelXp(), 10), strconv.FormatInt(v.Level.GetNextLevelXp(), 10))
+	case *v1.ReviewRankedResultResponse:
+		row("Ranked result review", v.Decision)
 	case *v1.ResetProgressionResponse:
 		row("Progression reset")
 	default:

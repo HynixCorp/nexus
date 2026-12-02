@@ -161,6 +161,9 @@ func matchRoster(result *v1.MatchResult) (map[string]bool, error) {
 		}
 		players[id] = true
 	}
+	if flagged := result.ReviewParticipantUuid; flagged != "" && (!players[flagged] || !strings.Contains(result.Mode, "ranked")) {
+		return nil, invalid
+	}
 	for _, ref := range result.Winners {
 		id, err := playerID(ref.GetUuid())
 		if err != nil || !players[id] {

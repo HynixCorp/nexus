@@ -63,6 +63,8 @@ message MatchResult {
   string result_id = 7;
   // Completion time frozen with the result and reused on every retry.
   google.protobuf.Timestamp finished_at = 8;
+  // Ranked result requiring staff review. Names one participant, empty for ordinary results.
+  string review_participant_uuid = 9;
 }
 message StatDeltas { map<string, int64> deltas = 1; }
 

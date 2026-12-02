@@ -28,7 +28,7 @@ Commands:
   growth analytics|announce|delete-player-data
   economy grant|revoke|adjust|payouts
   progression season start|end
-  progression grant-xp|reset
+  progression grant-xp|reset|review-ranked
   tokens mint|keygen
 
 Use <command> -h for command options. Put options before positional arguments.

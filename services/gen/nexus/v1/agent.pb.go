@@ -438,9 +438,11 @@ type MatchResult struct {
 	// Stable identifier for one match on this server. Reuse it on every retry.
 	ResultId string `protobuf:"bytes,7,opt,name=result_id,json=resultId,proto3" json:"result_id,omitempty"`
 	// Completion time frozen with the result and reused on every retry.
-	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	// Ranked result requiring staff review. Names one participant, empty for ordinary results.
+	ReviewParticipantUuid string `protobuf:"bytes,9,opt,name=review_participant_uuid,json=reviewParticipantUuid,proto3" json:"review_participant_uuid,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *MatchResult) Reset() {
@@ -527,6 +529,13 @@ func (x *MatchResult) GetFinishedAt() *timestamppb.Timestamp {
 		return x.FinishedAt
 	}
 	return nil
+}
+
+func (x *MatchResult) GetReviewParticipantUuid() string {
+	if x != nil {
+		return x.ReviewParticipantUuid
+	}
+	return ""
 }
 
 type StatDeltas struct {
@@ -975,7 +984,7 @@ const file_nexus_v1_agent_proto_rawDesc = "" +
 	"\x10HeartbeatRequest\x129\n" +
 	"\theartbeat\x18\x01 \x01(\v2\x1b.nexus.v1.InstanceHeartbeatR\theartbeat\"<\n" +
 	"\x11HeartbeatResponse\x12'\n" +
-	"\x0fdrain_requested\x18\x01 \x01(\bR\x0edrainRequested\"\xb3\x03\n" +
+	"\x0fdrain_requested\x18\x01 \x01(\bR\x0edrainRequested\"\xeb\x03\n" +
 	"\vMatchResult\x12\x1b\n" +
 	"\tgame_type\x18\x01 \x01(\tR\bgameType\x12\x12\n" +
 	"\x04mode\x18\x02 \x01(\tR\x04mode\x12-\n" +
@@ -985,7 +994,8 @@ const file_nexus_v1_agent_proto_rawDesc = "" +
 	"\x05stats\x18\x06 \x03(\v2 .nexus.v1.MatchResult.StatsEntryR\x05stats\x12\x1b\n" +
 	"\tresult_id\x18\a \x01(\tR\bresultId\x12;\n" +
 	"\vfinished_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"finishedAt\x1aN\n" +
+	"finishedAt\x126\n" +
+	"\x17review_participant_uuid\x18\t \x01(\tR\x15reviewParticipantUuid\x1aN\n" +
 	"\n" +
 	"StatsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12*\n" +

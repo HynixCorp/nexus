@@ -11,6 +11,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
+import us.jcedeno.nexus.core.status.RankedResultReview;
 import us.jcedeno.nexus.core.status.ServerStatus;
 import us.jcedeno.nexus.proto.v1.MatchResult;
 
@@ -46,6 +47,14 @@ public final class MatchResultOutbox {
         pending = result.hasFinishedAt() ? result : result.toBuilder()
             .setFinishedAt(Timestamp.newBuilder().setSeconds(finished.getEpochSecond()).setNanos(finished.getNano()))
             .build();
+        if (pending.getMode().contains("ranked") && pending.getReviewParticipantUuid().isEmpty()) {
+            var review = Bukkit.getServicesManager().load(RankedResultReview.class);
+            if (review != null) {
+                var end = pending.getFinishedAt();
+                review.flaggedParticipant(pending, Instant.ofEpochSecond(end.getSeconds(), end.getNanos()))
+                    .ifPresent(id -> pending = pending.toBuilder().setReviewParticipantUuid(id).build());
+            }
+        }
         attempt();
     }
 

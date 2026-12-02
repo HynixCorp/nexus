@@ -24,6 +24,7 @@ service ProgressionService {
   rpc EndProgressionSeason(EndProgressionSeasonRequest) returns (EndProgressionSeasonResponse);
   rpc GrantProgressionXp(GrantProgressionXpRequest) returns (GrantProgressionXpResponse);
   rpc ResetProgression(ResetProgressionRequest) returns (ResetProgressionResponse);
+  rpc ReviewRankedResult(ReviewRankedResultRequest) returns (ReviewRankedResultResponse);
   rpc RecordParkourTime(RecordParkourTimeRequest) returns (RecordParkourTimeResponse);
 }
 
@@ -245,6 +246,15 @@ message ResetProgressionRequest {
   string idempotency_key = 3;
 }
 message ResetProgressionResponse {}
+
+message ReviewRankedResultRequest {
+  string server_id = 1;
+  string result_id = 2;
+  // "clear" releases the hold. "confirm" excludes the rating change.
+  string decision = 3;
+  string reason = 4;
+}
+message ReviewRankedResultResponse { string decision = 1; }
 
 enum ProgressionEventKind {
   PROGRESSION_EVENT_KIND_UNSPECIFIED = 0;

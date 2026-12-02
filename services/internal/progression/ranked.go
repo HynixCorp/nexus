@@ -60,6 +60,10 @@ func (s *Service) rateMatch(tx transaction, m match, active season, players map[
 	}
 	day, _ := calendar(daily, m.At)
 	previous, _ := calendar(daily, m.At.AddDate(0, 0, -1))
+	pinned, _, err := load[map[string]int](tx, "rank-review-days", "", key)
+	if err != nil {
+		return nil, err
+	}
 	pairs := make(map[string]map[string]map[string]int, len(ids))
 	for _, id := range ids {
 		counts, _, err := load[map[string]map[string]int](tx, "rank-pairs", id, key)
@@ -74,7 +78,7 @@ func (s *Service) rateMatch(tx transaction, m match, active season, players map[
 		}
 		// Retain the current and previous day for out-of-order delivery at midnight.
 		for date := range counts {
-			if date < previous {
+			if date < previous && pinned[date] == 0 {
 				delete(counts, date)
 			}
 		}

@@ -39,3 +39,20 @@ func TestMatchPolicyUsesTemplateKindAndMode(t *testing.T) {
 		})
 	}
 }
+
+func TestRankedReviewAdmission(t *testing.T) {
+	const id = "10000000-0000-4000-8000-000000000001"
+	r := &v1.MatchResult{Mode: "solo-ranked", Participants: []*v1.PlayerRef{{Uuid: id}}, ReviewParticipantUuid: id}
+	if _, err := matchRoster(r); err != nil {
+		t.Fatal(err)
+	}
+	r.Mode = "casual"
+	if _, err := matchRoster(r); err == nil {
+		t.Fatal("accepted casual hold")
+	}
+	r.Mode = "ranked"
+	r.Participants = nil
+	if _, err := matchRoster(r); err == nil {
+		t.Fatal("accepted nonparticipant hold")
+	}
+}
