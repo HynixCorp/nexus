@@ -83,6 +83,10 @@ spec:
             - {name: NEXUS_PAPER_MODERATION, value: {{ $.Values.auth.paperModeration | quote }}}
             - {name: NEXUS_GAME_SERVER_READS, value: {{ $.Values.auth.gameServerReads | quote }}}
             - {name: NEXUS_ECONOMY_CONFIG, value: /var/run/nexus/economy/catalog.yaml}
+            - {name: NEXUS_PROGRESSION_ENABLED, value: {{ $.Values.progression.enabled | quote }}}
+            {{- with $.Values.progression.config }}
+            - {name: NEXUS_PROGRESSION_CONFIG, value: {{ mustToJson . | quote }}}
+            {{- end }}
             - {name: NEXUS_WORKLOAD_TOKEN_TTL, value: {{ $.Values.auth.workloadTokenTTL | quote }}}
             {{- with $.Values.nats.perServer }}
             {{- if .enabled }}

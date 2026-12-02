@@ -57,6 +57,11 @@ auth:
 economy:
   config: {}
 
+# Override the bundled progression rules. Lists replace the bundled lists.
+progression:
+  enabled: true
+  config: {}
+
 social:
   partySize: 8
   supporterPartySizes: {lantern: 12, beacon: 16}

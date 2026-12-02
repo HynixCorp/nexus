@@ -1,0 +1,121 @@
+package nexusctl
+
+import (
+	"context"
+	"errors"
+	"io"
+	"strconv"
+	"time"
+
+	"connectrpc.com/connect"
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+func progressionCommand(name string, opts *options, stderr io.Writer) (command, prepareOperation) {
+	switch name {
+	case "progression season start":
+		return newCommand(name, " SEASON_ID", opts, stderr), startProgressionSeason
+	case "progression season end":
+		return newCommand(name, " SEASON_ID", opts, stderr), endProgressionSeason
+	case "progression grant-xp", "progression reset":
+		return newCommand(name, " PLAYER_UUID", opts, stderr), progressionPlayerAction
+	default:
+		return command{}, nil
+	}
+}
+
+func startProgressionSeason(c command, args []string) (operation, error) {
+	name := c.flags.String("name", "", "season display name")
+	start := c.flags.String("starts", "", "RFC3339 start time (default now)")
+	end := c.flags.String("ends", "", "RFC3339 end time")
+	if err := parse(c, args, 1); err != nil {
+		return nil, err
+	}
+	if *name == "" || *end == "" {
+		return nil, errors.New("-name and -ends are required")
+	}
+	endAt, err := time.Parse(time.RFC3339, *end)
+	if err != nil {
+		return nil, errors.New("-ends must be an RFC3339 timestamp")
+	}
+	spec := &v1.ProgressionSeason{Id: c.arg(), DisplayName: *name, EndsAt: timestamppb.New(endAt)}
+	if *start != "" {
+		startAt, err := time.Parse(time.RFC3339, *start)
+		if err != nil {
+			return nil, errors.New("-starts must be an RFC3339 timestamp")
+		}
+		if !startAt.Before(endAt) {
+			return nil, errors.New("start time must precede end time")
+		}
+		spec.StartsAt = timestamppb.New(startAt)
+	}
+	req := &v1.StartProgressionSeasonRequest{Season: spec}
+	return func(ctx context.Context, api api) (proto.Message, error) {
+		return response(api.progression.StartProgressionSeason(ctx, connect.NewRequest(req)))
+	}, nil
+}
+
+func endProgressionSeason(c command, args []string) (operation, error) {
+	if err := parse(c, args, 1); err != nil {
+		return nil, err
+	}
+	req := &v1.EndProgressionSeasonRequest{SeasonId: c.arg()}
+	return func(ctx context.Context, api api) (proto.Message, error) {
+		return response(api.progression.EndProgressionSeason(ctx, connect.NewRequest(req)))
+	}, nil
+}
+
+func progressionPlayerAction(c command, args []string) (operation, error) {
+	key := c.flags.String("key", "", "unique idempotency key (reuse for retries)")
+	reason := c.flags.String("reason", "", "reason recorded in the audit journal")
+	var xp *int64
+	if c.name == "progression grant-xp" {
+		xp = c.flags.Int64("xp", 0, "positive XP grant")
+	}
+	if err := parse(c, args, 1); err != nil {
+		return nil, err
+	}
+	if *key == "" || *reason == "" {
+		return nil, errors.New("-key and -reason are required")
+	}
+	id := c.arg()
+	if xp != nil {
+		if *xp <= 0 {
+			return nil, errors.New("-xp must be positive")
+		}
+		return func(ctx context.Context, api api) (proto.Message, error) {
+			return response(api.progression.GrantProgressionXp(ctx, connect.NewRequest(&v1.GrantProgressionXpRequest{
+				PlayerUuid: id, IdempotencyKey: *key, Reason: *reason, Xp: *xp,
+			})))
+		}, nil
+	}
+	return func(ctx context.Context, api api) (proto.Message, error) {
+		return response(api.progression.ResetProgression(ctx, connect.NewRequest(&v1.ResetProgressionRequest{
+			PlayerUuid: id, IdempotencyKey: *key, Reason: *reason,
+		})))
+	}, nil
+}
+
+func progressionRows(message proto.Message, row func(...string)) bool {
+	seasonRows := func(s *v1.ProgressionSeason) {
+		row("ID", "NAME", "START", "END")
+		row(s.GetId(), s.GetDisplayName(), timestamp(s.GetStartsAt()), timestamp(s.GetEndsAt()))
+	}
+	switch v := message.(type) {
+	case *v1.StartProgressionSeasonResponse:
+		seasonRows(v.Season)
+	case *v1.EndProgressionSeasonResponse:
+		seasonRows(v.Season)
+	case *v1.GrantProgressionXpResponse:
+		row("LEVEL", "TOTAL XP", "LEVEL XP", "NEXT LEVEL XP")
+		row(number(v.Level.GetLevel()), strconv.FormatInt(v.Level.GetTotalXp(), 10),
+			strconv.FormatInt(v.Level.GetLevelXp(), 10), strconv.FormatInt(v.Level.GetNextLevelXp(), 10))
+	case *v1.ResetProgressionResponse:
+		row("Progression reset")
+	default:
+		return false
+	}
+	return true
+}

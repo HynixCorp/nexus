@@ -68,6 +68,7 @@ type Service struct {
 	snapshotTarget SnapshotTarget
 	purgeSnapshots SnapshotPurgeFunc
 	operationLocks [64]chan struct{}
+	ranked         *rankedMatchmaking
 	// unboundWorkloadTokens is set only by the Kubernetes-free development mode.
 	unboundWorkloadTokens bool
 	socialPartyCommand    socialPartyCommand

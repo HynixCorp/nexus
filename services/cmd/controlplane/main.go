@@ -179,6 +179,9 @@ func start(ctx context.Context, cfg config, signingKey ed25519.PrivateKey, key e
 	if err := extensions.configureSocial(init, pool, bus, log); err != nil {
 		return err
 	}
+	if err := extensions.configureProgression(init, pool, reader, cfg.Config); err != nil {
+		return err
+	}
 	return serve(ctx, cfg, service, catalog, campaign, bus, conn, system, key, extensions, gate, log)
 }
 

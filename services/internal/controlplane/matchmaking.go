@@ -502,13 +502,18 @@ func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
 		deadline time.Time
 	}
 	var deliveries []delivery
+	ranked := s.rankedCandidates(ctx, live, s.now())
 	err := s.writeMatches(ctx, func(tx transaction, m *matchmaker) error {
 		now := s.now()
 		for _, ticket := range m.current(now, s.bus.PlayerServer) {
 			if len(deliveries) == 64 || ctx.Err() != nil {
 				break
 			}
-			event := m.claim(ticket, live, now, s.bus.PlayerServer)
+			candidates := live
+			if ticket.assigned == nil {
+				candidates = ranked.filter(m, ticket, live, now)
+			}
+			event := m.claim(ticket, candidates, now, s.bus.PlayerServer)
 			if event == nil {
 				continue
 			}

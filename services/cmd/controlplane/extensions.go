@@ -29,6 +29,7 @@ import (
 type extensions struct {
 	service         *cp.Service
 	moderation      moderation.Store
+	progression     *progressionExtension
 	economy         *economy.Service
 	social          *social.Service
 	auth            *webauth.Service
@@ -141,6 +142,9 @@ func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced
 	if ext.social != nil {
 		mux.Handle(ext.social.Handler(key))
 	}
+	if ext.progression != nil {
+		mux.Handle(ext.progression.Handler(key, service, ext.progression.gameServerReads, log))
+	}
 	if ext.auth == nil {
 		return mux
 	}
@@ -157,6 +161,15 @@ func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.
 	}
 	if ext.social != nil {
 		group.Go(func() error { return ext.social.Run(ctx, bus, conn) })
+	}
+	if ext.progression != nil {
+		group.Go(func() error { return ext.progression.RunMatches(ctx, conn, ext.progression.eligible, log) })
+		group.Go(func() error { return ext.progression.RunOutbox(ctx, bus, log) })
+		group.Go(func() error {
+			return ext.progression.RunRatingDecay(ctx, func(err error) {
+				log.WarnContext(ctx, "progression rating decay will retry", "error", err)
+			})
+		})
 	}
 	group.Go(func() error { return moderation.RunEvents(ctx, ext.moderation, bus, log) })
 	group.Go(func() error { return ext.service.RunSnapshotCleanup(ctx) })
