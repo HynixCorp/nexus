@@ -583,3 +583,4 @@ if __name__ == "__main__":
                 result["fixtureSeconds"] = round(time.monotonic() - started, 1)
                 result["fixture"] = fixture
                 report.write_text(json.dumps(result, indent=2) + "\n")
+    "bridge": {"goals-to-win": 2, "cage-seconds": 2, "mutator": "none"},

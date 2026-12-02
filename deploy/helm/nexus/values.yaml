@@ -520,3 +520,26 @@ monitoring:
   labels: {}
   # Provision the dashboard through a Grafana sidecar in this release namespace.
   dashboard: true
+  bridge-custom:
+    spec:
+      displayName: Custom The Bridge
+      kind: CustomGame
+      gameType: bridge
+      icon: RED_TERRACOTTA
+      plugins: [nexus-core.jar, nexus-bridge.jar, nexus-cosmetics.jar]
+      memoryMB: 1024
+      maxPlayers: 8
+      playerCreatable: true
+      requiredPlan: plus
+      options:
+        - {key: game.mode, displayName: Team size, type: enum, defaultValue: solo, choices: [solo, doubles, fours]}
+        - {key: bridge.mutator, displayName: Mutator, type: enum, defaultValue: rotation, choices: [rotation, none, wind, trident, mace]}
+        - {key: bridge.goals-to-win, displayName: Goals to win, type: int, defaultValue: "5", min: 1, max: 10}
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
+      placement: {priorityClassName: nexus-minigame}
+  bridge-solo-ranked:
+    spec: {templateRef: bridge, maxReplicas: 3, buffer: 0, settings: {game.mode: solo-ranked, teams.size: "1", bridge.mutator: none}}
+  bridge-doubles-ranked:
+    spec: {templateRef: bridge, maxReplicas: 3, buffer: 0, settings: {game.mode: doubles-ranked, teams.size: "2", bridge.mutator: none}}
+  bridge-fours-ranked:
+    spec: {templateRef: bridge, maxReplicas: 3, buffer: 0, settings: {game.mode: fours-ranked, teams.size: "4", bridge.mutator: none}}
