@@ -1,6 +1,6 @@
 # Project status · 2026-12-01
 
-Nexus is a working monorepo for a Minecraft network: a Go control plane, Kubernetes operator, pod agent and autoscaler, Java Paper and Velocity plugins, and a React dashboard. Every component builds and its unit and contract tests pass. Real-client scenarios pass in local fixtures, and the core hosted-world lifecycle (create → hostname ping → idle hibernation with a verified final save → wake on ping with the world restored → delete with cleanup) passed twice on a local k3d cluster. Nexus has not run in production.
+Nexus is a working monorepo for a Minecraft network: a Go control plane, Kubernetes operator, pod agent and autoscaler, Java Paper and Velocity plugins, and a React dashboard. Every component builds and its unit and contract tests pass. Real-client scenarios pass in local fixtures, and the core hosted-world lifecycle (create → hostname ping → idle hibernation with a verified final save → wake on ping with the world restored → delete with cleanup) passed twice on a local k3d cluster. The code is public at [HynixCorp/nexus](https://github.com/HynixCorp/nexus), where CI and image builds pass on `main`. Nexus has not run in production.
 
 ## What is implemented
 
@@ -48,6 +48,14 @@ Real-client scenarios ([headless multiplayer](testing-e2e.md)): the release smok
 
 Kubernetes lifecycle ([k3d E2E](testing-k8s-e2e.md)): runs 4 and 5 (images from `8415145`) passed every scenario on a single-node k3d cluster: platform up, survival world via nexusctl with ResolveHost and a hostname status ping through Velocity, idle hibernation with a `kind=final` receipt bound to pod UID + retirement id and `RetirementConfirmed=True`, wake on ping with the world marker restored (≈12–15 s), delete with full version purge and MinIO user revocation, lobby backfill, and a headless bot joining through Velocity. The run's blocking findings (default Paper whitelist, runtime image build) and its medium findings (80% heap, hard-coded Velocity online mode) were fixed afterwards in `9bad25e`…`e42f97b`; a re-run to confirm them without the fixture workarounds is pending.
 
+GitHub, at `10ba23e`:
+
+| Check | Where | Result |
+| --- | --- | --- |
+| CI (`ci.yml`: Java, Go with golangci-lint v2.14.0, proto, deploy lint and rendered-chart checks) | GitHub Actions on push to `main` | Pass |
+| Images (`images.yml`) | GitHub Actions, pushed to `ghcr.io/hynixcorp` | Pass |
+| Dependency advisories | Dependabot | 0 open. The 28 initial pgx, nats-server and prometheus alerts were fixed in `897d630`. Go tests pass against memory and an embedded PostgreSQL 18 after the upgrade. |
+
 ## Known gaps and risks
 
 - **[Review 3](reviews/2026-12-01-review-3.md)** (no critical or high findings): all 14 findings fixed (`e3af4d2`, `e218f0a`, `a4a3581`, `8415145`). Residual operational notes: external NATS needs `system.url` credentials; a running pod must be replaced to load a rotated broker password; legacy cleanup rows wait for a verified original bucket.
@@ -74,4 +82,4 @@ Kubernetes lifecycle ([k3d E2E](testing-k8s-e2e.md)): runs 4 and 5 (images from 
 2. Switch `survival-managed` to a bound token via `controlplane token --generation`.
 3. Load-test matchmaking, the directory and a 100-player UHC; size the chart for two or more control-plane replicas.
 4. Replace placeholder maps; run `terraform validate`, then a staging deployment on the dedicated servers with one cloud burst pool.
-5. Create the remote repository and enable CI (`ci.yml`, `images.yml`, nightly `e2e.yml`).
+5. Watch the first nightly `e2e.yml` run on GitHub and choose a license (the repository has none yet).
