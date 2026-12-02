@@ -1,0 +1,15 @@
+name: NexusGuard
+version: '${version}'
+main: us.jcedeno.nexus.guard.GuardPlugin
+api-version: '26.3'
+description: Server-side fair-play evidence for staff review
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
+    GrimAC:
+      load: BEFORE
+      required: false
+      join-classpath: true

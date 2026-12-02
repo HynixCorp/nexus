@@ -1,0 +1,36 @@
+actions:
+  kick: false
+  flag-ranked: false
+  minimum-confidence: 0.90
+  level: 6
+alerts:
+  level: 2
+  cooldown-seconds: 30
+decay-per-second: 0.12
+latency:
+  maximum-ms: 240
+  maximum-tick-ms: 100
+  recovery-ticks: 40
+  probe-period-ticks: 200
+mechanic-grace-ticks: 60
+budget:
+  micros-per-tick-per-check: 1500
+  suspend-ticks: 200
+# limit is tested after latency compensation. buffer counts violating samples per VL increment.
+checks:
+  speed:       {limit: 0.90, buffer: 4, confidence: 0.94}
+  hover:       {limit: 16, buffer: 4, confidence: 0.92}
+  step:        {limit: 1.65, buffer: 3, confidence: 0.93}
+  no-fall:     {limit: 3.5, buffer: 3, confidence: 0.91}
+  timer:       {limit: 25, buffer: 2, confidence: 0.94}
+  reach:       {limit: 0.75, buffer: 3, confidence: 0.96}
+  aim:         {limit: 110, buffer: 5, confidence: 0.70}
+  attack-rate: {limit: 23, buffer: 2, confidence: 0.84}
+  autoclick:   {limit: 17, buffer: 3, confidence: 0.78, maximum-spread-ms: 6}
+  multi-target: {limit: 2, buffer: 4, confidence: 0.83}
+  fast-break:  {limit: 3, buffer: 3, confidence: 0.92}
+  fast-place:  {limit: 15, buffer: 2, confidence: 0.82}
+  scaffold:    {limit: 5, buffer: 3, confidence: 0.72}
+  nuker:       {limit: 3, buffer: 3, confidence: 0.93}
+  inventory:   {limit: 0.23, buffer: 5, confidence: 0.72}
+  grim:        {limit: 0.5, buffer: 1, confidence: 0.80}
