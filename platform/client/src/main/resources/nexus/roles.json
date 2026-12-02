@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "roles": [
+    {
+      "id": "owner",
+      "name": "Owner",
+      "rank": 50,
+      "prefix": "<dark_red><bold>OWNER</bold></dark_red> ",
+      "inherits": ["admin"],
+      "grants": ["admin", "senior_moderator", "moderator", "helper", "host", "builder", "media"],
+      "permissions": []
+    },
+    {
+      "id": "admin",
+      "name": "Admin",
+      "rank": 40,
+      "prefix": "<red><bold>ADMIN</bold></red> ",
+      "inherits": ["senior_moderator", "host", "builder"],
+      "grants": ["senior_moderator", "moderator", "helper", "host", "builder", "media"],
+      "permissions": ["nexus.proxy.admin", "nexus.lobby.admin", "nexus.status", "nexus.reload"]
+    },
+    {
+      "id": "senior_moderator",
+      "name": "Senior Moderator",
+      "rank": 30,
+      "prefix": "<gold><bold>SR MOD</bold></gold> ",
+      "inherits": ["moderator"],
+      "grants": ["helper"],
+      "permissions": []
+    },
+    {
+      "id": "moderator",
+      "name": "Moderator",
+      "rank": 20,
+      "prefix": "<yellow><bold>MOD</bold></yellow> ",
+      "inherits": ["helper"],
+      "grants": [],
+      "permissions": [
+        "nexus.moderation.ban",
+        "nexus.moderation.tempban",
+        "nexus.moderation.unban",
+        "nexus.moderation.mute",
+        "nexus.moderation.unmute",
+        "nexus.moderation.history",
+        "nexus.moderation.alts",
+        "nexus.moderation.reports.resolve",
+        "nexus.uhc.moderate"
+      ]
+    },
+    {
+      "id": "helper",
+      "name": "Helper",
+      "rank": 10,
+      "prefix": "<aqua><bold>HELPER</bold></aqua> ",
+      "inherits": [],
+      "grants": [],
+      "permissions": [
+        "nexus.moderation.warn",
+        "nexus.moderation.kick",
+        "nexus.moderation.tempmute",
+        "nexus.moderation.reports.view",
+        "nexus.moderation.reports.claim",
+        "nexus.moderation.reports.notify",
+        "nexus.moderation.staffchat"
+      ]
+    },
+    {
+      "id": "media",
+      "name": "Media",
+      "rank": 0,
+      "prefix": "<dark_purple><bold>MEDIA</bold></dark_purple> ",
+      "inherits": [],
+      "grants": [],
+      "permissions": []
+    },
+    {
+      "id": "host",
+      "name": "Host",
+      "rank": 0,
+      "prefix": "<light_purple><bold>HOST</bold></light_purple> ",
+      "inherits": [],
+      "grants": [],
+      "permissions": ["nexus.uhc.host", "nexus.hungergames.host", "nexus.skywars.host"]
+    },
+    {
+      "id": "builder",
+      "name": "Builder",
+      "rank": 0,
+      "prefix": "<dark_green><bold>BUILDER</bold></dark_green> ",
+      "inherits": [],
+      "grants": [],
+      "permissions": ["nexus.lobby.build"]
+    }
+  ]
+}
