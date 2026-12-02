@@ -226,10 +226,13 @@ func TestMatchCreditsAndUTCDailyCap(t *testing.T) {
 		balance(t, store, bob, 30, 0)
 		balance(t, store, carol, 0, 0)
 		current = current.Add(2 * time.Minute)
-		require.NoError(t, s.CreditMatch(ctx, match("result-3", "uhc", current)))
+		require.NoError(t, s.CreditMatch(ctx, match("result-3", "uhc", current.Add(-24*time.Hour))))
 		require.NoError(t, s.CreditMatch(ctx, m))
 		balance(t, store, alice, 85, 0)
 		balance(t, store, bob, 45, 0)
+		require.NoError(t, s.CreditMatch(ctx, match("result-4", "uhc", current.Add(-48*time.Hour))))
+		balance(t, store, alice, 100, 0)
+		balance(t, store, bob, 60, 0)
 	})
 }
 

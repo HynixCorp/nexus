@@ -2,22 +2,12 @@ package economy
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"slices"
-	"strings"
 	"time"
 
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
-	"github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
 	"google.golang.org/protobuf/proto"
-)
-
-const (
-	matchSubject  = "nexus.match.result"
-	matchStream   = "NEXUS_MATCH_RESULTS"
-	matchConsumer = "nexus-controlplane-economy"
 )
 
 // Publisher sends economy refresh notifications after their transactions commit.
@@ -25,7 +15,7 @@ type Publisher interface {
 	Publish(context.Context, string, []byte) error
 }
 
-// CreditMatch credits the configured reward once per server and result ID.
+// CreditMatch credits a verified official result once per server and result ID.
 func (s *Service) CreditMatch(ctx context.Context, event *v1.MatchResultEvent) error {
 	result := event.GetResult()
 	if result == nil || !idPattern.MatchString(event.GetServerId()) || !idPattern.MatchString(result.GameType) ||
@@ -65,7 +55,7 @@ func (s *Service) CreditMatch(ctx context.Context, event *v1.MatchResultEvent) e
 	}
 	slices.Sort(ids)
 	key := event.ServerId + ":" + result.ResultId
-	day := at.UTC().Format(time.DateOnly)
+	day := now.UTC().Format(time.DateOnly)
 	return s.store.transact(ctx, ids, func(tx transaction) error {
 		first, err := tx.claimMatch(key, at)
 		if err != nil || !first {
@@ -96,74 +86,6 @@ func (s *Service) CreditMatch(ctx context.Context, event *v1.MatchResultEvent) e
 		}
 		return nil
 	})
-}
-
-// RunMatchRewards consumes the shared match result stream through a separate
-// durable consumer. A result is acknowledged only after the reward commit.
-func (s *Service) RunMatchRewards(ctx context.Context, conn *nats.Conn, log *slog.Logger) error {
-	js, err := jetstream.New(conn)
-	if err != nil {
-		return err
-	}
-	for ctx.Err() == nil {
-		if err := s.consumeMatches(ctx, js, log); err != nil && ctx.Err() == nil {
-			log.WarnContext(ctx, "economy match consumer will retry", "error", err)
-		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(time.Second):
-		}
-	}
-	return nil
-}
-
-func (s *Service) consumeMatches(ctx context.Context, js jetstream.JetStream, log *slog.Logger) error {
-	setup, cancel := context.WithTimeout(ctx, 5*time.Second)
-	consumer, err := js.CreateOrUpdateConsumer(setup, matchStream, jetstream.ConsumerConfig{
-		Durable: matchConsumer, FilterSubjects: []string{matchSubject, matchSubject + ".*"},
-		AckPolicy: jetstream.AckExplicitPolicy, AckWait: time.Minute, MaxAckPending: 16,
-	})
-	cancel()
-	if err != nil {
-		return err
-	}
-	for ctx.Err() == nil {
-		batch, err := consumer.Fetch(16, jetstream.FetchMaxWait(time.Second))
-		if err != nil {
-			return err
-		}
-		for msg := range batch.Messages() {
-			s.handleMatch(ctx, msg, log)
-		}
-		if err := batch.Error(); err != nil && !errors.Is(err, nats.ErrTimeout) {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *Service) handleMatch(ctx context.Context, msg jetstream.Msg, log *slog.Logger) {
-	result := new(v1.MatchResultEvent)
-	err := proto.Unmarshal(msg.Data(), result)
-	if err != nil || msg.Subject() != matchSubject && strings.TrimPrefix(msg.Subject(), matchSubject+".") != result.ServerId {
-		err = errInvalid
-	} else {
-		attempt, cancel := context.WithTimeout(ctx, 10*time.Second)
-		err = s.CreditMatch(attempt, result)
-		cancel()
-	}
-	switch {
-	case err == nil:
-		if err := msg.Ack(); err != nil {
-			log.WarnContext(ctx, "economy match acknowledgement failed", "error", err)
-		}
-	case errors.Is(err, errInvalid):
-		log.DebugContext(ctx, "economy discarded invalid match result")
-		_ = msg.Term()
-	default:
-		log.WarnContext(ctx, "economy match reward will retry", "error", err)
-		_ = msg.NakWithDelay(2 * time.Second)
-	}
 }
 
 // RunMaintenance flushes the transactional outbox and updates due entitlements.
