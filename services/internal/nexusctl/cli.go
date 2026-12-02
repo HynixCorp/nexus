@@ -31,6 +31,7 @@ Commands:
   events list|put
   economy verify-ledger (direct, read-only, uses NEXUS_DATABASE_URL)
   economy grant|revoke|adjust|payouts
+  economy stripe bootstrap
   progression season start|end
   progression grant-xp|reset|review-ranked
   tokens mint|keygen
@@ -124,6 +125,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return helpOrError(runMint(newCommand(name, "", &opts, stderr), args, &opts, stdout))
 	case "tokens keygen":
 		return helpOrError(runKeygen(newCommand(name, "", &opts, stderr), args))
+	case "economy stripe bootstrap":
+		return helpOrError(runStripeBootstrap(ctx, args, opts.timeout, stdout, stderr))
 	}
 	c, prepare := apiCommand(name, &opts, stderr)
 	if prepare == nil {
@@ -156,12 +159,13 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 func commandName(args []string) (string, []string) {
 	group, args := args[0], args[1:]
 	switch group {
-	case "progression":
-		if len(args) > 1 && args[0] == "season" && !strings.HasPrefix(args[1], "-") {
-			return "progression season " + args[1], args[2:]
+	case "economy", "progression":
+		if len(args) > 1 && !strings.HasPrefix(args[1], "-") &&
+			(group == "economy" && args[0] == "stripe" || group == "progression" && args[0] == "season") {
+			return group + " " + args[0] + " " + args[1], args[2:]
 		}
 		fallthrough
-	case "servers", "realms", "templates", "tokens", "queues", "staff", "economy", "growth", "tournaments", "events":
+	case "servers", "realms", "templates", "tokens", "queues", "staff", "growth", "tournaments", "events":
 		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 			return group + " " + args[0], args[1:]
 		}

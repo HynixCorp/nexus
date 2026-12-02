@@ -27,6 +27,25 @@ func validStripeID(id, prefix string) bool {
 	return strings.HasPrefix(id, prefix) && stripeObjectID.MatchString(id)
 }
 
+type stripePrice struct {
+	ID         string `json:"id"`
+	Product    string `json:"product"`
+	LookupKey  string `json:"lookup_key"`
+	Active     bool   `json:"active"`
+	Currency   string `json:"currency"`
+	UnitAmount int64  `json:"unit_amount"`
+	Recurring  *struct {
+		Interval string `json:"interval"`
+		Count    int    `json:"interval_count"`
+		Usage    string `json:"usage_type"`
+	} `json:"recurring"`
+}
+
+func (p stripePrice) matches(currency string, amount int64, monthly bool) bool {
+	return p.Active && p.Currency == currency && p.UnitAmount == amount && monthly == (p.Recurring != nil) &&
+		(!monthly || p.Recurring.Interval == "month" && p.Recurring.Count == 1 && p.Recurring.Usage == "licensed")
+}
+
 // CheckoutEconomy starts a hosted session using a reserved economy order.
 func (s *Stripe) CheckoutEconomy(ctx context.Context, order economy.CheckoutOrder) (address string, err error) {
 	if !validStripeID(order.StripePrice, "price_") {
@@ -36,22 +55,11 @@ func (s *Stripe) CheckoutEconomy(ctx context.Context, order economy.CheckoutOrde
 	if err != nil {
 		return "", err
 	}
-	var price struct {
-		Active     bool   `json:"active"`
-		Currency   string `json:"currency"`
-		UnitAmount int64  `json:"unit_amount"`
-		Recurring  *struct {
-			Interval string `json:"interval"`
-			Count    int    `json:"interval_count"`
-			Usage    string `json:"usage_type"`
-		} `json:"recurring"`
-	}
+	var price stripePrice
 	if err := s.request(ctx, "/v1/prices/"+order.StripePrice, nil, "", &price); err != nil {
 		return "", err
 	}
-	if !price.Active || price.Currency != order.Currency || price.UnitAmount != order.AmountMinor ||
-		order.Monthly != (price.Recurring != nil) ||
-		order.Monthly && (price.Recurring.Interval != "month" || price.Recurring.Count != 1 || price.Recurring.Usage != "licensed") {
+	if !price.matches(order.Currency, order.AmountMinor, order.Monthly) {
 		return "", errors.New("economy catalog price differs from the Stripe Price")
 	}
 	mode, child := "payment", "payment_intent_data"

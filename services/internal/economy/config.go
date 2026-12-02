@@ -74,6 +74,28 @@ func LoadConfig(path string) (Config, error) {
 	return parseConfig(raw)
 }
 
+// CashOffer contains the catalog terms needed to configure a Stripe Price.
+type CashOffer struct {
+	ID, Name, Currency string
+	AmountMinor        int64
+	Monthly            bool
+}
+
+// CashOffers returns the cash products in catalog order, including scheduled offers.
+func (c Config) CashOffers() []CashOffer {
+	var offers []CashOffer
+	for _, product := range c.products {
+		price := product.GetPrice()
+		if money := price.GetRealMoney(); money != nil {
+			offers = append(offers, CashOffer{
+				ID: product.Id, Name: product.DisplayName, Currency: money.Currency,
+				AmountMinor: money.AmountMinor, Monthly: price.MonthlySubscription,
+			})
+		}
+	}
+	return offers
+}
+
 func parseConfig(raw []byte) (Config, error) {
 	var data struct {
 		Config

@@ -250,6 +250,10 @@ func (s *Stripe) list(ctx context.Context, path string, params url.Values) ([]st
 	}
 }
 
+type stripeHTTPError int
+
+func (e stripeHTTPError) Error() string { return fmt.Sprintf("Stripe responded with HTTP %d", e) }
+
 func (s *Stripe) request(ctx context.Context, path string, form url.Values, idempotencyKey string, out any) error {
 	method := http.MethodGet
 	var body io.Reader
@@ -275,7 +279,7 @@ func (s *Stripe) request(ctx context.Context, path string, form url.Values, idem
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Stripe responded with HTTP %d", resp.StatusCode)
+		return stripeHTTPError(resp.StatusCode)
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(out)
 }
