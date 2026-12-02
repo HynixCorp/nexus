@@ -8,12 +8,6 @@ wait 10 menu KitPvP Kits
 click 0
 wait 10 menu Classic Kit
 close
-command kitpvp layout classic 102345678
-wait 10 chat Layout saved
-command kitpvp layout classic
-wait 5 chat 102345678
-command kitpvp layout classic reset
-wait 10 chat Layout saved
 actor 2
 command server e2e-kitpvp
 wait 20 chat Jump from spawn to fight
@@ -21,6 +15,13 @@ actor 3
 command server e2e-kitpvp
 wait 20 chat Jump from spawn to fight
 actor 1
+pause 16
+command kitpvp layout classic 102345678
+wait 10 chat Layout saved
+command kitpvp layout classic
+wait 5 chat 102345678
+command kitpvp layout classic reset
+wait 10 chat Layout saved
 mark
 fixture first
 wait 85 chat KitPvP first ready

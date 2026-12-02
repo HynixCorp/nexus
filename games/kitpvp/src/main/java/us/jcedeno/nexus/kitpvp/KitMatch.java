@@ -69,7 +69,8 @@ final class KitMatch {
         }
         tell(player, "welcome");
         api.sidebars().show(player, p -> text(p, "sidebar.title"), p -> sidebar(fighter), 10);
-        loadMastery(fighter);
+        // The proxy writes its new location just after Paper admits the connection.
+        fighter.nextProfileRead = ticks + 40;
     }
 
     void quit(Player player) {

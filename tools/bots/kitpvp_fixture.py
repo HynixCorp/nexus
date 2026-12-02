@@ -44,7 +44,7 @@ spec:
   displayName: KitPvP
   kind: Minigame
   gameType: kitpvp
-  maxPlayers: 12
+  maxPlayers: 60
   defaultSettings: {{game.mode: ffa}}
 ---
 apiVersion: nexus.jcedeno.us/v1alpha1
@@ -108,6 +108,19 @@ def stream_stats(control, token):
     return result
 
 
+def reward_receipt(control, token):
+    leaderboard = call(control, token, "ProgressionService", "GetProgressionLeaderboard", {
+        "gameType": "kitpvp", "statKey": "kills", "limit": 10,
+        "metric": "PROGRESSION_METRIC_STAT", "period": "PROGRESSION_PERIOD_ALL_TIME",
+    })
+    entries = leaderboard.get("entries", [])
+    wallet = call(control, token, "EconomyService", "GetWallet", {"playerUuid": offline_uuid(FIRST)})["wallet"]
+    coins = int(wallet.get("coins", 0))
+    if not entries or entries[0]["player"]["name"] != FIRST or int(entries[0]["value"]) != 2 or coins != 5:
+        return None
+    return {"killsRank": int(entries[0]["rank"]), "coins": coins}
+
+
 def run(reports, prebuilt):
     require_free_ports()
     tasks = [":tools:bots:installDist"]
@@ -129,6 +142,9 @@ def run(reports, prebuilt):
         wait_for(broker, broker_log, "Server is ready", 15)
         control = ControlPlane(stack, work, reports, env, nats, evidence, catalog(work))
         proxy_token = control.token("proxy", "proxy:kitpvp-fixture")
+        queues = call(control, proxy_token, "MatchmakingService", "GetQueues", {})
+        if not any(q["gameType"] == "kitpvp" and q["mode"] == "ffa" for q in queues.get("queues", [])):
+            raise RuntimeError("The official KitPvP FFA queue was not registered")
         uid = uuid5(NAMESPACE_URL, f"nexus-static-catalog:MinecraftServer/nexus/{SERVER}")
         token_file = work / "paper.token"
         token_file.touch(mode=0o600)
@@ -198,6 +214,7 @@ def run(reports, prebuilt):
             "--port", str(proxy_port), "--script", SCENARIO, "--report", reports / "client.json"], work, client_log, env)
         handled = set()
         results = {}
+        rewards = None
         deadline = time.monotonic() + 250
 
         def remote(commands):
@@ -215,6 +232,9 @@ def run(reports, prebuilt):
                     results = stream_stats(control, proxy_token)
                     if results != EXPECTED:
                         continue
+                    rewards = reward_receipt(control, proxy_token)
+                    if rewards is None:
+                        continue
                     remote(["say KitPvP session stats verified"])
                 else:
                     stage_action(action, remote)
@@ -225,7 +245,7 @@ def run(reports, prebuilt):
             raise RuntimeError(f"KitPvP clients failed; admitted stats so far: {results}")
         control.verify_log()
     verify_plugin_lifecycle(paper_log)
-    return {"status": "PASS", "stats": results, "fixture": evidence}
+    return {"status": "PASS", "stats": results, "rewards": rewards, "fixture": evidence}
 
 
 if __name__ == "__main__":

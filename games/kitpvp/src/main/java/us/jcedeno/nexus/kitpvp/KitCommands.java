@@ -14,16 +14,23 @@ import org.bukkit.Material;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import us.jcedeno.nexus.client.progression.ProgressionClient;
 import us.jcedeno.nexus.core.gui.Menu;
 import us.jcedeno.nexus.core.gui.MenuView;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
-import us.jcedeno.nexus.proto.v1.LeaderboardRequest;
+import us.jcedeno.nexus.proto.v1.GetProgressionLeaderboardRequest;
+import us.jcedeno.nexus.proto.v1.ProgressionMetric;
+import us.jcedeno.nexus.proto.v1.ProgressionPeriod;
 
 final class KitCommands implements BasicCommand {
     private static final List<String> SUBCOMMANDS = List.of("kits", "preview", "kit", "style", "arena", "spawn", "layout", "top");
     private final KitMatch match;
+    private final ProgressionClient progression;
 
-    KitCommands(KitMatch match) { this.match = match; }
+    KitCommands(KitMatch match, ProgressionClient progression) {
+        this.match = match;
+        this.progression = progression;
+    }
 
     @Override
     public boolean canUse(CommandSender sender) { return sender instanceof Player; }
@@ -177,12 +184,14 @@ final class KitCommands implements BasicCommand {
 
     private void leaderboard(Combat.Fighter fighter) {
         var player = fighter.player;
-        if (match.api.standalone()) {
+        if (progression == null) {
             match.tell(player, "leaderboard.unavailable");
             return;
         }
-        var request = LeaderboardRequest.newBuilder().setGameType("kitpvp").setStatKey("kills").setLimit(10).build();
-        Schedulers.onMain(match.plugin, match.api.controlPlane().leaderboard(request), (result, failure) -> {
+        var request = GetProgressionLeaderboardRequest.newBuilder().setGameType("kitpvp").setStatKey("kills").setLimit(10)
+            .setPeriod(ProgressionPeriod.PROGRESSION_PERIOD_ALL_TIME).setMetric(ProgressionMetric.PROGRESSION_METRIC_STAT)
+            .build();
+        Schedulers.onMain(match.plugin, progression.getLeaderboard(request), (result, failure) -> {
             if (match.fighter(player) != fighter) return;
             if (failure != null) {
                 match.tell(player, "leaderboard.unavailable");
@@ -195,7 +204,7 @@ final class KitCommands implements BasicCommand {
                 var name = online == null ? Component.text(entry.getPlayer().getName()) : online.playerListName();
                 if (name == null) name = online.displayName();
                 match.tell(player, "leaderboard.line", component("player", name),
-                    unparsed("rank", Integer.toString(entry.getRank())), unparsed("score", Long.toString(entry.getValue())));
+                    unparsed("rank", Long.toString(entry.getRank())), unparsed("score", Long.toString(entry.getValue())));
             });
         });
     }

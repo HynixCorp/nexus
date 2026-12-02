@@ -30,7 +30,7 @@ The mixed arena cycles through the configured events at UTC hour boundaries. Mac
 
 ## Official stats
 
-KitPvP uses NexusCore's [session reporter](../realms.md#reporting-session-stats). Positive combat deltas batch by UTC minute and go through the pod agent to the control plane. Admission requires the opted-in official template and at least 15 continuous seconds of proxy-observed presence in the minute for each credited player. The control plane applies at most one report per player, game and minute across shards. Stats appear after the window closes and the reporter delivers the batch. Match-based coins, XP and quests use the separate verified match result stream.
+KitPvP uses NexusCore's [session reporter](../realms.md#reporting-session-stats). Positive combat deltas batch by UTC minute and go through the pod agent to the control plane. Admission requires the opted-in official template and at least 15 continuous seconds of proxy-observed presence in the minute for each credited player. The control plane applies at most one report per player, game and minute across shards. Stats appear after the window closes and the reporter delivers the batch. The default progression rules qualify a session for XP, quests and battle-pass progress at 45 seconds of observed presence. The economy awards five participation coins to a credited player with at least 45 seconds of presence, subject to the shared daily match and session coin cap.
 
 | Stat | Meaning |
 | --- | --- |
@@ -42,7 +42,7 @@ KitPvP uses NexusCore's [session reporter](../realms.md#reporting-session-stats)
 | `streak_milestones` | Configured streak thresholds reached. |
 | `bounties_claimed` | Credited kills that ended a bounty streak. |
 
-The sidebar displays kills, deaths, the current streak, the best streak of the current connection, bounty status, and the active event. The network leaderboard uses the lifetime `kitpvp` stats through PlayerService. A best streak is a maximum, so the reporter sends additive milestone counts for network stats.
+The sidebar displays kills, deaths, the current streak, the best streak of the current connection, bounty status, and the active event. The network leaderboard uses the lifetime `kitpvp` stats through ProgressionService and respects profile visibility. A best streak is a maximum, so the reporter sends additive milestone counts for network stats.
 
 ## Verification
 
