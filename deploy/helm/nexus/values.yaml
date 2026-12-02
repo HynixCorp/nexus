@@ -1,6 +1,6 @@
 # Image names match the GHCR publishing workflow. The chart appVersion supplies the default imageTag.
 global:
-  imageRegistry: ghcr.io/infinityz25
+  imageRegistry: ghcr.io/hynixcorp
   imageTag: ""
   imagePullPolicy: IfNotPresent
   imagePullSecrets: []

@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
-	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
-	"github.com/InfinityZ25/nexus/services/internal/platform/workload"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/platform/workload"
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"

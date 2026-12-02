@@ -4,8 +4,8 @@ import (
 	"context"
 	"log/slog"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
-	cp "github.com/InfinityZ25/nexus/services/internal/controlplane"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	cp "github.com/HynixCorp/nexus/services/internal/controlplane"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 

@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/InfinityZ25/nexus/services/internal/platform"
+	"github.com/HynixCorp/nexus/services/internal/platform"
 )
 
 func runMint(c command, args []string, opts *options, out io.Writer) error {

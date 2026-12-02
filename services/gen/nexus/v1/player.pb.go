@@ -1507,8 +1507,8 @@ const file_nexus_v1_player_proto_rawDesc = "" +
 	"\n" +
 	"LeaveParty\x12\x1b.nexus.v1.LeavePartyRequest\x1a\x1c.nexus.v1.LeavePartyResponse\x12S\n" +
 	"\x0eSetPlayerRoles\x12\x1f.nexus.v1.SetPlayerRolesRequest\x1a .nexus.v1.SetPlayerRolesResponse\x12D\n" +
-	"\tListStaff\x12\x1a.nexus.v1.ListStaffRequest\x1a\x1b.nexus.v1.ListStaffResponseB\x98\x01\n" +
-	"\fcom.nexus.v1B\vPlayerProtoP\x01Z:github.com/InfinityZ25/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
+	"\tListStaff\x12\x1a.nexus.v1.ListStaffRequest\x1a\x1b.nexus.v1.ListStaffResponseB\x96\x01\n" +
+	"\fcom.nexus.v1B\vPlayerProtoP\x01Z8github.com/HynixCorp/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
 
 var (
 	file_nexus_v1_player_proto_rawDescOnce sync.Once

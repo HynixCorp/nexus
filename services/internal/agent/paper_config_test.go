@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	pb "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	pb "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 )
 
 func TestRenderPaperGolden(t *testing.T) {

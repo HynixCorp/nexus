@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
-	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/proto"

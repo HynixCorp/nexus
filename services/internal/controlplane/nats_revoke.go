@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
-	"github.com/InfinityZ25/nexus/services/internal/platform/workload"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	"github.com/HynixCorp/nexus/services/internal/platform/workload"
 	"github.com/nats-io/nats.go"
 	core "k8s.io/api/core/v1"
 )

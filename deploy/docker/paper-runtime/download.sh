@@ -5,7 +5,7 @@ project=$1
 version=$2
 build=$3
 destination=$4
-user_agent='Nexus/0.1 (https://github.com/InfinityZ25/nexus)'
+user_agent='Nexus/0.1 (https://github.com/HynixCorp/nexus)'
 
 case "$build" in
     ''|*[!0-9]*) echo "A numeric $project build is required" >&2; exit 1 ;;

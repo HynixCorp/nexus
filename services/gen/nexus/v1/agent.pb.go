@@ -808,9 +808,9 @@ const file_nexus_v1_agent_proto_rawDesc = "" +
 	"\bIdentify\x12\x19.nexus.v1.IdentifyRequest\x1a\x1a.nexus.v1.IdentifyResponse\x12D\n" +
 	"\tHeartbeat\x12\x1a.nexus.v1.HeartbeatRequest\x1a\x1b.nexus.v1.HeartbeatResponse\x12\\\n" +
 	"\x11ReportMatchResult\x12\".nexus.v1.ReportMatchResultRequest\x1a#.nexus.v1.ReportMatchResultResponse\x12V\n" +
-	"\x0fRequestShutdown\x12 .nexus.v1.RequestShutdownRequest\x1a!.nexus.v1.RequestShutdownResponseB\x97\x01\n" +
+	"\x0fRequestShutdown\x12 .nexus.v1.RequestShutdownRequest\x1a!.nexus.v1.RequestShutdownResponseB\x95\x01\n" +
 	"\fcom.nexus.v1B\n" +
-	"AgentProtoP\x01Z:github.com/InfinityZ25/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
+	"AgentProtoP\x01Z8github.com/HynixCorp/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
 
 var (
 	file_nexus_v1_agent_proto_rawDescOnce sync.Once

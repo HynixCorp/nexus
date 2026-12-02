@@ -537,8 +537,8 @@ const file_nexus_v1_matchmaking_proto_rawDesc = "" +
 	"\aEnqueue\x12\x18.nexus.v1.EnqueueRequest\x1a\x19.nexus.v1.EnqueueResponse\x12>\n" +
 	"\aDequeue\x12\x18.nexus.v1.DequeueRequest\x1a\x19.nexus.v1.DequeueResponse\x12D\n" +
 	"\tGetQueues\x12\x1a.nexus.v1.GetQueuesRequest\x1a\x1b.nexus.v1.GetQueuesResponse\x12D\n" +
-	"\tGetTicket\x12\x1a.nexus.v1.GetTicketRequest\x1a\x1b.nexus.v1.GetTicketResponseB\x9d\x01\n" +
-	"\fcom.nexus.v1B\x10MatchmakingProtoP\x01Z:github.com/InfinityZ25/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
+	"\tGetTicket\x12\x1a.nexus.v1.GetTicketRequest\x1a\x1b.nexus.v1.GetTicketResponseB\x9b\x01\n" +
+	"\fcom.nexus.v1B\x10MatchmakingProtoP\x01Z8github.com/HynixCorp/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
 
 var (
 	file_nexus_v1_matchmaking_proto_rawDescOnce sync.Once

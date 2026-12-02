@@ -1683,8 +1683,8 @@ const file_nexus_v1_server_proto_rawDesc = "" +
 	"StopServer\x12\x1b.nexus.v1.StopServerRequest\x1a\x1c.nexus.v1.StopServerResponse\x12M\n" +
 	"\fDeleteServer\x12\x1d.nexus.v1.DeleteServerRequest\x1a\x1e.nexus.v1.DeleteServerResponse\x12J\n" +
 	"\vResolveHost\x12\x1c.nexus.v1.ResolveHostRequest\x1a\x1d.nexus.v1.ResolveHostResponse\x12V\n" +
-	"\x0fAddCustomDomain\x12 .nexus.v1.AddCustomDomainRequest\x1a!.nexus.v1.AddCustomDomainResponseB\x98\x01\n" +
-	"\fcom.nexus.v1B\vServerProtoP\x01Z:github.com/InfinityZ25/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
+	"\x0fAddCustomDomain\x12 .nexus.v1.AddCustomDomainRequest\x1a!.nexus.v1.AddCustomDomainResponseB\x96\x01\n" +
+	"\fcom.nexus.v1B\vServerProtoP\x01Z8github.com/HynixCorp/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
 
 var (
 	file_nexus_v1_server_proto_rawDescOnce sync.Once

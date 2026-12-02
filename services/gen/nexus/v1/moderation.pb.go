@@ -2112,8 +2112,8 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"\vListReports\x12\x1c.nexus.v1.ListReportsRequest\x1a\x1d.nexus.v1.ListReportsResponse\x12J\n" +
 	"\vClaimReport\x12\x1c.nexus.v1.ClaimReportRequest\x1a\x1d.nexus.v1.ClaimReportResponse\x12P\n" +
 	"\rResolveReport\x12\x1e.nexus.v1.ResolveReportRequest\x1a\x1f.nexus.v1.ResolveReportResponse\x12P\n" +
-	"\rSendStaffChat\x12\x1e.nexus.v1.SendStaffChatRequest\x1a\x1f.nexus.v1.SendStaffChatResponseB\x9c\x01\n" +
-	"\fcom.nexus.v1B\x0fModerationProtoP\x01Z:github.com/InfinityZ25/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
+	"\rSendStaffChat\x12\x1e.nexus.v1.SendStaffChatRequest\x1a\x1f.nexus.v1.SendStaffChatResponseB\x9a\x01\n" +
+	"\fcom.nexus.v1B\x0fModerationProtoP\x01Z8github.com/HynixCorp/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
 
 var (
 	file_nexus_v1_moderation_proto_rawDescOnce sync.Once

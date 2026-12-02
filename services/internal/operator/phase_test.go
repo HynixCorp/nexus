@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
 	core "k8s.io/api/core/v1"
 )
 

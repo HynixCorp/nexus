@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
 	"github.com/google/uuid"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"

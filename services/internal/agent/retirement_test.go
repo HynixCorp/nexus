@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
-	pb "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	pb "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 )
 
 func TestFinalSaveAndInterruptedRestore(t *testing.T) {

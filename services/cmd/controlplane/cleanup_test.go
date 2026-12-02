@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	cp "github.com/InfinityZ25/nexus/services/internal/controlplane"
+	cp "github.com/HynixCorp/nexus/services/internal/controlplane"
 )
 
 func TestSnapshotCleanupConfiguration(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/InfinityZ25/nexus/services/internal/operator"
+	"github.com/HynixCorp/nexus/services/internal/operator"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"

@@ -11,7 +11,7 @@ Mount [ModerationService](../proto/nexus/v1/moderation.proto) on the existing Co
 In `services/cmd/controlplane/main.go`, initialize a moderation store in the existing store branches in `run`. The PostgreSQL constructor shares the existing pool and applies its embedded Goose migrations under `goose_moderation_version`.
 
 ```go
-// Import github.com/InfinityZ25/nexus/services/internal/moderation.
+// Import github.com/HynixCorp/nexus/services/internal/moderation.
 var moderationStore moderation.Store
 if cfg.store == "memory" {
     moderationStore = moderation.NewMemoryStore()

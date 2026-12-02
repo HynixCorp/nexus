@@ -7,9 +7,9 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
-	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
-	"github.com/InfinityZ25/nexus/services/gen/nexus/v1/nexusv1connect"
-	"github.com/InfinityZ25/nexus/services/internal/webauth"
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
+	"github.com/HynixCorp/nexus/services/internal/webauth"
 )
 
 // Payments starts checkout for a verified player and handles provider callbacks.

@@ -6,8 +6,8 @@ import (
 	"os"
 	"strconv"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
-	"github.com/InfinityZ25/nexus/services/internal/agent"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	"github.com/HynixCorp/nexus/services/internal/agent"
 	core "k8s.io/api/core/v1"
 	rbac "k8s.io/api/rbac/v1"
 	ctrl "sigs.k8s.io/controller-runtime"

@@ -10,8 +10,8 @@ import (
 	"os"
 	"time"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
-	"github.com/InfinityZ25/nexus/services/internal/operator"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	"github.com/HynixCorp/nexus/services/internal/operator"
 	core "k8s.io/api/core/v1"
 	rbac "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/api/resource"

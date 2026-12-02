@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
-	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
-	"github.com/InfinityZ25/nexus/services/internal/platform"
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/platform"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )

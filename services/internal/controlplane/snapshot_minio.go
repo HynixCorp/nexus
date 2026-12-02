@@ -12,7 +12,7 @@ import (
 	"regexp"
 	"strings"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
 	madmin "github.com/minio/madmin-go/v3"
 )
 

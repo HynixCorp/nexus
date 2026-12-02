@@ -379,8 +379,8 @@ const file_nexus_v1_template_proto_rawDesc = "" +
 	"\x15ListTemplatesResponse\x120\n" +
 	"\ttemplates\x18\x01 \x03(\v2\x12.nexus.v1.TemplateR\ttemplates2c\n" +
 	"\x0fTemplateService\x12P\n" +
-	"\rListTemplates\x12\x1e.nexus.v1.ListTemplatesRequest\x1a\x1f.nexus.v1.ListTemplatesResponseB\x9a\x01\n" +
-	"\fcom.nexus.v1B\rTemplateProtoP\x01Z:github.com/InfinityZ25/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
+	"\rListTemplates\x12\x1e.nexus.v1.ListTemplatesRequest\x1a\x1f.nexus.v1.ListTemplatesResponseB\x98\x01\n" +
+	"\fcom.nexus.v1B\rTemplateProtoP\x01Z8github.com/HynixCorp/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
 
 var (
 	file_nexus_v1_template_proto_rawDescOnce sync.Once

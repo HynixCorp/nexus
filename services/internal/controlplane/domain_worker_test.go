@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 )
 
 // slowDNS times out every lookup for an unproven claim after delay and

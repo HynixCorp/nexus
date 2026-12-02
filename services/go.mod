@@ -1,4 +1,4 @@
-module github.com/InfinityZ25/nexus/services
+module github.com/HynixCorp/nexus/services
 
 go 1.27
 

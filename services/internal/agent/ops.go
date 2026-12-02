@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
 )
 
 // Snapshot uploads an offline data directory and returns the published snapshot reference.

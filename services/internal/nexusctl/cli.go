@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/InfinityZ25/nexus/services/gen/nexus/v1/nexusv1connect"
+	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	"google.golang.org/protobuf/proto"
 )
 

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
-	pb "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	pb "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/fields"

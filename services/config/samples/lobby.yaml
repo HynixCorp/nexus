@@ -6,7 +6,7 @@ spec:
   displayName: Lobby
   kind: Lobby
   gameType: lobby
-  image: ghcr.io/infinityz25/nexus-paper:main
+  image: ghcr.io/hynixcorp/nexus-paper:main
   plugins: [nexus-core.jar, nexus-lobby.jar]
   memoryMB: 1024
   maxPlayers: 100

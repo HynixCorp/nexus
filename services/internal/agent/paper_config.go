@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	pb "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	pb "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/magiconair/properties"
 	"go.yaml.in/yaml/v3"
 )

@@ -3,7 +3,7 @@
 // dependencies so the pod agent can import it.
 package workload
 
-import api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+import api "github.com/HynixCorp/nexus/services/api/v1alpha1"
 
 const (
 	// NATSUserPrefix precedes the server ID in a per-server broker login.

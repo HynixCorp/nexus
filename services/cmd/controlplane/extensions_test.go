@@ -11,10 +11,10 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
-	"github.com/InfinityZ25/nexus/services/gen/nexus/v1/nexusv1connect"
-	cp "github.com/InfinityZ25/nexus/services/internal/controlplane"
-	"github.com/InfinityZ25/nexus/services/internal/platform"
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
+	cp "github.com/HynixCorp/nexus/services/internal/controlplane"
+	"github.com/HynixCorp/nexus/services/internal/platform"
 )
 
 func TestExtensionRoutesAndBrowserActor(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"golang.org/x/sys/unix"

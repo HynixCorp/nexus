@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
-	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	core "k8s.io/api/core/v1"

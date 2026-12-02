@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
-	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"google.golang.org/protobuf/proto"
 )
 

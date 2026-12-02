@@ -907,8 +907,8 @@ const file_nexus_v1_auth_proto_rawDesc = "" +
 	"\x16ResolveMinecraftPlayer\x12'.nexus.v1.ResolveMinecraftPlayerRequest\x1a(.nexus.v1.ResolveMinecraftPlayerResponse2\xc0\x01\n" +
 	"\x0eBillingService\x12Y\n" +
 	"\x10GetBillingStatus\x12!.nexus.v1.GetBillingStatusRequest\x1a\".nexus.v1.GetBillingStatusResponse\x12S\n" +
-	"\x0eCreateCheckout\x12\x1f.nexus.v1.CreateCheckoutRequest\x1a .nexus.v1.CreateCheckoutResponseB\x96\x01\n" +
-	"\fcom.nexus.v1B\tAuthProtoP\x01Z:github.com/InfinityZ25/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
+	"\x0eCreateCheckout\x12\x1f.nexus.v1.CreateCheckoutRequest\x1a .nexus.v1.CreateCheckoutResponseB\x94\x01\n" +
+	"\fcom.nexus.v1B\tAuthProtoP\x01Z8github.com/HynixCorp/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
 
 var (
 	file_nexus_v1_auth_proto_rawDescOnce sync.Once

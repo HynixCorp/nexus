@@ -15,9 +15,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
-	cp "github.com/InfinityZ25/nexus/services/internal/controlplane"
-	"github.com/InfinityZ25/nexus/services/internal/platform"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	cp "github.com/HynixCorp/nexus/services/internal/controlplane"
+	"github.com/HynixCorp/nexus/services/internal/platform"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"

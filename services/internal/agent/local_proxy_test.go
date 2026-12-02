@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	pb "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
-	"github.com/InfinityZ25/nexus/services/gen/nexus/v1/nexusv1connect"
+	pb "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 )
 
 func TestControlPlaneRelayUsesCurrentToken(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/InfinityZ25/nexus/services/internal/platform"
+	"github.com/HynixCorp/nexus/services/internal/platform"
 )
 
 const tokenHeader = "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9"

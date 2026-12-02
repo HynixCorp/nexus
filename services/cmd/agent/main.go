@@ -14,7 +14,7 @@ import (
 	"runtime/debug"
 	"syscall"
 
-	"github.com/InfinityZ25/nexus/services/internal/agent"
+	"github.com/HynixCorp/nexus/services/internal/agent"
 )
 
 var version string

@@ -6,7 +6,7 @@ spec:
   displayName: Survival
   kind: Persistent
   gameType: survival
-  image: ghcr.io/infinityz25/nexus-paper:main
+  image: ghcr.io/hynixcorp/nexus-paper:main
   plugins: [nexus-core.jar]
   memoryMB: 2048
   maxPlayers: 12

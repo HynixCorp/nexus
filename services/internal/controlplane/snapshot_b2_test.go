@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
 )
 
 type b2Key struct {

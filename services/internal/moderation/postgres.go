@@ -8,7 +8,7 @@ import (
 	"io/fs"
 	"time"
 
-	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"

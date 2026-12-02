@@ -15,7 +15,7 @@ import (
 	"strings"
 	"text/template"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
 )
 
 //go:embed cloud-init.tmpl

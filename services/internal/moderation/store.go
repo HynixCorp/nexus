@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 )
 
 // ErrNotFound means an entity does not exist and ErrConflict means its current state disallows a change.

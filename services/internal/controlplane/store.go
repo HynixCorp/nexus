@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/InfinityZ25/nexus/services/migrations"
+	"github.com/HynixCorp/nexus/services/migrations"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"

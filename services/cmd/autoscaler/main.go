@@ -7,8 +7,8 @@ import (
 	"os"
 	"time"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
-	"github.com/InfinityZ25/nexus/services/internal/autoscaler"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	"github.com/HynixCorp/nexus/services/internal/autoscaler"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"

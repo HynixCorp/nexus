@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/InfinityZ25/nexus/services/api/v1alpha1"
-	"github.com/InfinityZ25/nexus/services/internal/platform"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	"github.com/HynixCorp/nexus/services/internal/platform"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	toolscache "k8s.io/client-go/tools/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"

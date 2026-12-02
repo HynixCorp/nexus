@@ -530,8 +530,8 @@ const file_nexus_v1_common_proto_rawDesc = "" +
 	"\x12GAME_STATE_WAITING\x10\x01\x12\x17\n" +
 	"\x13GAME_STATE_STARTING\x10\x02\x12\x16\n" +
 	"\x12GAME_STATE_IN_GAME\x10\x03\x12\x15\n" +
-	"\x11GAME_STATE_ENDING\x10\x04B\x98\x01\n" +
-	"\fcom.nexus.v1B\vCommonProtoP\x01Z:github.com/InfinityZ25/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
+	"\x11GAME_STATE_ENDING\x10\x04B\x96\x01\n" +
+	"\fcom.nexus.v1B\vCommonProtoP\x01Z8github.com/HynixCorp/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
 
 var (
 	file_nexus_v1_common_proto_rawDescOnce sync.Once

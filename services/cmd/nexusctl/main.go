@@ -8,7 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/InfinityZ25/nexus/services/internal/nexusctl"
+	"github.com/HynixCorp/nexus/services/internal/nexusctl"
 )
 
 func main() {

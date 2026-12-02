@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	v1 "github.com/InfinityZ25/nexus/services/gen/nexus/v1"
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 )
 
 // SnapshotTarget identifies the object store that holds a world's archives.
