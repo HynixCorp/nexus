@@ -12,6 +12,7 @@ matchRewards:
   murdermystery: {participation: 15, win: 20, minimumSeconds: 30}
   tntgames: {participation: 15, win: 20, minimumSeconds: 30}
   arcade: {participation: 15, win: 20, minimumSeconds: 30}
+  kitpvp: {participation: 5, win: 0, minimumSeconds: 45}
 rankOrder: [lantern, beacon]
 creators: {}
 stripePrices: {}
