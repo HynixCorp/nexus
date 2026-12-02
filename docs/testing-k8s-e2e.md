@@ -20,7 +20,7 @@ The harness builds the repository's arm64 control-plane, operator, Paper, Veloci
 
 ### Resource budget
 
-The harness waits for the host's one-minute load to reach 14 or lower before building images or creating the cluster. It checks for at least 12 GiB of free host disk before each disk-heavy step. Leave headroom above that floor for cold image builds and k3d imports. Runs 4 and 5 used up to 8 GiB of additional host disk.
+The harness waits for the host's one-minute load to reach 14 or lower before building images or creating the cluster. It checks for at least 12 GiB of free host disk before each disk-heavy step. The image import streams directly into the single k3s node. Leave headroom above the floor for cold builds and unpacked images. Runs 4 and 5 used up to 8 GiB of additional host disk with the tools-node import.
 
 Reserve 4.25 GiB of available Docker VM memory. The single k3s node container has a 3.25 GiB cap. Its control plane includes two replicas to answer per-server broker logins. Velocity's heap is 160 MiB. The lobby, FightClub, Duels and host-world containers use 896 MiB each. SkyBlock uses 1024 MiB. The suite runs one Paper server at a time except for the queued FightClub match and the cup arena provision, when a lobby shares the node. These caps are fixture values. The image build uses a private 2500 MiB BuildKit instance and stops it before starting k3s.
 
@@ -55,6 +55,22 @@ No E2E stack owned by this checkout.
 ```
 
 The host showed about 7.1 GiB free disk and a one-minute load of 51.81 shortly before the attempt. Docker Desktop reported 8,319,373,312 bytes of VM memory and 11 CPUs. The Go build cache occupied 2.8 GiB with other Go builds active, so clearing it alone would still have left less than 12 GiB. All cluster scenarios remain pending for this run. No cluster, images, builder or fixture credentials were created.
+
+## Run 7 · 2026-12-02
+
+After the active Go builds finished, `go clean -cache` raised free disk from 10,181,124 KiB to 13,562,376 KiB. The suite retried with the previous run's Docker subnet. It exited while waiting for load to subside, after free disk again crossed the floor. Verbatim preflight output:
+
+```text
+Docker VM memory: 8319373312 bytes. k3s node cap: 3328 MiB.
+Waiting for one-minute host load to fall below 14: { 22.28 33.21 23.62 }
+Waiting for one-minute host load to fall below 14: { 16.78 31.25 23.14 }
+Waiting for one-minute host load to fall below 14: { 14.10 29.71 22.77 }
+Waiting for one-minute host load to fall below 14: { 22.30 30.40 23.17 }
+Waiting for one-minute host load to fall below 14: { 49.39 35.95 25.33 }
+Fewer than 12 GiB available. Stopping before a disk-heavy step.
+```
+
+All cluster scenarios remain pending. Teardown removed the fixture state. The k3d cluster list and the Docker image list for Nexus E2E tags were empty. The complete output is in `tests/e2e/run/run7-suite.log`.
 
 ## Results · 2026-12-01
 
