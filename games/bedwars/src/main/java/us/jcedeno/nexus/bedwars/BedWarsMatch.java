@@ -130,7 +130,8 @@ final class BedWarsMatch {
     }
 
     private boolean canStart() {
-        return !api.status().drainRequested() && session.alive().stream().filter(p -> p.state() == State.ALIVE).count() >= settings.minimum();
+        return session.tournamentReady() && !api.status().drainRequested()
+            && session.alive().stream().filter(p -> p.state() == State.ALIVE).count() >= settings.minimum();
     }
 
     private void cancel() {

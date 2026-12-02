@@ -56,6 +56,10 @@ public interface GameSession {
     }
 
     TeamService teams();
+    /** Whether a private tournament allocation has confirmed every assigned competitor. */
+    default boolean tournamentReady() { return true; }
+    /** Positions the exact tournament sides before a game plans its map seats. */
+    default void assignTournamentTeams() {}
     SpectatorService spectators();
 
     /**

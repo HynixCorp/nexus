@@ -209,7 +209,7 @@ final class SkyWarsMatch {
             session.transition(phase(Stage.FAILED));
             return;
         }
-        if (arena.ready() && (!custom || hostRequested) && !api.status().drainRequested()
+        if (arena.ready() && session.tournamentReady() && (!custom || hostRequested) && !api.status().drainRequested()
             && online().size() >= settings.minimum()
             && queuedParties.hasOpponents(online(), settings.mode().teamSize)) {
             session.transition(phase(Stage.CAGES));
@@ -222,6 +222,7 @@ final class SkyWarsMatch {
     }
 
     private void startCountdown() {
+        session.assignTournamentTeams();
         var ready = contenders();
         assignmentChanged = false;
         var parties = new ArrayList<>(queuedParties.groups(ready.keySet(), settings.mode().teamSize));
@@ -302,7 +303,7 @@ final class SkyWarsMatch {
 
     private void countdown(long ticks) {
         Set<UUID> online = online();
-        if (assignmentChanged || !queuedParties.hasOpponents(online, settings.mode().teamSize)) {
+        if (!session.tournamentReady() || assignmentChanged || !queuedParties.hasOpponents(online, settings.mode().teamSize)) {
             stopCountdown();
             return;
         }

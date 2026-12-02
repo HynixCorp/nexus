@@ -17,6 +17,8 @@ import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.game.GameDefinition;
 import us.jcedeno.nexus.game.GameSession;
 import us.jcedeno.nexus.game.MatchResultOutbox;
+import us.jcedeno.nexus.game.assignment.MatchAssignments.Arrival;
+import us.jcedeno.nexus.game.assignment.TournamentRoster;
 import us.jcedeno.nexus.game.event.GameEndEvent;
 import us.jcedeno.nexus.game.event.GameStartEvent;
 import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
@@ -46,6 +48,7 @@ public final class UhcSession implements GameSession {
     private final DisconnectTimers deadlines = new DisconnectTimers();
     private final DefaultSpectatorService spectators;
     private final UhcTeams teams;
+    private final TournamentRoster tournament;
     private final Consumer<Collection<Participant>> onEnding;
     private UhcSettings rules;
     private Phase phase;
@@ -74,6 +77,7 @@ public final class UhcSession implements GameSession {
         int flushSeconds = api.context().intSetting("game.result-flush-seconds", 30);
         outbox = new MatchResultOutbox(plugin, api.status(), flushSeconds < 0 ? 30 : flushSeconds);
         spectators = new DefaultSpectatorService(plugin);
+        tournament = new TournamentRoster(api.context());
         teams = new UhcTeams(rules, () -> alive().stream().map(Participant::uuid).toList(), this::inContention);
     }
 
@@ -161,6 +165,10 @@ public final class UhcSession implements GameSession {
 
     @Override public Optional<Participant> participant(UUID uuid) { return Optional.ofNullable(roster.get(uuid)); }
     @Override public UhcTeams teams() { return teams; }
+    @Override public boolean tournamentReady() { return tournament.ready(); }
+
+    boolean confirmTournamentArrival(Arrival arrival) { return tournament.confirm(arrival); }
+    void tournamentDeparture(UUID player) { tournament.disconnected(player); }
     @Override public SpectatorService spectators() { return spectators; }
 
     @Override
@@ -218,7 +226,7 @@ public final class UhcSession implements GameSession {
             spectators.syncViewer(player);
         } else if (!ended && entrant.state == DISCONNECTED && !deadlines.expired(id, System.nanoTime())) {
             activate(player, entrant);
-        } else if (entrant.state == SPECTATING && openForAdmission() && contenders() < rules.maxPlayers()) {
+        } else if (entrant.state == SPECTATING && tournament.plays(id) && openForAdmission() && contenders() < rules.maxPlayers()) {
             activate(player, entrant);
         } else {
             spectators.makeSpectator(player);
@@ -238,7 +246,7 @@ public final class UhcSession implements GameSession {
     /** Admits a spectator after the start, or restores an eliminated entrant. */
     public boolean admit(Player player, boolean revive) {
         Entrant entrant = roster.computeIfAbsent(player.getUniqueId(), ignored -> new Entrant(player));
-        if (ended || (revive ? entrant.state != ELIMINATED : entrant.state != SPECTATING)
+        if (!tournament.plays(player.getUniqueId()) || ended || (revive ? entrant.state != ELIMINATED : entrant.state != SPECTATING)
                 || (!revive && contenders() >= rules.maxPlayers())) {
             return false;
         }

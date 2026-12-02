@@ -101,11 +101,12 @@ final class BridgeMatch {
 
     private boolean canStart() {
         var enrolled = session.alive();
-        return !api.status().drainRequested() && enrolled.size() >= settings.minimum()
+        return session.tournamentReady() && !api.status().drainRequested() && enrolled.size() >= settings.minimum()
             && enrolled.stream().allMatch(p -> p.state() == Participant.State.ALIVE);
     }
 
     private Phase play() {
+        session.assignTournamentTeams();
         teams = BridgeTeams.plan(session);
         return new Phase() {
             @Override public String id() { return "bridge"; }

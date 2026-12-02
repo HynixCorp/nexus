@@ -15,6 +15,8 @@ import us.jcedeno.nexus.game.event.*;
 import us.jcedeno.nexus.game.participant.Participant;
 import us.jcedeno.nexus.game.participant.Participant.State;
 import us.jcedeno.nexus.game.phase.*;
+import us.jcedeno.nexus.game.assignment.MatchAssignments;
+import us.jcedeno.nexus.game.assignment.TournamentRoster;
 import us.jcedeno.nexus.game.spectator.*;
 import us.jcedeno.nexus.game.team.*;
 import us.jcedeno.nexus.proto.v1.*;
@@ -33,6 +35,8 @@ final class DefaultGameSession implements GameSession, Listener {
     private final Map<UUID, SessionPlayer> roster = new LinkedHashMap<>();
     private final DefaultSpectatorService spectators;
     private final DefaultTeamService teams;
+    private final TournamentRoster tournament;
+    private MatchAssignments tournamentAssignments;
     private final PhaseDriver phases;
     private final HitHistory hits;
     private final GameMessages messages;
@@ -53,6 +57,7 @@ final class DefaultGameSession implements GameSession, Listener {
         this.definition = definition;
         api = Bukkit.getServicesManager().load(NexusApi.class);
         GameSettings settings = GameSettings.of(this);
+        tournament = new TournamentRoster(api == null ? null : api.context());
         mode = settings.string("game.mode", definition.modes().isEmpty() ? "solo" : definition.modes().getFirst());
         int limit = api == null ? definition.maxPlayers() : api.context().maxPlayers();
         capacity = settings.integer("game.max-players", definition.maxPlayers(), 1,
@@ -72,7 +77,11 @@ final class DefaultGameSession implements GameSession, Listener {
     }
 
     void start(Phase first) {
-        new TeamControls(this).install(plugin);
+        if (tournament.configured()) {
+            tournamentAssignments = MatchAssignments.listen(plugin, api.context(), mode, tournament::confirm);
+        } else {
+            new TeamControls(this).install(plugin);
+        }
         transition(first);
         Bukkit.getPluginManager().registerEvents(this, plugin);
         Bukkit.getOnlinePlayers().forEach(this::join);
@@ -88,6 +97,7 @@ final class DefaultGameSession implements GameSession, Listener {
             started = true;
             startedAt = System.nanoTime();
             ensureResultId();
+            assignTournamentTeams();
             teams.autoAssign();
         }
         new PhaseChangeEvent(this, previous, next).callEvent();
@@ -153,6 +163,8 @@ final class DefaultGameSession implements GameSession, Listener {
     public Collection<Participant> alive() { return roster.values().stream().filter(DefaultGameSession::inContention).<Participant>map(p -> p).toList(); }
     public Optional<Participant> participant(UUID uuid) { return Optional.ofNullable(roster.get(uuid)); }
     public TeamService teams() { return teams; }
+    @Override public boolean tournamentReady() { return tournament.ready(); }
+    @Override public void assignTournamentTeams() { tournament.assign(teams); }
     public SpectatorService spectators() { return spectators; }
 
     public Participant join(Player player) {
@@ -164,7 +176,7 @@ final class DefaultGameSession implements GameSession, Listener {
             return p;
         }
         boolean restore = p != null && p.state == State.DISCONNECTED && !ended;
-        boolean admit = (p == null || p.state == State.SPECTATING) && accepting() && alive().size() < capacity;
+        boolean admit = (p == null || p.state == State.SPECTATING) && tournament.plays(id) && accepting() && alive().size() < capacity;
         if (p == null) {
             p = new SessionPlayer(player, teams, State.SPECTATING);
             roster.put(id, p);
@@ -181,6 +193,7 @@ final class DefaultGameSession implements GameSession, Listener {
     @EventHandler(priority = EventPriority.LOWEST) public void onJoin(PlayerJoinEvent event) { join(event.getPlayer()); }
     @EventHandler public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        tournament.disconnected(player.getUniqueId());
         var p = roster.get(player.getUniqueId());
         spectators.remove(player);
         if (p == null) return;
@@ -196,6 +209,7 @@ final class DefaultGameSession implements GameSession, Listener {
 
     @EventHandler public void onDisable(PluginDisableEvent event) {
         if (!plugin.equals(event.getPlugin())) return;
+        if (tournamentAssignments != null) tournamentAssignments.close();
         if (outbox != null) outbox.logPending("Plugin disabled with unacknowledged match result");
         if (api != null) api.status().openSlots(0);
         try {

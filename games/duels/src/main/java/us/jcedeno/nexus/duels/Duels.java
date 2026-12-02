@@ -14,6 +14,7 @@ import org.bukkit.plugin.Plugin;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.game.MatchResultOutbox;
 import us.jcedeno.nexus.game.assignment.MatchAssignments.Arrival;
+import us.jcedeno.nexus.game.assignment.TournamentRoster;
 import us.jcedeno.nexus.proto.v1.GameState;
 
 /** Server-thread coordinator. Each match owns its slot, clock, fighters and result. */
@@ -30,6 +31,8 @@ final class Duels implements AutoCloseable {
     private final NexusApi api;
     private final Location lobby;
     private final Clock clock;
+    private final TournamentRoster tournament;
+    private boolean tournamentPlayed;
     private final Map<UUID, DuelMatch> membership = new HashMap<>();
     private final Map<ArenaPool.Arena, DuelMatch> matches = new LinkedHashMap<>();
     private final Map<UUID, Challenge> challenges = new HashMap<>();
@@ -47,6 +50,7 @@ final class Duels implements AutoCloseable {
         this.rules = rules;
         this.lobby = lobby;
         this.clock = clock;
+        tournament = new TournamentRoster(api.context());
         text = new DuelText(plugin);
         this.layouts = layouts;
         arenas = new ArenaPool(plugin, world, rules);
@@ -74,6 +78,7 @@ final class Duels implements AutoCloseable {
 
     void quit(Player player) {
         UUID id = id(player);
+        tournament.disconnected(id);
         layouts.quit(id);
         challenges.remove(id);
         challenges.values().removeIf(challenge -> challenge.sender().equals(id));
@@ -83,7 +88,7 @@ final class Duels implements AutoCloseable {
     }
 
     void arrive(Arrival arrival) {
-        if (consumed.containsKey(arrival.ticketId()) || memberUnavailable(arrival.recipient())) return;
+        if (!tournament.confirm(arrival) || consumed.containsKey(arrival.ticketId()) || memberUnavailable(arrival.recipient())) return;
         if (arrival.party().size() > 2) {
             Player player = player(arrival.recipient());
             if (player != null) text.tell(player, "party-size");
@@ -100,6 +105,10 @@ final class Duels implements AutoCloseable {
     }
 
     void queue(Player player) {
+        if (tournament.configured()) {
+            text.tell(player, "busy");
+            return;
+        }
         if (match(player) != null || waiting.values().stream().anyMatch(group -> group.party().contains(id(player)))) {
             text.tell(player, "busy");
             return;
@@ -110,6 +119,7 @@ final class Duels implements AutoCloseable {
     }
 
     private void pair() {
+        if (tournamentPlayed || !tournament.ready()) return;
         var available = new ArrayList<>(waiting.entrySet());
         for (var first : available) {
             var group = first.getValue();
@@ -137,6 +147,10 @@ final class Duels implements AutoCloseable {
     }
 
     void challenge(Player from, Player to, DuelRules.Kit kit, int bestOf) {
+        if (tournament.configured()) {
+            text.tell(from, "busy");
+            return;
+        }
         if (from.equals(to) || match(from) != null || match(to) != null
             || officialWaiting(id(from)) || officialWaiting(id(to))) {
             text.tell(from, "busy");
@@ -199,6 +213,10 @@ final class Duels implements AutoCloseable {
     }
 
     void spectate(Player viewer, Player target) {
+        if (tournament.configured() && tournament.plays(id(viewer))) {
+            text.tell(viewer, "spectate-unavailable");
+            return;
+        }
         var match = match(target);
         if (match == null || match.phase == DuelMatch.Phase.PREPARING || match.phase == DuelMatch.Phase.ENDING
             || match(viewer) != null || officialWaiting(id(viewer))) {
@@ -243,6 +261,10 @@ final class Duels implements AutoCloseable {
     }
 
     void rematch(Player player) {
+        if (tournament.configured()) {
+            text.tell(player, "busy");
+            return;
+        }
         Finished result = recent.get(id(player));
         if (result == null || result.match().side(id(player)) < 0 || result.expires() <= tick) {
             text.tell(player, "no-result");
@@ -291,11 +313,25 @@ final class Duels implements AutoCloseable {
         challenges.values().removeIf(challenge -> challenge.expires() <= tick);
         recent.values().removeIf(result -> result.expires() <= tick);
         if (!api.status().drainRequested()) pair();
+        if (tournament.configured() && tick % 20 == 0) seatTournamentViewers();
         int open = Math.max(0, Math.min(api.context().maxPlayers() - plugin.getServer().getOnlinePlayers().size(),
             4 * arenas.available()));
         api.status().gameState(open == 0 && !matches.isEmpty() ? GameState.GAME_STATE_IN_GAME : GameState.GAME_STATE_WAITING);
         api.status().openSlots(open);
         api.status().metadata("duels.active", Integer.toString(matches.size()));
+    }
+
+    private void seatTournamentViewers() {
+        if (matches.isEmpty()) return;
+        var match = matches.values().iterator().next();
+        if (match.phase == DuelMatch.Phase.PREPARING || match.phase == DuelMatch.Phase.ENDING) return;
+        for (Player viewer : plugin.getServer().getOnlinePlayers()) {
+            if (tournament.plays(id(viewer)) || membership.containsKey(id(viewer))) continue;
+            match.viewers.add(id(viewer));
+            membership.put(id(viewer), match);
+            observer(viewer, match);
+        }
+        refreshVisibility();
     }
 
     private void advance(DuelMatch match) {
@@ -454,6 +490,7 @@ final class Duels implements AutoCloseable {
     }
 
     private void finish(DuelMatch match) {
+        tournamentPlayed = tournament.configured();
         snapshot(match);
         match.phase = DuelMatch.Phase.ENDING;
         match.deadline = tick + rules.celebration();

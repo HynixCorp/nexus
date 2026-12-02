@@ -142,7 +142,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         assignments = !api.standalone() && api.context().kind() == ServerKind.SERVER_KIND_MINIGAME
             ? MatchAssignments.listen(plugin, api.context(), api.context().setting("game.mode").orElse(session.mode()),
                 arrival -> {
-                    if (!stage.locked()) parties.arrive(arrival);
+                    if (!stage.locked() && session.confirmTournamentArrival(arrival)) parties.arrive(arrival);
                 })
             : null;
         bodies = new CombatBodies();
@@ -496,6 +496,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         }
         moderators.remove(id);
         player.hideBossBar(bar);
+        session.tournamentDeparture(player.getUniqueId());
         session.quit(player, stage.locked());
         if (started()) checkpointDirty = true;
     }
@@ -511,7 +512,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     }
 
     private boolean hasQueuedOpponents() {
-        return parties.hasOpponents(session.alive().stream().map(Participant::uuid).toList(), rules.teamSize());
+        return session.tournamentReady() && parties.hasOpponents(session.alive().stream().map(Participant::uuid).toList(), rules.teamSize());
     }
 
     /** Starts a countdown if enough participants are present and the server is accepting a match. */
@@ -618,6 +619,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         if (stage.locked() && session.inContention(id)) {
             throw new IllegalArgumentException("An active player may not enter moderation mode");
         }
+        session.tournamentDeparture(player.getUniqueId());
         session.quit(player, stage.locked());
         moderators.add(id);
         session.spectators().makeSpectator(player);
@@ -781,7 +783,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                 if (ticks % 20 == 0) display("boss.lobby", 0, "players", session.contenders(), "minimum", rules.number(MIN_PLAYERS));
             }
             case COUNTDOWN -> {
-                if (session.contenders() < rules.number(MIN_PLAYERS) || api.status().drainRequested()) {
+                if (!session.tournamentReady() || session.contenders() < rules.number(MIN_PLAYERS) || api.status().drainRequested()) {
                     switchTo(LOBBY);
                     text.broadcast("match.countdown-cancelled");
                 } else if (ticks >= countdownTicks) {
