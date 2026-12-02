@@ -40,14 +40,14 @@ The framework reports `MatchResult.game_type = tntgames` and `MatchResult.mode` 
 | `games_played`, `<mode>_games_played` | 1 for each entrant when the match begins |
 | `wins`, `<mode>_wins` | 1 for the winner |
 | `deaths`, `<mode>_deaths` | 1 per elimination or each PvP Run life lost |
-| `kills`, `assists`, `<mode>_kills`, `<mode>_assists` | Framework credit for recent opposing knockback before a final elimination in PvP Run, Spleef or Bow Spleef |
+| `kills`, `assists`, `<mode>_kills`, `<mode>_assists` | Credit for recent opposing knockback before a life is lost in PvP Run or an elimination in Spleef or Bow Spleef |
 | `<mode>_blocks_broken` | Actual floor tiles removed. Run modes credit the first contact. Other breaks are credited to the tool or projectile user, or the player whose idle timer expired. |
 | `<mode>_survived_seconds` | Whole seconds of play from match start to elimination or result, measured by the game clock |
 | `<mode>_powerups_used` | Successful double jumps, wind boosts, triple shots or repulsors |
 | `tnttag_tags` | Successful bomb transfers initiated by the player |
 | `<mode>_placement` | One-based finishing position. Read the individual match result for that match’s place. The stats store sums deltas across matches. |
 
-The shared cosmetic hooks receive projectile launches for bows, eggs and snowballs, deaths including intermediate PvP Run lives, credited final kills and online winners. Wind boosts and bomb explosions use local audiovisual effects.
+The shared cosmetic hooks receive projectile launches for bows, eggs and snowballs, deaths including intermediate PvP Run lives, credited kills and online winners. Wind boosts and bomb explosions use local audiovisual effects.
 
 ## Verification
 
@@ -57,4 +57,4 @@ python3 tools/bots/local.py tntrun
 python3 tools/bots/local.py tnttag
 ```
 
-The TNT Run scenario uses three protocol clients. Two drop through both floor layers and the third wins. In TNT Tag, two clients approach each other, one transfers the bomb with a hit, and the recipient explodes. Both scenarios require a standalone result and a clean Paper exit. [Headless fixture setup](../testing-e2e.md)
+The TNT Run scenario uses three protocol clients. Two drop through both floor layers and the third wins. In TNT Tag, the fixture places two clients within melee range. One transfers the bomb with a hit, and the recipient explodes. Both scenarios require a standalone result and a clean Paper exit. [Headless fixture setup](../testing-e2e.md)

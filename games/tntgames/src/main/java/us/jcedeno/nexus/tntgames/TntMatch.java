@@ -319,12 +319,24 @@ final class TntMatch implements Phase {
                 return;
             }
             entry.lives--;
-            session.stat(id, "deaths", 1);
-            api.cosmetics().death(player, location);
+            loseLife(player, location);
             tell(player, "lives", number("count", entry.lives));
         } else {
             eliminate(id, EliminationCause.ENVIRONMENT);
         }
+    }
+
+    private void loseLife(Player player, Location at) {
+        UUID id = player.getUniqueId();
+        session.stat(id, "deaths", 1);
+        api.cosmetics().death(player, at);
+        var attackers = session.consumeHitHistory(id);
+        if (attackers.isEmpty()) return;
+        UUID killer = attackers.getFirst();
+        session.stat(killer, "kills", 1);
+        attackers.subList(1, attackers.size()).forEach(assistant -> session.stat(assistant, "assists", 1));
+        session.participant(killer).flatMap(Participant::player)
+            .ifPresent(attacker -> api.cosmetics().kill(attacker, player, at, false));
     }
 
     void forceElimination(Player player) {

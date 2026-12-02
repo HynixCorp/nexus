@@ -10,20 +10,23 @@ import java.util.Map;
 import java.util.Optional;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.BlockFace;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Egg;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
+import org.bukkit.entity.Snowball;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockDamageEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
-import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -121,6 +124,26 @@ class TntMatchTest {
         assertThat(participant(idle).stat("spleef_blocks_broken")).isEqualTo(1);
     }
 
+    @Test void shovelBreaksSnowInstantlyAndReloadsKnockbackSnowballs() {
+        var players = start(TntMode.SPLEEF, 2, Map.of("spleef.powder-snow-percent", "0"));
+        var shoveler = players.getFirst();
+        var target = players.getLast();
+        var snow = shoveler.getLocation().subtract(0, 1, 0).getBlock();
+        var shovel = shoveler.getInventory().getItemInMainHand();
+        var damage = new BlockDamageEvent(shoveler, snow, BlockFace.UP, shovel, false);
+        assertThat(damage.callEvent()).isTrue();
+        assertThat(damage.getInstaBreak()).isTrue();
+        assertThat(new BlockBreakEvent(snow, shoveler).callEvent()).isFalse();
+        assertThat(snow.getType()).isEqualTo(Material.AIR);
+        assertThat(shoveler.getInventory().getItem(1).getAmount()).isEqualTo(5);
+        var snowball = mock(Snowball.class);
+        when(snowball.getWorld()).thenReturn(shoveler.getWorld());
+        when(snowball.getShooter()).thenReturn(shoveler);
+        assertThat(new ProjectileLaunchEvent(snowball).callEvent()).isTrue();
+        assertThat(new ProjectileHitEvent(snowball, target, null, null).callEvent()).isFalse();
+        assertThat(target.getVelocity().getX()).isPositive();
+    }
+
     @Test void windBoostAffectsOnlyItsUserAndConsumesOneCharge() {
         var players = start(TntMode.TNT_RUN, 2, Map.of("powers.wind-charge.uses", "2"));
         var runner = players.getFirst();
@@ -147,7 +170,7 @@ class TntMatchTest {
         assertThat(participant(target).state()).isEqualTo(Participant.State.ALIVE);
         assertThat(target.getY()).isGreaterThan(match.arena.voidY());
         assertThat(participant(target).stat("deaths")).isEqualTo(1);
-        hit(fighter, target);
+        assertThat(participant(fighter).stat("kills")).isEqualTo(1);
         drop(target);
         driver.awaitPhase("ending", 2);
         assertThat(stats(result(), target)).containsEntry("pvprun_deaths", 2L);
