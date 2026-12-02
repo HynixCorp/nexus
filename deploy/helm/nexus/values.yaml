@@ -730,6 +730,22 @@ serverTemplates:
       memoryMB: 1024
       maxPlayers: 12
       placement: {priorityClassName: nexus-minigame}
+  pillars-custom:
+    spec:
+      displayName: Custom Pillars
+      kind: CustomGame
+      gameType: pillars
+      icon: QUARTZ_PILLAR
+      plugins: [nexus-core.jar, nexus-pillars.jar, nexus-cosmetics.jar, nexus-guard.jar]
+      memoryMB: 1024
+      maxPlayers: 12
+      playerCreatable: true
+      defaultVisibility: Private
+      requiredPlan: plus
+      options:
+        - {key: pillars.modifier, displayName: Match modifier, type: enum, defaultValue: rotation, choices: [rotation, classic, low-gravity, double-items, only-blocks, mace-madness]}
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 3600}
+      placement: {priorityClassName: nexus-minigame}
   woolbattle:
     spec:
       displayName: Wool Battle
