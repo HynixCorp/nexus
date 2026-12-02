@@ -61,6 +61,7 @@ npcs:
   murdermystery: {game: murdermystery, relative: true, x: 12, y: 0, z: 0, yaw: -90, snap-to-ground: true}
   tntgames: {game: tntgames, relative: true, x: 10, y: 0, z: -3, yaw: -90, snap-to-ground: true}
   arcade: {game: arcade, relative: true, x: 0, y: 0, z: 12, yaw: 180, snap-to-ground: true}
+  kitpvp: {game: kitpvp, relative: true, x: 6, y: 0, z: 10, yaw: 150, snap-to-ground: true}
   store: {feature: store, relative: true, x: -4, y: 0, z: -4, yaw: 45, snap-to-ground: true}
   rewards: {feature: rewards, relative: true, x: 4, y: 0, z: -4, yaw: -45, snap-to-ground: true}
   wardrobe: {feature: wardrobe, relative: true, x: -7, y: 0, z: -7, yaw: 45, snap-to-ground: true}
