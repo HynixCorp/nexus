@@ -87,10 +87,15 @@ func testProgressionMatchToWallet(t *testing.T, pool *pgxpool.Pool) {
 	template := &api.ServerTemplate{ObjectMeta: metav1.ObjectMeta{Name: "duels", Namespace: cfg.Namespace},
 		Spec: api.ServerTemplateSpec{Kind: api.KindMinigame, GameType: "duels"}}
 	makeServer := func(id string, kind api.ServerKind, mode string) *api.MinecraftServer {
-		return &api.MinecraftServer{ObjectMeta: metav1.ObjectMeta{Name: id, Namespace: cfg.Namespace, UID: types.UID(id + "-uid")},
+		server := &api.MinecraftServer{ObjectMeta: metav1.ObjectMeta{Name: id, Namespace: cfg.Namespace, UID: types.UID(id + "-uid")},
 			Spec: api.MinecraftServerSpec{ServerID: id, Kind: kind, GameType: "duels", TemplateRef: "duels",
 				Settings: map[string]string{"game.mode": mode}},
 			Status: api.MinecraftServerStatus{Phase: api.PhaseReady}}
+		if kind == api.KindPersistent {
+			server.Spec.Persistence.Mode = api.PersistenceSnapshot
+			server.Spec.OwnerUUID = "bf1eb995-50de-4954-b890-adab3fce0c3b"
+		}
+		return server
 	}
 	catalog := fake.NewClientBuilder().WithScheme(scheme).WithObjects(template, makeServer("official", api.KindMinigame, "ranked"),
 		makeServer("custom", api.KindCustomGame, "casual"), makeServer("persistent", api.KindPersistent, "casual")).Build()
