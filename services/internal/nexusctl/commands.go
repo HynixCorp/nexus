@@ -30,7 +30,7 @@ func apiCommand(name string, opts *options, stderr io.Writer) (command, prepareO
 	case "events list":
 		return newCommand(name, "", opts, stderr), listEvents
 	case "events put":
-		return newCommand(name, " EVENT_JSON", opts, stderr), putEvent
+		return newCommand(name, " EVENT_JSON | -cancel EVENT_ID", opts, stderr), putEvent
 	case "growth analytics":
 		return newCommand(name, "", opts, stderr), growthAnalytics
 	case "growth announce":

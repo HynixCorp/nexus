@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
+	"strconv"
 	"time"
 
 	"connectrpc.com/connect"
@@ -26,18 +28,47 @@ func (ext *extensions) configureTournaments(ctx context.Context, pool *pgxpool.P
 		}
 	}
 	cfg := tournaments.DefaultConfig()
-	for name, setting := range map[string]*time.Duration{
-		"PROVISION_TIMEOUT": &cfg.ProvisionTimeout, "JOIN_TIMEOUT": &cfg.JoinTimeout,
-		"GAME_TIMEOUT": &cfg.GameTimeout, "REVIEW_WINDOW": &cfg.ReviewWindow,
+	for name, setting := range map[string]struct {
+		dest     *time.Duration
+		min, max time.Duration
+	}{
+		"PROVISION_TIMEOUT":  {&cfg.ProvisionTimeout, time.Second, 6 * time.Hour},
+		"JOIN_TIMEOUT":       {&cfg.JoinTimeout, time.Second, 6 * time.Hour},
+		"GAME_TIMEOUT":       {&cfg.GameTimeout, time.Second, 6 * time.Hour},
+		"REVIEW_WINDOW":      {&cfg.ReviewWindow, time.Second, 6 * time.Hour},
+		"MAX_EVENT_DURATION": {&cfg.MaxEventDuration, time.Second, 365 * 24 * time.Hour},
+		"CUP_RETENTION":      {&cfg.CupRetention, 24 * time.Hour, 365 * 24 * time.Hour},
+		"CUP_INACTIVITY":     {&cfg.CupInactivity, time.Hour, 90 * 24 * time.Hour},
 	} {
 		if raw := os.Getenv("NEXUS_TOURNAMENT_" + name); raw != "" {
 			duration, err := time.ParseDuration(raw)
-			if err != nil || duration < time.Second || duration > 6*time.Hour {
-				return fmt.Errorf("NEXUS_TOURNAMENT_%s must be a duration from 1s to 6h", name)
+			if err != nil || duration < setting.min || duration > setting.max {
+				return fmt.Errorf("NEXUS_TOURNAMENT_%s must be a duration from %s to %s", name, setting.min, setting.max)
 			}
-			*setting = duration
+			*setting.dest = duration
 		}
 	}
+	arenaLimit, communityPrizeCoins := cp.DefaultTournamentArenaLimit, int(cfg.CommunityPrizeCoins)
+	for name, setting := range map[string]struct {
+		dest     *int
+		min, max int
+	}{
+		"MAX_ARENAS":            {&arenaLimit, 1, 128},
+		"COMMUNITY_ACTIVE":      {&cfg.CommunityActive, 1, 10},
+		"COMMUNITY_DAILY":       {&cfg.CommunityDaily, 1, 20},
+		"FUNDED_DAILY":          {&cfg.FundedDaily, 1, 20},
+		"COMMUNITY_PRIZE_COINS": {&communityPrizeCoins, 0, 1000},
+		"MAX_EVENT_XP":          {&cfg.MaxEventXP, 1, 4},
+	} {
+		if raw := os.Getenv("NEXUS_TOURNAMENT_" + name); raw != "" {
+			value, err := strconv.Atoi(raw)
+			if err != nil || value < setting.min || value > setting.max {
+				return fmt.Errorf("NEXUS_TOURNAMENT_%s must be an integer from %d to %d", name, setting.min, setting.max)
+			}
+			*setting.dest = value
+		}
+	}
+	cfg.CommunityPrizeCoins = int64(communityPrizeCoins)
 	deps := tournaments.Dependencies{
 		Roles: ext.service.PlayerRoleIDs, ValidateLobby: ext.service.IsCurrentWebLinkIssuer,
 		OnLobby: ext.service.PlayerOnWorkload, PlayerServer: bus.PlayerServer, Publish: bus.Publish,
@@ -52,6 +83,10 @@ func (ext *extensions) configureTournaments(ctx context.Context, pool *pgxpool.P
 		},
 		Granter: ext.economy, Supporter: ext.economy.ActiveSupporterRank, ValidatePrize: ext.economy.CosmeticProducts,
 		ValidateCatalog: ext.economy.CosmeticProducts, RetireArena: ext.service.RetireTournamentArena,
+		CommunityPrizeCost: ext.economy.CommunityPrizeCost, PublishVerified: ext.service.PublishTournamentMatch,
+		LinkedPlayers: func(ctx context.Context, id string) ([]string, error) {
+			return ext.moderation.Alts(ctx, id, time.Now().Add(-30*24*time.Hour), math.MaxInt32)
+		},
 		AdmitSpectator: ext.service.AdmitTournamentSpectator,
 		EnsureArena: func(ctx context.Context, a tournaments.Arena) (bool, error) {
 			return ext.service.EnsureTournamentArena(ctx, a.ID, a.Game, a.Mode, [2][]*v1.PlayerRef{a.First, a.Second}, a.Featured)
@@ -95,6 +130,7 @@ func (ext *extensions) configureTournaments(ctx context.Context, pool *pgxpool.P
 	}
 	ext.tournaments = s
 	ext.service.UseSeasonalModes(s.ModeAvailability)
+	ext.service.ConfigureTournamentArenas(arenaLimit, s.AdmitArenaResult)
 	ext.economy.UseSeasonalCatalog(s.CatalogAvailability)
 	if ext.progression != nil {
 		ext.progression.UseSeasonalXP(s.XPMultiplier)

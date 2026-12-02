@@ -1,7 +1,9 @@
 package controlplane
 
 import (
+	"cmp"
 	"context"
+	"crypto/ed25519"
 	"maps"
 	"slices"
 	"strconv"
@@ -16,6 +18,27 @@ import (
 )
 
 const tournamentArenaSetting = "tournament.arena"
+
+// DefaultTournamentArenaLimit bounds private arenas sharing the cluster.
+const DefaultTournamentArenaLimit = 16
+
+const seasonalOnlyAnnotation = "nexus.jcedeno.us/seasonal-mode-only"
+
+// ConfigureTournamentArenas sets the cluster-wide arena budget and installs the
+// durable recipient of verified arena results.
+func (s *Service) ConfigureTournamentArenas(limit int, admit func(context.Context, *v1.MatchResultEvent) error) {
+	s.tournamentArenaLimit, s.admitArenaResult = limit, admit
+}
+
+// PublishTournamentMatch delivers an eligible arena result from its committed
+// tournament outbox to the shared verified stream.
+func (s *Service) PublishTournamentMatch(ctx context.Context, event *v1.MatchResultEvent) error {
+	bus, ok := s.bus.(matchIntakeBus)
+	if !ok || s.credentials == nil || len(s.credentials.key) != ed25519.PrivateKeySize {
+		return rpcError(connect.CodeUnavailable, "verified match publishing is unavailable")
+	}
+	return bus.publishVerifiedMatch(ctx, s.credentials.key, event)
+}
 
 // EnsureTournamentArena stages a private, single-game allocation outside public
 // fleet discovery. Repeated calls use the same desired operation and roster.
@@ -77,6 +100,15 @@ func (s *Service) EnsureTournamentArena(ctx context.Context, id, game, mode stri
 			isReady = record.Server.Phase == v1.ServerPhase_SERVER_PHASE_READY
 			return nil
 		}
+		// Count staged, live, and deleting arenas until retirement is confirmed.
+		// The same metadata write lock serializes this check and allocation.
+		count, err := countTournamentArenas(tx)
+		if err != nil {
+			return err
+		}
+		if count >= cmp.Or(s.tournamentArenaLimit, DefaultTournamentArenaLimit) {
+			return rpcError(connect.CodeResourceExhausted, "the tournament arena budget is full")
+		}
 		created = true
 		lifecycle := template.Spec.Lifecycle
 		lifecycle.DesiredState, lifecycle.WakeOnPing = api.DesiredRunning, false
@@ -87,7 +119,7 @@ func (s *Service) EnsureTournamentArena(ctx context.Context, id, game, mode stri
 			Resources: t.DefaultResources, MaxPlayers: int32(capacity), Region: template.Spec.Placement.Region,
 			CreatedAt: timestamppb.New(s.now()),
 		}
-		if err := saveServer(tx, serverRecord{Server: server, Managed: true, PlanExempt: true, WakeRequestedAt: s.now()}); err != nil {
+		if err := saveServer(tx, serverRecord{Server: server, Managed: true, WakeRequestedAt: s.now()}); err != nil {
 			return err
 		}
 		for _, side := range sides {
@@ -124,6 +156,23 @@ func (s *Service) EnsureTournamentArena(ctx context.Context, id, game, mode stri
 	return slices.ContainsFunc(servers, func(live LiveServer) bool {
 		return live.Event.GetServerId() == id && joinable(live)
 	}), nil
+}
+
+func countTournamentArenas(tx transaction) (int, error) {
+	if pg, ok := tx.(postgresTx); ok {
+		var count int
+		err := pg.tx.QueryRow(pg.ctx, `SELECT count(*) FROM servers WHERE left(id, 4) = 'cup-'
+   AND document#>>'{server,settings,tournament.arena}' = id AND document->>'retired' IS DISTINCT FROM 'true'`).Scan(&count)
+		return count, err
+	}
+	records, err := scan[serverRecord](tx, servers, "")
+	count := 0
+	for _, record := range records {
+		if strings.HasPrefix(record.id, "cup-") && record.value.Server.GetSettings()[tournamentArenaSetting] == record.id && !record.value.Retired {
+			count++
+		}
+	}
+	return count, err
 }
 
 // AdmitTournamentSpectator grants access only to an explicitly featured arena.
@@ -209,7 +258,27 @@ func (s *Service) seasonalModeWindows(ctx context.Context, at time.Time) (map[st
 	if s.seasonalModes == nil {
 		return nil, nil
 	}
-	return s.seasonalModes(ctx, at)
+	windows, err := s.seasonalModes(ctx, at)
+	if err != nil || len(windows) == 0 {
+		return windows, err
+	}
+	fleets, err := s.queues(ctx)
+	if err != nil {
+		return nil, err
+	}
+	allowed := make(map[string]bool)
+	for _, fleet := range fleets {
+		key := fleet.key.game + "/" + fleet.key.mode
+		if open, limited := windows[key]; limited && fleet.fleet.Annotations[seasonalOnlyAnnotation] == "true" {
+			allowed[key] = open
+		}
+	}
+	if len(allowed) == len(fleets) && !slices.ContainsFunc(fleets, func(f fleetQueue) bool {
+		return allowed[f.key.game+"/"+f.key.mode]
+	}) {
+		return nil, nil
+	}
+	return allowed, nil
 }
 
 func modeOpen(windows map[string]bool, key queueKey) bool {

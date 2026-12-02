@@ -75,6 +75,15 @@ tournaments:
   joinTimeout: 2m
   gameTimeout: 3h
   reviewWindow: 30s
+  maxArenas: 16
+  communityActive: 1
+  communityDaily: 2
+  fundedDaily: 4
+  communityPrizeCoins: 250
+  cupRetention: 720h
+  cupInactivity: 168h
+  maxEventDuration: 168h
+  maxEventXp: 2
   events: []
 
 social:

@@ -2,6 +2,8 @@ package controlplane
 
 import (
 	"context"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,28 +60,79 @@ func TestTournamentArenaUsesFreshCatalogAndPrivateRoster(t *testing.T) {
 	})
 }
 
-func TestSeasonalQueueGate(t *testing.T) {
-	ctx := t.Context()
-	template := &api.ServerTemplate{ObjectMeta: metav1.ObjectMeta{Name: "duels", Namespace: "nexus"},
-		Spec: api.ServerTemplateSpec{Kind: api.KindMinigame, GameType: "duels", MaxPlayers: 8}}
-	fleet := &api.ServerFleet{ObjectMeta: metav1.ObjectMeta{Name: "duels-casual", Namespace: "nexus"},
-		Spec: api.ServerFleetSpec{TemplateRef: "duels"}}
-	s, _ := testService(t, template, fleet)
-	open := false
-	s.UseSeasonalModes(func(context.Context, time.Time) (map[string]bool, error) {
-		return map[string]bool{"duels/casual": open}, nil
+func TestTournamentArenaBudget(t *testing.T) {
+	stores(t, func(t *testing.T, store Store) {
+		ctx := t.Context()
+		template := &api.ServerTemplate{ObjectMeta: metav1.ObjectMeta{Name: "duels", Namespace: "nexus"},
+			Spec: api.ServerTemplateSpec{Kind: api.KindMinigame, GameType: "duels", MaxPlayers: 8}}
+		s, _ := testServiceWith(t, store, template)
+		s.ConfigureTournamentArenas(1, nil)
+		sides := [2][]*v1.PlayerRef{{{Uuid: ownerID}}, {{Uuid: friendID}}}
+		ensure := func(id string) error {
+			_, err := s.EnsureTournamentArena(ctx, id, "duels", "casual", sides, false)
+			return err
+		}
+
+		var callers sync.WaitGroup
+		var ids = make(chan string, 8)
+		for i := range cap(ids) {
+			callers.Go(func() {
+				id := fmt.Sprintf("cup-budget-%d-1-1", i)
+				err := ensure(id)
+				if err == nil {
+					ids <- id
+				} else if connect.CodeOf(err) != connect.CodeResourceExhausted {
+					t.Errorf("ensure arena %s: %v", id, err)
+				}
+			})
+		}
+		callers.Wait()
+		close(ids)
+		require.Len(t, ids, 1)
+		id := <-ids
+		require.NoError(t, ensure(id))
+		require.NoError(t, s.RetireTournamentArena(ctx, id))
+		require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(ensure("cup-next-1-1-1")))
+		require.NoError(t, s.markRetired(ctx, id))
+		require.NoError(t, ensure("cup-next-1-1-1"))
 	})
-	modes, err := s.GetQueues(ctx, connect.NewRequest(&v1.GetQueuesRequest{}))
-	require.NoError(t, err)
-	require.Empty(t, modes.Msg.Queues)
-	req := connect.NewRequest(&v1.EnqueueRequest{GameType: "duels", Mode: "casual",
-		Players: []*v1.PlayerRef{{Uuid: "10000000-0000-4000-8000-000000000001", Name: "Player"}}})
-	_, err = s.Enqueue(ctx, req)
-	code(t, err, connect.CodeFailedPrecondition)
-	open = true
-	modes, err = s.GetQueues(ctx, connect.NewRequest(&v1.GetQueuesRequest{}))
-	require.NoError(t, err)
-	require.Len(t, modes.Msg.Queues, 1)
-	_, err = s.Enqueue(ctx, req)
-	require.NoError(t, err)
+}
+
+func TestSeasonalQueueGate(t *testing.T) {
+	stores(t, func(t *testing.T, store Store) {
+		ctx := t.Context()
+		template := &api.ServerTemplate{ObjectMeta: metav1.ObjectMeta{Name: "duels", Namespace: "nexus"},
+			Spec: api.ServerTemplateSpec{Kind: api.KindMinigame, GameType: "duels", MaxPlayers: 8}}
+		normal := &api.ServerFleet{ObjectMeta: metav1.ObjectMeta{Name: "duels-casual", Namespace: "nexus"},
+			Spec: api.ServerFleetSpec{TemplateRef: "duels"}}
+		seasonal := &api.ServerFleet{ObjectMeta: metav1.ObjectMeta{Name: "duels-special", Namespace: "nexus",
+			Annotations: map[string]string{seasonalOnlyAnnotation: "true"}},
+			Spec: api.ServerFleetSpec{TemplateRef: "duels"}}
+		s, _ := testServiceWith(t, store, template, normal, seasonal)
+		open := false
+		s.UseSeasonalModes(func(context.Context, time.Time) (map[string]bool, error) {
+			return map[string]bool{"duels/casual": false, "duels/special": open}, nil
+		})
+		modes, err := s.GetQueues(ctx, connect.NewRequest(&v1.GetQueuesRequest{}))
+		require.NoError(t, err)
+		require.Len(t, modes.Msg.Queues, 1)
+		require.Equal(t, "casual", modes.Msg.Queues[0].Mode)
+		req := &v1.EnqueueRequest{GameType: "duels", Mode: "special", Players: []*v1.PlayerRef{{Uuid: ownerID, Name: "Player"}}}
+		_, err = s.Enqueue(ctx, connect.NewRequest(req))
+		code(t, err, connect.CodeFailedPrecondition)
+		req.Mode = "casual"
+		_, err = s.Enqueue(ctx, connect.NewRequest(req))
+		require.NoError(t, err)
+		require.NoError(t, s.kube.Delete(ctx, normal))
+		// An accidental all-seasonal fleet configuration still leaves a queue open.
+		modes, err = s.GetQueues(ctx, connect.NewRequest(&v1.GetQueuesRequest{}))
+		require.NoError(t, err)
+		require.Len(t, modes.Msg.Queues, 1)
+		require.Equal(t, "special", modes.Msg.Queues[0].Mode)
+		open = true
+		req.Mode = "special"
+		req.Players = []*v1.PlayerRef{{Uuid: friendID, Name: "Other"}}
+		_, err = s.Enqueue(ctx, connect.NewRequest(req))
+		require.NoError(t, err)
+	})
 }

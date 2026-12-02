@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
@@ -62,8 +63,19 @@ func signedPayload(payload []byte) []byte {
 	return append([]byte("nexus-verified-match-v1\x00"), payload...)
 }
 
-// Decode requires a control-plane signature and matching server-scoped subject.
+// Decode validates the signature, subject, and eligibility of legacy arena results.
 func Decode(key ed25519.PublicKey, msg jetstream.Msg) (*v1.MatchResultEvent, error) {
+	event, err := decodeSigned(key, msg)
+	if err == nil && strings.HasPrefix(event.ServerId, "cup-") {
+		result := event.GetResult()
+		if result.GetDurationSeconds() < int64(MinDuration/time.Second) || len(result.GetParticipants()) < MinParticipants {
+			return nil, ErrInvalid
+		}
+	}
+	return event, err
+}
+
+func decodeSigned(key ed25519.PublicKey, msg jetstream.Msg) (*v1.MatchResultEvent, error) {
 	signature, err := base64.RawStdEncoding.DecodeString(msg.Headers().Get(signatureHeader))
 	if err != nil || len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, signedPayload(msg.Data()), signature) {
 		return nil, ErrInvalid
@@ -81,6 +93,15 @@ func Run(ctx context.Context, conn *nats.Conn, key ed25519.PublicKey, durable st
 ) error {
 	return RunVerified(ctx, conn, Stream, Subjects, durable,
 		func(msg jetstream.Msg) (*v1.MatchResultEvent, error) { return Decode(key, msg) }, apply, log)
+}
+
+// RunTournamentConsumer also delivers legacy short arena results so an
+// in-progress bracket can settle results signed before the intake split.
+func RunTournamentConsumer(ctx context.Context, conn *nats.Conn, key ed25519.PublicKey, durable string,
+	apply func(context.Context, *v1.MatchResultEvent) error, log *slog.Logger,
+) error {
+	return RunVerified(ctx, conn, Stream, Subjects, durable,
+		func(msg jetstream.Msg) (*v1.MatchResultEvent, error) { return decodeSigned(key, msg) }, apply, log)
 }
 
 // RunVerified delivers authenticated results from one stream to a durable

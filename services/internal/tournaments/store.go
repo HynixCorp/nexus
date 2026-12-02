@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,6 +28,9 @@ type Store interface {
 	get(context.Context, string) ([]byte, error)
 	list(context.Context, string, string, int) ([]string, error)
 	update(context.Context, string, func([]byte) ([]byte, error)) error
+	createCup(context.Context, string, cup, Config) error
+	cupWork(context.Context, time.Time, string, int) ([]string, error)
+	cupRetention(context.Context, time.Time, int) ([]string, error)
 }
 
 var errSkipDocument = errors.New("skip document write")
@@ -34,10 +38,16 @@ var errSkipDocument = errors.New("skip document write")
 type memoryStore struct {
 	mu        sync.Mutex
 	documents map[string][]byte
+	cups      map[string]cupIndex
+	work      map[string]int64
+	closed    map[string]int64
 }
 
 // NewMemoryStore constructs a disposable store.
-func NewMemoryStore() Store { return &memoryStore{documents: make(map[string][]byte)} }
+func NewMemoryStore() Store {
+	return &memoryStore{documents: make(map[string][]byte), cups: make(map[string]cupIndex),
+		work: make(map[string]int64), closed: make(map[string]int64)}
+}
 
 func (s *memoryStore) get(_ context.Context, key string) ([]byte, error) {
 	s.mu.Lock()
@@ -50,6 +60,9 @@ func (s *memoryStore) list(_ context.Context, prefix, after string, limit int) (
 	defer s.mu.Unlock()
 	keys := make([]string, 0, limit)
 	for key := range maps.Keys(s.documents) {
+		if prefix == cupPrefix && !s.cups[key].public {
+			continue
+		}
 		if strings.HasPrefix(key, prefix) && key > after {
 			keys = append(keys, key)
 		}
@@ -63,6 +76,13 @@ func (s *memoryStore) update(_ context.Context, key string, f func([]byte) ([]by
 	defer s.mu.Unlock()
 	next, err := f(s.documents[key])
 	if err == nil && next != nil {
+		if strings.HasPrefix(key, cupPrefix) {
+			var state cup
+			if err := json.Unmarshal(next, &state); err != nil {
+				return err
+			}
+			s.indexCup(key, state)
+		}
 		s.documents[key] = next
 	}
 	return err
@@ -109,7 +129,11 @@ func (s *postgresStore) get(ctx context.Context, key string) ([]byte, error) {
 }
 
 func (s *postgresStore) list(ctx context.Context, prefix, after string, limit int) ([]string, error) {
-	rows, err := s.pool.Query(ctx, "SELECT key FROM tournament_documents WHERE starts_with(key, $1) AND key COLLATE \"C\" > $2 ORDER BY key COLLATE \"C\" LIMIT $3", prefix, after, limit)
+	query := `SELECT key FROM tournament_documents WHERE starts_with(key, $1) AND key COLLATE "C" > $2 ORDER BY key COLLATE "C" LIMIT $3`
+	if prefix == cupPrefix {
+		query = `SELECT key FROM tournament_documents WHERE starts_with(key, $1) AND body ? 'Tournament' AND key COLLATE "C" > $2 ORDER BY key COLLATE "C" LIMIT $3`
+	}
+	rows, err := s.pool.Query(ctx, query, prefix, after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +143,7 @@ func (s *postgresStore) list(ctx context.Context, prefix, after string, limit in
 func (s *postgresStore) update(ctx context.Context, key string, f func([]byte) ([]byte, error)) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Serialize first insertion too, when there is no row to lock.
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 91802043))", key); err != nil {
+		if err := lockDocument(ctx, tx, key); err != nil {
 			return err
 		}
 		data, err := getDocument(ctx, tx, key)
@@ -133,6 +157,11 @@ func (s *postgresStore) update(ctx context.Context, key string, f func([]byte) (
 		_, err = tx.Exec(ctx, "INSERT INTO tournament_documents(key,body) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET body=EXCLUDED.body", key, next)
 		return err
 	})
+}
+
+func lockDocument(ctx context.Context, tx pgx.Tx, key string) error {
+	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 91802043))", key)
+	return err
 }
 
 func read[T any](ctx context.Context, db Store, key string) (T, error) {

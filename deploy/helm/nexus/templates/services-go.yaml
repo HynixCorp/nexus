@@ -103,6 +103,15 @@ spec:
             - {name: NEXUS_TOURNAMENT_JOIN_TIMEOUT, value: {{ $.Values.tournaments.joinTimeout | quote }}}
             - {name: NEXUS_TOURNAMENT_GAME_TIMEOUT, value: {{ $.Values.tournaments.gameTimeout | quote }}}
             - {name: NEXUS_TOURNAMENT_REVIEW_WINDOW, value: {{ $.Values.tournaments.reviewWindow | quote }}}
+            - {name: NEXUS_TOURNAMENT_MAX_ARENAS, value: {{ $.Values.tournaments.maxArenas | quote }}}
+            - {name: NEXUS_TOURNAMENT_COMMUNITY_ACTIVE, value: {{ $.Values.tournaments.communityActive | quote }}}
+            - {name: NEXUS_TOURNAMENT_COMMUNITY_DAILY, value: {{ $.Values.tournaments.communityDaily | quote }}}
+            - {name: NEXUS_TOURNAMENT_FUNDED_DAILY, value: {{ $.Values.tournaments.fundedDaily | quote }}}
+            - {name: NEXUS_TOURNAMENT_COMMUNITY_PRIZE_COINS, value: {{ $.Values.tournaments.communityPrizeCoins | quote }}}
+            - {name: NEXUS_TOURNAMENT_CUP_RETENTION, value: {{ $.Values.tournaments.cupRetention | quote }}}
+            - {name: NEXUS_TOURNAMENT_CUP_INACTIVITY, value: {{ $.Values.tournaments.cupInactivity | quote }}}
+            - {name: NEXUS_TOURNAMENT_MAX_EVENT_DURATION, value: {{ $.Values.tournaments.maxEventDuration | quote }}}
+            - {name: NEXUS_TOURNAMENT_MAX_EVENT_XP, value: {{ $.Values.tournaments.maxEventXp | quote }}}
             {{- with $.Values.tournaments.events }}
             - {name: NEXUS_TOURNAMENT_EVENT_SCHEDULE, value: {{ mustToJson . | replace "$" "$$" | quote }}}
             {{- end }}

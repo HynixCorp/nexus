@@ -105,7 +105,7 @@ message SeasonalEventRules {
   repeated string catalog_product_ids = 10;
   // Count verified games, optionally limited to featured_game/featured_mode.
   int64 community_goal = 11;
-  // When set, this configured fleet's public queue opens only during a matching event window.
+  // Opens the opt-in seasonal queue during the event window.
   bool limited_mode = 12;
 }
 
@@ -205,6 +205,10 @@ message ListSeasonalEventsResponse {
 message PutSeasonalEventRequest {
   string player_uuid = 1;
   SeasonalEventRules rules = 2;
+  // Required when creating or changing rules with limited_mode enabled.
+  bool confirm_limited_mode = 3;
+  // Cancels a scheduled or active event. Mutually exclusive with rules.
+  string cancel_event_id = 4;
 }
 message PutSeasonalEventResponse {
   SeasonalEvent event = 1;

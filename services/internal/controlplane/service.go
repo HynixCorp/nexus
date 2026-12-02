@@ -78,6 +78,9 @@ type Service struct {
 	unboundWorkloadTokens bool
 	socialPartyCommand    socialPartyCommand
 
+	tournamentArenaLimit int
+	admitArenaResult     func(context.Context, *v1.MatchResultEvent) error
+
 	officialServers map[string]officialServer
 }
 

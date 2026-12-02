@@ -26,17 +26,27 @@ const pageSize = 24
 
 var slug = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
-// Config controls tournament timing and the supported private arena presets.
+// Config controls tournament timing, limits and seasonal event policy.
 type Config struct {
-	ProvisionTimeout time.Duration
-	JoinTimeout      time.Duration
-	GameTimeout      time.Duration
-	ReviewWindow     time.Duration
+	ProvisionTimeout                             time.Duration
+	JoinTimeout                                  time.Duration
+	GameTimeout                                  time.Duration
+	ReviewWindow                                 time.Duration
+	MaxEventDuration                             time.Duration
+	MaxEventXP                                   int
+	CommunityPrizeCoins                          int64
+	CommunityActive, CommunityDaily, FundedDaily int
+	CupRetention, CupInactivity                  time.Duration
 }
 
-// DefaultConfig returns the network's tournament timing defaults.
+// DefaultConfig returns the network's tournament defaults.
 func DefaultConfig() Config {
-	return Config{5 * time.Minute, 2 * time.Minute, 3 * time.Hour, 30 * time.Second}
+	return Config{
+		ProvisionTimeout: 5 * time.Minute, JoinTimeout: 2 * time.Minute, GameTimeout: 3 * time.Hour,
+		ReviewWindow: 30 * time.Second, MaxEventDuration: 7 * 24 * time.Hour, MaxEventXP: 2,
+		CommunityPrizeCoins: 250, CommunityActive: 1, CommunityDaily: 2, FundedDaily: 4,
+		CupRetention: 30 * 24 * time.Hour, CupInactivity: 7 * 24 * time.Hour,
+	}
 }
 
 // Arena is one private server for one game within a best-of series.
@@ -48,23 +58,26 @@ type Arena struct {
 
 // Dependencies joins the tournament engine to Nexus services.
 type Dependencies struct {
-	Roles           func(context.Context, string) ([]string, error)
-	Supporter       func(context.Context, string) (string, error)
-	Party           func(context.Context, string) (*v1.Party, error)
-	Player          func(context.Context, string) (*v1.PlayerRef, error)
-	Ratings         func(context.Context, string, string, []string, time.Time) (map[string]int32, error)
-	ValidateLobby   func(context.Context, platform.Claims) bool
-	OnLobby         func(platform.Claims, string) bool
-	EnsureArena     func(context.Context, Arena) (bool, error)
-	RetireArena     func(context.Context, string) error
-	AdmitSpectator  func(context.Context, string, string) error
-	LobbyServers    func() []string
-	PlayerServer    func(string) string
-	Publish         func(context.Context, string, []byte) error
-	Announce        func(context.Context, string, string, string) error
-	Granter         economy.Granter
-	ValidatePrize   func([]string) bool
-	ValidateCatalog func([]string) bool
+	Roles              func(context.Context, string) ([]string, error)
+	Supporter          func(context.Context, string) (string, error)
+	Party              func(context.Context, string) (*v1.Party, error)
+	Player             func(context.Context, string) (*v1.PlayerRef, error)
+	Ratings            func(context.Context, string, string, []string, time.Time) (map[string]int32, error)
+	ValidateLobby      func(context.Context, platform.Claims) bool
+	OnLobby            func(platform.Claims, string) bool
+	EnsureArena        func(context.Context, Arena) (bool, error)
+	RetireArena        func(context.Context, string) error
+	AdmitSpectator     func(context.Context, string, string) error
+	LobbyServers       func() []string
+	PlayerServer       func(string) string
+	Publish            func(context.Context, string, []byte) error
+	Announce           func(context.Context, string, string, string) error
+	Granter            economy.Granter
+	ValidatePrize      func([]string) bool
+	CommunityPrizeCost func([]string) (int64, bool)
+	LinkedPlayers      func(context.Context, string) ([]string, error)
+	PublishVerified    func(context.Context, *v1.MatchResultEvent) error
+	ValidateCatalog    func([]string) bool
 }
 
 // Service runs the tournament API and leader-owned workers.
@@ -196,7 +209,7 @@ func (s *Service) editCup(ctx context.Context, id string, apply func(*cup) error
 		return errRPC(connect.CodeInvalidArgument, "invalid tournament ID")
 	}
 	return edit(ctx, s.db, cupPrefix+id, func(c *cup, found bool) error {
-		if !found {
+		if !found || c.Tournament == nil {
 			return errRPC(connect.CodeNotFound, "tournament not found")
 		}
 		return apply(c)
@@ -232,6 +245,9 @@ func (s *Service) enter(ctx context.Context, id, player string, party bool) (*v1
 		if len(players) != int(t.Rules.TeamSize) {
 			return errRPC(connect.CodeFailedPrecondition, "the entry must match the tournament team size")
 		}
+		if player == c.Host || slices.Contains(c.Administrators, player) {
+			return errRPC(connect.CodePermissionDenied, "cup organizers cannot enter their own tournament")
+		}
 		if existing := c.member(player); existing != nil {
 			entry = existing
 			return nil
@@ -243,6 +259,9 @@ func (s *Service) enter(ctx context.Context, id, player string, party bool) (*v1
 		for _, p := range players {
 			if playerID(p.GetUuid()) != p.GetUuid() || p.GetUuid() == "" || seen[p.Uuid] || c.member(p.Uuid) != nil {
 				return errRPC(connect.CodeFailedPrecondition, "the roster contains an invalid or already registered player")
+			}
+			if p.Uuid == c.Host || slices.Contains(c.Administrators, p.Uuid) {
+				return errRPC(connect.CodePermissionDenied, "cup organizers cannot enter their own tournament")
 			}
 			seen[p.Uuid] = true
 		}
@@ -265,6 +284,11 @@ func (s *Service) checkIn(ctx context.Context, id, player string) (*v1.Tournamen
 		}
 		if entry.Id != player {
 			return errRPC(connect.CodePermissionDenied, "the entry captain checks in the team")
+		}
+		for _, p := range entry.Players {
+			if p.Uuid == c.Host || slices.Contains(c.Administrators, p.Uuid) {
+				return errRPC(connect.CodePermissionDenied, "cup organizers cannot enter their own tournament")
+			}
 		}
 		entry.CheckedIn = true
 		return nil

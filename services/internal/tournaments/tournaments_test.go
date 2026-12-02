@@ -322,10 +322,10 @@ func TestSeasonalWindowsAcrossDST(t *testing.T) {
 			{Id: "fall-back", Name: "Fall back", Description: "Two hours in UTC", StartsAt: stamp(start), EndsAt: stamp(end),
 				XpMultiplier: 2, CommunityGoal: 3, CatalogProductIds: []string{"winter-title"}},
 			{Id: "duels-boost", Name: "Duels boost", Description: "Featured", StartsAt: stamp(start), EndsAt: stamp(end),
-				XpMultiplier: 3, FeaturedGame: "duels", FeaturedMode: "casual", LimitedMode: true},
+				XpMultiplier: 2, FeaturedGame: "duels", FeaturedMode: "casual", LimitedMode: true},
 		} {
 			require.True(t, s.validEvent(event))
-			_, err := s.putEvent(ctx, event, false)
+			_, err := s.putEvent(ctx, event, false, "operator:test")
 			require.NoError(t, err)
 		}
 		require.NoError(t, s.tickEvents(ctx, log))
@@ -339,8 +339,8 @@ func TestSeasonalWindowsAcrossDST(t *testing.T) {
 			game string
 			want int64
 		}{
-			{start.Add(-time.Second), "duels", 1}, {start, "duels", 3}, {start.Add(time.Hour), "skywars", 2},
-			{end.Add(-time.Second), "duels", 3}, {end, "duels", 1},
+			{start.Add(-time.Second), "duels", 1}, {start, "duels", 2}, {start.Add(time.Hour), "skywars", 2},
+			{end.Add(-time.Second), "duels", 2}, {end, "duels", 1},
 		} {
 			got, err := s.XPMultiplier(ctx, test.game, "casual", test.at)
 			require.NoError(t, err)
@@ -357,7 +357,7 @@ func TestSeasonalWindowsAcrossDST(t *testing.T) {
 		for range 4 {
 			duplicates.Go(func() {
 				if err := s.ApplyVerified(ctx, &v1.MatchResultEvent{ServerId: "duels-1", At: stamp(now),
-					Result: &v1.MatchResult{ResultId: "first", GameType: "duels", Mode: "casual", DurationSeconds: 25}}); err != nil {
+					Result: &v1.MatchResult{ResultId: "first", GameType: "duels", Mode: "casual", DurationSeconds: 25, Participants: []*v1.PlayerRef{entrant(1).Players[0], entrant(2).Players[0]}}}); err != nil {
 					t.Error(err)
 				}
 			})

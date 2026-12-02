@@ -717,7 +717,7 @@ type SeasonalEventRules struct {
 	CatalogProductIds []string `protobuf:"bytes,10,rep,name=catalog_product_ids,json=catalogProductIds,proto3" json:"catalog_product_ids,omitempty"`
 	// Count verified games, optionally limited to featured_game/featured_mode.
 	CommunityGoal int64 `protobuf:"varint,11,opt,name=community_goal,json=communityGoal,proto3" json:"community_goal,omitempty"`
-	// When set, this configured fleet's public queue opens only during a matching event window.
+	// Opens the opt-in seasonal queue during the event window.
 	LimitedMode   bool `protobuf:"varint,12,opt,name=limited_mode,json=limitedMode,proto3" json:"limited_mode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1931,9 +1931,13 @@ func (x *ListSeasonalEventsResponse) GetEvents() []*SeasonalEvent {
 }
 
 type PutSeasonalEventRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlayerUuid    string                 `protobuf:"bytes,1,opt,name=player_uuid,json=playerUuid,proto3" json:"player_uuid,omitempty"`
-	Rules         *SeasonalEventRules    `protobuf:"bytes,2,opt,name=rules,proto3" json:"rules,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	PlayerUuid string                 `protobuf:"bytes,1,opt,name=player_uuid,json=playerUuid,proto3" json:"player_uuid,omitempty"`
+	Rules      *SeasonalEventRules    `protobuf:"bytes,2,opt,name=rules,proto3" json:"rules,omitempty"`
+	// Required when creating or changing rules with limited_mode enabled.
+	ConfirmLimitedMode bool `protobuf:"varint,3,opt,name=confirm_limited_mode,json=confirmLimitedMode,proto3" json:"confirm_limited_mode,omitempty"`
+	// Cancels a scheduled or active event. Mutually exclusive with rules.
+	CancelEventId string `protobuf:"bytes,4,opt,name=cancel_event_id,json=cancelEventId,proto3" json:"cancel_event_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1980,6 +1984,20 @@ func (x *PutSeasonalEventRequest) GetRules() *SeasonalEventRules {
 		return x.Rules
 	}
 	return nil
+}
+
+func (x *PutSeasonalEventRequest) GetConfirmLimitedMode() bool {
+	if x != nil {
+		return x.ConfirmLimitedMode
+	}
+	return false
+}
+
+func (x *PutSeasonalEventRequest) GetCancelEventId() string {
+	if x != nil {
+		return x.CancelEventId
+	}
+	return ""
 }
 
 type PutSeasonalEventResponse struct {
@@ -2367,11 +2385,13 @@ const file_nexus_v1_tournaments_proto_rawDesc = "" +
 	"\x05match\x18\x01 \x01(\v2\x19.nexus.v1.TournamentMatchR\x05match\"\x1b\n" +
 	"\x19ListSeasonalEventsRequest\"M\n" +
 	"\x1aListSeasonalEventsResponse\x12/\n" +
-	"\x06events\x18\x01 \x03(\v2\x17.nexus.v1.SeasonalEventR\x06events\"n\n" +
+	"\x06events\x18\x01 \x03(\v2\x17.nexus.v1.SeasonalEventR\x06events\"\xc8\x01\n" +
 	"\x17PutSeasonalEventRequest\x12\x1f\n" +
 	"\vplayer_uuid\x18\x01 \x01(\tR\n" +
 	"playerUuid\x122\n" +
-	"\x05rules\x18\x02 \x01(\v2\x1c.nexus.v1.SeasonalEventRulesR\x05rules\"I\n" +
+	"\x05rules\x18\x02 \x01(\v2\x1c.nexus.v1.SeasonalEventRulesR\x05rules\x120\n" +
+	"\x14confirm_limited_mode\x18\x03 \x01(\bR\x12confirmLimitedMode\x12&\n" +
+	"\x0fcancel_event_id\x18\x04 \x01(\tR\rcancelEventId\"I\n" +
 	"\x18PutSeasonalEventResponse\x12-\n" +
 	"\x05event\x18\x01 \x01(\v2\x17.nexus.v1.SeasonalEventR\x05event\"l\n" +
 	"\x1bTournamentRoundStartedEvent\x12#\n" +

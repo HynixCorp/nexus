@@ -24,11 +24,19 @@ const (
 )
 
 type cup struct {
-	Tournament *v1.Tournament
-	Host       string
-	Round      int32
-	Games      map[string]*series
-	Outbox     []delivery
+	Tournament     *v1.Tournament `json:",omitempty"`
+	Host           string         `json:",omitempty"`
+	Creator        string         `json:",omitempty"`
+	Funder         string         `json:",omitempty"`
+	CreatedAt      int64          `json:",omitempty"`
+	ClosedAt       int64          `json:",omitempty"`
+	Activity       int64          `json:",omitempty"`
+	Community      bool
+	Administrators []string     `json:",omitempty"`
+	Audit          []auditEntry `json:",omitempty"`
+	Round          int32
+	Games          map[string]*series
+	Outbox         []delivery
 }
 
 type series struct {
@@ -76,6 +84,7 @@ func (c *cup) member(id string) *v1.TournamentEntry {
 func (c *cup) start(ratings map[string]int32, now time.Time) {
 	t := c.Tournament
 	t.Status = running
+	c.Activity = now.Unix()
 	slices.SortStableFunc(t.Entries, func(a, b *v1.TournamentEntry) int {
 		return cmp.Compare(seedRating(b, ratings), seedRating(a, ratings))
 	})
@@ -89,7 +98,7 @@ func (c *cup) start(ratings map[string]int32, now time.Time) {
 		entry.Seed = seeded
 	}
 	if seeded < 2 {
-		t.Status = canceled
+		t.Status, c.ClosedAt = canceled, now.Unix()
 		return
 	}
 	c.advance(now)
@@ -143,10 +152,10 @@ func (c *cup) advance(now time.Time) {
 		pairs, bracket, winner := c.next(previous)
 		if len(pairs) == 0 {
 			if winner == "" {
-				t.Status = canceled
+				t.Status, c.ClosedAt = canceled, now.Unix()
 				return
 			}
-			t.Status, t.WinnerEntryId = complete, winner
+			t.Status, t.WinnerEntryId, c.ClosedAt = complete, winner, now.Unix()
 			for _, p := range c.entry(winner).Players {
 				if prize := t.Rules.Prize; prize != nil && (prize.Coins > 0 || len(prize.ItemIds) > 0) {
 					c.Outbox = append(c.Outbox, delivery{Kind: "prize", Player: p.Uuid})
@@ -155,6 +164,7 @@ func (c *cup) advance(now time.Time) {
 			return
 		}
 		c.Round++
+		c.Activity = now.Unix()
 		c.Outbox = append(c.Outbox, delivery{Kind: "round", Round: c.Round})
 		for i, pair := range pairs {
 			id := fmt.Sprintf("%d-%d", c.Round, i+1)

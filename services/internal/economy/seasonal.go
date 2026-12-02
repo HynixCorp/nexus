@@ -2,6 +2,7 @@ package economy
 
 import (
 	"context"
+	"math"
 	"slices"
 	"time"
 
@@ -23,6 +24,21 @@ func (s *Service) CosmeticProducts(ids []string) bool {
 		}
 	}
 	return true
+}
+
+// CommunityPrizeCost values coin-only cosmetics at their catalog price.
+func (s *Service) CommunityPrizeCost(ids []string) (int64, bool) {
+	var cost int64
+	for _, id := range ids {
+		p := s.config.byID[id]
+		price := p.GetPrice()
+		if p.GetKind() != cosmetic || price.GetRealMoney() != nil || price.GetGems() != 0 ||
+			price.GetCoins() <= 0 || price.GetCoins() > math.MaxInt64-cost {
+			return 0, false
+		}
+		cost += price.GetCoins()
+	}
+	return cost, true
 }
 
 func (s *Service) seasonalAvailability(ctx context.Context, at time.Time) (map[string]bool, error) {

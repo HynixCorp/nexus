@@ -82,20 +82,34 @@ func caller(ctx context.Context) identity {
 	return current
 }
 
-func (s *Service) hostAccess(ctx context.Context) (staff, host bool, err error) {
+type access struct {
+	rank roles.Rank
+	host bool
+}
+
+func (a access) staff() bool { return a.rank >= roles.Moderator }
+
+func (id identity) principal() string {
+	if id.operator {
+		return id.subject
+	}
+	return id.player
+}
+
+func (s *Service) hostAccess(ctx context.Context) (access, error) {
 	id := caller(ctx)
 	if id.operator {
-		return true, true, nil
+		return access{rank: roles.Operator, host: true}, nil
 	}
 	if id.player == "" || s.deps.Roles == nil {
-		return false, false, nil
+		return access{}, nil
 	}
 	current, err := s.deps.Roles(ctx, id.player)
 	if err != nil {
-		return false, false, err
+		return access{}, err
 	}
-	staff = roles.RankOf(current) >= roles.RankOf([]string{"moderator"})
-	return staff, staff || slices.Contains(current, "host"), nil
+	rank := roles.RankOf(current)
+	return access{rank: rank, host: rank >= roles.Moderator || slices.Contains(current, "host")}, nil
 }
 
 func (r rpc) ListTournaments(ctx context.Context, req *connect.Request[v1.ListTournamentsRequest]) (*connect.Response[v1.ListTournamentsResponse], error) {
@@ -114,6 +128,9 @@ func (r rpc) ListTournaments(ctx context.Context, req *connect.Request[v1.ListTo
 			return nil, err
 		}
 		t := c.Tournament
+		if t == nil {
+			continue
+		}
 		t.Status, t.Matches, t.Entries = phase(t, r.now()), nil, nil
 		out.Tournaments = append(out.Tournaments, t)
 	}
@@ -134,32 +151,54 @@ func (r rpc) GetTournament(ctx context.Context, req *connect.Request[v1.GetTourn
 
 func (r rpc) CreateTournament(ctx context.Context, req *connect.Request[v1.CreateTournamentRequest]) (*connect.Response[v1.CreateTournamentResponse], error) {
 	msg := req.Msg
-	staff, host, err := r.hostAccess(ctx)
+	access, err := r.hostAccess(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !host && r.deps.Supporter != nil {
+	if !access.host && r.deps.Supporter != nil {
 		rank, err := r.deps.Supporter(ctx, caller(ctx).player)
 		if err != nil {
 			return nil, err
 		}
-		host = rank != ""
+		access.host = rank != ""
 	}
-	if !host {
+	if !access.host {
 		return nil, errRPC(connect.CodePermissionDenied, "a supporter or host entitlement is required")
 	}
-	if !validID(msg.TournamentId) || !r.validRules(msg.Rules, staff) {
+	if !validID(msg.TournamentId) || !r.validRules(msg.Rules, access.staff()) {
 		return nil, errRPC(connect.CodeInvalidArgument, "invalid tournament rules")
 	}
 	t := &v1.Tournament{Id: msg.TournamentId, Rules: msg.Rules}
 	t.Status = phase(t, r.now())
-	err = edit(ctx, r.db, cupPrefix+t.Id, func(c *cup, found bool) error {
-		if found {
-			return errRPC(connect.CodeAlreadyExists, "this tournament ID is already in use")
+	id := caller(ctx)
+	c := cup{Tournament: t, Host: id.player, Creator: id.principal(), CreatedAt: r.now().Unix(),
+		Community: !access.staff(), Games: make(map[string]*series)}
+	if p := t.Rules.Prize; p.GetCoins() > 0 || len(p.GetItemIds()) > 0 {
+		if access.rank < roles.Admin {
+			var cost int64
+			if len(p.ItemIds) != 0 {
+				if r.deps.CommunityPrizeCost == nil {
+					return nil, errRPC(connect.CodePermissionDenied, "administrator access is required for this prize")
+				}
+				var ok bool
+				cost, ok = r.deps.CommunityPrizeCost(prizeIDs(p))
+				if !ok {
+					return nil, errRPC(connect.CodePermissionDenied, "administrator access is required for this prize")
+				}
+			}
+			perPlayer := r.config.CommunityPrizeCoins / int64(t.Rules.TeamSize)
+			if p.Coins > perPlayer || cost > perPlayer-p.Coins {
+				return nil, errRPC(connect.CodePermissionDenied, "administrator access is required for this prize")
+			}
 		}
-		*c = cup{Tournament: t, Host: caller(ctx).player, Games: make(map[string]*series)}
-		return nil
-	})
+		c.Funder = c.Creator
+	}
+	if access.staff() {
+		c.Audit = append(c.Audit, auditEntry{Action: "create", Actor: c.Creator, Player: id.player,
+			At: r.now().UTC(), Prize: t.Rules.Prize})
+	}
+	err = r.db.createCup(ctx, cupPrefix+t.Id, c, r.config)
+
 	return connect.NewResponse(&v1.CreateTournamentResponse{Tournament: t}), err
 }
 
@@ -237,11 +276,11 @@ func (r rpc) DisputeTournamentMatch(ctx context.Context, req *connect.Request[v1
 }
 
 func (r rpc) GetTournamentDispute(ctx context.Context, req *connect.Request[v1.GetTournamentDisputeRequest]) (*connect.Response[v1.GetTournamentDisputeResponse], error) {
-	staff, _, err := r.hostAccess(ctx)
+	access, err := r.hostAccess(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !staff {
+	if !access.staff() {
 		return nil, errRPC(connect.CodePermissionDenied, "staff access is required")
 	}
 	c, err := r.readCup(ctx, req.Msg.TournamentId)
@@ -257,16 +296,32 @@ func (r rpc) GetTournamentDispute(ctx context.Context, req *connect.Request[v1.G
 }
 
 func (r rpc) ResolveTournamentMatch(ctx context.Context, req *connect.Request[v1.ResolveTournamentMatchRequest]) (*connect.Response[v1.ResolveTournamentMatchResponse], error) {
-	staff, _, err := r.hostAccess(ctx)
+	access, err := r.hostAccess(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !staff {
+	if !access.staff() {
 		return nil, errRPC(connect.CodePermissionDenied, "staff access is required")
 	}
 	msg := req.Msg
 	if !validText(msg.Reason, 300) {
 		return nil, errRPC(connect.CodeInvalidArgument, "a short ruling reason is required")
+	}
+	id := caller(ctx)
+	c, err := r.readCup(ctx, msg.TournamentId)
+	if err != nil {
+		return nil, err
+	}
+	if id.player != "" {
+		linked, err := r.linked(ctx, id.player)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range append(linked, id.player) {
+			if c.member(p) != nil {
+				return nil, errRPC(connect.CodePermissionDenied, "staff cannot administer a cup with a conflicting entrant")
+			}
+		}
 	}
 	var match *v1.TournamentMatch
 	err = r.editCup(ctx, msg.TournamentId, func(c *cup) error {
@@ -285,11 +340,19 @@ func (r rpc) ResolveTournamentMatch(ctx context.Context, req *connect.Request[v1
 		if winner != "" && winner != match.FirstEntryId && winner != match.SecondEntryId {
 			return errRPC(connect.CodeInvalidArgument, "the winner must be a match entry")
 		}
-		id := caller(ctx)
+		if id.player != "" && c.member(id.player) != nil {
+			return errRPC(connect.CodePermissionDenied, "entrants cannot administer their own cup")
+		}
 		g.ResolvedBy, g.ResolutionReason = id.player, msg.Reason
 		if g.ResolvedBy == "" {
-			g.ResolvedBy = id.subject
+			g.ResolvedBy = id.principal()
 		}
+		if id.player != "" && !slices.Contains(c.Administrators, id.player) {
+			c.Administrators = append(c.Administrators, id.player)
+		}
+		c.Audit = append(c.Audit, auditEntry{Action: "resolve", Actor: id.principal(), Player: id.player,
+			At: r.now().UTC(), Match: match.Id, Reason: msg.Reason, Winner: winner})
+		c.Activity = r.now().Unix()
 		c.closeSeries(match, winner, "staff", time.Time{})
 		c.advance(r.now())
 		return nil

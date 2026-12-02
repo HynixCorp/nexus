@@ -64,7 +64,8 @@ func (s *Service) admitMatch(ctx context.Context, claims platform.Claims, event 
 	// A successful empty response acknowledges an ineligible match and lets
 	// Paper release its outbox for short rounds and unrated workloads.
 	tournament := cr.Spec.Settings[tournamentArenaSetting] == cr.Name && strings.HasPrefix(cr.Name, "cup-") && cr.Spec.Kind == api.KindMinigame
-	if !tournament && result.DurationSeconds < int64(matchresult.MinDuration/time.Second) || len(result.Participants) < matchresult.MinParticipants {
+	if (!tournament && result.DurationSeconds < int64(matchresult.MinDuration/time.Second)) ||
+		len(result.Participants) < matchresult.MinParticipants {
 		return nil
 	}
 	var template api.ServerTemplate
@@ -99,6 +100,16 @@ func (s *Service) admitMatch(ctx context.Context, claims platform.Claims, event 
 	}
 	if !present {
 		return rpcError(connect.CodeFailedPrecondition, "match participants lack proxy presence on the reporting server")
+	}
+	if tournament {
+		if s.admitArenaResult == nil {
+			return rpcError(connect.CodeUnavailable, "tournament result intake is unavailable")
+		}
+		if err := s.admitArenaResult(ctx, event); err != nil {
+			s.log.WarnContext(ctx, "tournament result commit failed", "server", cr.Name, "error", err)
+			return rpcError(connect.CodeUnavailable, "tournament result could not be committed")
+		}
+		return nil
 	}
 	if err := bus.publishVerifiedMatch(ctx, s.credentials.key, event); err != nil {
 		s.log.WarnContext(ctx, "verified match publish failed", "server", cr.Name, "error", err)

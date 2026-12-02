@@ -2,6 +2,7 @@ package tournaments
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"connectrpc.com/connect"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/HynixCorp/nexus/services/internal/economy"
 	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
@@ -20,6 +22,7 @@ var serverPattern = regexp.MustCompile(`^cup-(.+)-([0-9]+-[0-9]+)-([0-9]+)$`)
 
 type delivery struct {
 	Kind, Server, Match, Player string
+	Verified                    string `json:",omitempty"`
 	Round, Leg                  int32
 }
 
@@ -35,12 +38,22 @@ func publish(ctx context.Context, send func(context.Context, string, []byte) err
 	return send(ctx, subject, payload)
 }
 
-// ApplyVerified consumes only signed results delivered by matchresult.Run.
-// Arena identity ties one verified game to one leg, so retries remain harmless.
+// ApplyVerified consumes shared signed results for seasonal goals. During an
+// upgrade it also settles previously published tournament results.
 func (s *Service) ApplyVerified(ctx context.Context, event *v1.MatchResultEvent) error {
 	if err := s.progressGoals(ctx, event); err != nil {
 		return err
 	}
+	return s.applyArenaResult(ctx, event, false)
+}
+
+// AdmitArenaResult commits a workload-verified arena outcome and any eligible
+// shared result together. The leader delivers shared credit from the outbox.
+func (s *Service) AdmitArenaResult(ctx context.Context, event *v1.MatchResultEvent) error {
+	return s.applyArenaResult(ctx, event, true)
+}
+
+func (s *Service) applyArenaResult(ctx context.Context, event *v1.MatchResultEvent, credit bool) error {
 	parts := serverPattern.FindStringSubmatch(event.GetServerId())
 	if parts == nil || !validID(parts[1]) {
 		return nil
@@ -50,11 +63,11 @@ func (s *Service) ApplyVerified(ctx context.Context, event *v1.MatchResultEvent)
 		return matchresult.ErrInvalid
 	}
 	return edit(ctx, s.db, cupPrefix+parts[1], func(c *cup, found bool) error {
-		if !found {
+		if !found || c.Tournament == nil {
 			return errSkipDocument
 		}
 		m, g := c.match(parts[2]), c.Games[parts[2]]
-		if m == nil || m.Status != ready || g.Server != event.ServerId ||
+		if m == nil || m.Status != ready || g == nil || g.Server != event.ServerId ||
 			result.GameType != c.Tournament.Rules.Game || result.Mode != c.Tournament.Rules.Mode ||
 			event.At.AsTime().Before(g.Ready) {
 			return nil
@@ -62,11 +75,21 @@ func (s *Service) ApplyVerified(ctx context.Context, event *v1.MatchResultEvent)
 		now := s.now().UTC()
 		winner := winnerFromResult(c, m, result)
 		if winner == "" {
+			c.Activity = now.Unix()
 			m.Status, m.JoinDeadline = disputed, nil
 			g.DisputeReason = "verified result did not identify one winner from the assigned roster"
 			c.retire(g)
 			return nil
 		}
+		if credit && result.DurationSeconds >= int64(matchresult.MinDuration/time.Second) &&
+			len(result.Participants) >= matchresult.MinParticipants {
+			payload, err := proto.Marshal(event)
+			if err != nil {
+				return err
+			}
+			c.Outbox = append(c.Outbox, delivery{Kind: "verified", Server: event.ServerId, Verified: base64.StdEncoding.EncodeToString(payload)})
+		}
+		c.Activity = now.Unix()
 		c.advanceGame(m, winner, now, s.config.ReviewWindow)
 		return nil
 	})
@@ -76,13 +99,27 @@ func (s *Service) ApplyVerified(ctx context.Context, event *v1.MatchResultEvent)
 func (s *Service) Run(ctx context.Context, log *slog.Logger) error {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
+	var nextRetention time.Time
 	for ctx.Err() == nil {
-		if err := s.walk(ctx, cupPrefix, func(key string) error {
+		now := s.now()
+		if err := walkKeys(ctx, func(after string) ([]string, error) {
+			return s.db.cupWork(ctx, now, after, pageSize)
+		}, "", func(key string) error {
 			attempt, cancel := context.WithTimeout(ctx, 15*time.Second)
 			defer cancel()
 			return s.tickCup(attempt, key, log)
 		}, log); err != nil && ctx.Err() == nil {
 			log.WarnContext(ctx, "tournament scan will retry", "error", err)
+		}
+		if !now.Before(nextRetention) {
+			attempt, cancel := context.WithTimeout(ctx, 15*time.Second)
+			err := s.archiveCups(attempt, now)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				log.WarnContext(ctx, "tournament retention will retry", "error", err)
+			} else {
+				nextRetention = now.Add(time.Minute)
+			}
 		}
 		if err := s.tickEvents(ctx, log); err != nil && ctx.Err() == nil {
 			log.WarnContext(ctx, "seasonal event scan will retry", "error", err)
@@ -97,9 +134,14 @@ func (s *Service) Run(ctx context.Context, log *slog.Logger) error {
 }
 
 func (s *Service) walk(ctx context.Context, prefix string, apply func(string) error, log *slog.Logger) error {
-	after := prefix
+	return walkKeys(ctx, func(after string) ([]string, error) {
+		return s.db.list(ctx, prefix, after, pageSize)
+	}, prefix, apply, log)
+}
+
+func walkKeys(ctx context.Context, list func(string) ([]string, error), after string, apply func(string) error, log *slog.Logger) error {
 	for ctx.Err() == nil {
-		keys, err := s.db.list(ctx, prefix, after, pageSize)
+		keys, err := list(after)
 		if err != nil {
 			return err
 		}
@@ -124,8 +166,17 @@ func (s *Service) tickCup(ctx context.Context, key string, log *slog.Logger) err
 	if err != nil {
 		return err
 	}
+	if c.Tournament == nil {
+		return nil
+	}
 	now := s.now().UTC()
 	t := c.Tournament
+	if !c.terminal() && !now.Before(c.lastActivity().Add(s.config.CupInactivity)) {
+		if err := s.abandonCup(ctx, key, now); err != nil {
+			return err
+		}
+		return s.dispatch(ctx, key, log)
+	}
 	switch t.Status {
 	case complete, canceled:
 		if len(c.Outbox) == 0 {
@@ -142,12 +193,26 @@ func (s *Service) tickCup(ctx context.Context, key string, log *slog.Logger) err
 		if t.Rules.StartsAt.AsTime().After(now) {
 			return nil
 		}
+		blocked, err := s.conflictingEntries(ctx, &c)
+		if err != nil {
+			return err
+		}
+		for _, entry := range t.Entries {
+			if blocked[entry.Id] {
+				entry.CheckedIn = false
+			}
+		}
 		ratings, err := s.seed(ctx, &c)
 		if err != nil {
 			return err
 		}
 		if err := edit(ctx, s.db, key, func(current *cup, _ bool) error {
 			if current.Tournament.Status != running && current.Tournament.Status != complete && current.Tournament.Status != canceled {
+				for _, entry := range current.Tournament.Entries {
+					if blocked[entry.Id] {
+						entry.CheckedIn = false
+					}
+				}
 				current.start(ratings, now)
 			}
 			return nil
@@ -180,6 +245,8 @@ func (s *Service) tickCup(ctx context.Context, key string, log *slog.Logger) err
 func (s *Service) prepare(ctx context.Context, key string, c cup, m *v1.TournamentMatch, now time.Time) error {
 	g := c.Games[m.Id]
 	id := serverID(c, m, g)
+	a, b := c.roster(m)
+	rules := c.Tournament.Rules
 	if g.Server == "" {
 		// Record the desired id before the external side effect. A restarted
 		// worker ensures the same server instead of starting a second arena.
@@ -190,7 +257,28 @@ func (s *Service) prepare(ctx context.Context, key string, c cup, m *v1.Tourname
 			return err
 		}
 	}
-	if !now.Before(g.Requested.Add(s.config.ProvisionTimeout)) {
+	open, err := s.deps.EnsureArena(ctx, Arena{id, rules.Game, rules.Mode, a, b, rules.Featured})
+	if connect.CodeOf(err) == connect.CodeResourceExhausted {
+		// Waiting for the shared budget must not use up the provisioning window.
+		if g.Requested.IsZero() {
+			return nil
+		}
+		return edit(ctx, s.db, key, func(current *cup, _ bool) error {
+			if cg := current.Games[m.Id]; current.match(m.Id).Status == preparing && cg.Server == id {
+				cg.Requested = time.Time{}
+			}
+			return nil
+		})
+	}
+	if err == nil && !open && g.Requested.IsZero() {
+		return edit(ctx, s.db, key, func(current *cup, _ bool) error {
+			if cg := current.Games[m.Id]; current.match(m.Id).Status == preparing && cg.Server == id && cg.Requested.IsZero() {
+				cg.Requested = now
+			}
+			return nil
+		})
+	}
+	if !g.Requested.IsZero() && !now.Before(g.Requested.Add(s.config.ProvisionTimeout)) && !open {
 		return edit(ctx, s.db, key, func(current *cup, _ bool) error {
 			cm, cg := current.match(m.Id), current.Games[m.Id]
 			if cm.Status == preparing && cg.Server == id {
@@ -200,9 +288,6 @@ func (s *Service) prepare(ctx context.Context, key string, c cup, m *v1.Tourname
 			return nil
 		})
 	}
-	a, b := c.roster(m)
-	rules := c.Tournament.Rules
-	open, err := s.deps.EnsureArena(ctx, Arena{id, rules.Game, rules.Mode, a, b, rules.Featured})
 	if err != nil || !open {
 		return err
 	}
@@ -316,8 +401,33 @@ func (s *Service) deliver(ctx context.Context, c cup, task delivery) error {
 	case "retire":
 		return s.deps.RetireArena(ctx, task.Server)
 	case "prize":
+		blocked, err := s.conflictingEntries(ctx, &c)
+		if err != nil {
+			return err
+		}
+		if blocked[t.WinnerEntryId] {
+			return nil
+		}
+		funder := c.Funder
+		if funder == "" {
+			funder = c.Host
+		}
+		reason := "Tournament champion: " + t.Id
+		if funder != "" {
+			reason += " (funded by " + funder + ")"
+		}
 		return s.deps.Granter.Grant(ctx, economy.GrantRequest{Source: "tournament", IdempotencyKey: t.Id + ":" + task.Player,
-			PlayerUUID: task.Player, Reason: "Tournament champion", Coins: t.Rules.Prize.Coins, ItemIDs: prizeIDs(t.Rules.Prize)})
+			PlayerUUID: task.Player, Reason: reason, Coins: t.Rules.Prize.Coins, ItemIDs: prizeIDs(t.Rules.Prize)})
+	case "verified":
+		payload, err := base64.StdEncoding.DecodeString(task.Verified)
+		if err != nil {
+			return err
+		}
+		event := new(v1.MatchResultEvent)
+		if err := proto.Unmarshal(payload, event); err != nil {
+			return err
+		}
+		return s.deps.PublishVerified(ctx, event)
 	case "ready":
 		m, g := c.match(task.Match), c.Games[task.Match]
 		if m.Status != ready || g.Server != task.Server {

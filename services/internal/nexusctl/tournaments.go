@@ -82,12 +82,19 @@ func listEvents(c command, args []string) (operation, error) {
 }
 
 func putEvent(c command, args []string) (operation, error) {
+	req := &v1.PutSeasonalEventRequest{}
+	c.flags.BoolVar(&req.ConfirmLimitedMode, "confirm-limited-mode", false, "confirm scheduling an opt-in seasonal queue")
+	cancel := c.flags.Bool("cancel", false, "cancel the given event ID instead of reading a rules file")
 	if err := parse(c, args, 1); err != nil {
 		return nil, err
 	}
-	req := &v1.PutSeasonalEventRequest{Rules: &v1.SeasonalEventRules{}}
-	if err := readRules(c.arg(), req.Rules); err != nil {
-		return nil, err
+	if *cancel {
+		req.CancelEventId = c.arg()
+	} else {
+		req.Rules = &v1.SeasonalEventRules{}
+		if err := readRules(c.arg(), req.Rules); err != nil {
+			return nil, err
+		}
 	}
 	return func(ctx context.Context, client api) (proto.Message, error) {
 		return response(client.tournaments.PutSeasonalEvent(ctx, connect.NewRequest(req)))

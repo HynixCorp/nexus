@@ -4,7 +4,9 @@ Players browse cups in the lobby under **Play → Tournaments** or at `/tourname
 
 ## Cup rules and match routing
 
-Staff with the moderator role or higher and operator credentials can create featured cups and set champion rewards. Players with an active supporter entitlement or the network host role can create community cups. Featured status and reward funding require staff. A champion prize grants the declared coin amount and cosmetic or title IDs to each member of the winning entry through the economy ledger. Prizes are fixed, in-game rewards. [Minecraft Usage Guidelines](https://www.minecraft.net/en-us/usage-guidelines)
+Players with an active supporter entitlement or the network host role can create free community cups. Moderators and senior moderators can run featured cups and fund up to 250 coins of total rewards per cup by default, including the catalog value of any coin-only cosmetics. Admins, owners, and operator credentials can fund higher-value prizes and gem-priced cosmetics. Each funder can create four funded cups per rolling 24 hours by default. A champion prize grants the declared coins and fixed cosmetics to each member of the winning entry. The economy ledger records the funder in the grant reason.
+
+Cup organizers cannot enter their own cup, including as a member of another player's party. At seeding, an account linked to a staff organizer is ineligible, as is a staff entrant registered against a linked account. These checks use moderation’s recent account associations. Staff cannot resolve disputes in a cup they entered or one with a linked entrant. Staff cup creation and rulings are audited. [Minecraft Usage Guidelines](https://www.minecraft.net/en-us/usage-guidelines)
 
 | Game | Tournament modes |
 | --- | --- |
@@ -21,15 +23,17 @@ Ratings come from the active Duels or Bridge ranked queue when available. The te
 - Swiss pairs by wins, opponent wins and seed. It avoids repeat opponents when its bounded search finds a full pairing and assigns odd-round byes to the lowest-ranked entrant with the fewest prior byes.
 - Round robin rotates every entry through every opponent once. A resting entry does not receive a win. Final standings use series wins, opponent wins and seed.
 
-The engine allocates one private, ephemeral minigame server per game in a series, using the normal MinecraftServer operation queue and template. The platform checks a fresh heartbeat against the ready catalog address. Velocity routes the exact teams through `nexus.player.assign` and `nexus:assignment`. Paper waits for those side assignments before starting play. Players in a lobby are automatically routed. Participants can rejoin from the bracket or with `/lobby tournaments join CUP_ID MATCH_ID`. Featured matches have up to 12 spectator spots and use `/lobby tournaments join CUP_ID MATCH_ID spectate`. The proxy verifies admission against the private roster and Paper keeps spectators out of play.
+The engine allocates one private, ephemeral minigame server per game in a series using the normal MinecraftServer operation queue and template. Community creators can have one scheduled or running cup and create two cups per rolling 24 hours by default. A shared cluster budget allows 16 private tournament arenas at a time. A leg waits for a slot before starting its provisioning timer. Pending and retiring arenas hold slots until their runtime retires.
 
-Only workload-authenticated, control-plane-signed match results can award a game win. The intake verifies the current server incarnation, mode, exact roster and proxy presence. The tournament consumer is idempotent because server identity binds a result to one game in one series. Short tournament games can advance the bracket while the existing rewards floor still applies to XP, coins and community goals. The winning side must be unambiguous. [Verified result intake](agent.md)
+The leader's two-second scan selects due and running cups, along with cups that have pending deliveries. A cup that stalls for seven days is canceled and any remaining arenas are retired. Completed and canceled cups leave public listings after 30 days, once pending deliveries are settled. Their IDs and staff audit records are retained. The platform checks a fresh heartbeat against the ready catalog address. Velocity routes the exact teams through `nexus.player.assign` and `nexus:assignment`. Paper waits for those side assignments before starting play. Players in a lobby are automatically routed. Participants can rejoin from the bracket or with `/lobby tournaments join CUP_ID MATCH_ID`. Featured matches have up to 12 spectator spots and use `/lobby tournaments join CUP_ID MATCH_ID spectate`. The proxy verifies admission against the private roster and Paper keeps spectators out of play.
+
+Only an authenticated result from the current workload can award a game win. The control plane verifies the server incarnation, mode, exact roster and proxy presence before the tournament records the outcome. The winning side must be unambiguous. Short games can advance the bracket. The shared verified stream credits a played game only when it meets the network floors of 15 seconds and two distinct participants. Forfeits and byes advance only the bracket. Arena identity makes repeated results safe. [Verified result intake](agent.md)
 
 A team absent at the join deadline forfeits against a complete opponent. If neither roster is complete, the series takes a double forfeit. Availability failures, unresolved game timeouts and ambiguous verified outcomes go to staff review. Contestants can dispute the final result or no-show ruling during the review window in the lobby bracket. Advancement and prize delivery wait for that window and any staff ruling. Duplicate winner payouts are rejected by the economy grant key.
 
 ## Seasonal schedule
 
-Set `tournaments.events` in the Helm values, load a JSON array with `NEXUS_TOURNAMENT_EVENT_CONFIG`, or use the staff API for a future event. A configured ID inserts once. Edit an existing future event through the API. Instants are inclusive at the start and exclusive at the end, in UTC.
+Set `tournaments.events` in Helm, load a JSON array with `NEXUS_TOURNAMENT_EVENT_CONFIG`, or use the API as an admin, owner, or operator. A configured ID inserts once. The API can edit a future event or cancel a future or active event. The defaults allow up to 2× XP for up to seven days. Times are inclusive at the start and exclusive at the end, in UTC. Scheduling, edits and cancellations record the authenticated actor and rules.
 
 ```yaml
 tournaments:
@@ -48,14 +52,29 @@ tournaments:
       featuredGame: skywars
       featuredMode: elytra-start
       limitedMode: true
+      confirmLimitedMode: true
       lobbyTheme: winter
       communityGoal: "500"
 ```
 
 - XP and community goals apply to the featured game and mode when set, or all verified games otherwise. Overlapping XP multipliers use the highest value. Progression applies the multiplier before its daily soft cap and still enforces duration and participant floors. A shared goal counts each verified, qualifying game once.
 - Add fixed cosmetic product IDs to `catalogProductIds` to gate normal sale and gifting windows for those products and bundles containing them. Configured economy product windows still apply.
-- The lobby shows active events on a progress bar and applies the event’s configured `season.themes` decorations and sidebar accent. Banner theme IDs `winter`, `harvest` and `twilight` use blue, yellow and purple. Active modes appear first in their game menus. Set `limitedMode` to restrict an existing fleet's public queue to the union of matching event windows. Existing assigned games can finish. Configure the fleet and game plugin before scheduling its mode.
+- The lobby shows active events on a progress bar and applies the event’s configured `season.themes` decorations and sidebar accent. Banner theme IDs `winter`, `harvest` and `twilight` use blue, yellow and purple. Active modes appear first in their game menus. To gate a dedicated seasonal queue, add `nexus.jcedeno.us/seasonal-mode-only: "true"` to its ServerFleet annotations and confirm `limitedMode` when scheduling. Its queue opens during the union of matching event windows. Regular public queues stay open and assigned games can finish. If every fleet is marked seasonal and all matching windows are closed, the queues stay open. Configure the fleet and game plugin before scheduling its mode.
 - Upcoming and active events appear at `/events`. The dashboard shows the browser’s local date and time for each UTC instant.
+
+## Policy settings
+
+| Helm setting under `tournaments` | Environment variable | Default |
+| --- | --- | --- |
+| `communityActive` | `NEXUS_TOURNAMENT_COMMUNITY_ACTIVE` | 1 |
+| `communityDaily` | `NEXUS_TOURNAMENT_COMMUNITY_DAILY` | 2 |
+| `fundedDaily` | `NEXUS_TOURNAMENT_FUNDED_DAILY` | 4 |
+| `communityPrizeCoins` | `NEXUS_TOURNAMENT_COMMUNITY_PRIZE_COINS` | 250 |
+| `maxArenas` | `NEXUS_TOURNAMENT_MAX_ARENAS` | 16 |
+| `cupInactivity` | `NEXUS_TOURNAMENT_CUP_INACTIVITY` | 168h |
+| `cupRetention` | `NEXUS_TOURNAMENT_CUP_RETENTION` | 720h |
+| `maxEventDuration` | `NEXUS_TOURNAMENT_MAX_EVENT_DURATION` | 168h |
+| `maxEventXp` | `NEXUS_TOURNAMENT_MAX_EVENT_XP` | 2 |
 
 ## Operator API and commands
 
@@ -71,6 +90,8 @@ nexusctl tournaments dispute weekend-duels 1-1
 nexusctl tournaments resolve -winner PLAYER_UUID -reason "Verified disconnect" weekend-duels 1-1
 nexusctl events list
 nexusctl events put event.json
+nexusctl events put -confirm-limited-mode event.json
+nexusctl events put -cancel winter-weekend
 ```
 
 `rules.json` and `event.json` use the protobuf JSON representations of `TournamentRules` and `SeasonalEventRules`. A cup takes 2 to 32 entries, an odd best-of from 1 to 9 and, for Swiss, an explicit round count. The CLI takes an optional `-actor` UUID for staff tournament creation and rulings.
@@ -104,6 +125,6 @@ The leader dispatches notifications from persisted work. A broker retry can dupl
 
 ## Verification
 
-The deterministic cup fixtures cover all four formats, best-of progression, seeding, byes, no-shows, disputed results, duplicate delivery and the champion grant. Calendar tests cross the fall DST transition and cover XP and mode availability and progress deduplication. Persistence tests use the memory store and PostgreSQL when `NEXUS_TEST_POSTGRES_URL` is set.
+The cup fixtures cover all four formats, best-of progression, seeding, byes, no-shows, disputed results, duplicate delivery and the champion grant. Review regressions also cover staff roles and conflicts, concurrent creation and allocation limits, retention, and the shared credit path for short and qualifying results. Calendar tests cross the fall DST transition and cover XP, mode availability, cancellation and progress deduplication. Persistence tests use memory and PostgreSQL when `NEXUS_TEST_POSTGRES_URL` is set.
 
 The Mac mini's Duels fixture launches a single predetermined backend from a static development catalog and drives its ranked queue. A four-player cup needs three private arena allocations across two rounds and an operator to launch them and report readiness. The current Kubernetes-free fixture does not provide that operator. The full real-client cup, including proxy transfer and live Discord delivery, remains unverified.

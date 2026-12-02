@@ -219,7 +219,7 @@ func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.
 	}
 	if ext.tournaments != nil {
 		group.Go(func() error {
-			return matchresult.Run(ctx, conn, key, "nexus-controlplane-tournaments", ext.tournaments.ApplyVerified, log)
+			return matchresult.RunTournamentConsumer(ctx, conn, key, "nexus-controlplane-tournaments", ext.tournaments.ApplyVerified, log)
 		})
 		group.Go(func() error { return ext.tournaments.Run(ctx, log) })
 	}
