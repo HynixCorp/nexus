@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useParams } from "react-router-dom";
 import { Archive, ArrowLeft, Package, Terminal, Upload } from "lucide-react";
 import { hosting } from "./api";
 import { ConfirmDialog, Notice } from "./components";
-import { HostingJobPhase, HostingSnapshotAction, type GetHostingResponse, type HostingJob, type HostedPlugin, type HostingSnapshot } from "./gen/nexus/v1/hosting_pb";
+import { HostingJobPhase, HostingSnapshotAction, type GetHostingResponse, type HostingJob, type HostedPlugin, type HostingSnapshot, type BeginHostingUploadResponse } from "./gen/nexus/v1/hosting_pb";
 import { errorText, useAction, useQuery } from "./hooks";
 import { useLanguage } from "./language";
 import "./hosting-world.css";
@@ -232,19 +232,28 @@ function sizeLabel(size: bigint) {
 function WorldUpload({ id, world, reload }: { id: string; world: GetHostingResponse; reload: () => void }) {
   const { t } = useLanguage();
   const [file, setFile] = useState<File>();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const ticketRef = useRef<{ file: File; ticket: BeginHostingUploadResponse } | undefined>(undefined);
   const [status, setStatus] = useState("");
   const action = useAction();
   const limit = world.limits?.uploadBytes ?? 0n;
   async function upload(chosen: File) {
     setStatus(t("Uploading world…"));
     try {
-      const ticket = await hosting.beginHostingUpload({ id, sizeBytes: BigInt(chosen.size) });
+      const prior = ticketRef.current;
+      const expires = Number(prior?.ticket.expiresAt?.seconds ?? 0n) * 1000;
+      const ticket = prior?.file === chosen && Date.now() < expires
+        ? prior.ticket
+        : await hosting.beginHostingUpload({ id, sizeBytes: BigInt(chosen.size) });
+      ticketRef.current = { file: chosen, ticket };
       const result = await fetch(ticket.url, {
         method: "PUT", body: chosen.slice(), credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
       });
       if (!result.ok) throw new Error(t("World upload was rejected."));
       await hosting.importHostingUpload({ id, uploadId: ticket.uploadId });
+      ticketRef.current = undefined;
       setFile(undefined);
+      if (fileInput.current) fileInput.current.value = "";
       setStatus(t("World import queued."));
       reload();
     } catch (error) {
@@ -257,8 +266,8 @@ function WorldUpload({ id, world, reload }: { id: string; world: GetHostingRespo
     <h2>{t("Import a world ZIP")}</h2>
     {limit === 0n ? <p>{t("World upload is unavailable for this plan or template.")}</p> : <>
       <p className="muted">{t("Use a vanilla or Paper Java world folder containing level.dat. The upload can be up to")} {sizeLabel(limit)}.</p>
-      <label>{t("World ZIP")}<input type="file" accept=".zip,application/zip" key={file ? "selected" : "empty"}
-        onChange={(event) => setFile(event.target.files?.[0])} disabled={action.busy} /></label>
+      <label>{t("World ZIP")}<input ref={fileInput} type="file" accept=".zip,application/zip"
+        onChange={(event) => { setFile(event.target.files?.[0]); setStatus(""); }} disabled={action.busy} /></label>
       {file && <p>{file.name} · {sizeLabel(BigInt(file.size))}</p>}
       <Notice>{action.error || (invalid && t("Choose a non-empty ZIP within the upload limit."))}</Notice>
       <div className="actions">
