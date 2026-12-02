@@ -248,6 +248,15 @@ postgres:
     owner: nexus
     # Existing kubernetes.io/basic-auth Secret with username and password.
     authSecret: nexus-postgres-auth
+    # Requires the Barman Cloud CNPG-I plugin and its ObjectStore CRD.
+    backups:
+      enabled: false
+      destinationPath: ""
+      endpointURL: ""
+      credentialsSecret: nexus-postgres-backup
+      retentionPolicy: 30d
+      schedule: "0 0 2 * * *"
+      archiveTimeout: 5min
     storageSize: 20Gi
     storageClass: ""
     resources:
@@ -1043,9 +1052,20 @@ networkPolicy:
       app.kubernetes.io/name: prometheus
 
 monitoring:
-  # Requires Prometheus Operator ServiceMonitor and PodMonitor CRDs.
+  # Requires the Prometheus Operator CRDs, including PrometheusRule.
+  runbookBaseURL: https://github.com/HynixCorp/nexus/blob/main/docs/runbooks
+  # Thirty-day event-based error budgets (fractions, exclusive bounds 0 and 1).
+  errorBudgets:
+    availability: 0.001
+    latency: 0.01
+    matchmaking: 0.01
+    joins: 0.01
+    snapshots: 0.01
   enabled: false
   interval: 30s
   labels: {}
   # Provision the dashboard through a Grafana sidecar in this release namespace.
   dashboard: true
+
+smokeTest:
+  image: busybox:1.37.0

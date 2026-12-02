@@ -1,0 +1,30 @@
+{{- $name := include "nexus.fullname" . }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ $name }}-test-endpoints
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 90
+  automountServiceAccountToken: false
+  securityContext: {runAsNonRoot: true, runAsUser: 65532, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: probe
+      image: {{ .Values.smokeTest.image | quote }}
+      securityContext:{{ include "nexus.restricted" . | nindent 8 }}
+      command: [sh, -ec]
+      args:
+        - |
+          wget -T 10 -O /dev/null http://{{ $name }}-controlplane:8080/readyz
+          wget -T 10 -O /dev/null http://{{ $name }}-operator:8080/metrics
+          {{- if .Values.proxy.enabled }}
+          wget -T 10 -O /dev/null http://{{ $name }}-proxy-metrics:9090/metrics
+          {{- end }}
+          {{- if .Values.autoscaler.enabled }}
+          wget -T 10 -O /dev/null http://{{ $name }}-autoscaler:9090/metrics
+          {{- end }}

@@ -9,6 +9,21 @@ metadata:
 spec:
   instances: {{ .instances }}
   enableSuperuserAccess: false
+  {{- if $.Values.monitoring.enabled }}
+  monitoring:
+    customQueriesConfigMap:
+      - {name: {{ include "nexus.fullname" $ }}-postgres-metrics, key: queries}
+  {{- end }}
+  {{- if .backups.enabled }}
+  postgresql:
+    parameters:
+      archive_timeout: {{ .backups.archiveTimeout | quote }}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: {{ include "nexus.fullname" $ }}-postgres-backups
+  {{- end }}
   bootstrap:
     initdb:
       database: {{ .database | quote }}

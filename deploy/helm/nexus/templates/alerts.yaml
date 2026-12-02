@@ -1,0 +1,77 @@
+{{- if .Values.monitoring.enabled }}
+{{- $name := include "nexus.fullname" . }}
+{{- $ns := .Release.Namespace }}
+{{- $scope := printf "namespace=%q,service=%q" $ns (printf "%s-controlplane" $name) }}
+{{- $proxy := printf "namespace=%q,service=%q" $ns (printf "%s-proxy-metrics" $name) }}
+{{- $agents := printf "namespace=%q" $ns }}
+{{- $runbooks := trimSuffix "/" .Values.monitoring.runbookBaseURL }}
+{{- $slos := list
+  (dict "id" "availability" "alert" "NexusAPIAvailabilityBurn" "summary" "Control-plane RPCs are failing" "total" "nexus_controlplane_rpc_requests_total" "part" "nexus_controlplane_rpc_requests_total" "filter" ",code=~\"unknown|internal|unavailable|deadline_exceeded|data_loss\"" "scope" $scope)
+  (dict "id" "latency" "alert" "NexusAPILatencyBurn" "summary" "Control-plane RPCs exceed 500 ms" "total" "nexus_controlplane_rpc_duration_seconds_count" "part" "nexus_controlplane_rpc_duration_seconds_bucket" "filter" ",le=\"0.5\"" "good" true "scope" $scope)
+  (dict "id" "matchmaking" "alert" "NexusMatchmakingWaitBurn" "summary" "Matchmaking assignments exceed 30 seconds" "total" "nexus_matchmaking_assignment_wait_seconds_count" "part" "nexus_matchmaking_assignment_wait_seconds_bucket" "filter" ",le=~\"30([.]0)?\"" "good" true "scope" $scope)
+  (dict "id" "snapshots" "alert" "NexusSnapshotSuccessBurn" "summary" "Snapshot writes are failing" "total" "nexus_agent_snapshot_operations_total" "part" "nexus_agent_snapshot_operations_total" "filter" ",result=\"failure\"" "scope" (printf "%s,operation!=\"restore\"" $agents))
+}}
+{{- if .Values.proxy.enabled }}
+{{- $slos = append $slos (dict "id" "joins" "alert" "NexusProxyJoinBurn" "summary" "Authenticated players disconnect before their first backend" "total" "nexus_proxy_initial_joins_total" "part" "nexus_proxy_initial_joins_total" "filter" ",result=\"failure\"" "scope" $proxy) }}
+{{- end }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+    {{- with .Values.monitoring.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: {{ $name }}.service-level-objectives
+      rules:
+        {{- range $slo := $slos }}
+        {{- $budget := float64 (index $.Values.monitoring.errorBudgets $slo.id) }}
+        {{- if or (le $budget 0.0) (ge $budget 1.0) }}{{ fail "monitoring.errorBudgets must be fractions between zero and one" }}{{ end }}
+        {{- range $window := list "5m" "1h" "30m" "6h" }}
+        - record: nexus:sli_bad_ratio:rate{{ $window }}
+          labels: {slo: {{ $slo.id }}, namespace: {{ $ns | quote }}, release: {{ $.Release.Name | quote }}}
+          expr: >-
+            {{ if $slo.good }}1 - {{ end }}sum(rate({{ $slo.part }}{ {{ $slo.scope }}{{ $slo.filter }} }[{{ $window }}]))
+            / sum(rate({{ $slo.total }}{ {{ $slo.scope }} }[{{ $window }}]))
+        {{- end }}
+        {{- $series := printf "{slo=%q,namespace=%q,release=%q}" $slo.id $ns $.Release.Name }}
+        - alert: {{ $slo.alert }}
+          expr: >-
+            (nexus:sli_bad_ratio:rate5m{{ $series }} > 14.4 * {{ $budget }}
+            and nexus:sli_bad_ratio:rate1h{{ $series }} > 14.4 * {{ $budget }})
+            or (nexus:sli_bad_ratio:rate30m{{ $series }} > 6 * {{ $budget }}
+            and nexus:sli_bad_ratio:rate6h{{ $series }} > 6 * {{ $budget }})
+          for: 2m
+          labels: {severity: critical}
+          annotations:
+            summary: {{ $slo.summary | quote }}
+            runbook_url: {{ printf "%s/%s.md" $runbooks $slo.alert | quote }}
+        {{- end }}
+    - name: {{ $name }}.dependencies
+      rules:
+        {{- $world := printf "namespace=%q,persistence=\"Snapshot\"" $ns }}
+        - record: nexus:world_backup_interval_seconds
+          labels: {release: {{ .Release.Name | quote }}}
+          expr: >-
+            max by (namespace, server) (kube_customresource_nexus_server_backup_interval_seconds{ {{ $world }} })
+            or 0 * max by (namespace, server) (kube_customresource_nexus_server_started_timestamp{ {{ $world }} }) + 900
+        - record: nexus:world_snapshot_age_seconds
+          labels: {release: {{ .Release.Name | quote }}}
+          expr: >-
+            time() - (max by (namespace, server) (kube_customresource_nexus_server_snapshot_timestamp{ {{ $world }} })
+            or max by (namespace, server) (kube_customresource_nexus_server_started_timestamp{ {{ $world }} }))
+        {{- range $rule := .Files.Get "monitoring/conditions.yaml" | fromYamlArray }}
+        {{- if or (not $rule.feature) (and (eq $rule.feature "cnpg") $.Values.postgres.cnpg.enabled) (and (eq $rule.feature "autoscaler") $.Values.autoscaler.enabled) }}
+        - alert: {{ $rule.alert }}
+          expr: {{ tpl $rule.expr $ | quote }}
+          for: {{ $rule.for }}
+          labels: {severity: {{ $rule.severity }}, release: {{ $.Release.Name | quote }}, namespace: {{ $ns | quote }}}
+          annotations:
+            summary: {{ $rule.summary | quote }}
+            runbook_url: {{ printf "%s/%s.md" $runbooks $rule.alert | quote }}
+        {{- end }}
+        {{- end }}
+{{- end }}

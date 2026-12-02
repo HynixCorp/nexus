@@ -21,6 +21,7 @@ kube-state-metrics:
               namespace: [metadata, namespace]
               server: [metadata, name]
               game: [spec, gameType]
+              persistence: [spec, persistence, mode]
             metrics:
               - name: nexus_server_players
                 help: Online players from MinecraftServer status.
@@ -49,6 +50,12 @@ kube-state-metrics:
                   type: Gauge
                   gauge:
                     path: [status, startedTime]
+              - name: nexus_server_backup_interval_seconds
+                help: Explicit periodic snapshot interval (zero disables).
+                each:
+                  type: Gauge
+                  gauge:
+                    path: [spec, persistence, backupIntervalSeconds]
               - name: nexus_server_snapshot_timestamp
                 help: Timestamp of the most recent saved snapshot.
                 each:

@@ -1,0 +1,37 @@
+{{- $pg := .Values.postgres.cnpg }}
+{{- if $pg.backups.enabled }}
+{{- if not $pg.enabled }}{{ fail "postgres.cnpg.backups requires postgres.cnpg.enabled" }}{{ end }}
+{{- $cluster := printf "%s-postgres" (include "nexus.fullname" .) }}
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: {{ $cluster }}-backups
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+spec:
+  retentionPolicy: {{ $pg.backups.retentionPolicy | quote }}
+  configuration:
+    destinationPath: {{ required "provide a distinct postgres.cnpg.backups.destinationPath" $pg.backups.destinationPath | quote }}
+    {{- with $pg.backups.endpointURL }}
+    endpointURL: {{ . | quote }}
+    {{- end }}
+    s3Credentials:
+      accessKeyId: {name: {{ $pg.backups.credentialsSecret | quote }}, key: AWS_ACCESS_KEY_ID}
+      secretAccessKey: {name: {{ $pg.backups.credentialsSecret | quote }}, key: AWS_SECRET_ACCESS_KEY}
+    wal: {compression: gzip}
+    data: {compression: gzip}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ $cluster }}-base
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+spec:
+  schedule: {{ $pg.backups.schedule | quote }}
+  immediate: true
+  backupOwnerReference: self
+  cluster: {name: {{ $cluster }}}
+  method: plugin
+  pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
+{{- end }}

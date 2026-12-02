@@ -1,0 +1,48 @@
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: Sustained API failures consume both burn windows
+    interval: 1m
+    input_series:
+      - series: 'nexus_controlplane_rpc_requests_total{namespace="nexus",service="nexus-controlplane",code="ok"}'
+        values: '0+90x70'
+      - series: 'nexus_controlplane_rpc_requests_total{namespace="nexus",service="nexus-controlplane",code="unavailable"}'
+        values: '0+10x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: NexusAPIAvailabilityBurn
+        exp_alerts:
+          - exp_labels: {slo: availability, namespace: nexus, release: nexus, severity: critical}
+            exp_annotations:
+              summary: Control-plane RPCs are failing
+              runbook_url: https://github.com/HynixCorp/nexus/blob/main/docs/runbooks/NexusAPIAvailabilityBurn.md
+  - name: A recovered short window clears a historical burn
+    interval: 1m
+    input_series:
+      - series: 'nexus_controlplane_rpc_requests_total{namespace="nexus",service="nexus-controlplane",code="ok"}'
+        values: '0+90x360 32500+100x30'
+      - series: 'nexus_controlplane_rpc_requests_total{namespace="nexus",service="nexus-controlplane",code="internal"}'
+        values: '0+10x360 3600+0x30'
+    alert_rule_test:
+      - {eval_time: 390m, alertname: NexusAPIAvailabilityBurn, exp_alerts: []}
+  - name: Ready worlds without a first snapshot age out, explicit zero disables periodic coverage
+    interval: 1m
+    input_series:
+      - series: 'kube_customresource_nexus_server_started_timestamp{namespace="nexus",server="a",persistence="Snapshot"}'
+        values: '0+0x50'
+      - series: 'kube_customresource_nexus_server_phase{namespace="nexus",server="a",persistence="Snapshot",phase="Ready"}'
+        values: '1+0x50'
+      - series: 'kube_customresource_nexus_server_started_timestamp{namespace="nexus",server="b",persistence="Snapshot"}'
+        values: '0+0x50'
+      - series: 'kube_customresource_nexus_server_phase{namespace="nexus",server="b",persistence="Snapshot",phase="Ready"}'
+        values: '1+0x50'
+      - series: 'kube_customresource_nexus_server_backup_interval_seconds{namespace="nexus",server="b",persistence="Snapshot"}'
+        values: '0+0x50'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: NexusSnapshotStale
+        exp_alerts:
+          - exp_labels: {namespace: nexus, server: a, release: nexus, severity: warning}
+            exp_annotations:
+              summary: Running snapshot world missed two configured backup intervals
+              runbook_url: https://github.com/HynixCorp/nexus/blob/main/docs/runbooks/NexusSnapshotStale.md

@@ -51,7 +51,7 @@ Set `auth.runtime.inline.enabled` to have Helm create the forwarding Secret from
 | `autoscaler.enabled`, `autoscaler.args` | Run the burst controller. Set `--dry-run`, `--max-burst-nodes` and `--max-hourly-milliusd` to stage and bound spending. |
 | `proxy.kind`, `proxy.hostPort`, `proxy.service` | Use LoadBalancer TCP 25565 or set `DaemonSet` and `hostPort: true` for one listener per selected edge node. HostPort requires namespace admission to allow it. |
 | `proxy.hpa` | Deployment-only CPU autoscaling. Requires Metrics Server and CPU requests. A new proxy affects subsequent connections. |
-| `postgres.dsnSecret`, `postgres.cnpg` | Connect to any PostgreSQL or create a cluster with the separately installed CloudNativePG operator. The CNPG writer Service is `<release>-postgres-rw`. Backups are configured independently of this chart. |
+| `postgres.dsnSecret`, `postgres.cnpg` | Connect to any PostgreSQL or create a cluster with the separately installed CloudNativePG operator. The CNPG writer Service is `<release>-postgres-rw`. Enable scheduled base backups and WAL archiving with `postgres.cnpg.backups` and the Barman Cloud plugin. [Recovery drill](../../../docs/runbooks/postgres-pitr.md) |
 | `nats.enabled`, `nats.storage` | Single-node JetStream with a persistent volume. The prod overlay uses an external JetStream service. |
 | `nats.credentials` | The four named role Secret references used with bundled or external JetStream. |
 | `nats.perServer` | Per-server broker logins authorized by the control plane through a NATS auth callout. Each game pod may publish only its own heartbeat, results and `nexus_servers` key. Off by default. |
@@ -76,7 +76,7 @@ helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
   -f deploy/helm/nexus/kube-prometheus-stack-values.yaml
 ```
 
-With Nexus CRDs installed, add `monitoring.enabled=true` and `monitoring.labels.release=monitoring` to the Nexus install. The values configure kube-state-metrics to export player counts, phases, and lifecycle timestamps. The dashboard uses those metrics for wake latency from pod creation to readiness, agent metrics for TPS, and autoscaler metrics for node counts and estimated spend. Choose the Prometheus data source in Grafana. Autoscaler panels populate when cloud pools are enabled and reporting.
+With Nexus CRDs installed, add `monitoring.enabled=true` and `monitoring.labels.release=monitoring` to the Nexus install. The values configure kube-state-metrics to export player counts, phases, and lifecycle timestamps. The dashboard uses those metrics for wake latency from pod creation to readiness, agent metrics for TPS, and autoscaler metrics for node counts and estimated spend. Choose the Prometheus data source and namespace in Grafana. [SLOs, alert runbooks and upgrades](../../../docs/operations.md) Autoscaler panels populate when cloud pools are enabled and reporting.
 
 ## Defaults and upgrade behavior
 

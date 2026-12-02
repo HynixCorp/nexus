@@ -60,7 +60,9 @@ metadata:
   labels:{{ include "nexus.labels" . | nindent 4 }}
     grafana_dashboard: "1"
 data:
-  nexus.json: |-
-    {{- .Files.Get "dashboards/nexus.json" | trimSuffix "\n" | nindent 4 }}
+  {{- range $file := list "nexus.json" "matchmaking.json" "realms.json" "revenue.json" "server.json" }}
+  {{ $file }}: |-
+    {{- $.Files.Get (printf "dashboards/%s" $file) | trimSuffix "\n" | nindent 4 }}
+  {{- end }}
 {{- end }}
 {{- end }}

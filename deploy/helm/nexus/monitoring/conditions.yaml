@@ -1,0 +1,115 @@
+- alert: NexusControlPlaneUnavailable
+  summary: Control plane has no ready replicas
+  expr: >-
+    ((kube_deployment_status_replicas_available{namespace="{{ .Release.Namespace }}",deployment="{{ include "nexus.fullname" . }}-controlplane"} == 0) or absent(up{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-controlplane"} == 1))
+  for: 2m
+  severity: critical
+- alert: NexusMatchmakingStalled
+  summary: Oldest unassigned ticket exceeds two minutes
+  expr: >-
+    max(nexus_matchmaking_oldest_wait_seconds{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-controlplane"}) > 120
+  for: 2m
+  severity: warning
+- alert: NexusSnapshotStale
+  summary: Running snapshot world missed two configured backup intervals
+  expr: >-
+    nexus:world_snapshot_age_seconds{namespace="{{ .Release.Namespace }}",release="{{ .Release.Name }}"} > 2 * nexus:world_backup_interval_seconds{namespace="{{ .Release.Namespace }}",release="{{ .Release.Name }}"} + 300
+    and nexus:world_backup_interval_seconds{namespace="{{ .Release.Namespace }}",release="{{ .Release.Name }}"} > 0
+    and on (namespace,server) (kube_customresource_nexus_server_phase{namespace="{{ .Release.Namespace }}",phase="Ready",persistence="Snapshot"} == 1)
+    and on (namespace,server) ((time() - max by (namespace,server) (kube_customresource_nexus_server_started_timestamp{namespace="{{ .Release.Namespace }}",persistence="Snapshot"}))
+    > on (namespace,server) 2 * nexus:world_backup_interval_seconds{namespace="{{ .Release.Namespace }}",release="{{ .Release.Name }}"} + 300)
+  for: 2m
+  severity: warning
+- alert: NexusRetirementBacklog
+  summary: A snapshot world has remained in retirement for 15 minutes
+  expr: >-
+    max by (namespace, server) (kube_customresource_nexus_server_phase{namespace="{{ .Release.Namespace }}",persistence="Snapshot",phase=~"Stopping|Draining|Hibernating"}) == 1
+  for: 15m
+  severity: warning
+- alert: NexusRealmBackupFailed
+  summary: A realm online save failed
+  expr: >-
+    sum by (pod,nexus_jcedeno_us_server_id) (increase(nexus_agent_snapshot_operations_total{namespace="{{ .Release.Namespace }}",operation="backup",result="failure",nexus_jcedeno_us_game_type=~"skyblock|prison|lifesteal"}[15m])) > 0
+  for: 0m
+  severity: warning
+- alert: NexusJetStreamLag
+  summary: A durable result consumer has over 100 outstanding messages
+  expr: >-
+    max by (stream,consumer) (nexus_jetstream_consumer_pending{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-controlplane"}) > 100
+  for: 10m
+  severity: warning
+- alert: NexusOutboxBacklog
+  summary: A database outbox has over 100 pending rows
+  expr: >-
+    max by (outbox) (nexus_outbox_pending{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-controlplane"}) > 100
+  for: 10m
+  severity: warning
+- alert: NexusBacklogCollectionStale
+  summary: Backlog telemetry has stopped updating
+  expr: >-
+    time() - max by (source) (nexus_backlog_last_observed_timestamp_seconds{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-controlplane"}) > 180 or absent(nexus_backlog_last_observed_timestamp_seconds{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-controlplane",source="jetstream"})
+  for: 3m
+  severity: warning
+- alert: NexusPostgresPrimaryUnavailable
+  summary: Primary SQL health query is absent
+  expr: >-
+    absent(cnpg_nexus_replication_primary_online{namespace="{{ .Release.Namespace }}",nexus_postgres_cluster="{{ include "nexus.fullname" . }}-postgres"} == 1)
+  for: 2m
+  severity: critical
+  feature: cnpg
+- alert: NexusPostgresReplication
+  summary: PostgreSQL has missing streaming replicas or over 64 MiB of replay lag
+  expr: >-
+    cnpg_nexus_replication_streaming{namespace="{{ .Release.Namespace }}",nexus_postgres_cluster="{{ include "nexus.fullname" . }}-postgres"} < {{ sub .Values.postgres.cnpg.instances 1 }} or cnpg_nexus_replication_replay_lag_bytes{namespace="{{ .Release.Namespace }}",nexus_postgres_cluster="{{ include "nexus.fullname" . }}-postgres"} > 67108864
+  for: 5m
+  severity: warning
+  feature: cnpg
+- alert: NexusWebhookFailures
+  summary: Stripe callback processing is failing or callback validation repeatedly fails
+  expr: >-
+    sum(increase(nexus_billing_webhook_requests_total{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-controlplane",code=~"5.."}[10m])) > 0 or sum(increase(nexus_billing_webhook_requests_total{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-controlplane",code="400"}[10m])) >= 5
+  for: 1m
+  severity: warning
+- alert: NexusStripeMismatchReview
+  summary: Verified payments need reconciliation
+  expr: >-
+    sum(increase(nexus_economy_payment_exceptions_total{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-controlplane"}[30m])) > 0
+  for: 0m
+  severity: warning
+- alert: NexusPaperTickDegradation
+  summary: Paper server is below 18 TPS or above 50 ms per tick
+  expr: >-
+    (nexus_agent_tps{namespace="{{ .Release.Namespace }}"} < 18 or nexus_agent_mspt{namespace="{{ .Release.Namespace }}"} > 50) and on (namespace,pod) (kube_pod_status_ready{namespace="{{ .Release.Namespace }}",condition="true"} == 1)
+  for: 5m
+  severity: warning
+- alert: NexusPodCrashLoop
+  summary: A container is in crash backoff
+  expr: >-
+    max_over_time(kube_pod_container_status_waiting_reason{namespace="{{ .Release.Namespace }}",reason="CrashLoopBackOff"}[5m]) == 1
+  for: 5m
+  severity: warning
+- alert: NexusNodePressure
+  summary: A cluster node reports memory, disk or PID pressure
+  expr: >-
+    kube_node_status_condition{condition=~"MemoryPressure|DiskPressure|PIDPressure",status="true"} == 1
+  for: 5m
+  severity: warning
+- alert: NexusAutoscalerSpendCap
+  summary: Reserved spend has reached 90% of the hourly cap or exceeds a zero cap
+  expr: >-
+    sum(max by (pool) (nexus_autoscaler_estimated_hourly_milliusd{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-autoscaler"})) > 0 and sum(max by (pool) (nexus_autoscaler_estimated_hourly_milliusd{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-autoscaler"})) >= 0.9 * max(nexus_autoscaler_hourly_cap_milliusd{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-autoscaler"})
+  for: 5m
+  severity: warning
+  feature: autoscaler
+- alert: NexusCertificateUnready
+  summary: A certificate is unready or expires in under seven days
+  expr: >-
+    certmanager_certificate_ready_status{namespace="{{ .Release.Namespace }}",condition="True"} == 0 or certmanager_certificate_expiration_timestamp_seconds{namespace="{{ .Release.Namespace }}"} - time() < 604800
+  for: 15m
+  severity: warning
+- alert: NexusDomainVerificationFailed
+  summary: A verified route lost DNS proof or multiple new claims failed proof
+  expr: >-
+    sum(increase(nexus_domain_proof_failures_total{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-controlplane",stage="revalidation"}[30m])) > 0 or sum(increase(nexus_domain_proof_failures_total{namespace="{{ .Release.Namespace }}",service="{{ include "nexus.fullname" . }}-controlplane",stage="claim"}[30m])) >= 5
+  for: 1m
+  severity: warning

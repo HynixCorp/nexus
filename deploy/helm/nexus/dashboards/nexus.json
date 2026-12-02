@@ -29,7 +29,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (game) (max by (namespace, server, game) (kube_customresource_nexus_server_players))",
+          "expr": "sum by (game) (max by (namespace, server, game) (kube_customresource_nexus_server_players{namespace=\"$namespace\"}))",
           "legendFormat": "{{game}}",
           "datasource": {
             "type": "prometheus",
@@ -63,7 +63,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (phase) (max by (namespace, server, phase) (kube_customresource_nexus_server_phase))",
+          "expr": "sum by (phase) (max by (namespace, server, phase) (kube_customresource_nexus_server_phase{namespace=\"$namespace\"}))",
           "legendFormat": "{{phase}}",
           "datasource": {
             "type": "prometheus",
@@ -97,7 +97,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "avg by (nexus_jcedeno_us_game_type) (nexus_agent_tps)",
+          "expr": "avg by (nexus_jcedeno_us_game_type) (nexus_agent_tps{namespace=\"$namespace\"})",
           "legendFormat": "{{nexus_jcedeno_us_game_type}}",
           "datasource": {
             "type": "prometheus",
@@ -131,7 +131,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "quantile(0.95, clamp_min(max by (namespace, server) (kube_customresource_nexus_server_ready_timestamp) - max by (namespace, server) (kube_customresource_nexus_server_started_timestamp), 0) and on (namespace, server) (max by (namespace, server) (kube_customresource_nexus_server_started_timestamp) >= max by (namespace, server) (kube_customresource_nexus_server_snapshot_timestamp)))",
+          "expr": "quantile(0.95, clamp_min(max by (namespace, server) (kube_customresource_nexus_server_ready_timestamp{namespace=\"$namespace\"}) - max by (namespace, server) (kube_customresource_nexus_server_started_timestamp{namespace=\"$namespace\"}), 0) and on (namespace, server) (max by (namespace, server) (kube_customresource_nexus_server_started_timestamp{namespace=\"$namespace\"}) >= max by (namespace, server) (kube_customresource_nexus_server_snapshot_timestamp{namespace=\"$namespace\"})))",
           "legendFormat": "p95",
           "datasource": {
             "type": "prometheus",
@@ -165,7 +165,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (pool, state) (nexus_autoscaler_nodes)",
+          "expr": "max by (pool, state) (nexus_autoscaler_nodes{namespace=\"$namespace\"})",
           "legendFormat": "{{pool}} / {{state}}",
           "datasource": {
             "type": "prometheus",
@@ -199,7 +199,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (pool) (nexus_autoscaler_estimated_hourly_milliusd) / 1000",
+          "expr": "max by (pool) (nexus_autoscaler_estimated_hourly_milliusd{namespace=\"$namespace\"}) / 1000",
           "legendFormat": "{{pool}}",
           "datasource": {
             "type": "prometheus",
@@ -214,6 +214,358 @@
         },
         "overrides": []
       }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Bad event fraction (5 min)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "nexus:sli_bad_ratio:rate5m{namespace=\"$namespace\"}",
+          "legendFormat": "{{slo}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Backlog by result consumer",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (stream,consumer) (nexus_jetstream_consumer_pending{namespace=\"$namespace\"})",
+          "legendFormat": "{{stream}} / {{consumer}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Pending outbox rows",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (outbox) (nexus_outbox_pending{namespace=\"$namespace\"})",
+          "legendFormat": "{{outbox}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Database replication replay gap",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cnpg_nexus_replication_replay_lag_bytes{namespace=\"$namespace\"}",
+          "legendFormat": "{{pod}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Domain proof failures in 30 min",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 40
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (stage) (increase(nexus_domain_proof_failures_total{namespace=\"$namespace\"}[30m]))",
+          "legendFormat": "{{stage}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Certificates approaching expiry",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 40
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(certmanager_certificate_expiration_timestamp_seconds{namespace=\"$namespace\"} - time()) / 86400",
+          "legendFormat": "{{name}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "d"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Ready API replicas",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 48
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kube_deployment_status_replicas_available{namespace=\"$namespace\",deployment=~\".*-controlplane\"}",
+          "legendFormat": "{{deployment}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Cluster node pressure",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 48
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kube_node_status_condition{status=\"true\",condition=~\"DiskPressure|MemoryPressure|PIDPressure\"}",
+          "legendFormat": "{{node}} / {{condition}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Containers in crash backoff",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 56
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kube_pod_container_status_waiting_reason{namespace=\"$namespace\",reason=\"CrashLoopBackOff\"}",
+          "legendFormat": "{{pod}} / {{container}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Streaming PostgreSQL replicas",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 56
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cnpg_nexus_replication_streaming{namespace=\"$namespace\"}",
+          "legendFormat": "{{pod}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Configured hourly spend cap",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 64
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(nexus_autoscaler_hourly_cap_milliusd{namespace=\"$namespace\"}) / 1000",
+          "legendFormat": "hourly cap",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      }
     }
   ],
   "templating": {
@@ -223,6 +575,20 @@
         "type": "datasource",
         "query": "prometheus",
         "label": "Prometheus"
+      },
+      {
+        "type": "query",
+        "name": "namespace",
+        "label": "Namespace",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": "label_values(kube_deployment_status_replicas_available{deployment=~\".*-controlplane\"}, namespace)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false
       }
     ]
   }
