@@ -1,0 +1,31 @@
+game:
+  mode: classic
+  min-players: 2
+  countdown-seconds: 8
+  disconnect-grace-seconds: 20
+  recycle-seconds: 10
+teams:
+  size: 8
+ctw:
+  classic: {seconds: 900}
+  blitz: {seconds: 300}
+  respawn-seconds: 4
+  return-seconds: 20
+  spawn-radius: 3
+  build-height: 10
+  alert-radius: 5
+  alert-seconds: 8
+  pad-cooldown-ticks: 18
+  pad-lift-percent: 105
+  vent-lift-percent: 75
+  kit:
+    blade: iron_sword
+    hammer: mace
+    ranged: crossbow
+    tool: iron_pickaxe
+    food-item: cooked_beef
+    armour: chainmail_chestplate
+    blocks: 48
+    food: 8
+    arrows: 6
+    wind-charges: 3

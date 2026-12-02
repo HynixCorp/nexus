@@ -1,0 +1,15 @@
+name: NexusCTW
+version: '${version}'
+main: us.jcedeno.nexus.ctw.CtwPlugin
+api-version: '26.3'
+description: Capture the Wool team objective game
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  nexus.ctw.host:
+    description: Manage a custom Capture the Wool lobby alongside its owner
+    default: op
