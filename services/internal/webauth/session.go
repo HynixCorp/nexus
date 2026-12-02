@@ -74,7 +74,7 @@ func (s *Service) readSession(token string) *v1.WebSession {
 	if !ok {
 		return nil
 	}
-	player, err := normalizePlayer(uuid, claims.Name)
+	player, err := normalizeTrustedPlayer(uuid, claims.Name)
 	if err != nil {
 		return nil
 	}

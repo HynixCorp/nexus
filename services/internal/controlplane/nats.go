@@ -195,6 +195,11 @@ func (b *NATSBus) PlayerServer(playerID string) string {
 	return entry.serverID
 }
 
+// BedrockPlayer reports the current proxy-authenticated edition of a connected player.
+func (b *NATSBus) BedrockPlayer(playerID string) bool {
+	return (SocialDirectory{Bus: b}).Location(playerID).GetBedrock()
+}
+
 // Publish sends a protobuf event, or persists a snapshot deletion request in JetStream.
 func (b *NATSBus) Publish(ctx context.Context, subject string, payload []byte) error {
 	request, cancel := context.WithTimeout(ctx, 2*time.Second)

@@ -627,8 +627,10 @@ type PlayerLocation struct {
 	// or one from an older session (compare session_started_at), using conditional KV writes.
 	SessionStartedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=session_started_at,json=sessionStartedAt,proto3" json:"session_started_at,omitempty"`
 	SessionId        string                 `protobuf:"bytes,6,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Authenticated by the proxy. A globally linked Bedrock login still sets this field.
+	Bedrock       bool `protobuf:"varint,7,opt,name=bedrock,proto3" json:"bedrock,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PlayerLocation) Reset() {
@@ -701,6 +703,13 @@ func (x *PlayerLocation) GetSessionId() string {
 		return x.SessionId
 	}
 	return ""
+}
+
+func (x *PlayerLocation) GetBedrock() bool {
+	if x != nil {
+		return x.Bedrock
+	}
+	return false
 }
 
 type MatchResultEvent struct {
@@ -816,7 +825,7 @@ const file_nexus_v1_events_proto_rawDesc = "" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12)\n" +
 	"\x05actor\x18\x03 \x01(\v2\x13.nexus.v1.PlayerRefR\x05actor\x12!\n" +
 	"\fmember_uuids\x18\x04 \x03(\tR\vmemberUuids\x12(\n" +
-	"\x10target_server_id\x18\x05 \x01(\tR\x0etargetServerId\"\x8a\x02\n" +
+	"\x10target_server_id\x18\x05 \x01(\tR\x0etargetServerId\"\xa4\x02\n" +
 	"\x0ePlayerLocation\x12+\n" +
 	"\x06player\x18\x01 \x01(\v2\x13.nexus.v1.PlayerRefR\x06player\x12\x19\n" +
 	"\bproxy_id\x18\x02 \x01(\tR\aproxyId\x12\x1b\n" +
@@ -824,7 +833,8 @@ const file_nexus_v1_events_proto_rawDesc = "" +
 	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12H\n" +
 	"\x12session_started_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x10sessionStartedAt\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x06 \x01(\tR\tsessionId\"\x8a\x01\n" +
+	"session_id\x18\x06 \x01(\tR\tsessionId\x12\x18\n" +
+	"\abedrock\x18\a \x01(\bR\abedrock\"\x8a\x01\n" +
 	"\x10MatchResultEvent\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12-\n" +
 	"\x06result\x18\x02 \x01(\v2\x15.nexus.v1.MatchResultR\x06result\x12*\n" +

@@ -108,6 +108,8 @@ message PlayerLocation {
   // or one from an older session (compare session_started_at), using conditional KV writes.
   google.protobuf.Timestamp session_started_at = 5;
   string session_id = 6;
+  // Authenticated by the proxy. A globally linked Bedrock login still sets this field.
+  bool bedrock = 7;
 }
 
 message MatchResultEvent {

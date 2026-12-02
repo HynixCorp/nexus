@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/HynixCorp/nexus/services/internal/moderation"
 	"github.com/HynixCorp/nexus/services/internal/platform"
+	"github.com/HynixCorp/nexus/services/internal/platform/bedrock"
 	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -138,12 +138,10 @@ func (s *Service) actor(ctx context.Context, raw string) (*v1.PlayerRef, error) 
 	return location.Player, nil
 }
 
-var minecraftName = regexp.MustCompile("^[A-Za-z0-9_]{1,16}$")
-
 func (s *Service) target(ctx context.Context, raw string) (*v1.PlayerRef, error) {
 	if id, err := playerID(raw); err == nil {
 		raw = id
-	} else if !minecraftName.MatchString(raw) {
+	} else if !bedrock.ValidPlayerName(raw) {
 		return nil, invalid("a Minecraft UUID or username is required")
 	}
 	player, err := s.deps.Directory.Lookup(ctx, raw)

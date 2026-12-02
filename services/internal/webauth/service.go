@@ -24,6 +24,7 @@ import (
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/HynixCorp/nexus/services/internal/platform"
+	"github.com/HynixCorp/nexus/services/internal/platform/bedrock"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -206,7 +207,7 @@ func (s *Service) CreateLinkCode(ctx context.Context, req *connect.Request[v1.Cr
 	if claims.ServerUID != "" && (s.config.ValidateLinkIssuer == nil || !s.config.ValidateLinkIssuer(ctx, claims)) {
 		return nil, rpcError(connect.CodeUnauthenticated, "lobby credential has no active MinecraftServer")
 	}
-	player, err := normalizePlayer(req.Msg.Player.GetUuid(), req.Msg.Player.GetName())
+	player, err := normalizeTrustedPlayer(req.Msg.Player.GetUuid(), req.Msg.Player.GetName())
 	if err != nil {
 		return nil, rpcError(connect.CodeInvalidArgument, "a valid Minecraft player is required")
 	}
@@ -324,8 +325,16 @@ func (s *Service) limit(ctx context.Context, key string, window time.Duration, m
 }
 
 func normalizePlayer(id, name string) (*v1.PlayerRef, error) {
+	if !playerName.MatchString(name) {
+		return nil, errors.New("invalid Minecraft profile")
+	}
+	return normalizeTrustedPlayer(id, name)
+}
+
+func normalizeTrustedPlayer(id, name string) (*v1.PlayerRef, error) {
 	playerID, err := uuid.Parse(id)
-	if err != nil || playerID == uuid.Nil || !playerName.MatchString(name) {
+	if err != nil || playerID == uuid.Nil || !bedrock.ValidPlayerName(name) ||
+		!playerName.MatchString(name) && !bedrock.UnlinkedID(playerID) {
 		return nil, errors.New("invalid Minecraft profile")
 	}
 	return &v1.PlayerRef{Uuid: playerID.String(), Name: name}, nil
