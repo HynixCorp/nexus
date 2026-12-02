@@ -1,6 +1,6 @@
 # Project status · 2026-12-02
 
-Nexus is a working monorepo for a Minecraft network: a Go control plane, Kubernetes operator, pod agent and autoscaler, Java Paper and Velocity plugins, and a React dashboard. Every component builds and its unit and contract tests pass. Real-client scenarios pass in local fixtures, and the core hosted-world lifecycle (create → hostname ping → idle hibernation with a verified final save → wake on ping with the world restored → delete with cleanup) passed twice on a local k3d cluster. The code is public at [HynixCorp/nexus](https://github.com/HynixCorp/nexus), where CI and image builds pass on `main`. The 2026-12-02 wave added seven classic games with modern twists, the money loop (economy and store, cosmetics, progression with a battle pass and ranked play, social, growth) and a storefront in the lobby and on the web; review 4 of that work is closed. Nexus has not run in production.
+Nexus is a working monorepo for a Minecraft network: a Go control plane, Kubernetes operator, pod agent and autoscaler, Java Paper and Velocity plugins, and a React dashboard. Every component builds and its unit and contract tests pass. Real-client scenarios pass in local fixtures, and the core hosted-world lifecycle (create → hostname ping → idle hibernation with a verified final save → wake on ping with the world restored → delete with cleanup) passed twice on a local k3d cluster. The code is public at [HynixCorp/nexus](https://github.com/HynixCorp/nexus), where CI and image builds pass on `main`. The 2026-12-02 wave added seven classic games with modern twists, the money loop (economy and store, cosmetics, progression with a battle pass and ranked play, social, growth) and a storefront in the lobby and on the web; review 4 of that work is closed. A third wave added persistent modes (SkyBlock, Prison, Lifesteal SMP, KitPvP) on declarative official realms, tournaments and seasonal events, Hosting v2, the NexusGuard fair-play plugin, consistent online snapshots, load testing and four translations; review 5 of that work is closed. Nexus has not run in production.
 
 ## What is implemented
 
@@ -23,11 +23,30 @@ Nexus is a working monorepo for a Minecraft network: a Go control plane, Kuberne
 | Growth | Votifier v1/v2, vote parties, daily login streaks, referrals paid after a verified play milestone, Discord linking and announcements, and revenue/retention analytics with retention limits and player-data deletion. | [Growth](growth.md) |
 | Preferences and identity | Network player preferences (layouts, quick-buy, visibility, parkour bests) scoped to the player's current server or web session, and one NexusCore name composition for chat, tab and name tags (role, supporter rank and colour, guild tag, cosmetic title). | [Preferences](preferences.md) |
 | Cosmetics | The nexus-cosmetics plugin: kill, death, victory, trail, cage, chat, title, pet, gadget and emote cosmetics with a wardrobe, performance caps and a visual-only contract, loaded on every lobby and minigame template. | [Cosmetics](cosmetics.md) |
+| Persistent modes and realms | SkyBlock, Prison and Lifesteal SMP run as official persistent realms declared in the chart (`officialServers`) and reconciled by the control plane; KitPvP runs as an always-on FFA fleet (`kitpvp-ffa`). Their stats arrive as verified session results (presence, freshness, caps, template opt-in) that feed progression and economy. Periodic online snapshots quiesce Paper and flush plugin ledgers first. | [Realms](realms.md) · [Games](games/) |
+| Tournaments and events | Single/double elimination, Swiss and round robin cups for Duels, Bridge, Bed Wars, SkyWars and UHC with private arenas, verified-result advancement and fixed prizes; seasonal events (bounded XP boosts, sale windows, featured modes, community goals) with role-gated scheduling and capacity caps. | [Tournaments](tournaments.md) |
+| Hosting v2 | Checksum-pinned plugin marketplace, a redacted and audited owner console, restore points, signed world downloads and validated world import for player-hosted servers, all presence- and plan-scoped. | [Hosting](hosting.md) |
+| NexusGuard | Server-side movement, combat, world and inventory checks with latency compensation, alert-only defaults, optional kicks and ranked-result holds for staff review. | [Guard](guard.md) |
+| Localization | es_ES, pt_BR, fr_FR and de_DE for every game, the proxy and the dashboard, with a per-player `ui.locale` preference and a coverage check. Translations are machine-assisted and await native review. | [Localization](localization.md) |
 | Lobby and survival | Lobby: a game selector for all twelve games with live counts and party queueing, an in-game store with confirmed coin and gem purchases, profile, quest board, battle pass, daily rewards, leaderboard holograms, social menus and a timed parkour; plus queues, server browser, creation and management, plan-pause badges, custom-domain claim state and `/link`. Survival: persistent-world settings, role-aware local moderation and the `/server` menu, whose plan tile shows a plan pause. NexusCore's `PlanPause` and the client library's `LinkCodeClient` are shared. | [Lobby](lobby.md) · [Survival](survival.md) |
 | Web dashboard | Storefront (ranks, gems, cosmetics, battle pass, Stripe checkout with creator codes), wallet, inventory and purchase history, public game, profile, leaderboard and guild pages with SEO metadata, an admin revenue dashboard, legal pages, directory, owned servers, settings with live custom-domain claims, plans, a staff page that offers only the roles the viewer can grant, and a mock mode. | [Web](web.md) |
 | Deployment | Helm chart with bundled NATS roles, NetworkPolicy and admission policy, plus runtime images, Terraform, Ansible and the local stack. | [Deployment](deployment.md) |
 
 ## Verification evidence
+
+Wave three, at `f7eeab7`:
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Go build, vet and tests with PostgreSQL | `cd services && go build ./... && go vet ./... && NEXUS_TEST_POSTGRES_URL=… go test -count=1 ./...` against an embedded PostgreSQL 18 | Pass, every package (21) |
+| Go lint | golangci-lint v2.14.0 | 0 issues |
+| JVM build, plugin jars, translation coverage | `./gradlew build pluginJars translationCoverage` | Pass. 618 tests, 0 failures, 5 skipped; 22 plugin jars; full coverage in four locales. |
+| Protobuf | `buf lint && buf breaking --against main` | Pass (additive: hosting, tournaments, preferences, session results, guard flags) |
+| Chart | `helm lint --strict` (dev, prod), yamllint on four renders, rendered NATS role test, compose config | Pass |
+| Web | `pnpm test && pnpm build` | Pass. 24 tests. |
+| Real clients on a separate arm64 Mac | `tools/bots/release-smoke.sh --built-plugins` | All 39 runs pass: every match scenario and modern mode, lobby and storefront, proxy, social, moderation, survival, spectators, eight-client FightClub, the KitPvP, Lifesteal, Prison and SkyBlock fixtures with their restart phases, and eight-client ranked Duels. |
+| Load | `tools/load/run.sh`, Paper swarm | 20k-ticket matchmaking backlog drained at 64 tickets/s; batched directory/queue reads (p95 24→7 ms, 198→14 ms, 720→22 ms); two 100-player UHC runs and a 110-player lobby at ~15 ms MSPT. See [load testing](load-testing.md). |
+| Review 5 | [Tracker](reviews/2026-12-02-review-5.md) | 11 findings (4 medium, 7 low), all fixed with tests. |
 
 Classics and monetization wave, at `89647b9` (earlier evidence is in this file's git history):
 
@@ -61,6 +80,11 @@ GitHub, at `10ba23e`:
 - **Network roles:**
   - Game servers read roles through the narrow `auth.gameServerReads` credential (on by default); moderation writes from game servers still need `auth.paperModeration`.
   - A Velocity staff command granted mid-session executes at once but appears in the client's command list after the next server switch.
+- **Wave three:**
+  - Not exercised in a live cluster: official-realm hibernate/wake with online snapshots, hosting marketplace install and restore, a multi-server tournament cup, GrimAC alerts, live Discord.
+  - Matchmaking drains at about 64 tickets/s because a single leader dispatches 64 tickets per pass.
+  - A Paper crash can lose about a second of session stats; node loss rolls realms back to the last snapshot (five minutes by default).
+  - Translations are machine-assisted and have not had native review.
 - **Monetization wave:**
   - Not exercised live: Stripe test-mode checkout with real Price IDs, Discord, real server lists, and managed (non-standalone) lobby checkout.
   - Match admission keeps recent presence history in control-plane memory, so a restart can reject a legitimate result from a player who left just before it.
@@ -80,7 +104,8 @@ GitHub, at `10ba23e`:
 
 1. Re-run the k3d suite without the whitelist/Dockerfile/online-mode workarounds to confirm the post-run fixes, then add it to CI on a runner with a dedicated memory budget.
 2. Switch `survival-managed` to a bound token via `controlplane token --generation`.
-3. Load-test matchmaking, the directory and a 100-player UHC; size the chart for two or more control-plane replicas.
+3. Run a staging load test with realistic UHC movement and mining, size cgroups from it, and raise the matchmaking dispatch batch if queues need more than 64 tickets/s.
 4. Replace placeholder maps; run `terraform validate`, then a staging deployment on the dedicated servers with one cloud burst pool.
 5. Configure Stripe test mode with real Price IDs and run checkout, subscription renewal, refund and chargeback end to end; then Discord and one real server list.
-6. Watch the first nightly `e2e.yml` run on GitHub and choose a license (the repository has none yet).
+6. Get native-speaker review of the four translations before promoting in those markets.
+7. Watch the first nightly `e2e.yml` run on GitHub and choose a license (the repository has none yet).
