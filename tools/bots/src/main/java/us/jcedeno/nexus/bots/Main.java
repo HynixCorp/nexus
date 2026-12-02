@@ -84,6 +84,7 @@ public final class Main {
         final String host;
         final int port;
         long cursor;
+        Integer spectatorFightStartHits;
         Runner(int count, String host, int port) {
             this.host = host;
             this.port = port;
@@ -104,6 +105,10 @@ public final class Main {
                 if (System.nanoTime() >= deadline) throw new IllegalStateException("Timed out after " + seconds + " s");
                 Thread.sleep(50);
             }
+        }
+
+        int meleeHits() {
+            return bots.stream().mapToInt(b -> b.meleeHits).sum();
         }
 
         String execute(String line) throws Exception {
@@ -163,6 +168,7 @@ public final class Main {
                 }
                 case "fight-to-spectator" -> {
                     if (bots.size() < 3) throw new IllegalStateException("Needs three players");
+                    spectatorFightStartHits = meleeHits();
                     long[] lastSummary = {System.nanoTime()};
                     await(Integer.parseInt(arg), () -> {
                         if (bots.stream().anyMatch(Bot::spectator)) return true;
@@ -265,8 +271,15 @@ public final class Main {
                     boolean fight = words[0].equals("fight");
                     Pattern pattern = Pattern.compile(args[2], Pattern.CASE_INSENSITIVE);
                     Journal.Event[] found = {null};
-                    int initialHits = bots.stream().mapToInt(b -> b.meleeHits).sum();
-                    if (fight) System.out.println("E2E combat started");
+                    int initialHits = meleeHits();
+                    if (fight) {
+                        // Queued attacks can decide the match before the spectator menu closes.
+                        if (spectatorFightStartHits != null) {
+                            initialHits = spectatorFightStartHits;
+                            spectatorFightStartHits = null;
+                        }
+                        System.out.println("E2E combat started");
+                    }
                     long[] lastAttack = {0};
                     long[] lastSummary = {System.nanoTime()};
                     await(timeout, () -> {
@@ -284,7 +297,7 @@ public final class Main {
                     }, !args[1].equals("disconnect"));
                     cursors.put(witness, found[0].index());
                     if (args[1].equals("disconnect")) offline.add(witness.name);
-                    int hits = bots.stream().mapToInt(b -> b.meleeHits).sum() - initialHits;
+                    int hits = meleeHits() - initialHits;
                     if (fight && hits == 0) throw new IllegalStateException("Winner without observed player melee damage");
                     return found[0].channel() + " " + found[0].text() + (fight ? " · " + hits + " melee hits" : "");
                 }
