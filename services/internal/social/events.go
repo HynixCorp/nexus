@@ -185,7 +185,7 @@ func (s *Service) consumeMatches(ctx context.Context, consumer jetstream.Consume
 				}
 			}
 		}
-		if err := batch.Error(); err != nil {
+		if err := batch.Error(); err != nil && !errors.Is(err, nats.ErrTimeout) {
 			return err
 		}
 	}
