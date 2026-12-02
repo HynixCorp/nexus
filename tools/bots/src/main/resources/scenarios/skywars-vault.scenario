@@ -5,5 +5,8 @@ fixture modern-vault
 wait 10 chat Mid vault ready
 fixture modern-vault-kill
 wait 10 chat You earned a trial key
+# Stage the survivors on the center island for client melee.
+fixture modern-vault-finale
+wait 10 chat Trial key in inventory
 fight 120 chat Victory for NexusBot[0-9]{2}!$
 shutdown 45

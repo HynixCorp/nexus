@@ -45,6 +45,11 @@ _CHECKS = {
         "modern-vault-kill": (
             "minecraft:damage NexusBot02 100 minecraft:player_attack by NexusBot01",
         ),
+        "modern-vault-finale": (
+            "minecraft:execute at NexusBot01 run minecraft:tp @a[gamemode=survival,name=!NexusBot01] 1.5 81 0.5",
+            "minecraft:execute at NexusBot01 run minecraft:tp NexusBot01 -0.5 81 0.5",
+            "minecraft:execute if items entity NexusBot01 hotbar.* minecraft:trial_key run minecraft:say Trial key in inventory",
+        ),
     },
     "skywars-elytra": {
         "modern-wings": (
