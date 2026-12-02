@@ -1,0 +1,58 @@
+package us.jcedeno.nexus.@id@;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import org.bukkit.Location;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import us.jcedeno.nexus.game.world.Arena;
+import us.jcedeno.nexus.proto.v1.PlayerRef;
+import us.jcedeno.nexus.proto.v1.ServerKind;
+import us.jcedeno.nexus.testing.FakeNexusApi;
+import us.jcedeno.nexus.testing.MatchDriver;
+import us.jcedeno.nexus.testing.PaperExtension;
+
+class ArenaRoundTest {
+    @RegisterExtension final PaperExtension paper = new PaperExtension();
+    private MatchDriver match;
+    private FakeNexusApi core;
+
+    private void start() {
+        var world = paper.server().addSimpleWorld("world");
+        var center = new Location(world, 0, 100, 0);
+        var arena = new Arena(center, List.of(center.clone().add(-2, 0, 0), center.clone().add(2, 0, 0)), List.of());
+        paper.enable(plugin -> {
+            core = FakeNexusApi.install(plugin, new FakeNexusApi.Context("@id@", ServerKind.SERVER_KIND_MINIGAME,
+                2, Optional.empty(), Map.of("game.countdown-seconds", "0", "game.round-seconds", "1")), false);
+            match = new MatchDriver(paper.server(), @name@Plugin.start(plugin, 2, CompletableFuture.completedFuture(arena)));
+        });
+    }
+
+    @Test void fallingFromPlatformAwardsOneResult() {
+        start();
+        var winner = match.join("Aster");
+        var fallen = match.join("Birch");
+        match.awaitPhase("arena", 10);
+        fallen.teleport(fallen.getLocation().subtract(0, 4, 0));
+        match.awaitPhase("ending", 10);
+        assertThat(core.status().results()).singleElement().satisfies(result -> {
+            assertThat(result.getWinnersList()).extracting(PlayerRef::getName).containsExactly("Aster");
+            assertThat(result.getStatsOrThrow(winner.getUniqueId().toString()).getDeltasMap())
+                .containsEntry("wins", 1L).containsEntry("games_played", 1L);
+            assertThat(result.getStatsOrThrow(fallen.getUniqueId().toString()).getDeltasMap())
+                .containsEntry("deaths", 1L);
+        });
+    }
+
+    @Test void timeoutWithTwoSurvivorsIsADraw() {
+        start();
+        match.join("Aster");
+        match.join("Birch");
+        match.awaitPhase("ending", 30);
+        assertThat(core.status().results()).singleElement().satisfies(result -> assertThat(result.getWinnersList()).isEmpty());
+    }
+}

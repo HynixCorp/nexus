@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Generate a Nexus minigame and its reviewable registration patch."""
+import argparse
+import difflib
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+TEMPLATES = Path(__file__).resolve().parent / "templates"
+RESERVED = set("""abstract assert boolean break byte case catch char class const continue default do
+double else enum extends final finally float for goto if implements import instanceof int interface
+long native new package private protected public return short static strictfp super switch synchronized
+this throw throws transient try void volatile while true false null""".split())
+
+
+def registrations(game, name):
+    """Insert at unique, existing declarations without reformatting shared files."""
+    return {
+        "settings.gradle.kts": [('include(":games:bridge")', f'\ninclude(":games:{game}")')],
+        "build.gradle.kts": [('":games:bridge",', f' ":games:{game}",')],
+        "deploy/docker/paper-runtime/Dockerfile": [(" nexus-bridge ", f"nexus-{game} ")],
+        "services/internal/agent/paper_config.go": [('"nexus-bridge",', f' "nexus-{game}",')],
+        "platform/client/src/main/resources/nexus/roles.json": [
+            ('"nexus.bridge.host"', f', "nexus.{game}.host"')],
+        "deploy/helm/nexus/values.yaml": [
+            ("serverTemplates:\n", f"""  {game}:
+    spec:
+      displayName: {name}
+      kind: Minigame
+      gameType: {game}
+      icon: STONE_SWORD
+      plugins: [nexus-core.jar, nexus-{game}.jar, nexus-cosmetics.jar]
+      memoryMB: 1024
+      maxPlayers: 8
+      placement: {{priorityClassName: nexus-minigame}}
+"""),
+            ("serverFleets:\n", f"""  {game}-solo:
+    spec: {{templateRef: {game}, maxReplicas: 3, buffer: 1, settings: {{game.mode: solo, teams.size: "1"}}}}
+""")],
+        "deploy/helm/nexus/values-dev.yaml": [
+            ("serverFleets:\n", f"  {game}-solo: {{enabled: false}}\n")],
+        "tools/bots/local.py": [("SETTINGS = {\n", f'    "{game}": {{}},\n')],
+    }
+
+
+def diff(path, before, after):
+    return "".join(difflib.unified_diff(before.splitlines(True), after.splitlines(True),
+                                        fromfile=f"a/{path}" if before else "/dev/null",
+                                        tofile=f"b/{path}"))
+
+
+def generate(args):
+    game = args.id
+    if not re.fullmatch("[a-z][a-z0-9]{0,31}", game) or game in RESERVED:
+        raise ValueError("use a lowercase Java package identifier of 1–32 letters/digits")
+    name = game.capitalize()
+    root = args.root.resolve()
+    src = f"games/{game}/src"
+    package = f"java/us/jcedeno/nexus/{game}"
+    files = {
+        "build.gradle.kts": f"games/{game}/build.gradle.kts",
+        "Plugin.java": f"{src}/main/{package}/{name}Plugin.java",
+        "ArenaRound.java": f"{src}/main/{package}/ArenaRound.java",
+        "ArenaRoundTest.java": f"{src}/test/{package}/ArenaRoundTest.java",
+        "config.yml": f"{src}/main/resources/config.yml",
+        "en_US.yml": f"{src}/main/resources/lang/en_US.yml",
+        "paper-plugin.yml": f"{src}/main/resources/paper-plugin.yml",
+        "game.md": f"docs/games/{game}.md",
+        "game.scenario": f"tools/bots/src/main/resources/scenarios/{game}.scenario",
+    }
+    generated = []
+    for template, path in files.items():
+        contents = (TEMPLATES / (template + ".in")).read_text().replace("@id@", game).replace("@name@", name)
+        if (root / path).exists():
+            if (root / path).read_text() != contents:
+                raise ValueError(f"{path} already exists with different content")
+        else:
+            generated.append(diff(path, "", contents))
+
+    shared = []
+    for path, changes in registrations(game, name).items():
+        before = after = (root / path).read_text()
+        for anchor, addition in changes:
+            if after.count(anchor) != 1:
+                raise ValueError(f"{path}: expected one {anchor.strip()!r}; review registrations manually")
+            if anchor + addition in after:
+                continue
+            if addition.strip() in after or (path.endswith("values.yaml") and addition.splitlines()[0] in after.splitlines()):
+                raise ValueError(f"{path}: conflicting registration for {game}")
+            after = after.replace(anchor, anchor + addition)
+        shared.append(diff(path, before, after))
+    patch = "".join(shared)
+    # Check the entire transaction first. git apply rejects stale context and existing output paths.
+    transaction = "".join(generated) + (patch if args.apply else "")
+    if transaction:
+        for flags in (["--check"], []):
+            subprocess.run(["git", "apply", *flags, "-"], cwd=root, input=transaction, text=True, check=True)
+    print(f"Game: games/{game}")
+    print("Shared registrations" + (" applied." if args.apply else " to apply (rerun with --apply):"))
+    print(patch or "Already registered.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("id")
+    parser.add_argument("--apply", action="store_true", help="apply the shared registration patch")
+    parser.add_argument("--root", type=Path, default=Path.cwd(), help="target Nexus repository root")
+    try:
+        generate(parser.parse_args())
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

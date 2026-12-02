@@ -1,0 +1,15 @@
+name: Nexus@name@
+version: '${version}'
+main: us.jcedeno.nexus.@id@.@name@Plugin
+api-version: '26.3'
+description: 'Last player standing on a procedural platform'
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  nexus.@id@.host:
+    description: Host tools for @name@
+    default: op

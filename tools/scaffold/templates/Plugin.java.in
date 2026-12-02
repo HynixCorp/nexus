@@ -1,0 +1,46 @@
+package us.jcedeno.nexus.@id@;
+
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import org.bukkit.plugin.java.JavaPlugin;
+import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.game.GameBootstrap;
+import us.jcedeno.nexus.game.GameDefinition;
+import us.jcedeno.nexus.game.GameSession;
+import us.jcedeno.nexus.game.GameSettings;
+import us.jcedeno.nexus.game.phase.WaitingPhase;
+import us.jcedeno.nexus.game.world.Arena;
+import us.jcedeno.nexus.game.world.ArenaBuilder;
+
+/** Starts the @name@ arena in a disposable game world. */
+public final class @name@Plugin extends JavaPlugin {
+    @Override public void onEnable() {
+        saveDefaultConfig();
+        NexusApi.get().messages().registerBundle(this);
+        var world = getServer().getWorlds().getFirst();
+        var floor = world.getSpawnLocation();
+        floor.setY(world.getMaxHeight() - 8);
+        int capacity = Math.clamp(getConfig().getInt("game.max-players"), 2, 16);
+        int radius = Math.clamp(getConfig().getInt("arena.radius"), 6, 32);
+        int budget = Math.clamp(getConfig().getInt("arena.blocks-per-tick"), 1, 512);
+        var arena = new ArenaBuilder(this, budget).circularPlatform(floor, radius, capacity);
+        start(this, capacity, arena);
+        arena.whenComplete((ready, error) -> {
+            if (!isEnabled()) return;
+            if (error != null) {
+                getLogger().log(java.util.logging.Level.SEVERE, "Could not prepare arena", error);
+                getServer().getPluginManager().disablePlugin(this);
+            }
+        });
+    }
+
+    static GameSession start(JavaPlugin plugin, int capacity, CompletableFuture<Arena> arena) {
+        var definition = new GameDefinition("@id@", "@name@", 2, capacity, List.of("solo"));
+        return GameBootstrap.start(plugin, definition, session -> new WaitingPhase(session,
+            () -> new ArenaRound(session, arena.getNow(null), GameSettings.of(session))) {
+            @Override public void onTick(long ticks) {
+                if (arena.isDone() && !arena.isCompletedExceptionally()) super.onTick(ticks);
+            }
+        });
+    }
+}

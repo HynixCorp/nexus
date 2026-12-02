@@ -1,0 +1,7 @@
+# @name@
+
+Two to eight players spawn around a raised stone platform with swords. A fall, death or disconnect eliminates a player. The last survivor wins. When the round clock expires with multiple survivors, the game reports a draw.
+
+The official queue uses game type `@id@` and mode `solo`. Match results include games played, wins, deaths and credited kills. The game calls the equipped death, kill and victory effects through NexusCore.
+
+Change the ring size and write budget in [config.yml](../../games/@id@/src/main/resources/config.yml). The same file holds the countdown, round and recycle durations. [Contributor tutorial](../contributing/first-game.md)

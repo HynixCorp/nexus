@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Exercise the generator on a fresh copy of tracked sources, never in the contributor's checkout."""
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+GAME = "ringfall"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bots", action="store_true", help="also play a round in the local Paper fixture (EULA required)")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="nexus-scaffold-") as directory:
+        target = Path(directory)
+        archive = target / "source.tar"
+        subprocess.run(["git", "archive", "-o", archive, "HEAD"], cwd=ROOT, check=True)
+        # Git generated this archive from the current commit; it contains no build output.
+        subprocess.run(["tar", "-xf", archive, "-C", target], check=True)
+        archive.unlink()
+        cmd = [ROOT / "tools/scaffold/new-game", GAME, "--root", target]
+        settings = target / "settings.gradle.kts"
+        original = settings.read_bytes()
+        subprocess.run(cmd, cwd=target, check=True)
+        assert settings.read_bytes() == original
+        subprocess.run([*cmd, "--apply"], cwd=target, check=True)
+        subprocess.run([*cmd, "--apply"], cwd=target, check=True)
+        assert settings.read_text().count(f'include(":games:{GAME}")') == 1
+        subprocess.run(["./gradlew", f":games:{GAME}:build"], cwd=target, check=True)
+        if args.bots:
+            subprocess.run(["python3", "tools/bots/local.py", GAME], cwd=target, check=True)
+
+
+if __name__ == "__main__":
+    main()

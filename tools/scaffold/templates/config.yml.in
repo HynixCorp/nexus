@@ -1,0 +1,10 @@
+game:
+  min-players: 2
+  max-players: 8
+  countdown-seconds: 5
+  disconnect-grace-seconds: 0
+  round-seconds: 120
+  recycle-seconds: 5
+arena:
+  radius: 8
+  blocks-per-tick: 64

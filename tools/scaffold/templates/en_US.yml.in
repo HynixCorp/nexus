@@ -1,0 +1,3 @@
+game:
+  prefix: '<dark_gray>[<aqua>@name@</aqua>]</dark_gray> '
+  begin: '<gold>Stay on the platform!'

@@ -1,0 +1,85 @@
+package us.jcedeno.nexus.@id@;
+
+import java.time.Duration;
+import java.util.List;
+import org.bukkit.GameMode;
+import org.bukkit.Material;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.inventory.ItemStack;
+import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.game.GameMessages;
+import us.jcedeno.nexus.game.GameSession;
+import us.jcedeno.nexus.game.GameSettings;
+import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
+import us.jcedeno.nexus.game.phase.Phase;
+import us.jcedeno.nexus.game.world.Arena;
+import us.jcedeno.nexus.proto.v1.GameState;
+
+/** The shared session owns admission, kill attribution, spectating and result delivery. */
+final class ArenaRound implements Phase, Listener {
+    private final GameSession session;
+    private final Arena arena;
+    private final long limitTicks;
+    private final Duration celebration;
+
+    ArenaRound(GameSession session, Arena arena, GameSettings settings) {
+        this.session = session;
+        this.arena = arena;
+        limitTicks = 20L * settings.integer("game.round-seconds", 120, 1, 3600);
+        celebration = Duration.ofSeconds(settings.integer("game.recycle-seconds", 5, 0, 3600));
+    }
+
+    public String id() { return "arena"; }
+    public GameState gameState() { return GameState.GAME_STATE_IN_GAME; }
+    public List<Listener> listeners() { return List.of(this); }
+
+    public void onEnter() {
+        var spawns = arena.spawns().iterator();
+        for (var entrant : session.alive()) {
+            var at = spawns.next();
+            session.stat(entrant.uuid(), "games_played", 1);
+            entrant.player().ifPresent(player -> {
+                player.setGameMode(GameMode.ADVENTURE);
+                player.getInventory().clear();
+                player.getInventory().setItem(0, new ItemStack(Material.STONE_SWORD));
+                player.teleport(at);
+            });
+        }
+        new GameMessages(session.plugin()).broadcast("game.begin");
+    }
+
+    public void onTick(long ticks) {
+        double floor = arena.center().getY() - 2;
+        for (var entrant : session.alive()) {
+            if (entrant.player().filter(p -> p.getY() < floor).isPresent()) {
+                session.eliminate(entrant, GameSession.EliminationCause.ENVIRONMENT);
+            }
+        }
+        var alive = session.alive();
+        if (alive.size() <= 1) {
+            NexusApi.get().cosmetics().victory(alive.stream().flatMap(p -> p.player().stream()).toList(), celebration);
+            session.end(alive);
+        } else if (ticks >= limitTicks) {
+            session.end(List.of());
+        }
+    }
+
+    @EventHandler public void death(PlayerDeathEvent event) {
+        session.participant(event.getEntity().getUniqueId()).ifPresent(p -> {
+            event.setCancelled(true);
+            session.eliminate(p, GameSession.EliminationCause.KILLED);
+        });
+    }
+
+    @EventHandler public void effects(ParticipantEliminatedEvent event) {
+        if (event.session() != session) return;
+        event.participant().player().ifPresent(victim -> {
+            var cosmetics = NexusApi.get().cosmetics();
+            event.killer().flatMap(killer -> killer.player()).ifPresent(killer ->
+                cosmetics.kill(killer, victim, victim.getLocation(), true));
+            cosmetics.death(victim, victim.getLocation());
+        });
+    }
+}
