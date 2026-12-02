@@ -23,7 +23,7 @@ public final class SessionReporter {
     private static final int WINDOW_SECONDS = 60;
     private static final int MAX_AGE_SECONDS = 120;
     private static final int DELIVERY_GRACE_SECONDS = 5;
-    private static final int MAX_PLAYERS = 512;
+    private static final int MAX_PLAYERS = 256;
     private static final int MAX_KEYS = 32;
     private static final int MAX_KEY_DELTA = 64;
     private static final int MAX_PLAYER_DELTA = 256;
@@ -126,7 +126,7 @@ public final class SessionReporter {
         Throwable cause = failure instanceof CompletionException ? failure.getCause() : failure;
         if (!(cause instanceof NexusRpcException rpc)) return !(cause instanceof UnsupportedOperationException);
         return !switch (rpc.code()) {
-            case "invalid_argument", "permission_denied", "unimplemented", "failed_precondition" -> true;
+            case "already_exists", "invalid_argument", "permission_denied", "unimplemented", "failed_precondition" -> true;
             default -> false;
         };
     }

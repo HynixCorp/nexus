@@ -179,7 +179,11 @@ SELECT id, group_id AS state, document->>'attempts' AS attempts, document->>'las
 FROM snapshot_cleanups ORDER BY document->>'requested_at';
 ```
 
-Only an owner's or administrator's DeleteServer discards a world. A MinecraftServer that disappears from Kubernetes on its own removes the metadata and leaves the archives in place. If a replacement uses the old world's prefix, the control plane omits the cleanup request. Before every purge the worker checks both the database and the Kubernetes API for any MinecraftServer with that name. Legacy rows with an unknown storage target stay pending and report the reason in `last_error`. Record the verified original endpoint, bucket and region on those rows before retrying.
+Hosted worlds are discarded through an owner's or administrator's DeleteServer request. A hosted MinecraftServer that disappears from Kubernetes on its own loses its catalog entry and keeps its archives. If a replacement uses the old world's prefix, the control plane omits the cleanup request. Before every purge the worker checks both the database and the Kubernetes API for any MinecraftServer with that name. Legacy rows with an unknown storage target stay pending and report the reason in `last_error`. Record the verified original endpoint, bucket and region on those rows before retrying.
+
+## Official realms
+
+The leader reconciles `NEXUS_OFFICIAL_SERVERS` through the server catalog, with a stable ID, public visibility and an explicit delete declaration. Opted-in workloads report minute windows through the agent. Verified session events feed progression and economy, and the admission transaction also updates PlayerService stats. [Configuration and session contract](realms.md)
 
 ## Deployment limits
 

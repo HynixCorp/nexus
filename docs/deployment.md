@@ -155,6 +155,8 @@ For the dashboard, set `auth.web.origin` to its exact HTTPS origin and create `n
 
 ## Upgrade notes
 
+- **Official realms.** Set `officialServers` in Helm values and upgrade the control plane before rolling the Paper image. The development examples are disabled. Use `nexusctl realms list` to verify provisioning. [Realm operations and session stats](realms.md)
+
 - **Order.** Upgrade the control plane before the Paper runtime image. A new agent publishes results on `nexus.match.result.<id>` and falls back to `nexus.match.result` while the stream does not capture the per-server subject yet. An agent older than the control plane keeps working unchanged.
 - **Workload tokens.** Tokens issued before expiry existed keep working for one token lifetime after the upgraded control plane first reconciles their server. Lobby and Persistent pods gain a token file mount, so the operator replaces them once they are empty. A pod still running an older agent after that window loses control-plane access until it restarts. Raise `auth.workloadTokenTTL` for the transition if pods cannot roll within a day.
 - **Results.** `ReportMatchResult` succeeds only after JetStream stored the result. With the broker unavailable the game plugin's outbox retries with the same result ID instead of the agent buffering it.

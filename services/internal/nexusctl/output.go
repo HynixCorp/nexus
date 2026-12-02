@@ -3,6 +3,7 @@ package nexusctl
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -44,7 +45,11 @@ func printResponse(out io.Writer, format string, message proto.Message) error {
 		row("ID", "NAME", "GAME", "PHASE", "PLAYERS", "HOSTNAMES")
 		for _, s := range servers {
 			if s != nil {
-				row(s.Id, s.DisplayName, s.GameType, strings.TrimPrefix(s.Phase.String(), "SERVER_PHASE_"),
+				phase := strings.TrimPrefix(s.Phase.String(), "SERVER_PHASE_")
+				if slices.Contains(s.Tags, "retiring") {
+					phase += " (retiring)"
+				}
+				row(s.Id, s.DisplayName, s.GameType, phase,
 					fmt.Sprintf("%d/%d", s.OnlinePlayers, s.MaxPlayers), strings.Join(s.Hostnames, ", "))
 			}
 		}
@@ -114,7 +119,7 @@ func printResponse(out io.Writer, format string, message proto.Message) error {
 			row(q.GameType, q.Mode, number(q.PlayersQueued), number(q.PlayersInGame), number(q.OpenServers))
 		}
 	default:
-		if !economyRows(message, row) && !progressionRows(message, row) {
+		if !economyRows(message, row) && !progressionRows(message, row) && !tournamentRows(message, row) {
 			return fmt.Errorf("no table output for %T", message)
 		}
 	}

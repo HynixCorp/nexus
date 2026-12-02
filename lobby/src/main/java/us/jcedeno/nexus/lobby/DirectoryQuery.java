@@ -40,6 +40,7 @@ final class DirectoryQuery {
             request.addKinds(ServerKind.SERVER_KIND_PERSISTENT).addKinds(ServerKind.SERVER_KIND_CUSTOM_GAME);
         }
         request.setPublicOnly(scope != Scope.PERSONAL);
+        request.setIncludeOfficial(scope == Scope.PUBLIC);
         if (!game.isEmpty()) request.addGameTypes(game);
         return request.build();
     }

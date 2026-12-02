@@ -114,3 +114,8 @@ games:
     modes: [mixed, blockparty, prophunt]
     new: true
     # Set mutator to the display name of the currently deployed rotation.
+  kitpvp:
+    name: KitPvP
+    icon: DIAMOND_SWORD
+    modes: [ffa]
+    leaderboard-stat: kills

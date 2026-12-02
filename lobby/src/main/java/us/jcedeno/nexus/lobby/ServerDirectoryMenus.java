@@ -112,7 +112,8 @@ final class ServerDirectoryMenus {
             plugin.receive(player, plugin.backend.rpc().getServer(id), server -> {
                 if (!lookup.active()) return;
                 if (ServerAccess.acceptsGuests(server) && (server.getKind() == ServerKind.SERVER_KIND_PERSISTENT
-                    || server.getKind() == ServerKind.SERVER_KIND_CUSTOM_GAME)) {
+                    || server.getKind() == ServerKind.SERVER_KIND_CUSTOM_GAME
+                    || server.getTagsList().contains("official-realm"))) {
                     ui.open(player, this);
                     plugin.transfers.join(player, server, () -> ui.open(player, this));
                 } else {

@@ -17,6 +17,18 @@ type prepareOperation func(command, []string) (operation, error)
 
 func apiCommand(name string, opts *options, stderr io.Writer) (command, prepareOperation) {
 	switch name {
+	case "tournaments list":
+		return newCommand(name, "", opts, stderr), listTournaments
+	case "tournaments get":
+		return newCommand(name, " ID", opts, stderr), getTournament
+	case "tournaments create":
+		return newCommand(name, " ID RULES_JSON", opts, stderr), createTournament
+	case "tournaments resolve":
+		return newCommand(name, " TOURNAMENT_ID MATCH_ID", opts, stderr), resolveTournament
+	case "events list":
+		return newCommand(name, "", opts, stderr), listEvents
+	case "events put":
+		return newCommand(name, " EVENT_JSON", opts, stderr), putEvent
 	case "growth analytics":
 		return newCommand(name, "", opts, stderr), growthAnalytics
 	case "growth announce":
@@ -25,6 +37,10 @@ func apiCommand(name string, opts *options, stderr io.Writer) (command, prepareO
 		return newCommand(name, " UUID", opts, stderr), growthDeletePlayerData
 	case "servers list":
 		return newCommand(name, "", opts, stderr), listServers
+	case "realms list":
+		return newCommand(name, "", opts, stderr), realmsList
+	case "realms status":
+		return newCommand(name, " NAME_OR_SERVER_ID", opts, stderr), realmStatus
 	case "servers create":
 		return newCommand(name, "", opts, stderr), createServer
 	case "servers get", "servers start", "servers stop", "servers delete":
