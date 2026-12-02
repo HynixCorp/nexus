@@ -11,6 +11,7 @@ import java.util.concurrent.*;
 import org.slf4j.Logger;
 import us.jcedeno.nexus.proto.v1.PlayerLocation;
 import us.jcedeno.nexus.proto.v1.PlayerRef;
+import us.jcedeno.nexus.proxy.bedrock.BedrockPlayers;
 
 /** Serializes KV mutations per login and conditionally deletes that session's last written revision. */
 final class PlayerLocations implements AutoCloseable {
@@ -36,6 +37,7 @@ final class PlayerLocations implements AutoCloseable {
     static PlayerLocation current(Player player, String proxyId) {
         Instant now = Instant.now();
         return PlayerLocation.newBuilder().setPlayer(ref(player)).setProxyId(proxyId)
+                .setBedrock(BedrockPlayers.isBedrock(player))
                 .setAt(Timestamp.newBuilder().setSeconds(now.getEpochSecond()).setNanos(now.getNano()))
                 .setServerId(player.getCurrentServer().map(s -> s.getServerInfo().getName()).orElse("")).build();
     }

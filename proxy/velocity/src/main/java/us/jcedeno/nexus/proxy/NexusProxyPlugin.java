@@ -11,6 +11,7 @@ import com.velocitypowered.api.event.connection.PostLoginEvent;
 import com.velocitypowered.api.event.player.*;
 import com.velocitypowered.api.event.proxy.*;
 import com.velocitypowered.api.plugin.Plugin;
+import com.velocitypowered.api.plugin.Dependency;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.InboundConnection;
@@ -27,11 +28,16 @@ import us.jcedeno.nexus.client.social.SocialClient;
 import us.jcedeno.nexus.proxy.social.ProxySocial;
 import us.jcedeno.nexus.proto.v1.*;
 import us.jcedeno.nexus.proxy.assignment.AssignmentChannel;
+import us.jcedeno.nexus.proxy.bedrock.BedrockChannel;
+import us.jcedeno.nexus.proxy.bedrock.BedrockInvites;
+import us.jcedeno.nexus.proxy.bedrock.BedrockPlayers;
+import us.jcedeno.nexus.proxy.bedrock.BedrockAdmission;
 import static us.jcedeno.nexus.client.NexusEvents.*;
 
 /** Velocity edge for the Nexus server directory, player routing and network commands. */
 @Plugin(id = "nexus-proxy", name = "NexusProxy", version = "0.1.0", authors = {"jcedeno"},
-        description = "Dynamic server registry, hostname routing, wake-on-join and matchmaking for Nexus")
+        description = "Dynamic server registry, hostname routing, wake-on-join and matchmaking for Nexus",
+        dependencies = @Dependency(id = "floodgate", optional = true))
 public final class NexusProxyPlugin {
     final ProxyServer proxy;
     final Logger log;
@@ -78,6 +84,8 @@ public final class NexusProxyPlugin {
         try {
             events = new NatsNexusEvents(BrokerOptions.parse(settings.nats()), this::resubscribed);
             assignments.register(proxy, this);
+            BedrockPlayers.initialize(proxy);
+            new BedrockChannel().register(proxy, this);
             var startup = startRouting(new PlayerLocations(proxy, settings, log));
             new ProxyCommands(this).register();
             social = new ProxySocial(proxy, this, SocialClient.connect(settings.api(), settings.token()), events,
@@ -225,8 +233,14 @@ public final class NexusProxyPlugin {
             return;
         }
         var local = e.getMemberUuidsList().stream().distinct().map(this::local).flatMap(Optional::stream).toList();
-        local.forEach(p -> p.sendMessage(messages.forSource(p).get(e.getType().equals("invite") ? "party-invite" : "party-update",
-                "id", e.getPartyId(), "name", e.getActor().getName(), "action", e.getType())));
+        local.forEach(p -> {
+            var text = messages.forSource(p);
+            boolean invite = e.getType().equals("invite");
+            var body = text.get(invite ? "party-invite" : "party-update",
+                "id", e.getPartyId(), "name", e.getActor().getName(), "action", e.getType());
+            if (!invite || !BedrockInvites.show(proxy, p, e.getPartyId(), text.get("bedrock-party-title"),
+                    body, text.get("bedrock-party-accept"), text.get("bedrock-party-dismiss"))) p.sendMessage(body);
+        });
     }
 
     Optional<Player> local(String id) {
@@ -415,12 +429,14 @@ public final class NexusProxyPlugin {
     }
 
     private CompletableFuture<Void> authorize(ServerPreConnectEvent e, Server server, RegisteredServer ready) {
+        boolean bedrock = BedrockPlayers.isBedrock(e.getPlayer());
         boolean fleet = switch (server.getKind()) {
             case SERVER_KIND_LOBBY, SERVER_KIND_MINIGAME, SERVER_KIND_LIMBO -> true;
             default -> false;
         };
         if (fleet && server.getVisibility() != Visibility.VISIBILITY_PRIVATE && server.getOwnerUuid().isEmpty()) {
-            e.setResult(ServerPreConnectEvent.ServerResult.allowed(ready));
+            if (bedrock && !BedrockAdmission.allows(server)) denyBedrock(e);
+            else e.setResult(ServerPreConnectEvent.ServerResult.allowed(ready));
             return CompletableFuture.completedFuture(null);
         }
         RoutingSession session = routes.get(e.getPlayer());
@@ -435,7 +451,9 @@ public final class NexusProxyPlugin {
                         var current = error == null && routingReady() && registry.ready(server.getId()).isPresent()
                                 ? registry.assignment(server.getId(), record, e.getPlayer().getUniqueId())
                                 : Optional.<RegisteredServer>empty();
-                        if (current.isPresent()) {
+                        if (current.isPresent() && bedrock && !BedrockAdmission.allows(record)) {
+                            denyBedrock(e);
+                        } else if (current.isPresent()) {
                             e.setResult(ServerPreConnectEvent.ServerResult.allowed(current.get()));
                         } else {
                             e.setResult(ServerPreConnectEvent.ServerResult.denied());
@@ -445,6 +463,11 @@ public final class NexusProxyPlugin {
                     }
                     return null;
                 });
+    }
+
+    private void denyBedrock(ServerPreConnectEvent event) {
+        event.setResult(ServerPreConnectEvent.ServerResult.denied());
+        event.getPlayer().sendMessage(messages.forSource(event.getPlayer()).get("bedrock-java-only"));
     }
 
     /** Redirects kicks without retrying the failed endpoint in a loop. */

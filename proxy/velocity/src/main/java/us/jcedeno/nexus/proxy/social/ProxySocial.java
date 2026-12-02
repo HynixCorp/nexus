@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import us.jcedeno.nexus.client.NexusEvents;
 import us.jcedeno.nexus.client.social.SocialClient;
 import us.jcedeno.nexus.proto.v1.SocialEvent;
+import us.jcedeno.nexus.proxy.bedrock.BedrockInvites;
 
 /** Receives cross-proxy social events and hands transfers to normal proxy routing. */
 public final class ProxySocial implements AutoCloseable {
@@ -58,8 +59,13 @@ public final class ProxySocial implements AutoCloseable {
     private void deliver(String id, SocialEvent event) {
         try {
             proxy.getPlayer(UUID.fromString(id)).filter(Player::isActive).ifPresent(player -> {
-                var message = render(event, new SocialText(templates.apply(player)));
-                if (message != null) player.sendMessage(message);
+                var text = new SocialText(templates.apply(player));
+                var message = render(event, text);
+                if (message == null) return;
+                if (event.getKind() == us.jcedeno.nexus.proto.v1.SocialEventKind.SOCIAL_EVENT_KIND_PARTY_INVITE
+                        && BedrockInvites.show(proxy, player, event.getGroupId(), text.render("bedrock-party-title"),
+                            message, text.render("bedrock-party-accept"), text.render("bedrock-party-dismiss"))) return;
+                player.sendMessage(message);
             });
         } catch (IllegalArgumentException ignored) {
             // A malformed recipient cannot affect delivery to the remaining UUIDs.

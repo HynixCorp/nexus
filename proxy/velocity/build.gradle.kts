@@ -4,6 +4,8 @@ plugins {
 
 dependencies {
     implementation(project(":platform:client"))
+    compileOnly("org.geysermc.floodgate:api:2.2.5-20260917.145236-21") { isTransitive = false }
+    compileOnly("org.geysermc.cumulus:cumulus:1.1.2")
 }
 
 tasks.shadowJar {

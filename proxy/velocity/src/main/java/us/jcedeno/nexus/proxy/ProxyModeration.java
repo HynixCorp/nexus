@@ -27,6 +27,7 @@ import us.jcedeno.nexus.proto.v1.GetActivePunishmentsResponse;
 import us.jcedeno.nexus.proto.v1.Punishment;
 import us.jcedeno.nexus.proto.v1.PunishmentEvent;
 import us.jcedeno.nexus.proto.v1.StaffChatEvent;
+import us.jcedeno.nexus.proxy.bedrock.BedrockPlayers;
 
 /** Enforces network and server bans and handles moderation notifications at the proxy. */
 public final class ProxyModeration implements AutoCloseable {
@@ -114,7 +115,7 @@ public final class ProxyModeration implements AutoCloseable {
     private CompletableFuture<Component> check(Player player, String server) {
         var settings = plugin.settings.moderation();
         String hash = BanChecks.addressHash(player.getRemoteAddress().getAddress(), settings.ipKey());
-        return checks.check(new BanChecks.Key(player.getUniqueId(), hash), server).handle((ban, error) -> {
+        return lookupBan(player, hash, server).handle((ban, error) -> {
             if (error == null) return ban.map(value -> banScreen(player, value)).orElse(null);
             long now = System.currentTimeMillis();
             long next = nextFailureLog.get();
@@ -122,6 +123,15 @@ public final class ProxyModeration implements AutoCloseable {
                 plugin.log.warn("Could not reach the moderation service for a ban check");
             }
             return settings.failClosed() ? plugin.messages.forSource(player).get("moderation-unavailable") : null;
+        });
+    }
+
+    private CompletableFuture<java.util.Optional<Punishment>> lookupBan(Player player, String hash, String server) {
+        var identities = BedrockPlayers.moderationIds(player);
+        var snapshot = checks;
+        return snapshot.check(new BanChecks.Key(identities.getFirst(), hash), server).thenCompose(ban -> {
+            if (ban.isPresent() || identities.size() == 1) return CompletableFuture.completedFuture(ban);
+            return snapshot.check(new BanChecks.Key(identities.getLast(), hash), server);
         });
     }
 
@@ -142,8 +152,10 @@ public final class ProxyModeration implements AutoCloseable {
         if (BanChecks.ban(p.getKind())) {
             checks.invalidate(p.getPlayerUuid(), p.getMatchesIp());
             if (p.hasRevokedAt() || !BanChecks.expires(p).isAfter(Instant.now())) return;
-            if (p.getMatchesIp()) plugin.proxy.getAllPlayers().stream().filter(player -> inScope(player, p)).forEach(this::enforceBan);
-            else plugin.local(p.getPlayerUuid()).filter(player -> inScope(player, p)).ifPresent(this::enforceBan);
+            plugin.proxy.getAllPlayers().stream().filter(player -> inScope(player, p))
+                .filter(player -> p.getMatchesIp() || BedrockPlayers.moderationIds(player).stream()
+                    .anyMatch(id -> id.toString().equals(p.getPlayerUuid())))
+                .forEach(this::enforceBan);
             return;
         }
         if (!p.hasIssuedAt() || Instant.ofEpochSecond(p.getIssuedAt().getSeconds()).isBefore(Instant.now().minusSeconds(30))) return;
@@ -159,7 +171,7 @@ public final class ProxyModeration implements AutoCloseable {
     private void enforceBan(Player player) {
         String server = NexusProxyPlugin.currentId(player);
         String hash = BanChecks.addressHash(player.getRemoteAddress().getAddress(), plugin.settings.moderation().ipKey());
-        checks.check(new BanChecks.Key(player.getUniqueId(), hash), server).thenAccept(ban -> {
+        lookupBan(player, hash, server).thenAccept(ban -> {
             if (player.isActive() && ban.isPresent() && inScope(player, ban.get())) player.disconnect(banScreen(player, ban.get()));
         }).exceptionally(error -> null);
     }
