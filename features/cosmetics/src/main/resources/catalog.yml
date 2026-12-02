@@ -1,0 +1,724 @@
+# Fixed item IDs and prices match economy-products.json. Rarity is presentation only.
+items:
+  ember-burst:
+    slot: "kill_effect"
+    name: "Ember Burst"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "BLAZE_POWDER"
+    effect:
+      particle: "FLAME"
+      count: 6
+      spread: 0.28
+      sound: "minecraft:block.amethyst_block.chime"
+  petal-pop:
+    slot: "kill_effect"
+    name: "Petal Pop"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "CHERRY_LEAVES"
+    effect:
+      particle: "CHERRY_LEAVES"
+      count: 8
+      spread: 0.32
+      sound: "minecraft:block.note_block.chime"
+  critical-spark:
+    slot: "kill_effect"
+    name: "Critical Spark"
+    rarity: "uncommon"
+    coins: 300
+    gems: 30
+    icon: "COPPER_INGOT"
+    effect:
+      particle: "ELECTRIC_SPARK"
+      count: 10
+      spread: 0.36
+      sound: "minecraft:block.amethyst_block.hit"
+  soul-bloom:
+    slot: "kill_effect"
+    name: "Soul Bloom"
+    rarity: "rare"
+    coins: 500
+    gems: 50
+    icon: "SOUL_LANTERN"
+    effect:
+      particle: "SOUL_FIRE_FLAME"
+      count: 12
+      spread: 0.4
+      sound: "minecraft:block.amethyst_block.chime"
+  spellbreak:
+    slot: "kill_effect"
+    name: "Spellbreak"
+    rarity: "epic"
+    coins: 750
+    gems: 75
+    icon: "AMETHYST_SHARD"
+    effect:
+      particle: "WITCH"
+      count: 14
+      spread: 0.44
+      sound: "minecraft:block.note_block.bell"
+  starlight:
+    slot: "kill_effect"
+    name: "Starlight"
+    rarity: "legendary"
+    coins: 1000
+    gems: 100
+    icon: "NETHER_STAR"
+    effect:
+      particle: "END_ROD"
+      count: 16
+      spread: 0.48
+      sound: "minecraft:block.note_block.iron_xylophone"
+  snowfall:
+    slot: "death_effect"
+    name: "Snowfall"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "SNOWBALL"
+    effect:
+      particle: "SNOWFLAKE"
+      count: 6
+      spread: 0.28
+  last-leaf:
+    slot: "death_effect"
+    name: "Last Leaf"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "PALE_OAK_LEAVES"
+    effect:
+      particle: "PALE_OAK_LEAVES"
+      count: 8
+      spread: 0.32
+  spore-release:
+    slot: "death_effect"
+    name: "Spore Release"
+    rarity: "uncommon"
+    coins: 300
+    gems: 30
+    icon: "SPORE_BLOSSOM"
+    effect:
+      particle: "FALLING_SPORE_BLOSSOM"
+      count: 10
+      spread: 0.36
+  ghost-light:
+    slot: "death_effect"
+    name: "Ghost Light"
+    rarity: "rare"
+    coins: 500
+    gems: 50
+    icon: "SOUL_TORCH"
+    effect:
+      particle: "SOUL"
+      count: 12
+      spread: 0.4
+  fading-magic:
+    slot: "death_effect"
+    name: "Fading Magic"
+    rarity: "epic"
+    coins: 750
+    gems: 75
+    icon: "ENCHANTED_BOOK"
+    effect:
+      particle: "ENCHANT"
+      count: 14
+      spread: 0.44
+  last-fireflies:
+    slot: "death_effect"
+    name: "Last Fireflies"
+    rarity: "legendary"
+    coins: 1000
+    gems: 100
+    icon: "GLOW_BERRIES"
+    effect:
+      particle: "FIREFLY"
+      count: 16
+      spread: 0.48
+  firework-sparks:
+    slot: "victory"
+    name: "Firework Sparks"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "FIREWORK_STAR"
+    effect:
+      particle: "FIREWORK"
+      count: 6
+      spread: 0.28
+      sound: "minecraft:block.note_block.pling"
+  heartfelt-win:
+    slot: "victory"
+    name: "Heartfelt Win"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "POPPY"
+    effect:
+      particle: "HEART"
+      count: 8
+      spread: 0.32
+      sound: "minecraft:block.note_block.harp"
+  victory-lap:
+    slot: "victory"
+    name: "Victory Lap"
+    rarity: "uncommon"
+    coins: 300
+    gems: 30
+    icon: "EMERALD"
+    effect:
+      particle: "HAPPY_VILLAGER"
+      count: 10
+      spread: 0.36
+      sound: "minecraft:block.note_block.bit"
+  glowing-champion:
+    slot: "victory"
+    name: "Glowing Champion"
+    rarity: "rare"
+    coins: 500
+    gems: 50
+    icon: "GLOW_INK_SAC"
+    effect:
+      particle: "GLOW"
+      count: 12
+      spread: 0.4
+      sound: "minecraft:block.note_block.bell"
+  aurora-crown:
+    slot: "victory"
+    name: "Aurora Crown"
+    rarity: "epic"
+    coins: 750
+    gems: 75
+    icon: "PRISMARINE_CRYSTALS"
+    effect:
+      particle: "DUST"
+      count: 14
+      spread: 0.44
+      color: "#957bff"
+      sound: "minecraft:block.amethyst_block.resonate"
+  supernova:
+    slot: "victory"
+    name: "Supernova"
+    rarity: "legendary"
+    coins: 1000
+    gems: 100
+    icon: "BEACON"
+    effect:
+      particle: "END_ROD"
+      count: 16
+      spread: 0.48
+      sound: "minecraft:block.note_block.chime"
+  flint-flicker:
+    slot: "projectile_trail"
+    name: "Flint Flicker"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "FLINT"
+    effect:
+      particle: "SMALL_FLAME"
+      count: 2
+      spread: 0.1
+  frost-shot:
+    slot: "projectile_trail"
+    name: "Frost Shot"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "ICE"
+    effect:
+      particle: "SNOWFLAKE"
+      count: 2
+      spread: 0.1
+  petal-arrow:
+    slot: "projectile_trail"
+    name: "Petal Arrow"
+    rarity: "uncommon"
+    coins: 300
+    gems: 30
+    icon: "PINK_PETALS"
+    effect:
+      particle: "CHERRY_LEAVES"
+      count: 2
+      spread: 0.1
+  enchanters-arc:
+    slot: "projectile_trail"
+    name: "Enchanter’s Arc"
+    rarity: "rare"
+    coins: 500
+    gems: 50
+    icon: "BOOK"
+    effect:
+      particle: "ENCHANT"
+      count: 3
+      spread: 0.1
+  electric-arc:
+    slot: "projectile_trail"
+    name: "Electric Arc"
+    rarity: "epic"
+    coins: 750
+    gems: 75
+    icon: "LIGHTNING_ROD"
+    effect:
+      particle: "ELECTRIC_SPARK"
+      count: 3
+      spread: 0.1
+  comet-tail:
+    slot: "projectile_trail"
+    name: "Comet Tail"
+    rarity: "legendary"
+    coins: 1000
+    gems: 100
+    icon: "END_ROD"
+    effect:
+      particle: "END_ROD"
+      count: 3
+      spread: 0.1
+  petal-steps:
+    slot: "walk_trail"
+    name: "Petal Steps"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "PINK_PETALS"
+    effect:
+      particle: "CHERRY_LEAVES"
+      count: 2
+      spread: 0.1
+  snow-prints:
+    slot: "walk_trail"
+    name: "Snow Prints"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "SNOW_BLOCK"
+    effect:
+      particle: "SNOWFLAKE"
+      count: 2
+      spread: 0.1
+  garden-path:
+    slot: "walk_trail"
+    name: "Garden Path"
+    rarity: "uncommon"
+    coins: 300
+    gems: 30
+    icon: "MOSS_BLOCK"
+    effect:
+      particle: "HAPPY_VILLAGER"
+      count: 2
+      spread: 0.1
+  copper-embers:
+    slot: "walk_trail"
+    name: "Copper Embers"
+    rarity: "rare"
+    coins: 500
+    gems: 50
+    icon: "COPPER_LANTERN"
+    effect:
+      particle: "COPPER_FIRE_FLAME"
+      count: 3
+      spread: 0.1
+  witch-walk:
+    slot: "walk_trail"
+    name: "Witch Walk"
+    rarity: "epic"
+    coins: 750
+    gems: 75
+    icon: "FERMENTED_SPIDER_EYE"
+    effect:
+      particle: "WITCH"
+      count: 3
+      spread: 0.1
+  firefly-path:
+    slot: "walk_trail"
+    name: "Firefly Path"
+    rarity: "legendary"
+    coins: 1000
+    gems: 100
+    icon: "GLOW_BERRIES"
+    effect:
+      particle: "FIREFLY"
+      count: 3
+      spread: 0.1
+  sea-glass:
+    slot: "cage"
+    name: "Sea Glass"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "CYAN_STAINED_GLASS"
+    block: "CYAN_STAINED_GLASS"
+  honey-glass:
+    slot: "cage"
+    name: "Honey Glass"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "YELLOW_STAINED_GLASS"
+    block: "YELLOW_STAINED_GLASS"
+  rose-glass:
+    slot: "cage"
+    name: "Rose Glass"
+    rarity: "uncommon"
+    coins: 300
+    gems: 30
+    icon: "PINK_STAINED_GLASS"
+    block: "PINK_STAINED_GLASS"
+  forest-glass:
+    slot: "cage"
+    name: "Forest Glass"
+    rarity: "rare"
+    coins: 500
+    gems: 50
+    icon: "GREEN_STAINED_GLASS"
+    block: "GREEN_STAINED_GLASS"
+  amethyst-glass:
+    slot: "cage"
+    name: "Amethyst Glass"
+    rarity: "epic"
+    coins: 750
+    gems: 75
+    icon: "PURPLE_STAINED_GLASS"
+    block: "PURPLE_STAINED_GLASS"
+  sapphire-glass:
+    slot: "cage"
+    name: "Sapphire Glass"
+    rarity: "legendary"
+    coins: 1000
+    gems: 100
+    icon: "BLUE_STAINED_GLASS"
+    block: "BLUE_STAINED_GLASS"
+  mint-chat:
+    slot: "chat_color"
+    name: "Mint"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "LIME_DYE"
+    chat-color: "#b6ffce"
+    name-color: "#70edab"
+  sky-chat:
+    slot: "chat_color"
+    name: "Sky"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "LIGHT_BLUE_DYE"
+    chat-color: "#b9e6ff"
+    name-color: "#77c4ff"
+  peach-chat:
+    slot: "chat_color"
+    name: "Peach"
+    rarity: "uncommon"
+    coins: 300
+    gems: 30
+    icon: "ORANGE_DYE"
+    chat-color: "#ffcfad"
+    name-color: "#ffb788"
+  lilac-chat:
+    slot: "chat_color"
+    name: "Lilac"
+    rarity: "rare"
+    coins: 500
+    gems: 50
+    icon: "PURPLE_DYE"
+    chat-color: "#e4c9ff"
+    name-color: "#caa4ff"
+  sunrise-chat:
+    slot: "chat_color"
+    name: "Sunrise"
+    rarity: "epic"
+    coins: 750
+    gems: 75
+    icon: "YELLOW_DYE"
+    chat-color: "#ffe5a7"
+    name-color: "#ffcc69"
+  rose-chat:
+    slot: "chat_color"
+    name: "Rose"
+    rarity: "legendary"
+    coins: 1000
+    gems: 100
+    icon: "PINK_DYE"
+    chat-color: "#ffcce7"
+    name-color: "#ff96d1"
+  explorer-badge:
+    slot: "title"
+    name: "Explorer"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "COMPASS"
+    badge: "<#74e3ae>[EXPLORER]</#74e3ae>"
+  wanderer-badge:
+    slot: "title"
+    name: "Wanderer"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "MAP"
+    badge: "<#eec78e>[WANDERER]</#eec78e>"
+  stargazer-badge:
+    slot: "title"
+    name: "Stargazer"
+    rarity: "uncommon"
+    coins: 300
+    gems: 30
+    icon: "SPYGLASS"
+    badge: "<#abbdff>[STARGAZER]</#abbdff>"
+  duelist-badge:
+    slot: "title"
+    name: "Duelist"
+    rarity: "rare"
+    coins: 500
+    gems: 50
+    icon: "GOLD_NUGGET"
+    badge: "<#ffad83>[DUELIST]</#ffad83>"
+  trailblazer-badge:
+    slot: "title"
+    name: "Trailblazer"
+    rarity: "epic"
+    coins: 750
+    gems: 75
+    icon: "TORCH"
+    badge: "<#ffa073>[TRAILBLAZER]</#ffa073>"
+  luminary-badge:
+    slot: "title"
+    name: "Luminary"
+    rarity: "legendary"
+    coins: 1000
+    gems: 100
+    icon: "NETHER_STAR"
+    badge: "<#f1c9ff>[LUMINARY]</#f1c9ff>"
+  lantern-sprite:
+    slot: "pet"
+    name: "Lantern Sprite"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "LANTERN"
+    display:
+      style: "companion"
+      material: "LANTERN"
+      model: "minecraft:lantern"
+      scale: 0.48
+  bloom-buddy:
+    slot: "pet"
+    name: "Bloom Buddy"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "PINK_TULIP"
+    display:
+      style: "companion"
+      material: "PINK_TULIP"
+      model: "minecraft:pink_tulip"
+      scale: 0.58
+  amethyst-wisp:
+    slot: "pet"
+    name: "Amethyst Wisp"
+    rarity: "uncommon"
+    coins: 300
+    gems: 30
+    icon: "AMETHYST_SHARD"
+    display:
+      style: "companion"
+      material: "AMETHYST_SHARD"
+      model: "minecraft:amethyst_shard"
+      scale: 0.65
+  copper-top-hat:
+    slot: "pet"
+    name: "Copper Top Hat"
+    rarity: "rare"
+    coins: 500
+    gems: 50
+    icon: "COPPER_BLOCK"
+    display:
+      style: "hat"
+      material: "COPPER_BLOCK"
+      model: "minecraft:copper_block"
+      scale: 0.62
+  pumpkin-cap:
+    slot: "pet"
+    name: "Pumpkin Cap"
+    rarity: "epic"
+    coins: 750
+    gems: 75
+    icon: "CARVED_PUMPKIN"
+    display:
+      style: "hat"
+      material: "CARVED_PUMPKIN"
+      model: "minecraft:carved_pumpkin"
+      scale: 0.68
+  sea-crown:
+    slot: "pet"
+    name: "Sea Crown"
+    rarity: "legendary"
+    coins: 1000
+    gems: 100
+    icon: "SEA_LANTERN"
+    display:
+      style: "hat"
+      material: "SEA_LANTERN"
+      model: "minecraft:sea_lantern"
+      scale: 0.68
+  pocket-snow:
+    slot: "gadget"
+    name: "Pocket Snow"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "SNOWBALL"
+    effect:
+      particle: "SNOWFLAKE"
+      count: 6
+      spread: 0.28
+      sound: "minecraft:block.note_block.hat"
+    cooldown-ticks: 50
+  pocket-garden:
+    slot: "gadget"
+    name: "Pocket Garden"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "FLOWER_POT"
+    effect:
+      particle: "HAPPY_VILLAGER"
+      count: 8
+      spread: 0.32
+      sound: "minecraft:block.note_block.harp"
+    cooldown-ticks: 50
+  petal-fan:
+    slot: "gadget"
+    name: "Petal Fan"
+    rarity: "uncommon"
+    coins: 300
+    gems: 30
+    icon: "PINK_PETALS"
+    effect:
+      particle: "CHERRY_LEAVES"
+      count: 10
+      spread: 0.36
+      sound: "minecraft:block.note_block.flute"
+    cooldown-ticks: 50
+  sparkler:
+    slot: "gadget"
+    name: "Sparkler"
+    rarity: "rare"
+    coins: 500
+    gems: 50
+    icon: "LIGHTNING_ROD"
+    effect:
+      particle: "ELECTRIC_SPARK"
+      count: 12
+      spread: 0.4
+      sound: "minecraft:block.note_block.cow_bell"
+    cooldown-ticks: 50
+  prism-projector:
+    slot: "gadget"
+    name: "Prism Projector"
+    rarity: "epic"
+    coins: 750
+    gems: 75
+    icon: "PRISMARINE_CRYSTALS"
+    effect:
+      particle: "DUST"
+      count: 14
+      spread: 0.44
+      color: "#38dfcd"
+      sound: "minecraft:block.amethyst_block.resonate"
+    cooldown-ticks: 50
+  stargazer:
+    slot: "gadget"
+    name: "Stargazer"
+    rarity: "legendary"
+    coins: 1000
+    gems: 100
+    icon: "SPYGLASS"
+    effect:
+      particle: "END_ROD"
+      count: 16
+      spread: 0.48
+      sound: "minecraft:block.note_block.chime"
+    cooldown-ticks: 50
+  heart-you:
+    slot: "emote"
+    name: "Heart You"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "POPPY"
+    effect:
+      particle: "HEART"
+      count: 6
+      spread: 0.28
+      sound: "minecraft:block.note_block.harp"
+    cooldown-ticks: 36
+  good-game:
+    slot: "emote"
+    name: "Good Game"
+    rarity: "common"
+    coins: 150
+    gems: 15
+    icon: "PAPER"
+    effect:
+      particle: "HAPPY_VILLAGER"
+      count: 8
+      spread: 0.32
+      sound: "minecraft:block.note_block.pling"
+    cooldown-ticks: 36
+  music-note:
+    slot: "emote"
+    name: "Music Note"
+    rarity: "uncommon"
+    coins: 300
+    gems: 30
+    icon: "NOTE_BLOCK"
+    effect:
+      particle: "NOTE"
+      count: 10
+      spread: 0.36
+      sound: "minecraft:block.note_block.bit"
+    cooldown-ticks: 36
+  cheers:
+    slot: "emote"
+    name: "Cheers"
+    rarity: "rare"
+    coins: 500
+    gems: 50
+    icon: "FIREWORK_STAR"
+    effect:
+      particle: "FIREWORK"
+      count: 12
+      spread: 0.4
+      sound: "minecraft:block.note_block.bell"
+    cooldown-ticks: 36
+  well-played:
+    slot: "emote"
+    name: "Well Played"
+    rarity: "epic"
+    coins: 750
+    gems: 75
+    icon: "GLOW_BERRIES"
+    effect:
+      particle: "GLOW"
+      count: 14
+      spread: 0.44
+      sound: "minecraft:block.note_block.chime"
+    cooldown-ticks: 36
+  star-struck:
+    slot: "emote"
+    name: "Star Struck"
+    rarity: "legendary"
+    coins: 1000
+    gems: 100
+    icon: "NETHER_STAR"
+    effect:
+      particle: "END_ROD"
+      count: 16
+      spread: 0.48
+      sound: "minecraft:block.note_block.iron_xylophone"
+    cooldown-ticks: 36
