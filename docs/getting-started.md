@@ -22,6 +22,10 @@ This stops the local Compose project and keeps its data volumes. On a shared Doc
 
 For a consistent build toolchain, open the checkout with **Dev Containers: Reopen in Container**. The [devcontainer](../.devcontainer/Dockerfile) installs Temurin 25, Go 1.27.1, Node 24, pnpm, Buf, the Go protobuf and Connect plugins and controller-gen. Run the Compose network on the host. For a first code change, start with the [architecture tour](contributing/architecture-tour.md) or [game tutorial](contributing/first-game.md).
 
+### Verification on December 2, 2026
+
+The merged Compose configuration resolved all eight services. A native control-plane process reached readiness with the contributor catalog, PostgreSQL 17 and JetStream. A proxy credential listed both `dev-lobby` and `dev-fightclub` as Ready in that catalog. The scaffold also completed a two-client match on standalone Paper. The complete Compose network and devcontainer image still need a cold-start test on a Docker host with room for the builds and both Paper JVMs.
+
 ## Run a plugin
 
 ```sh
