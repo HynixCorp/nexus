@@ -26,6 +26,7 @@ import us.jcedeno.nexus.client.*;
 import us.jcedeno.nexus.client.social.SocialClient;
 import us.jcedeno.nexus.proxy.social.ProxySocial;
 import us.jcedeno.nexus.proto.v1.*;
+import us.jcedeno.nexus.proxy.assignment.AssignmentChannel;
 import static us.jcedeno.nexus.client.NexusEvents.*;
 
 /** Velocity edge for the Nexus server directory, player routing and network commands. */
@@ -35,6 +36,7 @@ public final class NexusProxyPlugin {
     final ProxyServer proxy;
     final Logger log;
     private final Path dir;
+    private final AssignmentChannel assignments = new AssignmentChannel();
     private final Map<Player, net.kyori.adventure.text.Component> arrivalNotices = new ConcurrentHashMap<>();
     private final List<NexusEvents.Subscription> subscriptions = new ArrayList<>();
     private final Map<Player, Set<String>> kicked = new ConcurrentHashMap<>();
@@ -74,6 +76,7 @@ public final class NexusProxyPlugin {
         api = new HttpControlPlaneClient(settings.api(), settings.token());
         try {
             events = new NatsNexusEvents(BrokerOptions.parse(settings.nats()), this::resubscribed);
+            assignments.register(proxy, this);
             var startup = startRouting(new PlayerLocations(proxy, settings, log));
             new ProxyCommands(this).register();
             social = new ProxySocial(proxy, this, SocialClient.connect(settings.api(), settings.token()), events,
@@ -200,7 +203,7 @@ public final class NexusProxyPlugin {
         }));
         subscriptions.add(events.subscribe(SUBJECT_PLAYER_ASSIGN, PlayerAssignmentEvent.parser(), e -> {
             transfer(e.getPlayersList().stream().map(PlayerRef::getUuid).toList(),
-                    e.getServerId(), e.getTicketId(), e.getMessage());
+                    e.getServerId(), e.getTicketId(), e.getMessage(), e.getMatch());
         }));
         subscriptions.add(events.subscribe(SUBJECT_PLAYER_MESSAGE, PlayerMessageEvent.parser(), e -> {
             var text = messages.remote(e.getMinimessage());
@@ -236,6 +239,10 @@ public final class NexusProxyPlugin {
     private record Transfer(Player player, RoutingSession session, long generation) {}
 
     synchronized void transfer(List<String> players, String id, String ticket, String message) {
+        transfer(players, id, ticket, message, MatchAssignment.getDefaultInstance());
+    }
+
+    private synchronized void transfer(List<String> players, String id, String ticket, String message, MatchAssignment match) {
         if (!routingReady()) return;
         List<Transfer> pending = new ArrayList<>();
         for (String uuid : new LinkedHashSet<>(players)) {
@@ -246,6 +253,7 @@ public final class NexusProxyPlugin {
             long generation = session.beginTransfer(ticket);
             if (generation != 0) wakes.cancel(player);
             if (id.equals(currentId(player)) && !id.isEmpty()) {
+                if (generation != 0) player.getCurrentServer().ifPresent(connection -> assignments.deliver(connection, match));
                 locations.refresh(player);
                 continue;
             }
@@ -254,12 +262,12 @@ public final class NexusProxyPlugin {
         }
         if (pending.isEmpty()) return;
         api.getServer(id).whenComplete((server, error) -> {
-            for (Transfer attempt : pending) finishTransfer(attempt, id, server, error, ticket, message);
+            for (Transfer attempt : pending) finishTransfer(attempt, id, server, error, ticket, message, match);
         });
     }
 
     private synchronized void finishTransfer(Transfer t, String id, Server metadata, Throwable failure,
-                                             String ticket, String message) {
+                                             String ticket, String message, MatchAssignment match) {
         Player p = t.player();
         if (!online || !p.isActive() || routes.get(p) != t.session() || !t.session().current(t.generation())) return;
         var destination = failure == null ? registry.assignment(id, metadata, p.getUniqueId()) : Optional.<RegisteredServer>empty();
@@ -274,6 +282,9 @@ public final class NexusProxyPlugin {
         p.createConnectionRequest(destination.get()).connectWithIndication().whenComplete((ok, err) -> {
             synchronized (this) {
                 if (err != null || !Boolean.TRUE.equals(ok)) t.session().retry(t.generation(), ticket);
+                else if (routes.get(p) == t.session() && t.session().current(t.generation())) {
+                    p.getCurrentServer().ifPresent(connection -> assignments.deliver(connection, match));
+                }
             }
         });
     }

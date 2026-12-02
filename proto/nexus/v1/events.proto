@@ -53,6 +53,20 @@ message PlayerAssignmentEvent {
   string ticket_id = 4;
   // Optional chat line shown before sending (MiniMessage).
   string message = 5;
+  // Present for matchmaking tickets. The full party stays intact even when players contains only pending transfers.
+  MatchAssignment match = 6;
+}
+
+// Authenticated projection sent from the proxy to the assigned Paper server.
+// A ticket is one team candidate. The game pairs or places parties into its own match teams.
+message MatchAssignment {
+  string ticket_id = 1;
+  string server_id = 2;
+  string game_type = 3;
+  string mode = 4;
+  repeated PlayerRef party = 5;
+  // The proxy assigns a new positive sequence to each delivery on its backend connection.
+  int64 sequence = 6;
 }
 
 message PlayerMessageEvent {

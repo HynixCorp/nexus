@@ -198,7 +198,9 @@ type PlayerAssignmentEvent struct {
 	Address  *Address               `protobuf:"bytes,3,opt,name=address,proto3" json:"address,omitempty"`
 	TicketId string                 `protobuf:"bytes,4,opt,name=ticket_id,json=ticketId,proto3" json:"ticket_id,omitempty"`
 	// Optional chat line shown before sending (MiniMessage).
-	Message       string `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
+	Message string `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
+	// Present for matchmaking tickets. The full party stays intact even when players contains only pending transfers.
+	Match         *MatchAssignment `protobuf:"bytes,6,opt,name=match,proto3" json:"match,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -268,6 +270,100 @@ func (x *PlayerAssignmentEvent) GetMessage() string {
 	return ""
 }
 
+func (x *PlayerAssignmentEvent) GetMatch() *MatchAssignment {
+	if x != nil {
+		return x.Match
+	}
+	return nil
+}
+
+// Authenticated projection sent from the proxy to the assigned Paper server.
+// A ticket is one team candidate. The game pairs or places parties into its own match teams.
+type MatchAssignment struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	TicketId string                 `protobuf:"bytes,1,opt,name=ticket_id,json=ticketId,proto3" json:"ticket_id,omitempty"`
+	ServerId string                 `protobuf:"bytes,2,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	GameType string                 `protobuf:"bytes,3,opt,name=game_type,json=gameType,proto3" json:"game_type,omitempty"`
+	Mode     string                 `protobuf:"bytes,4,opt,name=mode,proto3" json:"mode,omitempty"`
+	Party    []*PlayerRef           `protobuf:"bytes,5,rep,name=party,proto3" json:"party,omitempty"`
+	// The proxy assigns a new positive sequence to each delivery on its backend connection.
+	Sequence      int64 `protobuf:"varint,6,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MatchAssignment) Reset() {
+	*x = MatchAssignment{}
+	mi := &file_nexus_v1_events_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MatchAssignment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MatchAssignment) ProtoMessage() {}
+
+func (x *MatchAssignment) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_events_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MatchAssignment.ProtoReflect.Descriptor instead.
+func (*MatchAssignment) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_events_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *MatchAssignment) GetTicketId() string {
+	if x != nil {
+		return x.TicketId
+	}
+	return ""
+}
+
+func (x *MatchAssignment) GetServerId() string {
+	if x != nil {
+		return x.ServerId
+	}
+	return ""
+}
+
+func (x *MatchAssignment) GetGameType() string {
+	if x != nil {
+		return x.GameType
+	}
+	return ""
+}
+
+func (x *MatchAssignment) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *MatchAssignment) GetParty() []*PlayerRef {
+	if x != nil {
+		return x.Party
+	}
+	return nil
+}
+
+func (x *MatchAssignment) GetSequence() int64 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
+}
+
 type PlayerMessageEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PlayerUuids   []string               `protobuf:"bytes,1,rep,name=player_uuids,json=playerUuids,proto3" json:"player_uuids,omitempty"`
@@ -278,7 +374,7 @@ type PlayerMessageEvent struct {
 
 func (x *PlayerMessageEvent) Reset() {
 	*x = PlayerMessageEvent{}
-	mi := &file_nexus_v1_events_proto_msgTypes[3]
+	mi := &file_nexus_v1_events_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -290,7 +386,7 @@ func (x *PlayerMessageEvent) String() string {
 func (*PlayerMessageEvent) ProtoMessage() {}
 
 func (x *PlayerMessageEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_events_proto_msgTypes[3]
+	mi := &file_nexus_v1_events_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -303,7 +399,7 @@ func (x *PlayerMessageEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerMessageEvent.ProtoReflect.Descriptor instead.
 func (*PlayerMessageEvent) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_events_proto_rawDescGZIP(), []int{3}
+	return file_nexus_v1_events_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PlayerMessageEvent) GetPlayerUuids() []string {
@@ -336,7 +432,7 @@ type PlayerRolesEvent struct {
 
 func (x *PlayerRolesEvent) Reset() {
 	*x = PlayerRolesEvent{}
-	mi := &file_nexus_v1_events_proto_msgTypes[4]
+	mi := &file_nexus_v1_events_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -348,7 +444,7 @@ func (x *PlayerRolesEvent) String() string {
 func (*PlayerRolesEvent) ProtoMessage() {}
 
 func (x *PlayerRolesEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_events_proto_msgTypes[4]
+	mi := &file_nexus_v1_events_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -361,7 +457,7 @@ func (x *PlayerRolesEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerRolesEvent.ProtoReflect.Descriptor instead.
 func (*PlayerRolesEvent) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_events_proto_rawDescGZIP(), []int{4}
+	return file_nexus_v1_events_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *PlayerRolesEvent) GetEventId() string {
@@ -403,7 +499,7 @@ type BroadcastEvent struct {
 
 func (x *BroadcastEvent) Reset() {
 	*x = BroadcastEvent{}
-	mi := &file_nexus_v1_events_proto_msgTypes[5]
+	mi := &file_nexus_v1_events_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -415,7 +511,7 @@ func (x *BroadcastEvent) String() string {
 func (*BroadcastEvent) ProtoMessage() {}
 
 func (x *BroadcastEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_events_proto_msgTypes[5]
+	mi := &file_nexus_v1_events_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -428,7 +524,7 @@ func (x *BroadcastEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BroadcastEvent.ProtoReflect.Descriptor instead.
 func (*BroadcastEvent) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_events_proto_rawDescGZIP(), []int{5}
+	return file_nexus_v1_events_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *BroadcastEvent) GetMinimessage() string {
@@ -458,7 +554,7 @@ type PartyEvent struct {
 
 func (x *PartyEvent) Reset() {
 	*x = PartyEvent{}
-	mi := &file_nexus_v1_events_proto_msgTypes[6]
+	mi := &file_nexus_v1_events_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -470,7 +566,7 @@ func (x *PartyEvent) String() string {
 func (*PartyEvent) ProtoMessage() {}
 
 func (x *PartyEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_events_proto_msgTypes[6]
+	mi := &file_nexus_v1_events_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -483,7 +579,7 @@ func (x *PartyEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PartyEvent.ProtoReflect.Descriptor instead.
 func (*PartyEvent) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_events_proto_rawDescGZIP(), []int{6}
+	return file_nexus_v1_events_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PartyEvent) GetPartyId() string {
@@ -537,7 +633,7 @@ type PlayerLocation struct {
 
 func (x *PlayerLocation) Reset() {
 	*x = PlayerLocation{}
-	mi := &file_nexus_v1_events_proto_msgTypes[7]
+	mi := &file_nexus_v1_events_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -549,7 +645,7 @@ func (x *PlayerLocation) String() string {
 func (*PlayerLocation) ProtoMessage() {}
 
 func (x *PlayerLocation) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_events_proto_msgTypes[7]
+	mi := &file_nexus_v1_events_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -562,7 +658,7 @@ func (x *PlayerLocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerLocation.ProtoReflect.Descriptor instead.
 func (*PlayerLocation) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_events_proto_rawDescGZIP(), []int{7}
+	return file_nexus_v1_events_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PlayerLocation) GetPlayer() *PlayerRef {
@@ -618,7 +714,7 @@ type MatchResultEvent struct {
 
 func (x *MatchResultEvent) Reset() {
 	*x = MatchResultEvent{}
-	mi := &file_nexus_v1_events_proto_msgTypes[8]
+	mi := &file_nexus_v1_events_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -630,7 +726,7 @@ func (x *MatchResultEvent) String() string {
 func (*MatchResultEvent) ProtoMessage() {}
 
 func (x *MatchResultEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_events_proto_msgTypes[8]
+	mi := &file_nexus_v1_events_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -643,7 +739,7 @@ func (x *MatchResultEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MatchResultEvent.ProtoReflect.Descriptor instead.
 func (*MatchResultEvent) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_events_proto_rawDescGZIP(), []int{8}
+	return file_nexus_v1_events_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *MatchResultEvent) GetServerId() string {
@@ -685,13 +781,21 @@ const file_nexus_v1_events_proto_rawDesc = "" +
 	"\x04kind\x18\x05 \x01(\x0e2\x14.nexus.v1.ServerKindR\x04kind\x12\x1b\n" +
 	"\tgame_type\x18\x06 \x01(\tR\bgameType\x12\x14\n" +
 	"\x05fleet\x18\a \x01(\tR\x05fleet\x12\x16\n" +
-	"\x06region\x18\b \x01(\tR\x06region\"\xc7\x01\n" +
+	"\x06region\x18\b \x01(\tR\x06region\"\xf8\x01\n" +
 	"\x15PlayerAssignmentEvent\x12-\n" +
 	"\aplayers\x18\x01 \x03(\v2\x13.nexus.v1.PlayerRefR\aplayers\x12\x1b\n" +
 	"\tserver_id\x18\x02 \x01(\tR\bserverId\x12+\n" +
 	"\aaddress\x18\x03 \x01(\v2\x11.nexus.v1.AddressR\aaddress\x12\x1b\n" +
 	"\tticket_id\x18\x04 \x01(\tR\bticketId\x12\x18\n" +
-	"\amessage\x18\x05 \x01(\tR\amessage\"Y\n" +
+	"\amessage\x18\x05 \x01(\tR\amessage\x12/\n" +
+	"\x05match\x18\x06 \x01(\v2\x19.nexus.v1.MatchAssignmentR\x05match\"\xc3\x01\n" +
+	"\x0fMatchAssignment\x12\x1b\n" +
+	"\tticket_id\x18\x01 \x01(\tR\bticketId\x12\x1b\n" +
+	"\tserver_id\x18\x02 \x01(\tR\bserverId\x12\x1b\n" +
+	"\tgame_type\x18\x03 \x01(\tR\bgameType\x12\x12\n" +
+	"\x04mode\x18\x04 \x01(\tR\x04mode\x12)\n" +
+	"\x05party\x18\x05 \x03(\v2\x13.nexus.v1.PlayerRefR\x05party\x12\x1a\n" +
+	"\bsequence\x18\x06 \x01(\x03R\bsequence\"Y\n" +
 	"\x12PlayerMessageEvent\x12!\n" +
 	"\fplayer_uuids\x18\x01 \x03(\tR\vplayerUuids\x12 \n" +
 	"\vminimessage\x18\x02 \x01(\tR\vminimessage\"\x9f\x01\n" +
@@ -739,48 +843,51 @@ func file_nexus_v1_events_proto_rawDescGZIP() []byte {
 	return file_nexus_v1_events_proto_rawDescData
 }
 
-var file_nexus_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_nexus_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_nexus_v1_events_proto_goTypes = []any{
 	(*ServerLifecycleEvent)(nil),  // 0: nexus.v1.ServerLifecycleEvent
 	(*ServerHeartbeatEvent)(nil),  // 1: nexus.v1.ServerHeartbeatEvent
 	(*PlayerAssignmentEvent)(nil), // 2: nexus.v1.PlayerAssignmentEvent
-	(*PlayerMessageEvent)(nil),    // 3: nexus.v1.PlayerMessageEvent
-	(*PlayerRolesEvent)(nil),      // 4: nexus.v1.PlayerRolesEvent
-	(*BroadcastEvent)(nil),        // 5: nexus.v1.BroadcastEvent
-	(*PartyEvent)(nil),            // 6: nexus.v1.PartyEvent
-	(*PlayerLocation)(nil),        // 7: nexus.v1.PlayerLocation
-	(*MatchResultEvent)(nil),      // 8: nexus.v1.MatchResultEvent
-	(*Server)(nil),                // 9: nexus.v1.Server
-	(ServerPhase)(0),              // 10: nexus.v1.ServerPhase
-	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
-	(*InstanceHeartbeat)(nil),     // 12: nexus.v1.InstanceHeartbeat
-	(*Address)(nil),               // 13: nexus.v1.Address
-	(ServerKind)(0),               // 14: nexus.v1.ServerKind
-	(*PlayerRef)(nil),             // 15: nexus.v1.PlayerRef
-	(*MatchResult)(nil),           // 16: nexus.v1.MatchResult
+	(*MatchAssignment)(nil),       // 3: nexus.v1.MatchAssignment
+	(*PlayerMessageEvent)(nil),    // 4: nexus.v1.PlayerMessageEvent
+	(*PlayerRolesEvent)(nil),      // 5: nexus.v1.PlayerRolesEvent
+	(*BroadcastEvent)(nil),        // 6: nexus.v1.BroadcastEvent
+	(*PartyEvent)(nil),            // 7: nexus.v1.PartyEvent
+	(*PlayerLocation)(nil),        // 8: nexus.v1.PlayerLocation
+	(*MatchResultEvent)(nil),      // 9: nexus.v1.MatchResultEvent
+	(*Server)(nil),                // 10: nexus.v1.Server
+	(ServerPhase)(0),              // 11: nexus.v1.ServerPhase
+	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
+	(*InstanceHeartbeat)(nil),     // 13: nexus.v1.InstanceHeartbeat
+	(*Address)(nil),               // 14: nexus.v1.Address
+	(ServerKind)(0),               // 15: nexus.v1.ServerKind
+	(*PlayerRef)(nil),             // 16: nexus.v1.PlayerRef
+	(*MatchResult)(nil),           // 17: nexus.v1.MatchResult
 }
 var file_nexus_v1_events_proto_depIdxs = []int32{
-	9,  // 0: nexus.v1.ServerLifecycleEvent.server:type_name -> nexus.v1.Server
-	10, // 1: nexus.v1.ServerLifecycleEvent.previous_phase:type_name -> nexus.v1.ServerPhase
-	11, // 2: nexus.v1.ServerLifecycleEvent.at:type_name -> google.protobuf.Timestamp
-	12, // 3: nexus.v1.ServerHeartbeatEvent.heartbeat:type_name -> nexus.v1.InstanceHeartbeat
-	13, // 4: nexus.v1.ServerHeartbeatEvent.address:type_name -> nexus.v1.Address
-	11, // 5: nexus.v1.ServerHeartbeatEvent.at:type_name -> google.protobuf.Timestamp
-	14, // 6: nexus.v1.ServerHeartbeatEvent.kind:type_name -> nexus.v1.ServerKind
-	15, // 7: nexus.v1.PlayerAssignmentEvent.players:type_name -> nexus.v1.PlayerRef
-	13, // 8: nexus.v1.PlayerAssignmentEvent.address:type_name -> nexus.v1.Address
-	11, // 9: nexus.v1.PlayerRolesEvent.changed_at:type_name -> google.protobuf.Timestamp
-	15, // 10: nexus.v1.PartyEvent.actor:type_name -> nexus.v1.PlayerRef
-	15, // 11: nexus.v1.PlayerLocation.player:type_name -> nexus.v1.PlayerRef
-	11, // 12: nexus.v1.PlayerLocation.at:type_name -> google.protobuf.Timestamp
-	11, // 13: nexus.v1.PlayerLocation.session_started_at:type_name -> google.protobuf.Timestamp
-	16, // 14: nexus.v1.MatchResultEvent.result:type_name -> nexus.v1.MatchResult
-	11, // 15: nexus.v1.MatchResultEvent.at:type_name -> google.protobuf.Timestamp
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	10, // 0: nexus.v1.ServerLifecycleEvent.server:type_name -> nexus.v1.Server
+	11, // 1: nexus.v1.ServerLifecycleEvent.previous_phase:type_name -> nexus.v1.ServerPhase
+	12, // 2: nexus.v1.ServerLifecycleEvent.at:type_name -> google.protobuf.Timestamp
+	13, // 3: nexus.v1.ServerHeartbeatEvent.heartbeat:type_name -> nexus.v1.InstanceHeartbeat
+	14, // 4: nexus.v1.ServerHeartbeatEvent.address:type_name -> nexus.v1.Address
+	12, // 5: nexus.v1.ServerHeartbeatEvent.at:type_name -> google.protobuf.Timestamp
+	15, // 6: nexus.v1.ServerHeartbeatEvent.kind:type_name -> nexus.v1.ServerKind
+	16, // 7: nexus.v1.PlayerAssignmentEvent.players:type_name -> nexus.v1.PlayerRef
+	14, // 8: nexus.v1.PlayerAssignmentEvent.address:type_name -> nexus.v1.Address
+	3,  // 9: nexus.v1.PlayerAssignmentEvent.match:type_name -> nexus.v1.MatchAssignment
+	16, // 10: nexus.v1.MatchAssignment.party:type_name -> nexus.v1.PlayerRef
+	12, // 11: nexus.v1.PlayerRolesEvent.changed_at:type_name -> google.protobuf.Timestamp
+	16, // 12: nexus.v1.PartyEvent.actor:type_name -> nexus.v1.PlayerRef
+	16, // 13: nexus.v1.PlayerLocation.player:type_name -> nexus.v1.PlayerRef
+	12, // 14: nexus.v1.PlayerLocation.at:type_name -> google.protobuf.Timestamp
+	12, // 15: nexus.v1.PlayerLocation.session_started_at:type_name -> google.protobuf.Timestamp
+	17, // 16: nexus.v1.MatchResultEvent.result:type_name -> nexus.v1.MatchResult
+	12, // 17: nexus.v1.MatchResultEvent.at:type_name -> google.protobuf.Timestamp
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_events_proto_init() }
@@ -797,7 +904,7 @@ func file_nexus_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexus_v1_events_proto_rawDesc), len(file_nexus_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

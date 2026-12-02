@@ -204,6 +204,7 @@ func (m *matchmaker) claim(t *ticket, live []LiveServer, now time.Time, location
 		assignment.backoff = min(2*assignment.backoff, 4*time.Second)
 		return &v1.PlayerAssignmentEvent{
 			Players: players, TicketId: t.id, ServerId: assignment.event.ServerId, Address: assignment.event.Address,
+			Match: assignment.event.Match,
 		}
 	}
 	if !t.expires.After(now) {
@@ -223,6 +224,9 @@ func (m *matchmaker) claim(t *ticket, live []LiveServer, now time.Time, location
 	t.dirty = true
 	event := &v1.PlayerAssignmentEvent{
 		Players: t.players, TicketId: t.id, ServerId: server.ServerId, Address: server.Address,
+		Match: &v1.MatchAssignment{
+			TicketId: t.id, ServerId: server.ServerId, GameType: t.key.game, Mode: t.key.mode, Party: t.players,
+		},
 	}
 	t.assigned = &ticketAssignment{
 		event: event, deadline: deadline, nextPublish: now.Add(time.Second), backoff: 2 * time.Second,

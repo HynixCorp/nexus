@@ -130,6 +130,11 @@ func TestAssignmentRequiresLocationsAndRequeuesOnTimeout(t *testing.T) {
 	if retry.GetTicketId() != second.id || len(retry.GetPlayers()) != 1 || retry.Players[0].Uuid != otherID {
 		t.Fatalf("retry sent to an already-confirmed party member: %v", retry)
 	}
+	if match := retry.GetMatch(); match.GetTicketId() != second.id || match.GetServerId() != "game" ||
+		match.GetGameType() != key.game || match.GetMode() != key.mode ||
+		len(match.GetParty()) != 2 || match.GetParty()[0].GetUuid() != friendID || match.GetParty()[1].GetUuid() != otherID {
+		t.Fatalf("retry lost its original matchmaking party: %v", match)
+	}
 	m.current(now.Add(12*time.Second), location)
 	if m.byPlayer[friendID] != second || second.assigned != nil {
 		t.Fatal("partial party assignment must return to the queue with its original ticket")
