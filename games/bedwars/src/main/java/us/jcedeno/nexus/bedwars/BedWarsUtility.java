@@ -133,8 +133,10 @@ final class BedWarsUtility {
     }
 
     private void craft(BedWarsTeam team, BedWarsSettings.Forge forge) {
-        if (!team.roster.alive() || !(match.arena.block(team.base.crafter()).getState(false) instanceof org.bukkit.block.Crafter device)) return;
-        var inventory = device.getInventory();
+        if (!team.roster.alive() || !(match.arena.block(team.base.crafter()).getState() instanceof org.bukkit.block.Crafter device)) return;
+        // Commit the recipe output and animation together. Updating a tile snapshot also writes its inventory.
+        var inventory = device.getSnapshotInventory();
+        inventory.setContents(device.getInventory().getContents());
         if (ShopTransaction.purchase(inventory, forge.material(), forge.ingredients(), ItemStack.of(forge.result()), null)
             != ShopTransaction.Result.OK) return;
         device.setCraftingTicks(6);

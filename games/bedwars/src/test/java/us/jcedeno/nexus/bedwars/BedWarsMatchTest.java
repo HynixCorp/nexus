@@ -19,6 +19,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import org.bukkit.Material;
 import org.bukkit.GameMode;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
 import org.bukkit.entity.Player;
@@ -99,6 +104,89 @@ class BedWarsMatchTest {
             .containsEntry("kills", 1L).doesNotContainKey("final_kills");
         assertThat(result.getStatsOrThrow(victim.getUniqueId().toString()).getDeltasMap())
             .containsEntry("deaths", 2L).containsEntry("final_deaths", 1L);
+    }
+
+    @Test void eggHitsRespectOwnershipAndCooldownAndPreserveAnEarnedRespawn() throws Exception {
+        setup(Map.of("game.mode", "eggwars-solo", "bedwars.eggwars.hits", "2",
+            "bedwars.eggwars.hit-cooldown-ticks", "6", "bedwars.respawn-seconds", "1"));
+        var attacker = driver.join("Attacker");
+        var defender = driver.join("Defender");
+        start();
+        var home = game.team(defender);
+        var egg = game.arena.block(home.base.bed());
+        assertThat(egg.getType()).isEqualTo(Material.DRAGON_EGG);
+        interact(defender, egg, Action.LEFT_CLICK_BLOCK);
+        interact(attacker, egg, Action.RIGHT_CLICK_BLOCK);
+        assertThat(new BlockBreakEvent(egg, attacker).callEvent()).isFalse();
+        interact(attacker, egg, Action.LEFT_CLICK_BLOCK);
+        driver.tick(5);
+        interact(attacker, egg, Action.LEFT_CLICK_BLOCK);
+        assertThat(home.hasBed()).isTrue();
+        driver.death(defender, DamageSource.builder(DamageType.OUT_OF_WORLD).build());
+        assertThat(game.life(defender).dead()).isTrue();
+        driver.tick(1);
+        interact(attacker, egg, Action.LEFT_CLICK_BLOCK);
+        assertThat(egg.getType().isAir()).isTrue();
+        assertThat(home.hasBed()).isFalse();
+        driver.tick(20);
+        assertThat(game.fighter(defender)).isTrue();
+        game.session.recordKnockback(attacker, defender);
+        driver.death(defender, DamageSource.builder(DamageType.OUT_OF_WORLD).build());
+        driver.awaitPhase("ending", 3);
+        var result = core.status().results().getFirst();
+        assertThat(result.getMode()).isEqualTo("eggwars-solo");
+        assertThat(result.getStatsOrThrow(attacker.getUniqueId().toString()).getDeltasMap())
+            .containsEntry("eggs_broken", 1L).containsEntry("final_kills", 1L).containsEntry("wins", 1L)
+            .doesNotContainKey("beds_broken");
+        assertThat(result.getStatsOrThrow(defender.getUniqueId().toString()).getDeltasMap())
+            .containsEntry("eggs_lost", 1L).containsEntry("deaths", 2L).containsEntry("final_deaths", 1L);
+    }
+
+    @Test void eggGeneratorsChargeForEachTierAndTheAutoForgeInstallsOnlyAtHome() throws Exception {
+        setup(Map.of("game.mode", "eggwars-solo"));
+        var buyer = driver.join("Buyer");
+        var rival = driver.join("Rival");
+        start();
+        var home = game.team(buyer);
+        var inventory = buyer.getInventory();
+        var pad = game.arena.block(home.base.forge().offset(0, -1, 0));
+        interact(buyer, pad, Action.RIGHT_CLICK_BLOCK);
+        assertThat(home.progress.level(ShopCatalog.Upgrade.FORGE)).isZero();
+        inventory.addItem(ItemStack.of(Material.DIAMOND, 12));
+        interact(buyer, pad, Action.RIGHT_CLICK_BLOCK);
+        assertThat(home.progress.level(ShopCatalog.Upgrade.FORGE)).isEqualTo(1);
+        var mid = game.arena.block(game.arena.plan().diamond.getFirst().offset(0, -1, 0));
+        for (int i = 0; i < 3; i++) interact(buyer, mid, Action.RIGHT_CLICK_BLOCK);
+        assertThat(inventory.containsAtLeast(ItemStack.of(Material.DIAMOND), 4)).isTrue();
+        assertThat(inventory.containsAtLeast(ItemStack.of(Material.DIAMOND), 5)).isFalse();
+        // At tier three the first public diamond arrives at 15 seconds, before the 30-second base interval.
+        driver.tick(301);
+        assertThat(game.arena.world().getEntitiesByClass(org.bukkit.entity.Item.class))
+            .anyMatch(item -> item.getItemStack().getType() == Material.DIAMOND
+                && item.getLocation().distanceSquared(mid.getLocation()) < 9);
+        driver.tick(300);
+        assertThat(game.arena.world().getEntitiesByClass(org.bukkit.entity.Item.class)).filteredOn(item ->
+            item.getItemStack().getType() == Material.DIAMOND && item.getLocation().distanceSquared(mid.getLocation()) < 9)
+            .hasSize(2);
+        assertThat(game.shops.catalog.find("wind-charge").available(game.settings.mutator(), 0)).isTrue();
+        var terminal = game.arena.block(home.base.crafter());
+        rival.getInventory().addItem(ItemStack.of(Material.DIAMOND, 3));
+        interact(rival, terminal, Action.RIGHT_CLICK_BLOCK);
+        assertThat(terminal.getType()).isEqualTo(Material.SMITHING_TABLE);
+        interact(buyer, terminal, Action.RIGHT_CLICK_BLOCK);
+        assertThat(terminal.getType()).isEqualTo(Material.CRAFTER);
+        var device = (org.bukkit.block.Crafter) terminal.getState(false);
+        device.getInventory().addItem(ItemStack.of(Material.IRON_INGOT, 4));
+        driver.tick(200);
+        var output = ((org.bukkit.block.Crafter) terminal.getState(false)).getInventory();
+        assertThat(output.contains(Material.IRON_INGOT)).isFalse();
+        assertThat(output.containsAtLeast(ItemStack.of(Material.END_STONE_BRICKS), 1)).isTrue();
+        assertThat(inventory.containsAtLeast(ItemStack.of(Material.DIAMOND), 1)).isTrue();
+        assertThat(inventory.containsAtLeast(ItemStack.of(Material.DIAMOND), 2)).isFalse();
+    }
+
+    private static void interact(Player player, Block block, Action action) {
+        new PlayerInteractEvent(player, action, null, block, BlockFace.UP, EquipmentSlot.HAND).callEvent();
     }
 
     @Test void timedBedDestructionAffectsBothTeamsWithoutAnAttacker() throws Exception {

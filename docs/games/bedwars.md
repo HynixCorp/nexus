@@ -69,3 +69,23 @@ The game reports deltas through Game API and uses `MatchResult.mode` for per-mod
 ## Verification
 
 Run `./gradlew :games:bedwars:build :platform:game-api:test`. For the four-player real-client doubles fixture, run `python3 tools/bots/local.py bedwars` on the Mac mini following [the headless testing guide](../testing-e2e.md). The fixture uses console teleports for travel and void falls. The bots form teams, start the private match, earn and spend generated iron, dig out the bed, land melee hits, and observe the opposing team's elimination, victory and recycle.
+
+## Egg Wars
+
+On **Opal Roost**, each team guards a dragon egg on a crying-obsidian plinth. Strike an enemy egg three times to shatter it. Each egg accepts one hit per ten ticks across all attackers. A player who died before the egg broke keeps their pending respawn. Subsequent deaths are final. Sudden death shatters all surviving eggs at the usual Bed Wars deadline.
+
+| Fleet | `game.mode` | Players per team | Seats |
+| --- | --- | ---: | ---: |
+| `bedwars-eggwars-solo` | `eggwars-solo` | 1 | 8 |
+| `bedwars-eggwars-doubles` | `eggwars-doubles` | 2 | 16 |
+| `bedwars-eggwars-fours` | `eggwars-fours` | 4 | 16 |
+
+The production fleets start on demand with a zero-server buffer and a maximum of three replicas per mode. Development values disable all three.
+
+Bridge across the outer stepping stones to find diamond and emerald pads on the central island. The pads show their production tier and next upgrade price. Right-click a public pad to spend two diamonds for tier two, then four for tier three. Each purchase speeds that pad for every team. At home, right-click the raw iron pad to buy the next Forge upgrade at the team shop’s normal price. Both purchase paths advance the same team upgrade.
+
+Right-click your island’s smithing table with three diamonds in inventory to install an **Auto Forge**. Place four iron ingots inside the crafter. Every ten seconds it converts a batch into an end stone brick for fortifications. The item trader sells Wind Charges and single-use Breeze Rods under Utility for jumps between islands. Opal Roost halves fall damage.
+
+Egg Wars uses the ordinary team upgrades, shops, Quick Buy preferences, matchmaking assignments and match results. Its fixed rules apply in all three queues. Tune hits, cooldown, public upgrade prices and installation cost under `bedwars.eggwars`, the crafter recipe and fall damage under `bedwars.mutators.eggwars`, and the item offer in `shop.yml`. Each match reports its Egg Wars mode. Player breaks emit the `egg` cosmetic objective and increment `eggs_broken`. Each defending roster member receives `eggs_lost` on a player break or timed shatter. The shared combat, resource and win counters keep their Bed Wars meanings.
+
+Run `python3 tools/bots/local.py eggwars --built-plugins` for the four-client doubles fixture. Two pairs form teams, one player cracks and shatters the other team's egg, lands the hits credited for both final kills, and witnesses team victory and server recycle.

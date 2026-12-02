@@ -136,6 +136,10 @@ final class BedWarsArena {
 
     void bed(ArenaPlan.Base base, boolean present) {
         var foot = base.bed();
+        if (settings.mode().eggWars()) {
+            block(foot).setType(present ? Material.DRAGON_EGG : Material.AIR, false);
+            return;
+        }
         var head = foot.shift(base.inward(), 1);
         if (!present) {
             block(foot).setType(Material.AIR, false);

@@ -70,11 +70,19 @@ final class ArenaPlan {
                 centre.shift(right, layout.shopSide()).shift(inward, layout.crafterOffset()));
             validate(base, layout);
             bases.add(base);
-            island(blocks, centre, layout.baseSize(), layout.depth(), Material.SMOOTH_STONE, colour.block("TERRACOTTA"));
-            if (settings.mutator().forge() != null) write(blocks, base.crafter(), Material.CRAFTER);
+            island(blocks, centre, layout.baseSize(), layout.depth(),
+                settings.mode().eggWars() ? Material.END_STONE_BRICKS : Material.SMOOTH_STONE, colour.block("TERRACOTTA"));
+            if (settings.mode().eggWars()) {
+                write(blocks, base.bed().offset(0, -1, 0), Material.CRYING_OBSIDIAN);
+                write(blocks, base.forge().offset(0, -1, 0), Material.RAW_IRON_BLOCK);
+                write(blocks, base.crafter(), Material.SMITHING_TABLE);
+            } else if (settings.mutator().forge() != null) {
+                write(blocks, base.crafter(), Material.CRAFTER);
+            }
             var gem = ring(layout.diamondRadius(), y, angle + Math.PI / teams);
-            diamond.add(gem);
-            island(blocks, gem, layout.diamondSize(), layout.depth(), Material.DEEPSLATE_BRICKS, Material.DIAMOND_BLOCK);
+            if (!settings.mode().eggWars()) diamond.add(gem);
+            island(blocks, gem, layout.diamondSize(), layout.depth(), Material.DEEPSLATE_BRICKS,
+                settings.mode().eggWars() ? Material.PURPUR_BLOCK : Material.DIAMOND_BLOCK);
         }
         if (layout.teamRadius() - layout.diamondRadius() <= layout.baseSize() + layout.diamondSize()
             || layout.diamondRadius() <= layout.midSize() + layout.diamondSize()
@@ -86,6 +94,11 @@ final class ArenaPlan {
         if (spread >= layout.midSize()) throw new IllegalArgumentException("Bed Wars emerald generators must fit on mid");
         emerald.add(new Point(-spread, y, 0));
         emerald.add(new Point(spread, y, 0));
+        if (settings.mode().eggWars()) {
+            diamond.add(new Point(0, y, -spread));
+            diamond.add(new Point(0, y, spread));
+            for (var point : diamond) write(blocks, point.offset(0, -1, 0), Material.DIAMOND_BLOCK);
+        }
         for (Point point : emerald) write(blocks, point.offset(0, -1, 0), Material.EMERALD_BLOCK);
         var vault = settings.mutator().vaults();
         if (vault != null) {

@@ -3,6 +3,17 @@ game:
   killed: "<gray><killer> hat <victim> ausgeschaltet.</gray> <red><bold>FINALER KILL!"
   eliminated: "<gray><victim> ist ausgeschieden.</gray>"
 bedwars:
+  eggwars:
+    title: "<light_purple><bold>EGG WARS"
+    started: "<light_purple><bold>OPAL ROOST</bold></light_purple> <gray>Beschütze dein Ei. Zerschlage gegnerische Eier, um weitere Respawns zu verhindern. Verbessere Generatoren per Rechtsklick mit Diamanten."
+    broken: "<red><bold>EI ZERBROCHEN</bold></red> <white><player></white> <gray>hat das Ei von </gray><team> <gray>zerstört."
+    lost-title: "<red><bold>EI ZERBROCHEN"
+    destroyed: "<red>Alle verbliebenen Dracheneier sind zerbrochen."
+    hit: "<light_purple>Die Schale bekommt Risse. Verbleibende Treffer: <white><remaining></white>."
+    price: "<gray>Rechtsklick zum Verbessern · <aqua><price> Diamanten"
+    terminal: "<light_purple>Automatische Schmiede</light_purple><newline><gray>Rechtsklick zum Installieren · <aqua><price> Diamanten"
+    auto-forge: "<aqua>Automatische Schmiede"
+    generator: "<aqua>Generatorverbesserung"
   title: "<gold><bold>BED WARS"
   waiting: "<gray>Warten auf Spieler. <mutator>"
   countdown: "<gold>Beginnend bei <seconds>s"
@@ -29,6 +40,7 @@ bedwars:
   event:
     limit: "<gray>Spiel endet"
     dragons: "<light_purple>Plötzlicher Tod"
+    eggs: "<light_purple>Eier zerbrechen"
     beds: "<red>Zerstörung von Betten"
     diamond: "<aqua>Diamond Upgrade"
     emerald: "<green>Emerald Upgrade"
@@ -58,6 +70,7 @@ bedwars:
     gray: "<gray>Grau"
   mutator:
     none: "<gray>Klassische Regeln"
+    eggwars: "<light_purple>Opal Roost"
     wind-rush: "<aqua>Windrausch"
     mace-mayhem: "<red>Mace Mayhem"
     vault-raid: "<gold>Vault Raid"

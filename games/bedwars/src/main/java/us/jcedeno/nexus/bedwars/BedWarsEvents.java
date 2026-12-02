@@ -191,7 +191,8 @@ final class BedWarsEvents implements Listener {
         var target = match.bed(block);
         if (target != null && target.hasBed()) {
             event.setCancelled(true);
-            if (!target.contains(player)) match.breakBed(player, target, block.getLocation().add(0.5, 0.5, 0.5));
+            if (!match.settings.mode().eggWars() && !target.contains(player))
+                match.breakObjective(player, target, block.getLocation().add(0.5, 0.5, 0.5));
         } else if (!match.arena.placed(block)) event.setCancelled(true);
     }
 
@@ -310,8 +311,24 @@ final class BedWarsEvents implements Listener {
             event.setCancelled(true);
             return;
         }
-        if (!event.getAction().isRightClick()) return;
         var block = event.getClickedBlock();
+        if (block != null && match.settings.mode().eggWars()) {
+            var target = match.bed(block);
+            if (target != null && target.hasBed()) {
+                // Vanilla dragon eggs teleport on interaction, even before normal mining completes.
+                event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+                if (event.getAction() == org.bukkit.event.block.Action.LEFT_CLICK_BLOCK
+                    && event.getHand() == org.bukkit.inventory.EquipmentSlot.HAND)
+                    match.hitEgg(player, target, block.getLocation());
+                if (!event.getAction().isRightClick()) return;
+            }
+            if (event.getAction().isRightClick() && match.supplies.station(block)) {
+                event.setCancelled(true);
+                if (event.getHand() == org.bukkit.inventory.EquipmentSlot.HAND) match.supplies.upgrade(player, block);
+                return;
+            }
+        }
+        if (!event.getAction().isRightClick()) return;
         if (block != null && match.bed(block) != null && match.bed(block).hasBed()) {
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
         }

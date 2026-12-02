@@ -9,6 +9,11 @@ bedwars:
     solo: 2
     doubles: 4
     fours: 8
+  eggwars:
+    hits: 3
+    hit-cooldown-ticks: 10
+    public-prices: [2, 4]
+    auto-forge-diamonds: 3
   arena:
     height: 80
     build-above-floor: 24
@@ -60,6 +65,7 @@ bedwars:
   mutator-epoch: '2026-11-30'
   rotation: [wind-rush, mace-mayhem, vault-raid, crafter-forge]
   mutators:
+    eggwars: {shop-group: wind-rush, craft-seconds: 10, material: IRON_INGOT, ingredient-count: 4, result: END_STONE_BRICKS, fall-multiplier: 0.5}
     wind-rush: {fall-multiplier: 0.4}
     mace-mayhem: {shop-unlock-seconds: 1320}
     vault-raid:

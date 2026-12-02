@@ -3,6 +3,17 @@ game:
   killed: "<gray><killer> eliminó a <victim>.</gray> <red><bold>¡BAJA FINAL!"
   eliminated: "<gray><victim> ha quedado fuera.</gray>"
 bedwars:
+  eggwars:
+    title: "<light_purple><bold>EGG WARS"
+    started: "<light_purple><bold>OPAL ROOST</bold></light_purple> <gray>Protege tu huevo. Golpea los huevos enemigos para impedir que reaparezcan. Mejora los generadores con un clic derecho y diamantes."
+    broken: "<red><bold>HUEVO ROTO</bold></red> <team><gray> perdió su huevo a manos de </gray><white><player></white>."
+    lost-title: "<red><bold>HUEVO ROTO"
+    destroyed: "<red>Se han roto todos los huevos de dragón que quedaban."
+    hit: "<light_purple>La cáscara se agrieta. Golpes restantes: <white><remaining></white>."
+    price: "<gray>Clic derecho para mejorar · <aqua><price> diamantes"
+    terminal: "<light_purple>Forja automática</light_purple><newline><gray>Clic derecho para instalar · <aqua><price> diamantes"
+    auto-forge: "<aqua>Forja automática"
+    generator: "<aqua>Mejora del generador"
   title: "<gold><bold>BED WARS"
   waiting: "<gray>Esperando jugadores. <mutator>"
   countdown: "<gold>Empezando en <seconds>s"
@@ -29,6 +40,7 @@ bedwars:
   event:
     limit: "<gray>El juego termina"
     dragons: "<light_purple>Muerte repentina"
+    eggs: "<light_purple>Rotura de huevos"
     beds: "<red>Destrucción de camas"
     diamond: "<aqua>Mejora del diamante"
     emerald: "<green>Mejora de la esmeralda"
@@ -58,6 +70,7 @@ bedwars:
     gray: "<gray>gris"
   mutator:
     none: "<gray>Reglas clásicas"
+    eggwars: "<light_purple>Opal Roost"
     wind-rush: "<aqua>Wind Rush"
     mace-mayhem: "<red>Mace Mayhem"
     vault-raid: "<gold>Vault Raid"

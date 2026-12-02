@@ -16,6 +16,16 @@ final class BedWarsTeam {
 
     BedWarsTeam(ArenaPlan.Base base, Team roster) { this.base = base; this.roster = roster; }
 
+    private int hits;
+    private long nextHit;
+
+    /** Returns remaining hits, or -1 when this egg cannot take damage. */
+    int hit(BedWarsSettings.EggRules rules, long tick) {
+        if (!bed || tick < nextHit) return -1;
+        nextHit = tick + rules.cooldownTicks();
+        return rules.hits() - ++hits;
+    }
+
     boolean hasBed() { return bed; }
     boolean removeBed() {
         if (!bed) return false;

@@ -41,7 +41,7 @@ final class ShopCatalog {
             return mutator.isBlank() || (matches(active) && elapsed >= active.shopUnlock());
         }
 
-        boolean matches(BedWarsSettings.Mutator active) { return mutator.isBlank() || mutator.equals(active.id()); }
+        boolean matches(BedWarsSettings.Mutator active) { return mutator.isBlank() || mutator.equals(active.shopGroup()); }
 
         Material material(ArenaPlan.Colour colour) {
             return switch (kind) {
@@ -68,7 +68,7 @@ final class ShopCatalog {
 
     record UpgradeOffer(Material icon, List<Integer> solo, List<Integer> other) {
         int price(BedWarsSettings.Mode mode, int tier) {
-            var prices = mode == BedWarsSettings.Mode.SOLO ? solo : other;
+            var prices = mode.size == 1 ? solo : other;
             return tier < prices.size() ? prices.get(tier) : 0;
         }
     }

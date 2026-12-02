@@ -85,7 +85,7 @@ final class BedWarsMatch {
         supplies = new BedWarsSupplies(plugin, this);
         utility = new BedWarsUtility(this);
         session.teams().friendlyFire(false);
-        api.status().metadata("map", "Atoll");
+        api.status().metadata("map", settings.mode().eggWars() ? "Opal Roost" : "Atoll");
         api.status().metadata("mutator", settings.mutator().id());
     }
 
@@ -199,7 +199,7 @@ final class BedWarsMatch {
             active.add(team);
             arena.bed(team.base, true);
             beds.put(team.base.bed(), team);
-            beds.put(team.base.bed().shift(team.base.inward(), 1), team);
+            if (!settings.mode().eggWars()) beds.put(team.base.bed().shift(team.base.inward(), 1), team);
             team.roster.members().forEach(id -> {
                 assignments.put(id, team);
                 colours.put(id, team.base.colour());
@@ -217,7 +217,7 @@ final class BedWarsMatch {
             player.clearTitle();
             joined(player, true);
         }
-        broadcast("started");
+        broadcast(settings.mode().eggWars() ? "eggwars.started" : "started");
     }
 
     private void spawnShop(BedWarsTeam team, boolean upgrades) {
@@ -270,7 +270,7 @@ final class BedWarsMatch {
     }
 
     void joined(Player player, boolean starting) {
-        api.sidebars().show(player, viewer -> text(viewer, "title"), this::sidebar, 20);
+        api.sidebars().show(player, viewer -> text(viewer, settings.mode().eggWars() ? "eggwars.title" : "title"), this::sidebar, 20);
         var team = team(player);
         var member = session.participant(player.getUniqueId()).orElse(null);
         if (playing() && team != null && member != null && member.state() == State.ALIVE) {
@@ -380,17 +380,32 @@ final class BedWarsMatch {
 
     BedWarsTeam bed(Block block) { return beds.get(BedWarsArena.point(block)); }
 
-    void breakBed(Player actor, BedWarsTeam team, Location where) {
+    void hitEgg(Player actor, BedWarsTeam team, Location where) {
+        if (team.contains(actor)) return;
+        int remaining = team.hit(settings.eggs(), time());
+        if (remaining == 0) breakObjective(actor, team, where);
+        else if (remaining > 0) tell(actor, "eggwars.hit", number("remaining", remaining));
+    }
+
+    void breakObjective(Player actor, BedWarsTeam team, Location where) {
         if (!team.removeBed()) return;
         arena.bed(team.base, false);
-        team.roster.members().forEach(id -> session.stat(id, "beds_lost", 1));
-        session.stat(actor.getUniqueId(), "beds_broken", 1);
-        api.cosmetics().objective(actor, where, "bed");
-        broadcast("bed-broken", unparsed("player", actor.getName()), component("team", colour(null, team.base.colour())));
+        recordObjectiveLoss(team);
+        boolean egg = settings.mode().eggWars();
+        session.stat(actor.getUniqueId(), egg ? "eggs_broken" : "beds_broken", 1);
+        api.cosmetics().objective(actor, where, egg ? "egg" : "bed");
+        broadcast(egg ? "eggwars.broken" : "bed-broken", unparsed("player", actor.getName()),
+            component("team", colour(null, team.base.colour())));
         for (Player player : Bukkit.getOnlinePlayers()) {
             player.playSound(player, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.65f, 1.25f);
-            if (team.contains(player)) player.showTitle(Title.title(text(player, "bed-lost-title"), text(player, "bed-lost-subtitle")));
+            if (team.contains(player)) player.showTitle(Title.title(
+                text(player, egg ? "eggwars.lost-title" : "bed-lost-title"), text(player, "bed-lost-subtitle")));
         }
+    }
+
+    private void recordObjectiveLoss(BedWarsTeam team) {
+        String stat = settings.mode().eggWars() ? "eggs_lost" : "beds_lost";
+        team.roster.members().forEach(id -> session.stat(id, stat, 1));
     }
 
     private void play(long ticks) {
@@ -480,10 +495,10 @@ final class BedWarsMatch {
         for (var team : teams) {
             if (team.removeBed()) {
                 arena.bed(team.base, false);
-                team.roster.members().forEach(id -> session.stat(id, "beds_lost", 1));
+                recordObjectiveLoss(team);
             }
         }
-        broadcast("beds-destroyed");
+        broadcast(settings.mode().eggWars() ? "eggwars.destroyed" : "beds-destroyed");
     }
 
     private void releaseDragons() {
@@ -575,7 +590,7 @@ final class BedWarsMatch {
     private NextEvent nextEvent(long now) {
         var next = new NextEvent("limit", settings.limit() - now);
         next = earlier(next, "dragons", settings.dragonsAt(), now);
-        next = earlier(next, "beds", settings.bedsAt(), now);
+        next = earlier(next, settings.mode().eggWars() ? "eggs" : "beds", settings.bedsAt(), now);
         for (int time : settings.diamond().tierAt()) next = earlier(next, "diamond", time, now);
         for (int time : settings.emerald().tierAt()) next = earlier(next, "emerald", time, now);
         return next;

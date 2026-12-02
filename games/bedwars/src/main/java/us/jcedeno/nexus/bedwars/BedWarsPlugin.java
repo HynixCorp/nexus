@@ -40,7 +40,7 @@ public final class BedWarsPlugin extends JavaPlugin {
         var catalog = new ShopCatalog(shopConfig());
         api.messages().registerBundle(this);
         var definition = new GameDefinition("bedwars", "Bed Wars", settings.minimum(), settings.capacity(),
-            List.of("solo", "doubles", "fours"));
+            java.util.Arrays.stream(BedWarsSettings.Mode.values()).map(mode -> mode.id).toList());
         var configuredMode = source.overrides().getOrDefault("game.mode", settings.mode().id);
         GameBootstrap.start(this, definition, Map.of(configuredMode, "teams-" + settings.mode().size), session -> {
             match = new BedWarsMatch(this, api, session, settings, catalog);

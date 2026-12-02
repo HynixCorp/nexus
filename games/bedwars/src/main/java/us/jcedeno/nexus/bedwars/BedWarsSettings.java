@@ -14,10 +14,13 @@ import us.jcedeno.nexus.game.GameSettings;
 record BedWarsSettings(
     Mode mode, int minimum, int capacity, int countdown, Layout layout, int respawn, int protection,
     int bedsAt, int dragonsAt, int dragonAttack, int limit, int shoutCooldown, int trapQueue, int trapRadius,
-    Supply iron, Supply gold, Supply forgeEmerald, Supply diamond, Supply emerald, Utility utility, Mutator mutator
+    Supply iron, Supply gold, Supply forgeEmerald, Supply diamond, Supply emerald, Utility utility, Mutator mutator, EggRules eggs
 ) {
     enum Mode {
-        SOLO("solo", 8, 1), DOUBLES("doubles", 8, 2), FOURS("fours", 4, 4);
+        SOLO("solo", 8, 1), DOUBLES("doubles", 8, 2), FOURS("fours", 4, 4),
+        EGG_SOLO("eggwars-solo", 8, 1), EGG_DOUBLES("eggwars-doubles", 8, 2), EGG_FOURS("eggwars-fours", 4, 4);
+
+        boolean eggWars() { return this == EGG_SOLO || this == EGG_DOUBLES || this == EGG_FOURS; }
 
         final String id;
         final int teams;
@@ -34,6 +37,9 @@ record BedWarsSettings(
                 case "doubles", "duos", "teams-2" -> DOUBLES;
                 case "fours", "squads", "teams-4" -> FOURS;
                 case "solo" -> SOLO;
+                case "eggwars-solo" -> EGG_SOLO;
+                case "eggwars-doubles" -> EGG_DOUBLES;
+                case "eggwars-fours" -> EGG_FOURS;
                 case "" -> null;
                 default -> throw new IllegalArgumentException("Invalid Bed Wars game.mode: " + mode);
             };
@@ -44,7 +50,7 @@ record BedWarsSettings(
                 case "" -> null;
                 default -> throw new IllegalArgumentException("Bed Wars teams.size must be 1, 2, or 4");
             };
-            if (configured != null && sized != null && configured != sized)
+            if (configured != null && sized != null && configured.size != sized.size)
                 throw new IllegalArgumentException("Bed Wars game.mode and teams.size disagree");
             return configured != null ? configured : sized == null ? SOLO : sized;
         }
@@ -79,12 +85,23 @@ record BedWarsSettings(
     record Utility(double fireballSpeed, float fireballYield, int tntFuse, float tntYield, int milk,
                    int eggTicks, int towerHeight, int towerRadius) {}
 
+    record EggRules(int hits, int cooldownTicks, int autoForgePrice, List<Integer> publicPrices) {
+        static EggRules load(GameSettings source) {
+            var prices = source.defaults().getIntegerList("bedwars.eggwars.public-prices");
+            if (prices.isEmpty() || prices.stream().anyMatch(price -> price <= 0))
+                throw new IllegalArgumentException("Egg Wars public generator prices must be positive");
+            return new EggRules(integer(source, "eggwars.hits", 3, 2, 32),
+                integer(source, "eggwars.hit-cooldown-ticks", 10, 1, 200),
+                integer(source, "eggwars.auto-forge-diamonds", 3, 1, 64), List.copyOf(prices));
+        }
+    }
+
     record Vaults(int distance, int count, NamespacedKey loot, List<Reward> rewards) {}
     record Reward(Material material, int amount) {
         ItemStack stack() { return ItemStack.of(material, amount); }
     }
     record Forge(int seconds, Material material, int ingredients, Material result) {}
-    record Mutator(String id, double fallMultiplier, int shopUnlock, Vaults vaults, Forge forge) {}
+    record Mutator(String id, String shopGroup, double fallMultiplier, int shopUnlock, Vaults vaults, Forge forge) {}
 
     static BedWarsSettings load(GameSettings source, int limit, LocalDate today) {
         Mode mode = Mode.read(source.string("game.mode", ""), source.string("teams.size", ""));
@@ -116,6 +133,16 @@ record BedWarsSettings(
             integer(source, "utility.bridge-egg-ticks", 24, 1, 60), integer(source, "utility.tower-height", 5, 2, 8),
             integer(source, "utility.tower-radius", 1, 1, 2)
         );
+        var eggs = mode.eggWars() ? EggRules.load(source) : null;
+        var diamond = supply(source, "diamond", false);
+        var emerald = supply(source, "emerald", false);
+        if (eggs != null) {
+            if (eggs.publicPrices().size() + 1 != diamond.intervals().size()
+                || eggs.publicPrices().size() + 1 != emerald.intervals().size())
+                throw new IllegalArgumentException("Egg Wars needs a price for each public generator upgrade");
+            diamond = new Supply(diamond.intervals(), List.of(), diamond.cap());
+            emerald = new Supply(emerald.intervals(), List.of(), emerald.cap());
+        }
         return new BedWarsSettings(mode, minimum, capacity, countdown, layout,
             integer(source, "respawn-seconds", 5, 1, 60), integer(source, "respawn-protection-seconds", 3, 0, 15),
             bedsAt, dragonsAt, integer(source, "dragon-attack-seconds", 8, 2, 60),
@@ -123,7 +150,7 @@ record BedWarsSettings(
             integer(source, "shout-cooldown-seconds", 15, 0, 60), integer(source, "trap-queue-size", 3, 1, 9),
             integer(source, "trap-trigger-radius", 9, 1, 32), supply(source, "iron", true),
             supply(source, "gold", true), supply(source, "forge-emerald", true),
-            supply(source, "diamond", false), supply(source, "emerald", false), utility, select(source, today));
+            diamond, emerald, utility, eggs == null ? select(source, today) : mutator(source, "eggwars"), eggs);
     }
 
     private static Supply supply(GameSettings source, String id, boolean forge) {
@@ -141,12 +168,16 @@ record BedWarsSettings(
         String choice = source.string("bedwars.mutator", "weekly");
         if (choice.equals("weekly")) {
             var rotation = source.defaults().getStringList("bedwars.rotation");
-            if (rotation.isEmpty()) return new Mutator("none", 1, 0, null, null);
+            if (rotation.isEmpty()) return new Mutator("none", "none", 1, 0, null, null);
             var epoch = LocalDate.parse(source.string("bedwars.mutator-epoch", "2026-11-30"));
             long week = Math.floorDiv(ChronoUnit.DAYS.between(epoch, today), 7);
             choice = rotation.get(Math.floorMod(week, rotation.size()));
         }
-        if (choice.equals("none")) return new Mutator(choice, 1, 0, null, null);
+        return mutator(source, choice);
+    }
+
+    private static Mutator mutator(GameSettings source, String choice) {
+        if (choice.equals("none")) return new Mutator(choice, choice, 1, 0, null, null);
         var config = source.defaults().getConfigurationSection("bedwars.mutators." + choice);
         if (config == null) throw new IllegalArgumentException("Unknown Bed Wars mutator " + choice);
         var vaults = config.isSet("vault-distance") ? vaults(config) : null;
@@ -154,7 +185,7 @@ record BedWarsSettings(
             Math.clamp(config.getInt("craft-seconds"), 1, 60), material(config, "material"),
             Math.clamp(config.getInt("ingredient-count"), 1, 64), material(config, "result")
         ) : null;
-        return new Mutator(choice, Math.clamp(config.getDouble("fall-multiplier", 1), 0, 1),
+        return new Mutator(choice, config.getString("shop-group", choice), Math.clamp(config.getDouble("fall-multiplier", 1), 0, 1),
             Math.max(0, config.getInt("shop-unlock-seconds")), vaults, forge);
     }
 

@@ -113,6 +113,21 @@ class BedWarsRulesTest {
         assertThat(BedWarsSettings.select(source, epoch.plusDays(21)).forge()).isNotNull();
     }
 
+    @Test void eggModesKeepTheirQueueNamesAndUseTheCorrespondingTeamLayouts() {
+        for (var layout : java.util.List.of(BedWarsSettings.Mode.SOLO, BedWarsSettings.Mode.DOUBLES, BedWarsSettings.Mode.FOURS)) {
+            String mode = "eggwars-" + layout.id;
+            var rules = settings(Map.of("game.mode", mode, "teams.size", Integer.toString(layout.size)));
+            assertThat(rules.mode().id).isEqualTo(mode);
+            assertThat(rules.mode().teams).isEqualTo(layout.teams);
+            assertThat(rules.mode().size).isEqualTo(layout.size);
+            assertThat(rules.capacity()).isEqualTo(layout.teams * layout.size);
+            assertThat(rules.diamond().tierAt()).isEmpty();
+            assertThat(rules.emerald().tierAt()).isEmpty();
+        }
+        org.assertj.core.api.Assertions.assertThatIllegalArgumentException().isThrownBy(() ->
+            settings(Map.of("game.mode", "eggwars-fours", "teams.size", "2")));
+    }
+
     @Test void earnedRespawnSurvivesBedDestructionAndToolsDowngradeOneTier() {
         var life = new BedWarsLife();
         life.loadout.pickaxe = 3;

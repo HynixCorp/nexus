@@ -3,6 +3,17 @@ game:
   killed: '<gray><killer> eliminated <victim>.</gray> <red><bold>FINAL KILL!'
   eliminated: '<gray><victim> was eliminated.</gray>'
 bedwars:
+  eggwars:
+    title: '<light_purple><bold>EGG WARS'
+    started: '<light_purple><bold>OPAL ROOST</bold></light_purple> <gray>Protect your egg. Strike enemy eggs to cut off respawns. Right-click generator pads with diamonds to upgrade.'
+    broken: '<red><bold>EGG SHATTERED</bold></red> <team><gray> lost its egg to </gray><white><player></white><gray>.'
+    lost-title: '<red><bold>EGG SHATTERED'
+    destroyed: '<red>All remaining dragon eggs have shattered.'
+    hit: '<light_purple>The shell cracks. Hits remaining: <white><remaining></white>.'
+    price: '<gray>Right-click to upgrade · <aqua><price> diamonds'
+    terminal: '<light_purple>Auto Forge</light_purple><newline><gray>Right-click to install · <aqua><price> diamonds'
+    auto-forge: '<aqua>Auto Forge'
+    generator: '<aqua>Generator upgrade'
   title: '<gold><bold>BED WARS'
   waiting: '<gray>Waiting for players. <mutator>'
   countdown: '<gold>Starting in <seconds>s'
@@ -29,6 +40,7 @@ bedwars:
   event:
     limit: '<gray>Game ends'
     dragons: '<light_purple>Sudden death'
+    eggs: '<light_purple>Egg shatter'
     beds: '<red>Bed destruction'
     diamond: '<aqua>Diamond upgrade'
     emerald: '<green>Emerald upgrade'
@@ -58,6 +70,7 @@ bedwars:
     gray: '<gray>Gray'
   mutator:
     none: '<gray>Classic rules'
+    eggwars: '<light_purple>Opal Roost'
     wind-rush: '<aqua>Wind Rush'
     mace-mayhem: '<red>Mace Mayhem'
     vault-raid: '<gold>Vault Raid'

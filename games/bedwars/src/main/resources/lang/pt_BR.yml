@@ -3,6 +3,17 @@ game:
   killed: "<gray><killer> eliminou <victim>.</gray> <red><bold>ABATE FINAL!"
   eliminated: "<gray><victim> está fora da partida.</gray>"
 bedwars:
+  eggwars:
+    title: "<light_purple><bold>EGG WARS"
+    started: "<light_purple><bold>OPAL ROOST</bold></light_purple> <gray>Proteja seu ovo. Ataque os ovos inimigos para impedir que os adversários renasçam. Melhore os geradores com diamantes e o botão direito."
+    broken: "<red><bold>OVO QUEBRADO</bold></red> <team><gray> perdeu o ovo para </gray><white><player></white>."
+    lost-title: "<red><bold>OVO QUEBRADO"
+    destroyed: "<red>Todos os ovos de dragão restantes se quebraram."
+    hit: "<light_purple>A casca rachou. Golpes restantes: <white><remaining></white>."
+    price: "<gray>Clique com o botão direito para melhorar · <aqua><price> diamantes"
+    terminal: "<light_purple>Forja automática</light_purple><newline><gray>Clique com o botão direito para instalar · <aqua><price> diamantes"
+    auto-forge: "<aqua>Forja automática"
+    generator: "<aqua>Melhoria do gerador"
   title: "<gold><bold>BED WARS"
   waiting: "<gray> Esperando por jogadores. <mutator>"
   countdown: "<gold> Começando em <seconds>s."
@@ -29,6 +40,7 @@ bedwars:
   event:
     limit: "<gray> Fim do jogo."
     dragons: "<light_purple> Morte súbita"
+    eggs: "<light_purple>Quebra dos ovos"
     beds: "<red>Destruição da cama."
     diamond: "<aqua>Atualização de diamantes."
     emerald: "<green> Atualização da Esmeralda."
@@ -58,6 +70,7 @@ bedwars:
     gray: "<gray>cinza"
   mutator:
     none: "<gray> Regras clássicas."
+    eggwars: "<light_purple>Opal Roost"
     wind-rush: "<aqua> Vento Rush."
     mace-mayhem: "<red>Mace Mayhem"
     vault-raid: "<gold>Raid Vault"
