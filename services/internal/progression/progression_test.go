@@ -88,9 +88,10 @@ func eachStore(t *testing.T, run func(*testing.T, Store)) {
 		isolated, err := pgxpool.NewWithConfig(t.Context(), config)
 		require.NoError(t, err)
 		t.Cleanup(isolated.Close)
-		store, err := NewPostgresStore(t.Context(), isolated)
+		// Opening the store twice proves its migrations are idempotent.
+		_, err = NewPostgresStore(t.Context(), isolated)
 		require.NoError(t, err)
-		store, err = NewPostgresStore(t.Context(), isolated)
+		store, err := NewPostgresStore(t.Context(), isolated)
 		require.NoError(t, err)
 		run(t, store)
 	})

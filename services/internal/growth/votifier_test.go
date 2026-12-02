@@ -55,7 +55,7 @@ func TestVotifierV1RSAAndSender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ciphertext, err := rsa.EncryptPKCS1v15(rand.Reader, &key.PublicKey, []byte("VOTE\nExample\nNotch\n192.0.2.17\n1796198400\n"))
+	ciphertext, err := rsa.EncryptPKCS1v15(rand.Reader, &key.PublicKey, []byte("VOTE\nExample\nNotch\n192.0.2.17\n1796198400\n")) //nolint:staticcheck // Encodes a Votifier v1 vote.
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -91,7 +91,9 @@ func readV1(reader io.Reader, key *rsa.PrivateKey, peer netip.Addr, sites map[st
 	if _, err := io.ReadFull(reader, ciphertext); err != nil {
 		return receivedVote{}, errInvalid
 	}
-	plain, err := rsa.DecryptPKCS1v15(nil, key, ciphertext)
+	// Votifier v1 mandates PKCS #1 v1.5. Only allowlisted server-list senders reach this point,
+	// v1 is opt-in, and every failure returns the same errInvalid, which limits padding-oracle use.
+	plain, err := rsa.DecryptPKCS1v15(nil, key, ciphertext) //nolint:staticcheck // Votifier v1 protocol requirement.
 	if err != nil {
 		return receivedVote{}, errInvalid
 	}
