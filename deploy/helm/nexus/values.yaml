@@ -637,6 +637,11 @@ serverTemplates:
       plugins: [nexus-core.jar, nexus-lifesteal.jar, nexus-cosmetics.jar]
       memoryMB: 3072
       maxPlayers: 80
+      options:
+        - {key: lifesteal.season.id, displayName: Season ID, type: string, defaultValue: frontier}
+        - {key: lifesteal.season.starts, displayName: Season start (UTC), type: string}
+        - {key: lifesteal.season.ends, displayName: Season end (UTC), type: string}
+        - {key: lifesteal.hearts.elimination, displayName: Elimination, type: enum, defaultValue: spectator, choices: [spectator, exile]}
       persistence: {mode: Snapshot, retainSnapshots: 10}
       placement: {priorityClassName: nexus-minigame}
   kitpvp:
