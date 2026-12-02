@@ -28,7 +28,7 @@ func TestGameReportingCredentialMount(t *testing.T) {
 			if (file == workload.TokenMountPath+"/"+workload.TokenKey) != tc.mount {
 				t.Fatalf("unexpected credential file %q", file)
 			}
-			if enabled := envValue(pod, "NEXUS_MODERATION_ENABLED"); enabled != "" {
+			if enabled := envValue(pod, "NEXUS_MODERATION_ENABLED"); enabled != "false" {
 				t.Fatalf("match reporting unexpectedly activated moderation %q", enabled)
 			}
 		})
