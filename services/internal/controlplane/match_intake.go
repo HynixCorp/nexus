@@ -63,7 +63,8 @@ func (s *Service) admitMatch(ctx context.Context, claims platform.Claims, event 
 	}
 	// A successful empty response acknowledges an ineligible match and lets
 	// Paper release its outbox for short rounds and unrated workloads.
-	if result.DurationSeconds < int64(matchresult.MinDuration/time.Second) || len(result.Participants) < matchresult.MinParticipants {
+	tournament := cr.Spec.Settings[tournamentArenaSetting] == cr.Name && strings.HasPrefix(cr.Name, "cup-") && cr.Spec.Kind == api.KindMinigame
+	if !tournament && result.DurationSeconds < int64(matchresult.MinDuration/time.Second) || len(result.Participants) < matchresult.MinParticipants {
 		return nil
 	}
 	var template api.ServerTemplate
@@ -83,6 +84,9 @@ func (s *Service) admitMatch(ctx context.Context, claims platform.Claims, event 
 	}
 	if len(roster) < matchresult.MinParticipants {
 		return nil
+	}
+	if tournament && !matchesTournamentRoster(cr.Spec.Settings, roster) {
+		return rpcError(connect.CodeFailedPrecondition, "match participants differ from the tournament roster")
 	}
 	bus, ok := s.bus.(matchIntakeBus)
 	if !ok || s.credentials == nil || len(s.credentials.key) != ed25519.PrivateKeySize {

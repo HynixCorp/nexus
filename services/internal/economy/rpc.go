@@ -245,7 +245,7 @@ func (s *rpc) ListCatalog(ctx context.Context, req *connect.Request[v1.ListCatal
 	}
 	out := &v1.ListCatalogResponse{CheckoutEnabled: s.checkout != nil && len(s.config.StripePrices) > 0}
 	for _, p := range s.config.products {
-		if req.Msg.IncludeUnavailable || available(p, now) && seasonallyOpen(windows, p.Id) {
+		if req.Msg.IncludeUnavailable || available(p, now) && seasonallyOpen(windows, p) {
 			out.Products = append(out.Products, proto.CloneOf(p))
 		}
 	}

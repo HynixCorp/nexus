@@ -12,6 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -34,7 +35,7 @@ func (s *Service) validEvent(r *v1.SeasonalEventRules) bool {
 		r.EndsAt.AsTime().Sub(r.StartsAt.AsTime()) > 365*24*time.Hour ||
 		r.XpMultiplier < 0 || r.XpMultiplier > 4 || r.CommunityGoal < 0 || r.CommunityGoal > 10000 ||
 		(r.LobbyTheme != "" && !validID(r.LobbyTheme)) ||
-		(r.FeaturedGame == "") != (r.FeaturedMode == "") ||
+		(r.FeaturedGame == "") != (r.FeaturedMode == "") || r.LimitedMode && r.FeaturedGame == "" ||
 		(r.FeaturedGame != "" && (!validID(r.FeaturedGame) || !validID(r.FeaturedMode))) ||
 		len(r.CatalogProductIds) > 24 {
 		return false
@@ -52,6 +53,11 @@ func (s *Service) LoadSchedule(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
+	return s.LoadScheduleJSON(ctx, data)
+}
+
+// LoadScheduleJSON inserts configured event rules encoded as a JSON array.
+func (s *Service) LoadScheduleJSON(ctx context.Context, data []byte) error {
 	var entries []json.RawMessage
 	if err := json.Unmarshal(data, &entries); err != nil {
 		return err
@@ -151,6 +157,20 @@ func (s *Service) CatalogAvailability(ctx context.Context, at time.Time) (map[st
 	return windows, err
 }
 
+// ModeAvailability returns availability of explicitly limited matchmaking modes.
+func (s *Service) ModeAvailability(ctx context.Context, at time.Time) (map[string]bool, error) {
+	windows := make(map[string]bool)
+	err := s.walk(ctx, eventPrefix, func(key string) error {
+		current, err := read[season](ctx, s.db, key)
+		if err == nil && current.Event.Rules.LimitedMode {
+			id := current.Event.Rules.FeaturedGame + "/" + current.Event.Rules.FeaturedMode
+			windows[id] = windows[id] || current.active(at)
+		}
+		return err
+	}, nil)
+	return windows, err
+}
+
 func (s season) applies(game, mode string, at time.Time) bool {
 	r := s.Event.Rules
 	return s.active(at) && (r.FeaturedGame == "" || (r.FeaturedGame == game && r.FeaturedMode == mode))
@@ -158,7 +178,7 @@ func (s season) applies(game, mode string, at time.Time) bool {
 
 func (s *Service) progressGoals(ctx context.Context, event *v1.MatchResultEvent) error {
 	r := event.GetResult()
-	if r.GetResultId() == "" || !event.GetAt().IsValid() {
+	if r.GetResultId() == "" || !event.GetAt().IsValid() || r.DurationSeconds < int64(matchresult.MinDuration/time.Second) {
 		return nil
 	}
 	sum := sha256.Sum256([]byte(event.ServerId + "\x00" + r.ResultId))

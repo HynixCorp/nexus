@@ -499,6 +499,7 @@ type TournamentMatch struct {
 	Resolution    string                 `protobuf:"bytes,9,opt,name=resolution,proto3" json:"resolution,omitempty"`
 	Bracket       string                 `protobuf:"bytes,10,opt,name=bracket,proto3" json:"bracket,omitempty"`
 	JoinDeadline  *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=join_deadline,json=joinDeadline,proto3" json:"join_deadline,omitempty"`
+	ReviewUntil   *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=review_until,json=reviewUntil,proto3" json:"review_until,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -610,6 +611,13 @@ func (x *TournamentMatch) GetJoinDeadline() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *TournamentMatch) GetReviewUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReviewUntil
+	}
+	return nil
+}
+
 type Tournament struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -709,6 +717,8 @@ type SeasonalEventRules struct {
 	CatalogProductIds []string `protobuf:"bytes,10,rep,name=catalog_product_ids,json=catalogProductIds,proto3" json:"catalog_product_ids,omitempty"`
 	// Count verified games, optionally limited to featured_game/featured_mode.
 	CommunityGoal int64 `protobuf:"varint,11,opt,name=community_goal,json=communityGoal,proto3" json:"community_goal,omitempty"`
+	// When set, this configured fleet's public queue opens only during a matching event window.
+	LimitedMode   bool `protobuf:"varint,12,opt,name=limited_mode,json=limitedMode,proto3" json:"limited_mode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -818,6 +828,13 @@ func (x *SeasonalEventRules) GetCommunityGoal() int64 {
 		return x.CommunityGoal
 	}
 	return 0
+}
+
+func (x *SeasonalEventRules) GetLimitedMode() bool {
+	if x != nil {
+		return x.LimitedMode
+	}
+	return false
 }
 
 type SeasonalEvent struct {
@@ -1577,6 +1594,142 @@ func (*DisputeTournamentMatchResponse) Descriptor() ([]byte, []int) {
 	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{20}
 }
 
+type GetTournamentDisputeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlayerUuid    string                 `protobuf:"bytes,1,opt,name=player_uuid,json=playerUuid,proto3" json:"player_uuid,omitempty"`
+	TournamentId  string                 `protobuf:"bytes,2,opt,name=tournament_id,json=tournamentId,proto3" json:"tournament_id,omitempty"`
+	MatchId       string                 `protobuf:"bytes,3,opt,name=match_id,json=matchId,proto3" json:"match_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetTournamentDisputeRequest) Reset() {
+	*x = GetTournamentDisputeRequest{}
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetTournamentDisputeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetTournamentDisputeRequest) ProtoMessage() {}
+
+func (x *GetTournamentDisputeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetTournamentDisputeRequest.ProtoReflect.Descriptor instead.
+func (*GetTournamentDisputeRequest) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *GetTournamentDisputeRequest) GetPlayerUuid() string {
+	if x != nil {
+		return x.PlayerUuid
+	}
+	return ""
+}
+
+func (x *GetTournamentDisputeRequest) GetTournamentId() string {
+	if x != nil {
+		return x.TournamentId
+	}
+	return ""
+}
+
+func (x *GetTournamentDisputeRequest) GetMatchId() string {
+	if x != nil {
+		return x.MatchId
+	}
+	return ""
+}
+
+type GetTournamentDisputeResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Match            *TournamentMatch       `protobuf:"bytes,1,opt,name=match,proto3" json:"match,omitempty"`
+	ReportedBy       string                 `protobuf:"bytes,2,opt,name=reported_by,json=reportedBy,proto3" json:"reported_by,omitempty"`
+	Reason           string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	ResolvedBy       string                 `protobuf:"bytes,4,opt,name=resolved_by,json=resolvedBy,proto3" json:"resolved_by,omitempty"`
+	ResolutionReason string                 `protobuf:"bytes,5,opt,name=resolution_reason,json=resolutionReason,proto3" json:"resolution_reason,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *GetTournamentDisputeResponse) Reset() {
+	*x = GetTournamentDisputeResponse{}
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetTournamentDisputeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetTournamentDisputeResponse) ProtoMessage() {}
+
+func (x *GetTournamentDisputeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetTournamentDisputeResponse.ProtoReflect.Descriptor instead.
+func (*GetTournamentDisputeResponse) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *GetTournamentDisputeResponse) GetMatch() *TournamentMatch {
+	if x != nil {
+		return x.Match
+	}
+	return nil
+}
+
+func (x *GetTournamentDisputeResponse) GetReportedBy() string {
+	if x != nil {
+		return x.ReportedBy
+	}
+	return ""
+}
+
+func (x *GetTournamentDisputeResponse) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *GetTournamentDisputeResponse) GetResolvedBy() string {
+	if x != nil {
+		return x.ResolvedBy
+	}
+	return ""
+}
+
+func (x *GetTournamentDisputeResponse) GetResolutionReason() string {
+	if x != nil {
+		return x.ResolutionReason
+	}
+	return ""
+}
+
 type ResolveTournamentMatchRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PlayerUuid    string                 `protobuf:"bytes,1,opt,name=player_uuid,json=playerUuid,proto3" json:"player_uuid,omitempty"`
@@ -1590,7 +1743,7 @@ type ResolveTournamentMatchRequest struct {
 
 func (x *ResolveTournamentMatchRequest) Reset() {
 	*x = ResolveTournamentMatchRequest{}
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[21]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1602,7 +1755,7 @@ func (x *ResolveTournamentMatchRequest) String() string {
 func (*ResolveTournamentMatchRequest) ProtoMessage() {}
 
 func (x *ResolveTournamentMatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[21]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1615,7 +1768,7 @@ func (x *ResolveTournamentMatchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveTournamentMatchRequest.ProtoReflect.Descriptor instead.
 func (*ResolveTournamentMatchRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{21}
+	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ResolveTournamentMatchRequest) GetPlayerUuid() string {
@@ -1662,7 +1815,7 @@ type ResolveTournamentMatchResponse struct {
 
 func (x *ResolveTournamentMatchResponse) Reset() {
 	*x = ResolveTournamentMatchResponse{}
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[22]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1674,7 +1827,7 @@ func (x *ResolveTournamentMatchResponse) String() string {
 func (*ResolveTournamentMatchResponse) ProtoMessage() {}
 
 func (x *ResolveTournamentMatchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[22]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1687,7 +1840,7 @@ func (x *ResolveTournamentMatchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveTournamentMatchResponse.ProtoReflect.Descriptor instead.
 func (*ResolveTournamentMatchResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{22}
+	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ResolveTournamentMatchResponse) GetMatch() *TournamentMatch {
@@ -1705,7 +1858,7 @@ type ListSeasonalEventsRequest struct {
 
 func (x *ListSeasonalEventsRequest) Reset() {
 	*x = ListSeasonalEventsRequest{}
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[23]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1717,7 +1870,7 @@ func (x *ListSeasonalEventsRequest) String() string {
 func (*ListSeasonalEventsRequest) ProtoMessage() {}
 
 func (x *ListSeasonalEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[23]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1730,7 +1883,7 @@ func (x *ListSeasonalEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSeasonalEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListSeasonalEventsRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{23}
+	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{25}
 }
 
 type ListSeasonalEventsResponse struct {
@@ -1742,7 +1895,7 @@ type ListSeasonalEventsResponse struct {
 
 func (x *ListSeasonalEventsResponse) Reset() {
 	*x = ListSeasonalEventsResponse{}
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[24]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1754,7 +1907,7 @@ func (x *ListSeasonalEventsResponse) String() string {
 func (*ListSeasonalEventsResponse) ProtoMessage() {}
 
 func (x *ListSeasonalEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[24]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1767,7 +1920,7 @@ func (x *ListSeasonalEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSeasonalEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListSeasonalEventsResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{24}
+	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListSeasonalEventsResponse) GetEvents() []*SeasonalEvent {
@@ -1787,7 +1940,7 @@ type PutSeasonalEventRequest struct {
 
 func (x *PutSeasonalEventRequest) Reset() {
 	*x = PutSeasonalEventRequest{}
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[25]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1799,7 +1952,7 @@ func (x *PutSeasonalEventRequest) String() string {
 func (*PutSeasonalEventRequest) ProtoMessage() {}
 
 func (x *PutSeasonalEventRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[25]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1812,7 +1965,7 @@ func (x *PutSeasonalEventRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutSeasonalEventRequest.ProtoReflect.Descriptor instead.
 func (*PutSeasonalEventRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{25}
+	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *PutSeasonalEventRequest) GetPlayerUuid() string {
@@ -1838,7 +1991,7 @@ type PutSeasonalEventResponse struct {
 
 func (x *PutSeasonalEventResponse) Reset() {
 	*x = PutSeasonalEventResponse{}
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[26]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1850,7 +2003,7 @@ func (x *PutSeasonalEventResponse) String() string {
 func (*PutSeasonalEventResponse) ProtoMessage() {}
 
 func (x *PutSeasonalEventResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[26]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1863,7 +2016,7 @@ func (x *PutSeasonalEventResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutSeasonalEventResponse.ProtoReflect.Descriptor instead.
 func (*PutSeasonalEventResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{26}
+	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PutSeasonalEventResponse) GetEvent() *SeasonalEvent {
@@ -1885,7 +2038,7 @@ type TournamentRoundStartedEvent struct {
 
 func (x *TournamentRoundStartedEvent) Reset() {
 	*x = TournamentRoundStartedEvent{}
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[27]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1897,7 +2050,7 @@ func (x *TournamentRoundStartedEvent) String() string {
 func (*TournamentRoundStartedEvent) ProtoMessage() {}
 
 func (x *TournamentRoundStartedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[27]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1910,7 +2063,7 @@ func (x *TournamentRoundStartedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TournamentRoundStartedEvent.ProtoReflect.Descriptor instead.
 func (*TournamentRoundStartedEvent) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{27}
+	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *TournamentRoundStartedEvent) GetTournamentId() string {
@@ -1949,7 +2102,7 @@ type TournamentMatchReadyEvent struct {
 
 func (x *TournamentMatchReadyEvent) Reset() {
 	*x = TournamentMatchReadyEvent{}
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[28]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1961,7 +2114,7 @@ func (x *TournamentMatchReadyEvent) String() string {
 func (*TournamentMatchReadyEvent) ProtoMessage() {}
 
 func (x *TournamentMatchReadyEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[28]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1974,7 +2127,7 @@ func (x *TournamentMatchReadyEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TournamentMatchReadyEvent.ProtoReflect.Descriptor instead.
 func (*TournamentMatchReadyEvent) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{28}
+	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *TournamentMatchReadyEvent) GetTournamentId() string {
@@ -2028,7 +2181,7 @@ type SeasonalEventTransition struct {
 
 func (x *SeasonalEventTransition) Reset() {
 	*x = SeasonalEventTransition{}
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[29]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2040,7 +2193,7 @@ func (x *SeasonalEventTransition) String() string {
 func (*SeasonalEventTransition) ProtoMessage() {}
 
 func (x *SeasonalEventTransition) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_tournaments_proto_msgTypes[29]
+	mi := &file_nexus_v1_tournaments_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2053,7 +2206,7 @@ func (x *SeasonalEventTransition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SeasonalEventTransition.ProtoReflect.Descriptor instead.
 func (*SeasonalEventTransition) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{29}
+	return file_nexus_v1_tournaments_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *SeasonalEventTransition) GetEvent() *SeasonalEvent {
@@ -2096,7 +2249,7 @@ const file_nexus_v1_tournaments_proto_rawDesc = "" +
 	"\x04byes\x18\x06 \x01(\x05R\x04byes\x12\x1d\n" +
 	"\n" +
 	"checked_in\x18\a \x01(\bR\tcheckedIn\x12\x18\n" +
-	"\adropped\x18\b \x01(\bR\adropped\"\xa1\x03\n" +
+	"\adropped\x18\b \x01(\bR\adropped\"\xe0\x03\n" +
 	"\x0fTournamentMatch\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05round\x18\x02 \x01(\x05R\x05round\x12$\n" +
@@ -2113,7 +2266,8 @@ const file_nexus_v1_tournaments_proto_rawDesc = "" +
 	"resolution\x12\x18\n" +
 	"\abracket\x18\n" +
 	" \x01(\tR\abracket\x12?\n" +
-	"\rjoin_deadline\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\fjoinDeadline\"\x93\x02\n" +
+	"\rjoin_deadline\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\fjoinDeadline\x12=\n" +
+	"\freview_until\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\vreviewUntil\"\x93\x02\n" +
 	"\n" +
 	"Tournament\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12/\n" +
@@ -2121,7 +2275,7 @@ const file_nexus_v1_tournaments_proto_rawDesc = "" +
 	"\x06status\x18\x03 \x01(\x0e2\x1a.nexus.v1.TournamentStatusR\x06status\x123\n" +
 	"\aentries\x18\x04 \x03(\v2\x19.nexus.v1.TournamentEntryR\aentries\x123\n" +
 	"\amatches\x18\x05 \x03(\v2\x19.nexus.v1.TournamentMatchR\amatches\x12&\n" +
-	"\x0fwinner_entry_id\x18\x06 \x01(\tR\rwinnerEntryId\"\xaf\x03\n" +
+	"\x0fwinner_entry_id\x18\x06 \x01(\tR\rwinnerEntryId\"\xd2\x03\n" +
 	"\x12SeasonalEventRules\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -2135,7 +2289,8 @@ const file_nexus_v1_tournaments_proto_rawDesc = "" +
 	"lobbyTheme\x12.\n" +
 	"\x13catalog_product_ids\x18\n" +
 	" \x03(\tR\x11catalogProductIds\x12%\n" +
-	"\x0ecommunity_goal\x18\v \x01(\x03R\rcommunityGoal\"w\n" +
+	"\x0ecommunity_goal\x18\v \x01(\x03R\rcommunityGoal\x12!\n" +
+	"\flimited_mode\x18\f \x01(\bR\vlimitedMode\"w\n" +
 	"\rSeasonalEvent\x122\n" +
 	"\x05rules\x18\x01 \x01(\v2\x1c.nexus.v1.SeasonalEventRulesR\x05rules\x12\x1a\n" +
 	"\bprogress\x18\x02 \x01(\x03R\bprogress\x12\x16\n" +
@@ -2187,7 +2342,20 @@ const file_nexus_v1_tournaments_proto_rawDesc = "" +
 	"\rtournament_id\x18\x02 \x01(\tR\ftournamentId\x12\x19\n" +
 	"\bmatch_id\x18\x03 \x01(\tR\amatchId\x12\x16\n" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\" \n" +
-	"\x1eDisputeTournamentMatchResponse\"\xc0\x01\n" +
+	"\x1eDisputeTournamentMatchResponse\"~\n" +
+	"\x1bGetTournamentDisputeRequest\x12\x1f\n" +
+	"\vplayer_uuid\x18\x01 \x01(\tR\n" +
+	"playerUuid\x12#\n" +
+	"\rtournament_id\x18\x02 \x01(\tR\ftournamentId\x12\x19\n" +
+	"\bmatch_id\x18\x03 \x01(\tR\amatchId\"\xd6\x01\n" +
+	"\x1cGetTournamentDisputeResponse\x12/\n" +
+	"\x05match\x18\x01 \x01(\v2\x19.nexus.v1.TournamentMatchR\x05match\x12\x1f\n" +
+	"\vreported_by\x18\x02 \x01(\tR\n" +
+	"reportedBy\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1f\n" +
+	"\vresolved_by\x18\x04 \x01(\tR\n" +
+	"resolvedBy\x12+\n" +
+	"\x11resolution_reason\x18\x05 \x01(\tR\x10resolutionReason\"\xc0\x01\n" +
 	"\x1dResolveTournamentMatchRequest\x12\x1f\n" +
 	"\vplayer_uuid\x18\x01 \x01(\tR\n" +
 	"playerUuid\x12#\n" +
@@ -2239,7 +2407,7 @@ const file_nexus_v1_tournaments_proto_rawDesc = "" +
 	"!TOURNAMENT_MATCH_STATUS_PREPARING\x10\x01\x12!\n" +
 	"\x1dTOURNAMENT_MATCH_STATUS_READY\x10\x02\x12$\n" +
 	" TOURNAMENT_MATCH_STATUS_DISPUTED\x10\x03\x12$\n" +
-	" TOURNAMENT_MATCH_STATUS_COMPLETE\x10\x042\xc8\a\n" +
+	" TOURNAMENT_MATCH_STATUS_COMPLETE\x10\x042\xaf\b\n" +
 	"\x11TournamentService\x12V\n" +
 	"\x0fListTournaments\x12 .nexus.v1.ListTournamentsRequest\x1a!.nexus.v1.ListTournamentsResponse\x12P\n" +
 	"\rGetTournament\x12\x1e.nexus.v1.GetTournamentRequest\x1a\x1f.nexus.v1.GetTournamentResponse\x12Y\n" +
@@ -2247,7 +2415,8 @@ const file_nexus_v1_tournaments_proto_rawDesc = "" +
 	"\x0fEnterTournament\x12 .nexus.v1.EnterTournamentRequest\x1a!.nexus.v1.EnterTournamentResponse\x12\\\n" +
 	"\x11CheckInTournament\x12\".nexus.v1.CheckInTournamentRequest\x1a#.nexus.v1.CheckInTournamentResponse\x12b\n" +
 	"\x13JoinTournamentMatch\x12$.nexus.v1.JoinTournamentMatchRequest\x1a%.nexus.v1.JoinTournamentMatchResponse\x12k\n" +
-	"\x16DisputeTournamentMatch\x12'.nexus.v1.DisputeTournamentMatchRequest\x1a(.nexus.v1.DisputeTournamentMatchResponse\x12k\n" +
+	"\x16DisputeTournamentMatch\x12'.nexus.v1.DisputeTournamentMatchRequest\x1a(.nexus.v1.DisputeTournamentMatchResponse\x12e\n" +
+	"\x14GetTournamentDispute\x12%.nexus.v1.GetTournamentDisputeRequest\x1a&.nexus.v1.GetTournamentDisputeResponse\x12k\n" +
 	"\x16ResolveTournamentMatch\x12'.nexus.v1.ResolveTournamentMatchRequest\x1a(.nexus.v1.ResolveTournamentMatchResponse\x12_\n" +
 	"\x12ListSeasonalEvents\x12#.nexus.v1.ListSeasonalEventsRequest\x1a$.nexus.v1.ListSeasonalEventsResponse\x12Y\n" +
 	"\x10PutSeasonalEvent\x12!.nexus.v1.PutSeasonalEventRequest\x1a\".nexus.v1.PutSeasonalEventResponseB\x9b\x01\n" +
@@ -2266,7 +2435,7 @@ func file_nexus_v1_tournaments_proto_rawDescGZIP() []byte {
 }
 
 var file_nexus_v1_tournaments_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_nexus_v1_tournaments_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_nexus_v1_tournaments_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_nexus_v1_tournaments_proto_goTypes = []any{
 	(TournamentFormat)(0),                  // 0: nexus.v1.TournamentFormat
 	(TournamentStatus)(0),                  // 1: nexus.v1.TournamentStatus
@@ -2292,70 +2461,76 @@ var file_nexus_v1_tournaments_proto_goTypes = []any{
 	(*JoinTournamentMatchResponse)(nil),    // 21: nexus.v1.JoinTournamentMatchResponse
 	(*DisputeTournamentMatchRequest)(nil),  // 22: nexus.v1.DisputeTournamentMatchRequest
 	(*DisputeTournamentMatchResponse)(nil), // 23: nexus.v1.DisputeTournamentMatchResponse
-	(*ResolveTournamentMatchRequest)(nil),  // 24: nexus.v1.ResolveTournamentMatchRequest
-	(*ResolveTournamentMatchResponse)(nil), // 25: nexus.v1.ResolveTournamentMatchResponse
-	(*ListSeasonalEventsRequest)(nil),      // 26: nexus.v1.ListSeasonalEventsRequest
-	(*ListSeasonalEventsResponse)(nil),     // 27: nexus.v1.ListSeasonalEventsResponse
-	(*PutSeasonalEventRequest)(nil),        // 28: nexus.v1.PutSeasonalEventRequest
-	(*PutSeasonalEventResponse)(nil),       // 29: nexus.v1.PutSeasonalEventResponse
-	(*TournamentRoundStartedEvent)(nil),    // 30: nexus.v1.TournamentRoundStartedEvent
-	(*TournamentMatchReadyEvent)(nil),      // 31: nexus.v1.TournamentMatchReadyEvent
-	(*SeasonalEventTransition)(nil),        // 32: nexus.v1.SeasonalEventTransition
-	(*timestamppb.Timestamp)(nil),          // 33: google.protobuf.Timestamp
-	(*PlayerRef)(nil),                      // 34: nexus.v1.PlayerRef
+	(*GetTournamentDisputeRequest)(nil),    // 24: nexus.v1.GetTournamentDisputeRequest
+	(*GetTournamentDisputeResponse)(nil),   // 25: nexus.v1.GetTournamentDisputeResponse
+	(*ResolveTournamentMatchRequest)(nil),  // 26: nexus.v1.ResolveTournamentMatchRequest
+	(*ResolveTournamentMatchResponse)(nil), // 27: nexus.v1.ResolveTournamentMatchResponse
+	(*ListSeasonalEventsRequest)(nil),      // 28: nexus.v1.ListSeasonalEventsRequest
+	(*ListSeasonalEventsResponse)(nil),     // 29: nexus.v1.ListSeasonalEventsResponse
+	(*PutSeasonalEventRequest)(nil),        // 30: nexus.v1.PutSeasonalEventRequest
+	(*PutSeasonalEventResponse)(nil),       // 31: nexus.v1.PutSeasonalEventResponse
+	(*TournamentRoundStartedEvent)(nil),    // 32: nexus.v1.TournamentRoundStartedEvent
+	(*TournamentMatchReadyEvent)(nil),      // 33: nexus.v1.TournamentMatchReadyEvent
+	(*SeasonalEventTransition)(nil),        // 34: nexus.v1.SeasonalEventTransition
+	(*timestamppb.Timestamp)(nil),          // 35: google.protobuf.Timestamp
+	(*PlayerRef)(nil),                      // 36: nexus.v1.PlayerRef
 }
 var file_nexus_v1_tournaments_proto_depIdxs = []int32{
 	0,  // 0: nexus.v1.TournamentRules.format:type_name -> nexus.v1.TournamentFormat
-	33, // 1: nexus.v1.TournamentRules.signup_opens_at:type_name -> google.protobuf.Timestamp
-	33, // 2: nexus.v1.TournamentRules.check_in_opens_at:type_name -> google.protobuf.Timestamp
-	33, // 3: nexus.v1.TournamentRules.starts_at:type_name -> google.protobuf.Timestamp
+	35, // 1: nexus.v1.TournamentRules.signup_opens_at:type_name -> google.protobuf.Timestamp
+	35, // 2: nexus.v1.TournamentRules.check_in_opens_at:type_name -> google.protobuf.Timestamp
+	35, // 3: nexus.v1.TournamentRules.starts_at:type_name -> google.protobuf.Timestamp
 	3,  // 4: nexus.v1.TournamentRules.prize:type_name -> nexus.v1.TournamentPrize
-	34, // 5: nexus.v1.TournamentEntry.players:type_name -> nexus.v1.PlayerRef
+	36, // 5: nexus.v1.TournamentEntry.players:type_name -> nexus.v1.PlayerRef
 	2,  // 6: nexus.v1.TournamentMatch.status:type_name -> nexus.v1.TournamentMatchStatus
-	33, // 7: nexus.v1.TournamentMatch.join_deadline:type_name -> google.protobuf.Timestamp
-	4,  // 8: nexus.v1.Tournament.rules:type_name -> nexus.v1.TournamentRules
-	1,  // 9: nexus.v1.Tournament.status:type_name -> nexus.v1.TournamentStatus
-	5,  // 10: nexus.v1.Tournament.entries:type_name -> nexus.v1.TournamentEntry
-	6,  // 11: nexus.v1.Tournament.matches:type_name -> nexus.v1.TournamentMatch
-	33, // 12: nexus.v1.SeasonalEventRules.starts_at:type_name -> google.protobuf.Timestamp
-	33, // 13: nexus.v1.SeasonalEventRules.ends_at:type_name -> google.protobuf.Timestamp
-	8,  // 14: nexus.v1.SeasonalEvent.rules:type_name -> nexus.v1.SeasonalEventRules
-	7,  // 15: nexus.v1.ListTournamentsResponse.tournaments:type_name -> nexus.v1.Tournament
-	7,  // 16: nexus.v1.GetTournamentResponse.tournament:type_name -> nexus.v1.Tournament
-	4,  // 17: nexus.v1.CreateTournamentRequest.rules:type_name -> nexus.v1.TournamentRules
-	7,  // 18: nexus.v1.CreateTournamentResponse.tournament:type_name -> nexus.v1.Tournament
-	5,  // 19: nexus.v1.EnterTournamentResponse.entry:type_name -> nexus.v1.TournamentEntry
-	5,  // 20: nexus.v1.CheckInTournamentResponse.entry:type_name -> nexus.v1.TournamentEntry
-	6,  // 21: nexus.v1.ResolveTournamentMatchResponse.match:type_name -> nexus.v1.TournamentMatch
-	9,  // 22: nexus.v1.ListSeasonalEventsResponse.events:type_name -> nexus.v1.SeasonalEvent
-	8,  // 23: nexus.v1.PutSeasonalEventRequest.rules:type_name -> nexus.v1.SeasonalEventRules
-	9,  // 24: nexus.v1.PutSeasonalEventResponse.event:type_name -> nexus.v1.SeasonalEvent
-	9,  // 25: nexus.v1.SeasonalEventTransition.event:type_name -> nexus.v1.SeasonalEvent
-	10, // 26: nexus.v1.TournamentService.ListTournaments:input_type -> nexus.v1.ListTournamentsRequest
-	12, // 27: nexus.v1.TournamentService.GetTournament:input_type -> nexus.v1.GetTournamentRequest
-	14, // 28: nexus.v1.TournamentService.CreateTournament:input_type -> nexus.v1.CreateTournamentRequest
-	16, // 29: nexus.v1.TournamentService.EnterTournament:input_type -> nexus.v1.EnterTournamentRequest
-	18, // 30: nexus.v1.TournamentService.CheckInTournament:input_type -> nexus.v1.CheckInTournamentRequest
-	20, // 31: nexus.v1.TournamentService.JoinTournamentMatch:input_type -> nexus.v1.JoinTournamentMatchRequest
-	22, // 32: nexus.v1.TournamentService.DisputeTournamentMatch:input_type -> nexus.v1.DisputeTournamentMatchRequest
-	24, // 33: nexus.v1.TournamentService.ResolveTournamentMatch:input_type -> nexus.v1.ResolveTournamentMatchRequest
-	26, // 34: nexus.v1.TournamentService.ListSeasonalEvents:input_type -> nexus.v1.ListSeasonalEventsRequest
-	28, // 35: nexus.v1.TournamentService.PutSeasonalEvent:input_type -> nexus.v1.PutSeasonalEventRequest
-	11, // 36: nexus.v1.TournamentService.ListTournaments:output_type -> nexus.v1.ListTournamentsResponse
-	13, // 37: nexus.v1.TournamentService.GetTournament:output_type -> nexus.v1.GetTournamentResponse
-	15, // 38: nexus.v1.TournamentService.CreateTournament:output_type -> nexus.v1.CreateTournamentResponse
-	17, // 39: nexus.v1.TournamentService.EnterTournament:output_type -> nexus.v1.EnterTournamentResponse
-	19, // 40: nexus.v1.TournamentService.CheckInTournament:output_type -> nexus.v1.CheckInTournamentResponse
-	21, // 41: nexus.v1.TournamentService.JoinTournamentMatch:output_type -> nexus.v1.JoinTournamentMatchResponse
-	23, // 42: nexus.v1.TournamentService.DisputeTournamentMatch:output_type -> nexus.v1.DisputeTournamentMatchResponse
-	25, // 43: nexus.v1.TournamentService.ResolveTournamentMatch:output_type -> nexus.v1.ResolveTournamentMatchResponse
-	27, // 44: nexus.v1.TournamentService.ListSeasonalEvents:output_type -> nexus.v1.ListSeasonalEventsResponse
-	29, // 45: nexus.v1.TournamentService.PutSeasonalEvent:output_type -> nexus.v1.PutSeasonalEventResponse
-	36, // [36:46] is the sub-list for method output_type
-	26, // [26:36] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	35, // 7: nexus.v1.TournamentMatch.join_deadline:type_name -> google.protobuf.Timestamp
+	35, // 8: nexus.v1.TournamentMatch.review_until:type_name -> google.protobuf.Timestamp
+	4,  // 9: nexus.v1.Tournament.rules:type_name -> nexus.v1.TournamentRules
+	1,  // 10: nexus.v1.Tournament.status:type_name -> nexus.v1.TournamentStatus
+	5,  // 11: nexus.v1.Tournament.entries:type_name -> nexus.v1.TournamentEntry
+	6,  // 12: nexus.v1.Tournament.matches:type_name -> nexus.v1.TournamentMatch
+	35, // 13: nexus.v1.SeasonalEventRules.starts_at:type_name -> google.protobuf.Timestamp
+	35, // 14: nexus.v1.SeasonalEventRules.ends_at:type_name -> google.protobuf.Timestamp
+	8,  // 15: nexus.v1.SeasonalEvent.rules:type_name -> nexus.v1.SeasonalEventRules
+	7,  // 16: nexus.v1.ListTournamentsResponse.tournaments:type_name -> nexus.v1.Tournament
+	7,  // 17: nexus.v1.GetTournamentResponse.tournament:type_name -> nexus.v1.Tournament
+	4,  // 18: nexus.v1.CreateTournamentRequest.rules:type_name -> nexus.v1.TournamentRules
+	7,  // 19: nexus.v1.CreateTournamentResponse.tournament:type_name -> nexus.v1.Tournament
+	5,  // 20: nexus.v1.EnterTournamentResponse.entry:type_name -> nexus.v1.TournamentEntry
+	5,  // 21: nexus.v1.CheckInTournamentResponse.entry:type_name -> nexus.v1.TournamentEntry
+	6,  // 22: nexus.v1.GetTournamentDisputeResponse.match:type_name -> nexus.v1.TournamentMatch
+	6,  // 23: nexus.v1.ResolveTournamentMatchResponse.match:type_name -> nexus.v1.TournamentMatch
+	9,  // 24: nexus.v1.ListSeasonalEventsResponse.events:type_name -> nexus.v1.SeasonalEvent
+	8,  // 25: nexus.v1.PutSeasonalEventRequest.rules:type_name -> nexus.v1.SeasonalEventRules
+	9,  // 26: nexus.v1.PutSeasonalEventResponse.event:type_name -> nexus.v1.SeasonalEvent
+	9,  // 27: nexus.v1.SeasonalEventTransition.event:type_name -> nexus.v1.SeasonalEvent
+	10, // 28: nexus.v1.TournamentService.ListTournaments:input_type -> nexus.v1.ListTournamentsRequest
+	12, // 29: nexus.v1.TournamentService.GetTournament:input_type -> nexus.v1.GetTournamentRequest
+	14, // 30: nexus.v1.TournamentService.CreateTournament:input_type -> nexus.v1.CreateTournamentRequest
+	16, // 31: nexus.v1.TournamentService.EnterTournament:input_type -> nexus.v1.EnterTournamentRequest
+	18, // 32: nexus.v1.TournamentService.CheckInTournament:input_type -> nexus.v1.CheckInTournamentRequest
+	20, // 33: nexus.v1.TournamentService.JoinTournamentMatch:input_type -> nexus.v1.JoinTournamentMatchRequest
+	22, // 34: nexus.v1.TournamentService.DisputeTournamentMatch:input_type -> nexus.v1.DisputeTournamentMatchRequest
+	24, // 35: nexus.v1.TournamentService.GetTournamentDispute:input_type -> nexus.v1.GetTournamentDisputeRequest
+	26, // 36: nexus.v1.TournamentService.ResolveTournamentMatch:input_type -> nexus.v1.ResolveTournamentMatchRequest
+	28, // 37: nexus.v1.TournamentService.ListSeasonalEvents:input_type -> nexus.v1.ListSeasonalEventsRequest
+	30, // 38: nexus.v1.TournamentService.PutSeasonalEvent:input_type -> nexus.v1.PutSeasonalEventRequest
+	11, // 39: nexus.v1.TournamentService.ListTournaments:output_type -> nexus.v1.ListTournamentsResponse
+	13, // 40: nexus.v1.TournamentService.GetTournament:output_type -> nexus.v1.GetTournamentResponse
+	15, // 41: nexus.v1.TournamentService.CreateTournament:output_type -> nexus.v1.CreateTournamentResponse
+	17, // 42: nexus.v1.TournamentService.EnterTournament:output_type -> nexus.v1.EnterTournamentResponse
+	19, // 43: nexus.v1.TournamentService.CheckInTournament:output_type -> nexus.v1.CheckInTournamentResponse
+	21, // 44: nexus.v1.TournamentService.JoinTournamentMatch:output_type -> nexus.v1.JoinTournamentMatchResponse
+	23, // 45: nexus.v1.TournamentService.DisputeTournamentMatch:output_type -> nexus.v1.DisputeTournamentMatchResponse
+	25, // 46: nexus.v1.TournamentService.GetTournamentDispute:output_type -> nexus.v1.GetTournamentDisputeResponse
+	27, // 47: nexus.v1.TournamentService.ResolveTournamentMatch:output_type -> nexus.v1.ResolveTournamentMatchResponse
+	29, // 48: nexus.v1.TournamentService.ListSeasonalEvents:output_type -> nexus.v1.ListSeasonalEventsResponse
+	31, // 49: nexus.v1.TournamentService.PutSeasonalEvent:output_type -> nexus.v1.PutSeasonalEventResponse
+	39, // [39:50] is the sub-list for method output_type
+	28, // [28:39] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_tournaments_proto_init() }
@@ -2370,7 +2545,7 @@ func file_nexus_v1_tournaments_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexus_v1_tournaments_proto_rawDesc), len(file_nexus_v1_tournaments_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   30,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

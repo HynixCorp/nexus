@@ -32,10 +32,10 @@ type cup struct {
 }
 
 type series struct {
-	Leg                                    int32
-	Server                                 string
-	Requested, Ready, Arrived, ReviewUntil time.Time
-	DisputedBy, DisputeReason, ResolvedBy  string
+	Leg                                                     int32
+	Server                                                  string
+	Requested, Ready, Arrived, ReviewUntil                  time.Time
+	DisputedBy, DisputeReason, ResolvedBy, ResolutionReason string
 }
 
 type pairing struct{ first, second string }

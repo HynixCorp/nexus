@@ -54,6 +54,9 @@ const (
 	// TournamentServiceDisputeTournamentMatchProcedure is the fully-qualified name of the
 	// TournamentService's DisputeTournamentMatch RPC.
 	TournamentServiceDisputeTournamentMatchProcedure = "/nexus.v1.TournamentService/DisputeTournamentMatch"
+	// TournamentServiceGetTournamentDisputeProcedure is the fully-qualified name of the
+	// TournamentService's GetTournamentDispute RPC.
+	TournamentServiceGetTournamentDisputeProcedure = "/nexus.v1.TournamentService/GetTournamentDispute"
 	// TournamentServiceResolveTournamentMatchProcedure is the fully-qualified name of the
 	// TournamentService's ResolveTournamentMatch RPC.
 	TournamentServiceResolveTournamentMatchProcedure = "/nexus.v1.TournamentService/ResolveTournamentMatch"
@@ -74,6 +77,7 @@ type TournamentServiceClient interface {
 	CheckInTournament(context.Context, *connect.Request[v1.CheckInTournamentRequest]) (*connect.Response[v1.CheckInTournamentResponse], error)
 	JoinTournamentMatch(context.Context, *connect.Request[v1.JoinTournamentMatchRequest]) (*connect.Response[v1.JoinTournamentMatchResponse], error)
 	DisputeTournamentMatch(context.Context, *connect.Request[v1.DisputeTournamentMatchRequest]) (*connect.Response[v1.DisputeTournamentMatchResponse], error)
+	GetTournamentDispute(context.Context, *connect.Request[v1.GetTournamentDisputeRequest]) (*connect.Response[v1.GetTournamentDisputeResponse], error)
 	ResolveTournamentMatch(context.Context, *connect.Request[v1.ResolveTournamentMatchRequest]) (*connect.Response[v1.ResolveTournamentMatchResponse], error)
 	ListSeasonalEvents(context.Context, *connect.Request[v1.ListSeasonalEventsRequest]) (*connect.Response[v1.ListSeasonalEventsResponse], error)
 	PutSeasonalEvent(context.Context, *connect.Request[v1.PutSeasonalEventRequest]) (*connect.Response[v1.PutSeasonalEventResponse], error)
@@ -132,6 +136,12 @@ func NewTournamentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(tournamentServiceMethods.ByName("DisputeTournamentMatch")),
 			connect.WithClientOptions(opts...),
 		),
+		getTournamentDispute: connect.NewClient[v1.GetTournamentDisputeRequest, v1.GetTournamentDisputeResponse](
+			httpClient,
+			baseURL+TournamentServiceGetTournamentDisputeProcedure,
+			connect.WithSchema(tournamentServiceMethods.ByName("GetTournamentDispute")),
+			connect.WithClientOptions(opts...),
+		),
 		resolveTournamentMatch: connect.NewClient[v1.ResolveTournamentMatchRequest, v1.ResolveTournamentMatchResponse](
 			httpClient,
 			baseURL+TournamentServiceResolveTournamentMatchProcedure,
@@ -162,6 +172,7 @@ type tournamentServiceClient struct {
 	checkInTournament      *connect.Client[v1.CheckInTournamentRequest, v1.CheckInTournamentResponse]
 	joinTournamentMatch    *connect.Client[v1.JoinTournamentMatchRequest, v1.JoinTournamentMatchResponse]
 	disputeTournamentMatch *connect.Client[v1.DisputeTournamentMatchRequest, v1.DisputeTournamentMatchResponse]
+	getTournamentDispute   *connect.Client[v1.GetTournamentDisputeRequest, v1.GetTournamentDisputeResponse]
 	resolveTournamentMatch *connect.Client[v1.ResolveTournamentMatchRequest, v1.ResolveTournamentMatchResponse]
 	listSeasonalEvents     *connect.Client[v1.ListSeasonalEventsRequest, v1.ListSeasonalEventsResponse]
 	putSeasonalEvent       *connect.Client[v1.PutSeasonalEventRequest, v1.PutSeasonalEventResponse]
@@ -202,6 +213,11 @@ func (c *tournamentServiceClient) DisputeTournamentMatch(ctx context.Context, re
 	return c.disputeTournamentMatch.CallUnary(ctx, req)
 }
 
+// GetTournamentDispute calls nexus.v1.TournamentService.GetTournamentDispute.
+func (c *tournamentServiceClient) GetTournamentDispute(ctx context.Context, req *connect.Request[v1.GetTournamentDisputeRequest]) (*connect.Response[v1.GetTournamentDisputeResponse], error) {
+	return c.getTournamentDispute.CallUnary(ctx, req)
+}
+
 // ResolveTournamentMatch calls nexus.v1.TournamentService.ResolveTournamentMatch.
 func (c *tournamentServiceClient) ResolveTournamentMatch(ctx context.Context, req *connect.Request[v1.ResolveTournamentMatchRequest]) (*connect.Response[v1.ResolveTournamentMatchResponse], error) {
 	return c.resolveTournamentMatch.CallUnary(ctx, req)
@@ -226,6 +242,7 @@ type TournamentServiceHandler interface {
 	CheckInTournament(context.Context, *connect.Request[v1.CheckInTournamentRequest]) (*connect.Response[v1.CheckInTournamentResponse], error)
 	JoinTournamentMatch(context.Context, *connect.Request[v1.JoinTournamentMatchRequest]) (*connect.Response[v1.JoinTournamentMatchResponse], error)
 	DisputeTournamentMatch(context.Context, *connect.Request[v1.DisputeTournamentMatchRequest]) (*connect.Response[v1.DisputeTournamentMatchResponse], error)
+	GetTournamentDispute(context.Context, *connect.Request[v1.GetTournamentDisputeRequest]) (*connect.Response[v1.GetTournamentDisputeResponse], error)
 	ResolveTournamentMatch(context.Context, *connect.Request[v1.ResolveTournamentMatchRequest]) (*connect.Response[v1.ResolveTournamentMatchResponse], error)
 	ListSeasonalEvents(context.Context, *connect.Request[v1.ListSeasonalEventsRequest]) (*connect.Response[v1.ListSeasonalEventsResponse], error)
 	PutSeasonalEvent(context.Context, *connect.Request[v1.PutSeasonalEventRequest]) (*connect.Response[v1.PutSeasonalEventResponse], error)
@@ -280,6 +297,12 @@ func NewTournamentServiceHandler(svc TournamentServiceHandler, opts ...connect.H
 		connect.WithSchema(tournamentServiceMethods.ByName("DisputeTournamentMatch")),
 		connect.WithHandlerOptions(opts...),
 	)
+	tournamentServiceGetTournamentDisputeHandler := connect.NewUnaryHandler(
+		TournamentServiceGetTournamentDisputeProcedure,
+		svc.GetTournamentDispute,
+		connect.WithSchema(tournamentServiceMethods.ByName("GetTournamentDispute")),
+		connect.WithHandlerOptions(opts...),
+	)
 	tournamentServiceResolveTournamentMatchHandler := connect.NewUnaryHandler(
 		TournamentServiceResolveTournamentMatchProcedure,
 		svc.ResolveTournamentMatch,
@@ -314,6 +337,8 @@ func NewTournamentServiceHandler(svc TournamentServiceHandler, opts ...connect.H
 			tournamentServiceJoinTournamentMatchHandler.ServeHTTP(w, r)
 		case TournamentServiceDisputeTournamentMatchProcedure:
 			tournamentServiceDisputeTournamentMatchHandler.ServeHTTP(w, r)
+		case TournamentServiceGetTournamentDisputeProcedure:
+			tournamentServiceGetTournamentDisputeHandler.ServeHTTP(w, r)
 		case TournamentServiceResolveTournamentMatchProcedure:
 			tournamentServiceResolveTournamentMatchHandler.ServeHTTP(w, r)
 		case TournamentServiceListSeasonalEventsProcedure:
@@ -355,6 +380,10 @@ func (UnimplementedTournamentServiceHandler) JoinTournamentMatch(context.Context
 
 func (UnimplementedTournamentServiceHandler) DisputeTournamentMatch(context.Context, *connect.Request[v1.DisputeTournamentMatchRequest]) (*connect.Response[v1.DisputeTournamentMatchResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.TournamentService.DisputeTournamentMatch is not implemented"))
+}
+
+func (UnimplementedTournamentServiceHandler) GetTournamentDispute(context.Context, *connect.Request[v1.GetTournamentDisputeRequest]) (*connect.Response[v1.GetTournamentDisputeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.TournamentService.GetTournamentDispute is not implemented"))
 }
 
 func (UnimplementedTournamentServiceHandler) ResolveTournamentMatch(context.Context, *connect.Request[v1.ResolveTournamentMatchRequest]) (*connect.Response[v1.ResolveTournamentMatchResponse], error) {

@@ -30,7 +30,7 @@ func (s *Service) purchaseVirtual(ctx context.Context, req virtualPurchase) (*v1
 	err = s.transactRecovery(ctx, []string{req.Payer, req.Recipient}, func(tx transaction) error {
 		key := "purchase:" + req.Key
 		id, err := once(tx, req.Payer, key, req, func() (string, error) {
-			if !seasonallyOpen(windows, req.Product) {
+			if !seasonallyOpen(windows, s.config.byID[req.Product]) {
 				return "", errUnavailable
 			}
 			return s.applyVirtualPurchase(tx, req, key, now)

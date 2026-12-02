@@ -25,7 +25,7 @@ func (s *Service) EnsureTournamentArena(ctx context.Context, id, game, mode stri
 		return false, err
 	}
 	if template.Spec.Kind != api.KindMinigame || template.Spec.GameType != game || !template.DeletionTimestamp.IsZero() ||
-		template.Annotations[matchRewardsAnnotation] == "disabled" {
+		(template.Annotations[matchRewardsAnnotation] != "" && template.Annotations[matchRewardsAnnotation] != "enabled") {
 		return false, rpcError(connect.CodeFailedPrecondition, "the tournament requires a verified minigame template")
 	}
 	settings := make(map[string]string)
@@ -114,7 +114,14 @@ func (s *Service) EnsureTournamentArena(ctx context.Context, id, game, mode stri
 	if created {
 		s.tryApply(ctx, id)
 	}
-	return isReady && slices.ContainsFunc(s.bus.Servers(), func(live LiveServer) bool {
+	if !isReady {
+		return false, nil
+	}
+	servers, err := s.liveServers(ctx)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(servers, func(live LiveServer) bool {
 		return live.Event.GetServerId() == id && joinable(live)
 	}), nil
 }
@@ -173,4 +180,39 @@ func (s *Service) RetireTournamentArena(ctx context.Context, id string) error {
 		return nil
 	}
 	return err
+}
+
+func matchesTournamentRoster(settings map[string]string, roster map[string]bool) bool {
+	first := strings.Split(settings["tournament.first"], ",")
+	second := strings.Split(settings["tournament.second"], ",")
+	if len(first) != len(second) || len(roster) != len(first)+len(second) {
+		return false
+	}
+	seen := make(map[string]bool, len(roster))
+	for _, side := range [][]string{first, second} {
+		for _, id := range side {
+			if !roster[id] || seen[id] {
+				return false
+			}
+			seen[id] = true
+		}
+	}
+	return true
+}
+
+// UseSeasonalModes installs calendar gates for configured public matchmaking queues.
+func (s *Service) UseSeasonalModes(read func(context.Context, time.Time) (map[string]bool, error)) {
+	s.seasonalModes = read
+}
+
+func (s *Service) seasonalModeWindows(ctx context.Context, at time.Time) (map[string]bool, error) {
+	if s.seasonalModes == nil {
+		return nil, nil
+	}
+	return s.seasonalModes(ctx, at)
+}
+
+func modeOpen(windows map[string]bool, key queueKey) bool {
+	open, restricted := windows[key.game+"/"+key.mode]
+	return !restricted || open
 }

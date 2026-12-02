@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
@@ -21,6 +22,7 @@ type identityKey struct{}
 type identity struct {
 	player   string
 	operator bool
+	subject  string
 }
 type playerRequest interface{ GetPlayerUuid() string }
 
@@ -64,7 +66,7 @@ func (s *Service) authenticate(ctx context.Context, authorization, actor string,
 	switch claims.Role {
 	case "admin":
 		if claims.ServerUID == "" {
-			return identity{player: id, operator: true}, nil
+			return identity{player: id, operator: true, subject: claims.Subject}, nil
 		}
 	case "lobby":
 		if id != "" && (claims.ServerUID == "" || s.deps.ValidateLobby != nil && s.deps.ValidateLobby(ctx, claims) &&
@@ -195,7 +197,7 @@ func (r rpc) JoinTournamentMatch(ctx context.Context, req *connect.Request[v1.Jo
 	for i, team := range [][]*v1.PlayerRef{a, b} {
 		for _, player := range team {
 			if player.Uuid == id {
-				return connect.NewResponse(&v1.JoinTournamentMatchResponse{}), r.assign(ctx, c, m, g, i, team, []*v1.PlayerRef{player})
+				return connect.NewResponse(&v1.JoinTournamentMatchResponse{}), r.assign(ctx, c, m, g, i, team, []*v1.PlayerRef{player}, true)
 			}
 		}
 	}
@@ -205,7 +207,7 @@ func (r rpc) JoinTournamentMatch(ctx context.Context, req *connect.Request[v1.Jo
 	if err := r.deps.AdmitSpectator(ctx, g.Server, id); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&v1.JoinTournamentMatchResponse{}), r.assign(ctx, c, m, g, 0, nil, []*v1.PlayerRef{{Uuid: id}})
+	return connect.NewResponse(&v1.JoinTournamentMatchResponse{}), r.assign(ctx, c, m, g, 0, nil, []*v1.PlayerRef{{Uuid: id}}, true)
 }
 
 func (r rpc) DisputeTournamentMatch(ctx context.Context, req *connect.Request[v1.DisputeTournamentMatchRequest]) (*connect.Response[v1.DisputeTournamentMatchResponse], error) {
@@ -227,11 +229,31 @@ func (r rpc) DisputeTournamentMatch(ctx context.Context, req *connect.Request[v1
 		if m.Status != finished || !g.ReviewUntil.After(r.now()) {
 			return errRPC(connect.CodeFailedPrecondition, "the dispute window is closed")
 		}
-		m.Status = disputed
+		m.Status, m.ReviewUntil = disputed, nil
 		g.DisputedBy, g.DisputeReason = id, msg.Reason
 		return nil
 	})
 	return connect.NewResponse(&v1.DisputeTournamentMatchResponse{}), err
+}
+
+func (r rpc) GetTournamentDispute(ctx context.Context, req *connect.Request[v1.GetTournamentDisputeRequest]) (*connect.Response[v1.GetTournamentDisputeResponse], error) {
+	staff, _, err := r.hostAccess(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !staff {
+		return nil, errRPC(connect.CodePermissionDenied, "staff access is required")
+	}
+	c, err := r.readCup(ctx, req.Msg.TournamentId)
+	if err != nil {
+		return nil, err
+	}
+	match, state := c.match(req.Msg.MatchId), c.Games[req.Msg.MatchId]
+	if match == nil || state.DisputeReason == "" {
+		return nil, errRPC(connect.CodeNotFound, "dispute not found")
+	}
+	return connect.NewResponse(&v1.GetTournamentDisputeResponse{Match: match, ReportedBy: state.DisputedBy,
+		Reason: state.DisputeReason, ResolvedBy: state.ResolvedBy, ResolutionReason: state.ResolutionReason}), nil
 }
 
 func (r rpc) ResolveTournamentMatch(ctx context.Context, req *connect.Request[v1.ResolveTournamentMatchRequest]) (*connect.Response[v1.ResolveTournamentMatchResponse], error) {
@@ -252,6 +274,10 @@ func (r rpc) ResolveTournamentMatch(ctx context.Context, req *connect.Request[v1
 		if match == nil {
 			return missingMatch()
 		}
+		g := c.Games[match.Id]
+		if match.Status == finished && g.ResolutionReason == msg.Reason && match.WinnerEntryId == msg.WinnerEntryId {
+			return nil
+		}
 		if match.Status != disputed {
 			return errRPC(connect.CodeFailedPrecondition, "the match is not disputed")
 		}
@@ -259,8 +285,12 @@ func (r rpc) ResolveTournamentMatch(ctx context.Context, req *connect.Request[v1
 		if winner != "" && winner != match.FirstEntryId && winner != match.SecondEntryId {
 			return errRPC(connect.CodeInvalidArgument, "the winner must be a match entry")
 		}
-		c.Games[match.Id].ResolvedBy = caller(ctx).player
-		c.closeSeries(match, winner, "staff: "+msg.Reason, r.now())
+		id := caller(ctx)
+		g.ResolvedBy, g.ResolutionReason = id.player, msg.Reason
+		if g.ResolvedBy == "" {
+			g.ResolvedBy = id.subject
+		}
+		c.closeSeries(match, winner, "staff", time.Time{})
 		c.advance(r.now())
 		return nil
 	})

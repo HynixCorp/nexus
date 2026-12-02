@@ -278,6 +278,10 @@ func (c *cup) closeSeries(m *v1.TournamentMatch, winner, reason string, until ti
 	m.Status, m.WinnerEntryId, m.Resolution = finished, winner, reason
 	m.JoinDeadline = nil
 	g.ReviewUntil = until
+	m.ReviewUntil = nil
+	if !until.IsZero() && (reason == "verified" || reason == "no-show") {
+		m.ReviewUntil = stamp(until)
+	}
 }
 
 func (c *cup) retire(g *series) {

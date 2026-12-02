@@ -79,6 +79,7 @@ message TournamentMatch {
   string resolution = 9;
   string bracket = 10;
   google.protobuf.Timestamp join_deadline = 11;
+  google.protobuf.Timestamp review_until = 12;
 }
 
 message Tournament {
@@ -104,6 +105,8 @@ message SeasonalEventRules {
   repeated string catalog_product_ids = 10;
   // Count verified games, optionally limited to featured_game/featured_mode.
   int64 community_goal = 11;
+  // When set, this configured fleet's public queue opens only during a matching event window.
+  bool limited_mode = 12;
 }
 
 message SeasonalEvent {
@@ -170,6 +173,19 @@ message DisputeTournamentMatchRequest {
 }
 message DisputeTournamentMatchResponse {}
 
+message GetTournamentDisputeRequest {
+  string player_uuid = 1;
+  string tournament_id = 2;
+  string match_id = 3;
+}
+message GetTournamentDisputeResponse {
+  TournamentMatch match = 1;
+  string reported_by = 2;
+  string reason = 3;
+  string resolved_by = 4;
+  string resolution_reason = 5;
+}
+
 message ResolveTournamentMatchRequest {
   string player_uuid = 1;
   string tournament_id = 2;
@@ -221,6 +237,7 @@ service TournamentService {
   rpc CheckInTournament(CheckInTournamentRequest) returns (CheckInTournamentResponse);
   rpc JoinTournamentMatch(JoinTournamentMatchRequest) returns (JoinTournamentMatchResponse);
   rpc DisputeTournamentMatch(DisputeTournamentMatchRequest) returns (DisputeTournamentMatchResponse);
+  rpc GetTournamentDispute(GetTournamentDisputeRequest) returns (GetTournamentDisputeResponse);
   rpc ResolveTournamentMatch(ResolveTournamentMatchRequest) returns (ResolveTournamentMatchResponse);
   rpc ListSeasonalEvents(ListSeasonalEventsRequest) returns (ListSeasonalEventsResponse);
   rpc PutSeasonalEvent(PutSeasonalEventRequest) returns (PutSeasonalEventResponse);

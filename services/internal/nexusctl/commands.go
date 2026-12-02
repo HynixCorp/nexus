@@ -17,6 +17,20 @@ type prepareOperation func(command, []string) (operation, error)
 
 func apiCommand(name string, opts *options, stderr io.Writer) (command, prepareOperation) {
 	switch name {
+	case "tournaments list":
+		return newCommand(name, "", opts, stderr), listTournaments
+	case "tournaments get":
+		return newCommand(name, " ID", opts, stderr), getTournament
+	case "tournaments create":
+		return newCommand(name, " ID RULES_JSON", opts, stderr), createTournament
+	case "tournaments dispute":
+		return newCommand(name, " TOURNAMENT_ID MATCH_ID", opts, stderr), tournamentDispute
+	case "tournaments resolve":
+		return newCommand(name, " TOURNAMENT_ID MATCH_ID", opts, stderr), resolveTournament
+	case "events list":
+		return newCommand(name, "", opts, stderr), listEvents
+	case "events put":
+		return newCommand(name, " EVENT_JSON", opts, stderr), putEvent
 	case "growth analytics":
 		return newCommand(name, "", opts, stderr), growthAnalytics
 	case "growth announce":

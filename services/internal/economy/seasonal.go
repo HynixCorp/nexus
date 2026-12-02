@@ -2,7 +2,10 @@ package economy
 
 import (
 	"context"
+	"slices"
 	"time"
+
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 )
 
 // UseSeasonalCatalog installs an additional availability window for catalog
@@ -29,7 +32,10 @@ func (s *Service) seasonalAvailability(ctx context.Context, at time.Time) (map[s
 	return s.seasonalCatalog(ctx, at)
 }
 
-func seasonallyOpen(windows map[string]bool, id string) bool {
-	open, restricted := windows[id]
-	return !restricted || open
+func seasonallyOpen(windows map[string]bool, p *v1.EconomyProduct) bool {
+	closed := func(id string) bool {
+		open, restricted := windows[id]
+		return restricted && !open
+	}
+	return !closed(p.GetId()) && !slices.ContainsFunc(p.GetItemIds(), closed)
 }

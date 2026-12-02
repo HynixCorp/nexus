@@ -44,7 +44,7 @@ func (ext *extensions) configureTournaments(ctx context.Context, pool *pgxpool.P
 		LobbyServers: func() []string {
 			var ids []string
 			for _, live := range bus.Servers() {
-				if live.Ready && live.Event.GetKind() == v1.ServerKind_SERVER_KIND_LOBBY {
+				if live.Event.GetKind() == v1.ServerKind_SERVER_KIND_LOBBY {
 					ids = append(ids, live.Event.ServerId)
 				}
 			}
@@ -88,7 +88,13 @@ func (ext *extensions) configureTournaments(ctx context.Context, pool *pgxpool.P
 	if err := s.LoadSchedule(ctx, os.Getenv("NEXUS_TOURNAMENT_EVENT_CONFIG")); err != nil {
 		return fmt.Errorf("load seasonal event schedule: %w", err)
 	}
+	if raw := os.Getenv("NEXUS_TOURNAMENT_EVENT_SCHEDULE"); raw != "" {
+		if err := s.LoadScheduleJSON(ctx, []byte(raw)); err != nil {
+			return fmt.Errorf("load seasonal event schedule JSON: %w", err)
+		}
+	}
 	ext.tournaments = s
+	ext.service.UseSeasonalModes(s.ModeAvailability)
 	ext.economy.UseSeasonalCatalog(s.CatalogAvailability)
 	if ext.progression != nil {
 		ext.progression.UseSeasonalXP(s.XPMultiplier)

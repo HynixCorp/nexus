@@ -268,9 +268,13 @@ func joinCommand(tournament, match string, spectator bool) string {
 	return command
 }
 
-func (s *Service) assign(ctx context.Context, c cup, m *v1.TournamentMatch, g *series, side int, roster, players []*v1.PlayerRef) error {
+func (s *Service) assign(ctx context.Context, c cup, m *v1.TournamentMatch, g *series, side int, roster, players []*v1.PlayerRef, explicit bool) error {
 	ticket := g.Server + "-" + strconv.Itoa(side+1)
 	event := &v1.PlayerAssignmentEvent{ServerId: g.Server, TicketId: ticket, Players: players}
+	if explicit {
+		// A fresh manual action may supersede an earlier, completed transfer.
+		event.TicketId = ""
+	}
 	if len(roster) != 0 {
 		event.Match = &v1.MatchAssignment{ServerId: g.Server, TicketId: ticket, GameType: c.Tournament.Rules.Game,
 			Mode: c.Tournament.Rules.Mode, Party: roster}
@@ -335,7 +339,7 @@ func (s *Service) deliver(ctx context.Context, c cup, task delivery) error {
 			if len(transferring) == 0 {
 				continue
 			}
-			if err := s.assign(ctx, c, m, g, i, team, transferring); err != nil {
+			if err := s.assign(ctx, c, m, g, i, team, transferring, false); err != nil {
 				return err
 			}
 		}

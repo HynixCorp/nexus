@@ -260,6 +260,13 @@ func (s *Service) Enqueue(ctx context.Context, req *connect.Request[v1.EnqueueRe
 		return nil, err
 	}
 	key = resolved
+	windows, err := s.seasonalModeWindows(ctx, s.now())
+	if err != nil {
+		return nil, err
+	}
+	if !modeOpen(windows, key) {
+		return nil, rpcError(connect.CodeFailedPrecondition, "this seasonal queue is closed")
+	}
 	if len(roster) > fleet.capacity {
 		return nil, rpcError(connect.CodeFailedPrecondition, "party is larger than the fleet's server capacity")
 	}
@@ -455,9 +462,16 @@ func (s *Service) GetQueues(ctx context.Context, _ *connect.Request[v1.GetQueues
 	if err != nil {
 		return nil, err
 	}
+	windows, err := s.seasonalModeWindows(ctx, s.now())
+	if err != nil {
+		return nil, err
+	}
 	entries := make(map[string]*v1.QueueStatus, len(fleets))
 	result := &v1.GetQueuesResponse{}
 	for _, fleet := range fleets {
+		if !modeOpen(windows, fleet.key) {
+			continue
+		}
 		status := &v1.QueueStatus{GameType: fleet.key.game, Mode: fleet.key.mode}
 		entries[fleet.fleet.Name] = status
 		result.Queues = append(result.Queues, status)
@@ -525,6 +539,10 @@ func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
 	}
 	var deliveries []delivery
 	now := s.now()
+	windows, err := s.seasonalModeWindows(ctx, now)
+	if err != nil {
+		return err
+	}
 	ranked := s.rankedCandidates(ctx, live, now)
 	order, err := s.readQueueOrdering(ctx, "", nil, now)
 	if err != nil {
@@ -540,6 +558,10 @@ func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
 			}
 			candidates := live
 			if ticket.assigned == nil {
+				if !modeOpen(windows, ticket.key) {
+					m.discard(ticket)
+					continue
+				}
 				candidates = ranked.filter(m, ticket, live, now)
 			}
 			event := m.claim(ticket, candidates, now, s.bus.PlayerServer)
