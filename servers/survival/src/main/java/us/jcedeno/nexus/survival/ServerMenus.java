@@ -75,7 +75,8 @@ final class ServerMenus {
                 p.closeInventory();
                 p.sendMessage(detail(p, "copy", host).clickEvent(ClickEvent.copyToClipboard(host)));
             }, value(p, directory.hostname()));
-            tile(v, 14, Material.ENDER_CHEST, "backups", null, snapshot(p),
+            tile(v, 14, Material.ENDER_CHEST, "backups",
+                plugin.hosting != null && plugin.owner(p) ? () -> hostingLink(p, "backups") : null, snapshot(p),
                 plugin.msg(p, plugin.api.standalone() ? "local-world" : "backup-policy"));
             String plan = directory.plan();
             boolean dashboardConfigured = httpsUrl("dashboard-url").isPresent();
@@ -89,6 +90,13 @@ final class ServerMenus {
             if (plugin.admin(p)) {
                 tile(v, 20, Material.COMPARATOR, "settings", () -> settings(p));
                 tile(v, 24, Material.IRON_BARS, "bans", () -> roster(p, true, 0));
+                if (plugin.hosting != null) {
+                    tile(v, 28, Material.COMMAND_BLOCK, "host-console", () -> console(p));
+                    if (plugin.owner(p)) {
+                        tile(v, 30, Material.BOOKSHELF, "host-plugins", () -> hostingLink(p, "plugins"));
+                        tile(v, 32, Material.CHEST, "host-upload", () -> hostingLink(p, "upload"));
+                    }
+                }
                 if (!plugin.api.standalone() && !plugin.api.status().drainRequested()) tile(v, 31, Material.RED_BED, "sleep", () ->
                     confirm(p, "sleep", "sleep-confirm", () -> directory.sleep(p)));
             }
@@ -96,6 +104,64 @@ final class ServerMenus {
                 tile(v, 22, Material.PLAYER_HEAD, "members", () -> roster(p, false, 0));
             }
         });
+    }
+
+    private void hostingLink(Player p, String tab) {
+        if (!plugin.owner(p)) return;
+        Optional<URI> url = httpsUrl("members-url").or(() -> httpsUrl("dashboard-url"));
+        if (url.isEmpty()) {
+            plugin.notice(p, "no-dashboard");
+            return;
+        }
+        String id = URLEncoder.encode(directory.confirmed().getId(), StandardCharsets.UTF_8);
+        URI target = url.get().resolve("/servers/" + id + "/hosting/" + tab);
+        p.closeInventory();
+        p.sendMessage(plugin.msg(p, "host-open").clickEvent(ClickEvent.openUrl(target.toASCIIString())));
+    }
+
+    private void console(Player p) {
+        if (!plugin.admin(p) || plugin.hosting == null) return;
+        var tail = new ConsoleTail();
+        screen(p, "host-console", 3, 40, v -> {
+            if (!plugin.admin(p)) {
+                p.closeInventory();
+                return;
+            }
+            if (!tail.loading) {
+                tail.loading = true;
+                Schedulers.onMain(plugin, plugin.hosting.logs(p, tail.cursor), (reply, error) -> {
+                    tail.loading = false;
+                    tail.failed = error != null;
+                    if (error != null) {
+                        tail.lines.clear();
+                        tail.cursor = "";
+                        return;
+                    }
+                    if (!tail.cursor.split(":", 2)[0].equals(reply.getCursor().split(":", 2)[0])) tail.lines.clear();
+                    tail.cursor = reply.getCursor();
+                    tail.lines.addAll(reply.getLinesList());
+                    if (tail.lines.size() > 8) tail.lines.subList(0, tail.lines.size() - 8).clear();
+                });
+            }
+            var recent = tail.lines.stream().map(line -> value(p, line.substring(0, Math.min(150, line.length())))).toList();
+            tile(v, 11, Material.PAPER, "host-logs", null, recent.isEmpty()
+                ? new Component[]{plugin.msg(p, tail.failed ? "host-console-unavailable" : "host-logs-waiting")}
+                : recent.toArray(Component[]::new));
+            tile(v, 15, Material.OAK_SIGN, "host-command", () -> text(p, "host-command", "", 128, command -> {
+                if (!plugin.admin(p)) return;
+                Schedulers.onMain(plugin, plugin.hosting.command(p, command.strip()), (reply, error) -> {
+                    if (p.isOnline()) plugin.notice(p, error == null ? "host-command-sent" : "host-command-denied");
+                });
+            }));
+            tile(v, 22, Material.ARROW, "host-back", () -> home(p));
+        });
+    }
+
+    private static final class ConsoleTail {
+        final List<String> lines = new ArrayList<>();
+        String cursor = "";
+        boolean loading;
+        boolean failed;
     }
 
     private Component sleepEta(Player p) {

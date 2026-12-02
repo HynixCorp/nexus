@@ -68,6 +68,16 @@ final class ServerManagement {
             screen.action("motd", 30, Material.WRITABLE_BOOK, "server.set-motd", () ->
                 ui.textDialog(player, "manage.motd", server.getMotd(), 160, text ->
                     edit(player, request(player, server).setMotd(text.strip()), reopen, delegated), reopen));
+            if (server.getKind() == ServerKind.SERVER_KIND_PERSISTENT) {
+                var dashboard = LobbyLink.dashboard(plugin.getConfig().getString("link.dashboard-url", ""));
+                if (dashboard != null) {
+                    var target = dashboard.resolve("/servers/" + server.getId() + "/hosting/" + (delegated ? "console" : "plugins"));
+                    screen.action("hosting", 28, Material.COMMAND_BLOCK, "server.hosting-tools", () -> {
+                        player.closeInventory();
+                        player.sendMessage(ui.text(player, "server.hosting-open").clickEvent(ClickEvent.openUrl(target.toASCIIString())));
+                    });
+                }
+            }
             if (delegated) return;
             screen.action("settings", 23, Material.COMPARATOR, "server.settings",
                 () -> plugin.forms.settings(player, server, screen, reopen));

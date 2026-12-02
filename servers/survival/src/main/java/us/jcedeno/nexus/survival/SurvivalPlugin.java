@@ -2,6 +2,7 @@ package us.jcedeno.nexus.survival;
 
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import io.papermc.paper.event.world.WorldGameRuleChangeEvent;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
@@ -10,11 +11,13 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.Bukkit;
+import org.bukkit.GameRules;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.world.WorldInitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
@@ -25,6 +28,7 @@ public final class SurvivalPlugin extends JavaPlugin implements Listener {
     ServerDirectory directory;
     WorldOptions world;
     WorldModeration moderation;
+    HostingConsole hosting;
     private ServerMenus menus;
     private ConfigWriter writer;
     int idleSeconds;
@@ -41,6 +45,10 @@ public final class SurvivalPlugin extends JavaPlugin implements Listener {
         moderation = new WorldModeration(this);
         directory = new ServerDirectory(this);
         world = new WorldOptions(this);
+        if (!api.standalone() && "true".equals(System.getenv("NEXUS_HOSTING"))) {
+            hosting = new HostingConsole(api.context().serverId());
+            Bukkit.getWorlds().forEach(world -> world.setGameRule(GameRules.COMMAND_BLOCKS_WORK, false));
+        }
         menus = new ServerMenus(this);
         var moderationCommands = new ModerationCommands(this, moderation);
         idleSeconds = getConfig().getInt("idle-timeout-seconds");
@@ -126,9 +134,22 @@ public final class SurvivalPlugin extends JavaPlugin implements Listener {
         return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(durationComponent(player, seconds));
     }
 
+    @EventHandler
+    public void hostedWorldInit(WorldInitEvent event) {
+        if (hosting != null) event.getWorld().setGameRule(GameRules.COMMAND_BLOCKS_WORK, false);
+    }
+
+    @EventHandler
+    public void hostedGameRuleChange(WorldGameRuleChangeEvent event) {
+        if (hosting != null && event.getGameRule().equals(GameRules.COMMAND_BLOCKS_WORK)) {
+            event.setValue("false");
+        }
+    }
+
     @Override
     public void onDisable() {
         Bukkit.getOnlinePlayers().forEach(permissions::remove);
         if (writer != null) writer.close();
+        if (hosting != null) hosting.close();
     }
 }

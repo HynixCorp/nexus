@@ -181,6 +181,8 @@ lobby:
     motd: "<gray><motd>"
     tags: "<dark_gray><tags>"
     join: "<#68e5dd>Join server"
+    hosting-tools: "<#68e5dd>Hosting tools"
+    hosting-open: "<#68e5dd>Open hosting tools in the dashboard <gray>[click]"
     start: "<green>Start server"
     stop: "<#f4bd6a>Put server to sleep"
     end: "<#f4bd6a>End custom game"
