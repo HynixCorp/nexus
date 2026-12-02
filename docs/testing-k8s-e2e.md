@@ -80,7 +80,7 @@ The run started at `e96ed9e9`. All five arm64 images built and k3d created the n
 Editing `up.sh` while the process was still reading it interrupted the install. Verbatim output:
 
 ```text
-/Users/jcedeno/.t3/scratch/2026-12-01-can-you-start-a-project-40eeeff2/tests/e2e/up.sh: line 172: unexpected EOF while looking for matching `"'
+tests/e2e/up.sh: line 172: unexpected EOF while looking for matching `"'
 Run up.sh before run.sh.
 ```
 
@@ -110,11 +110,11 @@ Failure excerpts from `run9-scenarios.log`:
 
 ```text
 FAIL C idle hibernation, final receipt and pod removal (126s)
-/Users/jcedeno/.t3/scratch/2026-12-01-can-you-start-a-project-40eeeff2/tests/e2e/hosting.sh: line 7: actor: unbound variable
+tests/e2e/hosting.sh: line 7: actor: unbound variable
 FAIL H install catalog plugin and restore a pinned world backup (0s)
 NexusBot02 disconnected: You are logging in too fast, try again later.
 FAIL I fleet match reaches progression and pays each wallet once (28s)
-jq: error (at /Users/jcedeno/.t3/scratch/2026-12-01-can-you-start-a-project-40eeeff2/tests/e2e/run/upgrade-bot.json:37): Cannot iterate over null (null)
+jq: error (at tests/e2e/run/upgrade-bot.json:37): Cannot iterate over null (null)
 NexusBot01 disconnected: Proxy shutting down.
 FAIL K Helm image tag upgrade and client continuity (25s)
 ```
