@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 
-require kubectl curl jq python3 docker openssl uuidgen
+require kubectl curl jq python3 docker openssl uuidgen helm
 load_state
 [[ -s "$KUBECONFIG" ]] || die "Run up.sh before run.sh."
 wake_method="${NEXUS_E2E_WAKE:-ping}"
@@ -383,6 +383,7 @@ source "$e2e/hosting.sh"
 source "$e2e/network.sh"
 
 admin_token=$("$state/nexusctl" tokens mint -role admin -id e2e -ttl 1h -key "$state/jwt.pem")
+scenario 'Helm in-cluster endpoint hook' helm test nexus --namespace "$namespace" --timeout 120s || true
 scenario 'A platform, broker buckets and warm fleets' platform || exit 1
 scenario 'B create survival, ResolveHost and Velocity MOTD' create_survival || true
 if [[ "${survival_seeded:-0}" == 1 ]]; then

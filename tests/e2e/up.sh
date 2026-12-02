@@ -84,7 +84,8 @@ for component in "${components[@]}"; do
 done
 
 if [[ $# == 0 ]]; then
-  docker buildx stop "nexus-$tag"
+  # The local image tags are loaded. Reclaim the dedicated builder cache before k3d unpacks them.
+  docker buildx rm "nexus-$tag"
 fi
 wait_for_host
 if cluster_exists; then
