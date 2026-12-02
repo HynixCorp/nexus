@@ -64,3 +64,35 @@ func TestRankedMatchmaking(t *testing.T) {
 		t.Fatal("rating outage filtered casual capacity")
 	}
 }
+
+func TestRankedUnmetDemand(t *testing.T) {
+	now := time.Now()
+	lifetime := 5 * time.Minute
+	key := queueKey{game: "duels", mode: "ranked"}
+	first := &ticket{id: "first", key: key, expires: now.Add(lifetime), players: []*v1.PlayerRef{{Uuid: ownerID}}}
+	second := &ticket{id: "second", key: key, expires: now.Add(lifetime), players: []*v1.PlayerRef{{Uuid: friendID}}}
+	m := newMatchmaker(15 * time.Second)
+	m.waiting = []*ticket{first, second}
+	m.byPlayer[ownerID], m.byPlayer[friendID] = first, second
+	server := heartbeat("duel", key.fleet(), "", true, waiting, 1, 7)
+	server.Event.GameType = "duels"
+	server.Event.Heartbeat.Players[0].Uuid = otherID
+	live := []LiveServer{server}
+	ranked := rankedCandidates{
+		config:   &rankedMatchmaking{window: RankedWindow{Initial: 100, Step: 50, Maximum: 600, Every: 15 * time.Second}},
+		lifetime: lifetime,
+		byQueue:  map[queueKey]map[string]int32{key: {ownerID: 1200, friendID: 1250, otherID: 2100}},
+	}
+	capacities := map[string]int{key.fleet(): 8}
+	if unmet := m.unmet(live, now, ranked, capacities); len(unmet[key.fleet()]) != 2 {
+		t.Fatalf("capacity with an incompatible roster met ranked demand: %v", unmet)
+	}
+	ranked.byQueue[key][otherID] = 1230
+	if unmet := m.unmet(live, now, ranked, capacities); len(unmet) != 0 {
+		t.Fatalf("compatible server should meet ranked demand: %v", unmet)
+	}
+	second.players = append(second.players, &v1.PlayerRef{Uuid: otherID})
+	if unmet := m.unmet(nil, now, ranked, capacities); len(unmet) != 0 {
+		t.Fatalf("duels tickets of different team sizes should wait for opponents: %v", unmet)
+	}
+}

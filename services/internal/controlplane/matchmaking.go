@@ -575,8 +575,14 @@ func (s *Service) reconcileDemand(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	now := s.now()
+	ranked := s.rankedCandidates(ctx, live, now)
+	capacities := make(map[string]int, len(fleets))
+	for _, queue := range fleets {
+		capacities[queue.fleet.Name] = queue.capacity
+	}
 	var waiting map[string][]int
-	if err := s.readMatches(ctx, func(m *matchmaker) { waiting = m.unmet(live, s.now()) }); err != nil {
+	if err := s.readMatches(ctx, func(m *matchmaker) { waiting = m.unmet(live, now, ranked, capacities) }); err != nil {
 		return err
 	}
 	var failures []error
@@ -589,12 +595,12 @@ func (s *Service) reconcileDemand(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-func (m *matchmaker) unmet(live []LiveServer, now time.Time) map[string][]int {
+func (m *matchmaker) unmet(live []LiveServer, now time.Time, ranked rankedCandidates, capacities map[string]int) map[string][]int {
 	m.expire(now)
 	unmet := make(map[string][]int)
 	for _, ticket := range m.waiting {
-		if ticket.assigned == nil && selectServer(ticket.key, ticket.players, live, m.reservations) == nil {
-			fleet := ticket.key.fleet()
+		fleet := ticket.key.fleet()
+		if ticket.assigned == nil && ranked.needsCapacity(m, ticket, live, capacities[fleet], now) {
 			unmet[fleet] = append(unmet[fleet], len(ticket.players))
 		}
 	}

@@ -92,8 +92,12 @@ type rankedCandidates struct {
 	byQueue  map[queueKey]map[string]int32
 }
 
+func (r rankedCandidates) enabled(t *ticket) bool {
+	return r.config != nil && strings.Contains(t.key.mode, "ranked")
+}
+
 func (r rankedCandidates) filter(m *matchmaker, t *ticket, live []LiveServer, now time.Time) []LiveServer {
-	if r.config == nil || !strings.Contains(t.key.mode, "ranked") {
+	if !r.enabled(t) {
 		return live
 	}
 	key := queueKey{game: t.key.game, mode: t.key.mode}
@@ -132,10 +136,25 @@ func (r rankedCandidates) filter(m *matchmaker, t *ticket, live []LiveServer, no
 	return empty
 }
 
+func (r rankedCandidates) needsCapacity(m *matchmaker, t *ticket, live []LiveServer, capacity int, now time.Time) bool {
+	candidates := r.filter(m, t, live, now)
+	if !r.enabled(t) {
+		return selectServer(t.key, t.players, candidates, m.reservations) == nil
+	}
+	if len(candidates) > 0 {
+		return false
+	}
+	ratings := r.byQueue[queueKey{game: t.key.game, mode: t.key.mode}]
+	rating, found := rosterRating(t.players, ratings)
+	window := r.config.window.at(r.lifetime - t.expires.Sub(now))
+	return found && r.hasOpponent(m, t, ratings, rating, window, capacity, now)
+}
+
 func (r rankedCandidates) hasOpponent(m *matchmaker, t *ticket, ratings map[string]int32, rating, window int64, slots int, now time.Time) bool {
 	for _, other := range m.waiting {
 		if other == t || other.assigned != nil || other.key.game != t.key.game || other.key.mode != t.key.mode ||
-			!other.expires.After(now) || len(t.players)+len(other.players) > slots {
+			!other.expires.After(now) || len(t.players)+len(other.players) > slots ||
+			(t.key.game == "duels" && len(t.players) != len(other.players)) {
 			continue
 		}
 		opponentRating, found := rosterRating(other.players, ratings)
