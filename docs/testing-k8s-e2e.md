@@ -123,6 +123,30 @@ Commit `7e4f20a7` fixed archive selection and owner scope and spaced the same-IP
 
 The single cluster was deleted before the next replay. The existing image tags were retained for that replay.
 
+## Run 10 · 2026-12-02
+
+The fresh cluster reused the five images built at `fd90950d`. It imported them directly, installed the fixture with the explicit lobby memory cap and reached a warm lobby in 88 seconds. The harness included the fixes through `bf59e8d7`.
+
+| Scenario | Outcome |
+| --- | --- |
+| Helm endpoint hook | PASS in 4 seconds. |
+| A | PASS in 75 seconds. Both KV buckets and both warm fleets verified. The settled serial fleet pauses took 23 seconds each. |
+| B | PASS. `srv-g48zef4c124yq7nvmn6ftj1y90` reached Ready in 22 seconds. ResolveHost and Velocity both served the MOTD. |
+| C | PASS. Idle hibernation took 127 seconds after Ready. The 164,031-byte archive matched the final receipt, original pod, retirement ID, CR reference and archive digest. |
+| D | PASS. Ping wake reached a Ready replacement pod in 14 seconds with the original marker. |
+| H | PASS in 68 seconds. Paper logged `[PatPatPlugin] Enabling PatPatPlugin v1.2.5+0268419`. Both jobs reached Complete and returned matching retirement receipts. The restore recovered the pinned marker and committed its activation ID. |
+| D2 | PASS. The hosted world and all object versions were removed in 11 seconds. |
+| E | PASS. The lobby backfilled in 23 seconds. |
+| F | PASS. The bot joined on the first attempt and read the managed lobby identity. |
+| I | PASS. The 41-second FightClub result `5f294949-a494-4a2d-b541-0fba8a031e98` reached stats and progression. Each wallet received one journal posting, 35 coins to the winner and 15 to the other player. |
+| J | PASS. Cup `e2e-a0db9ab0` provisioned `cup-e2e-a0db9ab0-1-1-1` and retired it after the no-show deadline. |
+| K | PASS with observed disconnect. The new tag used identical image content. Both deployments rolled, the lobby pod UID stayed the same, and a fresh bot login passed on the first attempt. |
+| G | PASS in 211 seconds. Official realm `srv-gt4fr4zp2h0vps6bty8bz2qh6g` committed a 716,486-byte online archive while occupied. The admitted session populated progression and increased the wallet by seven coins with one journal entry. A new pod restored the marker and the bot rejoined as the island owner. |
+
+The rollout witness reported `NexusBot01 disconnected: Proxy shutting down.` about 7.3 seconds into the observation. The full output is in `run10-up.log`, `run10-scenarios.log` and `upgrade-bot.log`.
+
+The suite exited zero after 877 seconds. The k3s cgroup peaked at its 3.25 GiB cap and recorded `oom 0` and `oom_kill 0`. All active pods showed zero restarts in the final sample. Teardown removed the cluster, its volume, all five built image tags and four upgrade tags, the builder cache and the fixture credentials. The ownership selectors were empty after cleanup. See `run10-final-resources.log` and `run10-cleanup.log`.
+
 ## Results · 2026-12-01
 
 Images were built from the `integration` working tree at `8415145`, which includes `f972c77`. The run used Docker Desktop with 11 CPUs and a 7.75 GiB VM shared with other projects, with k3s v1.35.10 on a single node. Run 4 (`run4-*` artifacts) is the reference run. Run 5 (`run5-*`) repeated it with the final committed harness, and every scenario passed again: survival boot 26 s, Hibernated 125 s after Ready, wake 15 s, lobby backfill 14 s. In run 5, F passed on its second attempt. The first connection closed with `disconnect.endOfStream` immediately after the proxy rollout, so `bot.sh` retries up to three times. Runs 2 and 3 used images built before `f972c77` and are cited only where noted.
