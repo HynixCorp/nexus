@@ -26,5 +26,11 @@ public abstract class Menu {
     /** Optional auto-refresh period in ticks (0 = never). */
     public long refreshTicks() { return 0; }
 
+    /** Opts a button-based menu into native Bedrock forms with the same selection handlers. */
+    public boolean bedrockForm() { return false; }
+
+    /** Lets an asynchronous menu wait for data before presenting its form. */
+    public boolean formReady() { return true; }
+
     protected void onClose(Player player) {}
 }

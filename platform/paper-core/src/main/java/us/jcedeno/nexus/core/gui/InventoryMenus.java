@@ -8,6 +8,8 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import net.kyori.adventure.sound.Sound;
+import us.jcedeno.nexus.core.bedrock.MenuForm;
+import us.jcedeno.nexus.core.bedrock.PlayerUi;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -92,15 +94,23 @@ public final class InventoryMenus implements MenuService, Listener, AutoCloseabl
         navigation.current = view;
         if (old != null) old.finish();
         if (!view.current()) return;
+        if (view.form && old != null && player.getOpenInventory().getTopInventory().getHolder(false) == old) {
+            player.closeInventory();
+        }
         view.render();
-        if (!view.current()) return;
+        if (view.current() && !view.form && !view.inventoryOpened) showInventory(view);
+    }
+
+    private void showInventory(PlayerView view) {
+        var player = view.player;
+        view.inventoryOpened = true;
         if (player.openInventory(view.inventory) == null) {
-            players.remove(player.getUniqueId(), navigation);
+            if (view.current()) players.remove(player.getUniqueId());
             view.finish();
             return;
         }
         if (!view.current()) return;
-        long period = menu.refreshTicks();
+        long period = view.menu.refreshTicks();
         if (period > 0) view.refresh = plugin.getServer().getScheduler().runTaskTimer(plugin, view::render, period, period);
     }
 
@@ -173,10 +183,14 @@ public final class InventoryMenus implements MenuService, Listener, AutoCloseabl
         private final Map<Integer, Consumer<Click>> clicks = new HashMap<>();
         private BukkitTask refresh;
         private boolean finished;
+        private boolean form;
+        private boolean formPending;
+        private boolean inventoryOpened;
 
         private PlayerView(Player player, Menu menu) {
             this.player = player;
             this.menu = menu;
+            form = menu.bedrockForm() && PlayerUi.isBedrock(player);
             inventory = plugin.getServer().createInventory(this, menu.rows() * 9, menu.title());
         }
 
@@ -230,13 +244,42 @@ public final class InventoryMenus implements MenuService, Listener, AutoCloseabl
         }
 
         private void render() {
-            if (!current()) return;
+            if (!current() || formPending) return;
             clear();
             try {
                 menu.render(this);
             } catch (RuntimeException e) {
                 plugin.getLogger().log(Level.WARNING, "Nexus menu render failed", e);
             }
+            if (current() && form && menu.formReady()) {
+                formPending = MenuForm.show(player, menu.title(), inventory, clicks.keySet(), this::formAnswer);
+                if (!formPending) useInventory();
+            }
+        }
+
+        private void formAnswer(int slot) {
+            if (!current()) return;
+            formPending = false;
+            if (slot == MenuForm.UNAVAILABLE) {
+                useInventory();
+            } else if (slot < 0) {
+                dismiss(player);
+            } else {
+                var handler = clicks.get(slot);
+                if (handler == null) return;
+                try {
+                    if (clickSound != null) player.playSound(clickSound);
+                    handler.accept(new Click(player, ClickType.LEFT, slot));
+                } catch (RuntimeException e) {
+                    plugin.getLogger().log(Level.WARNING, "Nexus form selection failed", e);
+                    dismiss(player);
+                }
+            }
+        }
+
+        private void useInventory() {
+            form = false;
+            if (!inventoryOpened) showInventory(this);
         }
 
         private void finish() {

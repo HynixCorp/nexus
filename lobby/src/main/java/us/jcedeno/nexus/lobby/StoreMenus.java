@@ -134,15 +134,15 @@ final class StoreMenus {
         var body = new ArrayList<>(contents(player, product, names));
         body.addFirst(ui.text(player, "store.product", "product", product.getDisplayName()));
         body.add(price);
-        ui.dialog(player, ui.text(player, "store.confirm"), body, List.of(), "store.buy",
-            ignored -> buy(player, quote, false), back);
+        ui.purchaseConfirmation(player, ui.text(player, "store.confirm"), body, "store.buy",
+            () -> buy(player, quote, false), back);
     }
 
     private void confirmRetry(Player player, StorePurchase quote, Runnable back) {
-        ui.dialog(player, ui.text(player, "store.confirm"), List.of(ui.text(player, "store.pending",
+        ui.purchaseConfirmation(player, ui.text(player, "store.confirm"), List.of(ui.text(player, "store.pending",
             "product", quote.product().getDisplayName()), virtualPrice(player, quote.currency(),
                 StorePurchase.amount(quote.product(), quote.currency()))),
-            List.of(), "store.retry", ignored -> buy(player, quote, true), back);
+            "store.retry", () -> buy(player, quote, true), back);
     }
 
     private void buy(Player player, StorePurchase quote, boolean retry) {

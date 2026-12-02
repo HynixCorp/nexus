@@ -42,7 +42,10 @@ final class LobbyIdentity {
 
     CompletableFuture<Optional<PlayerRef>> lookup(String input) {
         String name = input.strip();
-        if (!name.matches("[A-Za-z0-9_]{1,16}")) return CompletableFuture.completedFuture(Optional.empty());
+        boolean javaName = name.matches("[A-Za-z0-9_]{1,16}");
+        if (!javaName && !name.matches("[.+~!][\\p{L}\\p{N}\\p{M}_]{1,15}")) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
         Player player = Bukkit.getPlayerExact(name);
         if (player != null) return CompletableFuture.completedFuture(Optional.of(LobbyPlayers.ref(player)));
         OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(name);
@@ -50,6 +53,7 @@ final class LobbyIdentity {
             return CompletableFuture.completedFuture(Optional.of(PlayerRef.newBuilder()
                 .setUuid(cached.getUniqueId().toString()).setName(cached.getName()).build()));
         }
+        if (!javaName) return CompletableFuture.completedFuture(Optional.empty());
         return Bukkit.createProfile(name).update().thenApply(profile ->
             profile.getId() == null || profile.getName() == null ? Optional.empty()
                 : Optional.of(PlayerRef.newBuilder().setUuid(profile.getId().toString()).setName(profile.getName()).build()));

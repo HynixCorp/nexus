@@ -248,6 +248,8 @@ final class Wardrobe {
             super(title, 3);
         }
 
+        @Override public final boolean bedrockForm() { return true; }
+
         @Override
         protected final void render(MenuView view) {
             opened.put(view.viewer().getUniqueId(), view);

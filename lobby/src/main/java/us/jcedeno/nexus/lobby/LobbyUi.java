@@ -36,6 +36,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import us.jcedeno.nexus.lobby.bedrock.BedrockScreens;
 import org.bukkit.inventory.ItemFlag;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.core.gui.Menu;
@@ -181,6 +182,41 @@ final class LobbyUi {
         dialogs.remove(player.getUniqueId());
     }
 
+    void purchaseConfirmation(Player player, Component title, List<Component> body, String confirmKey,
+                              Runnable accept, Runnable back) {
+        UUID viewer = player.getUniqueId();
+        Object token = new Object();
+        if (BedrockScreens.confirm(player, title, body, text(player, confirmKey), text(player, "dialog.back"), result -> {
+            if (!dialogs.remove(viewer, token)) return;
+            switch (result) {
+                case 0 -> accept.run();
+                case 1 -> back.run();
+                case -2 -> purchaseChest(player, title, body, confirmKey, accept, back);
+                default -> { }
+            }
+        })) {
+            player.closeInventory();
+            dialogs.put(viewer, token);
+        } else if (BedrockScreens.isBedrock(player)) {
+            purchaseChest(player, title, body, confirmKey, accept, back);
+        } else {
+            dialog(player, title, body, List.of(), confirmKey, ignored -> accept.run(), back);
+        }
+    }
+
+    private void purchaseChest(Player player, Component title, List<Component> body, String confirmKey,
+                               Runnable accept, Runnable back) {
+        api.menus().open(player, new Menu(title, 3) {
+            @Override protected void render(MenuView view) {
+                view.set(11, icon("cancel", Material.ARROW, text(player, "dialog.back"), List.of()), ignored -> back.run());
+                view.set(15, icon("confirm", Material.EMERALD, text(player, confirmKey), body), ignored -> {
+                    view.close();
+                    accept.run();
+                });
+            }
+        });
+    }
+
     void dialog(Player player, Component title, List<Component> body, List<DialogInput> inputs,
                 Consumer<DialogResponseView> submit, Runnable back) {
         dialog(player, title, body, inputs, "dialog.apply", submit, back);
@@ -238,6 +274,8 @@ final class LobbyUi {
             private boolean failed;
             private T value;
 
+            @Override public boolean formReady() { return failed || value != null; }
+
             @Override void content(MenuView view) {
                 if (!started) {
                     started = true;
@@ -277,6 +315,8 @@ final class LobbyUi {
         @Override public long refreshTicks() {
             return Math.max(5, layout.getLong("refresh-ticks", 10));
         }
+
+        @Override public final boolean bedrockForm() { return BedrockScreens.menu(id); }
 
         @Override protected final void render(MenuView view) {
             rendered = view;

@@ -22,6 +22,7 @@ import us.jcedeno.nexus.client.HttpControlPlaneClient;
 import us.jcedeno.nexus.client.NatsNexusEvents;
 import us.jcedeno.nexus.client.NexusEvents;
 import us.jcedeno.nexus.core.command.CommandSupport;
+import us.jcedeno.nexus.core.bedrock.PlayerUi;
 import us.jcedeno.nexus.core.gui.Dialogs;
 import us.jcedeno.nexus.core.gui.InventoryMenus;
 import us.jcedeno.nexus.core.gui.MenuService;
@@ -55,6 +56,7 @@ public final class NexusCorePlugin extends JavaPlugin {
     private PaperRoles roles;
     private PaperIdentity identityDisplay;
     private PaperPreferences preferences;
+    private PlayerUi playerUi;
     private OnlineSnapshots snapshots;
 
     @Override
@@ -81,6 +83,7 @@ public final class NexusCorePlugin extends JavaPlugin {
         identityDisplay = PaperIdentity.start(this, api, environment);
         roles = PaperRoles.start(this, api, environment);
         if (!standalone) {
+            playerUi = new PlayerUi(this);
             preferences = PaperPreferences.start(this, environment);
             if (preferences != null) {
                 getServer().getServicesManager().register(PaperPreferences.class, preferences, this, ServicePriority.Normal);
@@ -115,6 +118,9 @@ public final class NexusCorePlugin extends JavaPlugin {
         });
         stop("network preferences", () -> {
             if (preferences != null) preferences.close();
+        });
+        stop("Bedrock forms", () -> {
+            if (playerUi != null) playerUi.close();
         });
         stop("service registration", () -> getServer().getServicesManager().unregisterAll(this));
         stop("runtime services", () -> {

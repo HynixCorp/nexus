@@ -13,6 +13,7 @@ import java.util.function.Predicate;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Particle;
 import org.bukkit.SoundCategory;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
@@ -23,6 +24,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import us.jcedeno.nexus.core.bedrock.PlayerUi;
 
 final class Visuals {
     private record Shown(Display entity, Player owner, String itemId, boolean preview, long expires,
@@ -69,7 +71,11 @@ final class Visuals {
         int count = budget.particles(source, viewer.getUniqueId(), effect.count());
         if (count <= 0) return false;
         double spread = effect.spread();
-        viewer.spawnParticle(effect.particle(), at, count, spread, spread, spread, 0.006, effect.dust());
+        if (PlayerUi.isBedrock(viewer)) {
+            viewer.spawnParticle(Particle.HAPPY_VILLAGER, at, Math.min(4, count), spread, spread, spread, 0.006);
+        } else {
+            viewer.spawnParticle(effect.particle(), at, count, spread, spread, spread, 0.006, effect.dust());
+        }
         if (sound && effect.sound() != null) viewer.playSound(at, effect.sound(), SoundCategory.PLAYERS, .45f, 1f);
         return true;
     }
@@ -88,7 +94,7 @@ final class Visuals {
     }
 
     boolean previewDisplay(Player owner, Catalog.Item item, long tick) {
-        if (!active()) return false;
+        if (PlayerUi.isBedrock(owner) || !active()) return false;
         remove(previews.remove(owner.getUniqueId()));
         Location at = owner.getEyeLocation();
         at.add(at.getDirection().multiply(2));
@@ -176,7 +182,7 @@ final class Visuals {
         Iterator<Player> previous = shown.viewers().iterator();
         while (previous.hasNext()) {
             var viewer = previous.next();
-            if (!canView(viewer, shown.owner(), at)) {
+            if (PlayerUi.isBedrock(viewer) || !canView(viewer, shown.owner(), at)) {
                 if (viewer.isOnline()) viewer.hideEntity(plugin, shown.entity());
                 previous.remove();
             }
@@ -191,7 +197,7 @@ final class Visuals {
     }
 
     private void show(Shown shown, Player viewer, Location at) {
-        if (canView(viewer, shown.owner(), at) && shown.viewers().add(viewer)) {
+        if (!PlayerUi.isBedrock(viewer) && canView(viewer, shown.owner(), at) && shown.viewers().add(viewer)) {
             viewer.showEntity(plugin, shown.entity());
         }
     }
