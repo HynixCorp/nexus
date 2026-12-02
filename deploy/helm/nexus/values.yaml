@@ -7,10 +7,13 @@ global:
   playDomain: play.localhost
 
 auth:
-  # Managed Paper servers enforce mutes and take reports. Lobby, Persistent,
-  # Minigame and CustomGame pods then receive NEXUS_MODERATION_ENABLED, a
-  # server-scoped control-plane token and the two moderation event subjects.
-  paperModeration: false
+  moderation:
+    # Network-operated lobbies, Minigame fleets, and officialServers realms.
+    officialServers: true
+    # Player-owned workloads cannot submit moderation writes.
+    playerServers: false
+  # Deprecated. When set, overrides moderation.officialServers only.
+  paperModeration: null
   # Read a connected player’s cosmetics, wallet, roles and progression from game pods.
   gameServerReads: true
   # Lifetime of issued workload tokens. The control plane renews the stored

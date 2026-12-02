@@ -22,9 +22,10 @@ func TestGameReadCredential(t *testing.T) {
 	for _, kind := range []api.ServerKind{api.KindMinigame, api.KindCustomGame} {
 		t.Run(string(kind), func(t *testing.T) {
 			cr := credentialServer("game-read", kind, api.PersistenceEphemeral)
-			cr.Spec.GameType = "bridge"
+			cr.Spec.GameType, cr.Spec.Fleet = "bridge", "bridge-default"
 			s, bus := testService(t, cr)
 			s.config.GameServerReads = true
+			s.config.OfficialModeration = false
 			bus.locations = map[string]string{ownerID: cr.Name, friendID: "other"}
 			public, private, err := ed25519.GenerateKey(nil)
 			must(t, err)
@@ -43,7 +44,7 @@ func TestGameReadCredential(t *testing.T) {
 			mux.Handle(econ.Handler(public, s, quietLogger()))
 			mux.Handle(preferences.Handler(preferences.NewMemoryStore(), public, s, econ.ExtraSavedKitLayouts, quietLogger()))
 			path, handler := moderation.NewHandler(moderation.NewMemoryStore(), public, quietLogger(), s)
-			mux.Handle(path, s.GuardModerationRPC(public, handler))
+			mux.Handle(path, handler)
 			server := httptest.NewServer(mux)
 			t.Cleanup(server.Close)
 
@@ -88,16 +89,20 @@ func TestGameReadCredential(t *testing.T) {
 			}, token))
 			code(t, err, connect.CodePermissionDenied)
 
-			// Independently enabling moderation preserves the existing report grant.
-			s.config.PaperModeration = true
+			// Moderation is independent of the read scope and checks the server kind.
+			s.config.OfficialModeration = true
 			_, err = mod.CreateReport(t.Context(), bearer(report, token))
-			must(t, err)
+			if kind == api.KindMinigame {
+				must(t, err)
+			} else {
+				code(t, err, connect.CodePermissionDenied)
+			}
 			s.config.GameServerReads = false
 			_, err = prefs.ListPreferences(t.Context(), bearer(&v1.ListPreferencesRequest{
 				Scope: &v1.PreferenceScope{PlayerUuid: ownerID, Namespace: "bridge.hotbar"},
 			}, token))
 			code(t, err, connect.CodePermissionDenied)
-			s.config.PaperModeration = false
+			s.config.OfficialModeration = false
 			_, err = wallet.GetWallet(t.Context(), bearer(&v1.GetWalletRequest{PlayerUuid: ownerID}, token))
 			code(t, err, connect.CodePermissionDenied)
 		})

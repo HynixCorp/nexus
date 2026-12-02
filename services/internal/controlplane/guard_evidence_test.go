@@ -26,7 +26,7 @@ func TestMountedGuardEvidenceRequiresOfficialWorkloadAndFreshPresence(t *testing
 	hosted.Annotations = realm.Annotations // Ownership wins over an official-looking marker.
 	custom := credentialServer("custom", api.KindCustomGame, api.PersistenceEphemeral)
 	s, bus := testService(t, fleet, realm, hosted, custom)
-	s.config.PaperModeration = true
+	s.config.OfficialModeration = true
 	bus.locations = map[string]string{ownerID: hosted.Name, friendID: fleet.Name}
 	pub, private, err := ed25519.GenerateKey(nil)
 	must(t, err)
@@ -34,7 +34,7 @@ func TestMountedGuardEvidenceRequiresOfficialWorkloadAndFreshPresence(t *testing
 	t.Cleanup(s.credentials.queue.ShutDown)
 	path, handler := moderation.NewHandler(moderation.NewMemoryStore(), pub, quietLogger(), s)
 	mux := http.NewServeMux()
-	mux.Handle(path, s.GuardModerationRPC(pub, handler))
+	mux.Handle(path, handler)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	rpc := nexusv1connect.NewModerationServiceClient(server.Client(), server.URL)

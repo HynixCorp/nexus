@@ -38,6 +38,7 @@ var (
 type service struct {
 	profiles      ProfileReader
 	guardEvidence GuardEvidenceAccess
+	workloads     WorkloadAccess
 	store         Store
 	reports       ReportPolicy
 	helperMute    time.Duration
@@ -54,6 +55,11 @@ type GuardEvidenceAccess interface {
 	GuardEvidenceServer(context.Context, platform.Claims, string) string
 }
 
+// WorkloadAccess checks the live server and its authorization for an allowed backend RPC.
+type WorkloadAccess interface {
+	AuthorizeModerationWorkload(context.Context, platform.Claims, string) error
+}
+
 // WithReportPolicy replaces DefaultReportPolicy.
 func WithReportPolicy(policy ReportPolicy) Option {
 	return func(s *service) { s.reports = policy }
@@ -68,6 +74,7 @@ func NewHandler(store Store, key ed25519.PublicKey, log *slog.Logger, profiles P
 	}
 	s := &service{profiles: profiles, store: store, reports: DefaultReportPolicy, helperMute: DefaultHelperMuteLimit, now: time.Now, log: log}
 	s.guardEvidence, _ = profiles.(GuardEvidenceAccess)
+	s.workloads, _ = profiles.(WorkloadAccess)
 	for _, option := range options {
 		option(s)
 	}
@@ -117,6 +124,13 @@ func (s *service) authorize(key ed25519.PublicKey) connect.UnaryInterceptorFunc 
 			var response connect.AnyResponse
 			if err == nil && !allowed(claims, procedure) {
 				err = rpcError(connect.CodePermissionDenied, "service role cannot perform this action")
+			}
+			if err == nil && backend(claims) {
+				if s.workloads != nil {
+					err = s.workloads.AuthorizeModerationWorkload(ctx, claims, procedure)
+				} else if claims.ServerUID != "" {
+					err = rpcError(connect.CodePermissionDenied, "no workload moderation policy is configured")
+				}
 			}
 			if err == nil && id.delegatedPlayer() {
 				id.rank, err = s.authorizeStaffPlayer(ctx, id.actor, req.Any())
@@ -173,6 +187,9 @@ func auditTarget(msg any) string {
 }
 
 func allowed(claims platform.Claims, procedure string) bool {
+	if claims.ServerUID != "" && !backend(claims) {
+		return false
+	}
 	switch procedure {
 	case nexusv1connect.ModerationServiceGetActivePunishmentsProcedure:
 		return staff(claims) || backend(claims) || claims.Role == "proxy"

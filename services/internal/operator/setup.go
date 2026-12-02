@@ -22,9 +22,8 @@ import (
 func Setup(mgr ctrl.Manager, pods PodConfig, workers int) error {
 	// The chart sets these with the matching control-plane settings.
 	for name, target := range map[string]*bool{
-		"NEXUS_NATS_PER_SERVER":  &pods.PerServerNATS,
-		"NEXUS_HOSTING":          &pods.Hosting,
-		"NEXUS_PAPER_MODERATION": &pods.PaperModeration,
+		"NEXUS_NATS_PER_SERVER": &pods.PerServerNATS,
+		"NEXUS_HOSTING":         &pods.Hosting,
 	} {
 		if value, set := os.LookupEnv(name); set {
 			enabled, err := strconv.ParseBool(value)
@@ -32,6 +31,15 @@ func Setup(mgr ctrl.Manager, pods PodConfig, workers int) error {
 				return fmt.Errorf("invalid %s: %w", name, err)
 			}
 			*target = enabled
+		}
+	}
+	for _, name := range []string{"NEXUS_PAPER_MODERATION", "NEXUS_MODERATION_OFFICIAL_SERVERS"} {
+		if value, set := os.LookupEnv(name); set {
+			enabled, err := strconv.ParseBool(value)
+			if err != nil {
+				return fmt.Errorf("invalid %s: %w", name, err)
+			}
+			pods.DisableOfficialModeration = !enabled
 		}
 	}
 	opts := controller.Options{MaxConcurrentReconciles: workers}

@@ -28,7 +28,7 @@ import (
 // Config configures the namespace, routing and time limits used by the service.
 type Config struct {
 	Namespace            string
-	PaperModeration      bool
+	OfficialModeration   bool
 	GameServerReads      bool
 	PlayDomain           string
 	PingCooldown         time.Duration
@@ -43,7 +43,7 @@ type Config struct {
 // DefaultConfig returns the baseline control-plane settings.
 func DefaultConfig() Config {
 	return Config{
-		Namespace: "nexus", PlayDomain: "play.example.test",
+		Namespace: "nexus", PlayDomain: "play.example.test", OfficialModeration: true,
 		PingCooldown: time.Minute, DefaultBootTime: 30 * time.Second,
 		TicketTimeout: 5 * time.Minute, ReservationTTL: 15 * time.Second, PriorityMaxWait: time.Minute,
 		DispatchBatchSize: 64, DispatchMaxBatchSize: 512,
@@ -136,39 +136,6 @@ func init() { prometheus.MustRegister(rpcCalls, rpcDuration) }
 // EnableBrowserAuth allows the dashboard's public reads and verified same-origin sessions.
 // The outer HTTP handler must install the webauth middleware before serving traffic.
 func (s *Service) EnableBrowserAuth() { s.browserAuth = true }
-
-// GuardModerationRPC restricts what an issued workload credential may ask of
-// the moderation service. A token bound to a MinecraftServer must belong to
-// the live object it names, and may then only read a player's active
-// punishments and file reports. Other credentials pass through to the
-// moderation service's own role checks.
-func (s *Service) GuardModerationRPC(publicKey ed25519.PublicKey, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token := strings.Fields(r.Header.Get("Authorization"))
-		if len(token) == 2 && strings.EqualFold(token[0], "Bearer") {
-			claims, err := platform.VerifyToken(publicKey, token[1], s.now())
-			if err == nil && claims.ServerUID != "" {
-				cr, current := s.currentWorkloadServer(r.Context(), claims)
-				if !current {
-					http.Error(w, "service credential has no active MinecraftServer", http.StatusUnauthorized)
-					return
-				}
-				if isGameReadWorkload(cr) && !s.config.PaperModeration {
-					http.Error(w, "game workload credentials have no moderation scope", http.StatusForbidden)
-					return
-				}
-				switch r.URL.Path {
-				case nexusv1connect.ModerationServiceGetActivePunishmentsProcedure,
-					nexusv1connect.ModerationServiceCreateReportProcedure:
-				default:
-					http.Error(w, "service role cannot perform this action", http.StatusForbidden)
-					return
-				}
-			}
-		}
-		next.ServeHTTP(w, r)
-	})
-}
 
 // Handler mounts the authenticated Connect services and HTTP health probes.
 func (s *Service) Handler(publicKey ed25519.PublicKey, synced func() bool) http.Handler {

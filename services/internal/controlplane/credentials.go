@@ -546,7 +546,7 @@ func (s *Service) credentialRole(cr *api.MinecraftServer) string {
 	if officialPersistentRealm(cr) {
 		return "server"
 	}
-	return workload.ControlTokenRole(cr.Spec.Kind, cr.Spec.OwnerUUID, s.config.PaperModeration)
+	return workload.ControlTokenRole(cr.Spec.Kind, cr.Spec.OwnerUUID, false)
 }
 
 func tokenGenerationOf(cr *api.MinecraftServer) int64 {
@@ -609,7 +609,7 @@ func (s *Service) currentWorkloadServer(ctx context.Context, claims platform.Cla
 
 func officialPersistentRealm(cr *api.MinecraftServer) bool {
 	return cr != nil && cr.Spec.Kind == api.KindPersistent && cr.Spec.OwnerUUID == "" &&
-		cr.Annotations[managedAnnotation] == "true" && cr.Annotations[workload.OfficialRealmAnnotation] != ""
+		officialRealmMarker(cr)
 }
 
 func isGameReadWorkload(cr *api.MinecraftServer) bool {

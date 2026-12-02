@@ -180,8 +180,10 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 	lobby := credentialServer("lobby-1", api.KindLobby, api.PersistenceEphemeral)
 	gameA := credentialServer("game-a", api.KindMinigame, api.PersistenceEphemeral)
 	gameB := credentialServer("game-b", api.KindMinigame, api.PersistenceEphemeral)
+	gameA.Spec.Fleet, gameB.Spec.Fleet = "skywars-solo", "skywars-solo"
 	limbo := credentialServer("limbo-1", api.KindLimbo, api.PersistenceEphemeral)
 	s, _ := testService(t, lobby, gameA, gameB, limbo)
+	s.config.OfficialModeration = false
 	auth, err := NewNATSAuth(ipv4, "$G", keys.signingSeed, keys.curveSeed)
 	must(t, err)
 	t.Cleanup(auth.Close)
@@ -433,7 +435,7 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 
 	// Moderation-enabled Paper workloads additionally receive punishment and report events.
 	stopAuth()
-	s.config.PaperModeration = true
+	s.config.OfficialModeration = true
 	stopAuth, err = s.StartNATSAuth(ctx, control)
 	must(t, err)
 	t.Cleanup(stopAuth)

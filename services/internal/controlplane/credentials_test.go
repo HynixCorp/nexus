@@ -441,7 +441,7 @@ func TestGameWorkloadTokensIndependentOfModeration(t *testing.T) {
 	} {
 		cr := credentialServer("game", test.kind, api.PersistenceEphemeral)
 		s, _ := testService(t, cr)
-		s.config.PaperModeration = test.enabled
+		s.config.OfficialModeration = test.enabled
 		public, private, err := ed25519.GenerateKey(nil)
 		must(t, err)
 		s.UseCredentialIssuance(private, nil)
@@ -467,7 +467,7 @@ func TestGameWorkloadTokensIndependentOfModeration(t *testing.T) {
 			t.Fatalf("%s token claims %+v", test.kind, claims)
 		}
 		// Turning moderation off leaves the match reporting credential current.
-		s.config.PaperModeration = false
+		s.config.OfficialModeration = false
 		if !s.isCurrentServerCredential(t.Context(), claims) {
 			t.Fatalf("%s lost its credential when moderation was disabled", test.kind)
 		}

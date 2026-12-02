@@ -1,6 +1,7 @@
 package operator
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -36,67 +37,80 @@ func envValue(p *core.Pod, name string) string {
 
 func TestWorkloadTokenMountAndModeration(t *testing.T) {
 	for _, tc := range []struct {
-		kind       api.ServerKind
-		moderation bool
-		token      bool
-		enforces   bool
+		name     string
+		kind     api.ServerKind
+		owned    bool
+		fleet    string
+		realm    bool
+		disabled bool
+		token    bool
+		enforces bool
 	}{
-		{api.KindLobby, false, true, false},
-		{api.KindPersistent, false, true, false},
-		{api.KindMinigame, false, true, false},
-		{api.KindCustomGame, false, true, false},
-		{api.KindLimbo, false, false, false},
-		{api.KindLobby, true, true, true},
-		{api.KindPersistent, true, true, true},
-		{api.KindMinigame, true, true, true},
-		{api.KindCustomGame, true, true, true},
-		{api.KindLimbo, true, false, false},
+		{"lobby", api.KindLobby, false, "", false, false, true, true},
+		{"player world", api.KindPersistent, true, "", false, false, true, false},
+		{"owned realm", api.KindPersistent, true, "", true, false, true, false},
+		{"official realm", api.KindPersistent, false, "", true, false, true, true},
+		{"fleet", api.KindMinigame, false, "official", false, false, true, true},
+		{"owned fleet", api.KindMinigame, true, "official", true, false, true, false},
+		{"uncatalogued game", api.KindMinigame, false, "", false, false, true, false},
+		{"custom game", api.KindCustomGame, true, "official", true, false, true, false},
+		{"limbo", api.KindLimbo, false, "", false, false, false, false},
+		{"disabled realm", api.KindPersistent, false, "", true, true, true, false},
+		{"disabled fleet", api.KindMinigame, false, "official", false, true, true, false},
 	} {
-		s, tpl := objects()
-		s.Spec.Kind = tc.kind
-		if tc.kind == api.KindPersistent {
-			s.Spec.Persistence.Mode = api.PersistenceSnapshot
-		}
-		// Templates and servers cannot supply or redirect the credential variables.
-		s.Spec.Env = []core.EnvVar{{Name: "NEXUS_TOKEN_FILE", Value: "/data/token"}, {Name: "NEXUS_MODERATION_ENABLED", Value: "true"}}
-		cfg := testConfig
-		cfg.PaperModeration = tc.moderation
-		p, err := buildPod(s, tpl, cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		name, key := secretRef(p, "NEXUS_TOKEN")
-		if mounted := name == "nexus-token-test-01" && key == "NEXUS_TOKEN"; mounted != tc.token || (name != "") != tc.token {
-			t.Fatalf("%s moderation=%v: token reference %q/%q", tc.kind, tc.moderation, name, key)
-		}
-		wantFile := ""
-		if tc.token {
-			wantFile = "/var/run/nexus/token/NEXUS_TOKEN"
-		}
-		if got := envValue(p, "NEXUS_TOKEN_FILE"); got != wantFile {
-			t.Fatalf("%s moderation=%v: token file %q", tc.kind, tc.moderation, got)
-		}
-		if got := envValue(p, "NEXUS_MODERATION_ENABLED") == "true"; got != tc.enforces {
-			t.Fatalf("%s moderation=%v: enforcement flag %v", tc.kind, tc.moderation, got)
-		}
-		var volume *core.SecretVolumeSource
-		for _, v := range p.Spec.Volumes {
-			if v.Name == "token" {
-				volume = v.Secret
+		t.Run(tc.name, func(t *testing.T) {
+			s, tpl := objects()
+			s.Spec.Kind, s.Spec.Fleet = tc.kind, tc.fleet
+			if tc.owned {
+				s.Spec.OwnerUUID = "player"
 			}
-		}
-		mounted := false
-		for _, m := range p.Spec.Containers[0].VolumeMounts {
-			mounted = mounted || m.Name == "token" && m.MountPath == workload.TokenMountPath && m.ReadOnly
-		}
-		if (volume != nil) != tc.token || mounted != tc.token {
-			t.Fatalf("%s moderation=%v: token volume %v mounted=%v", tc.kind, tc.moderation, volume, mounted)
-		}
-		// A token issued after the pod started must still reach the file.
-		if tc.token && (volume.SecretName != "nexus-token-test-01" || volume.Optional == nil || !*volume.Optional ||
-			len(volume.Items) != 1 || volume.Items[0].Path != "NEXUS_TOKEN") {
-			t.Fatalf("token volume %+v", volume)
-		}
+			if tc.realm {
+				s.Annotations = map[string]string{domain + "controlplane-managed": "true", workload.OfficialRealmAnnotation: "realm"}
+			}
+			if tc.kind == api.KindPersistent {
+				s.Spec.Persistence.Mode = api.PersistenceSnapshot
+			}
+			// Templates and servers cannot supply or redirect the credential variables.
+			s.Spec.Env = []core.EnvVar{{Name: "NEXUS_TOKEN_FILE", Value: "/data/token"}, {Name: "NEXUS_MODERATION_ENABLED", Value: "true"}}
+			cfg := testConfig
+			cfg.DisableOfficialModeration = tc.disabled
+			p, err := buildPod(s, tpl, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			name, key := secretRef(p, "NEXUS_TOKEN")
+			if mounted := name == "nexus-token-test-01" && key == "NEXUS_TOKEN"; mounted != tc.token || (name != "") != tc.token {
+				t.Fatalf("%s moderation=%v: token reference %q/%q", tc.kind, !tc.disabled, name, key)
+			}
+			wantFile := ""
+			if tc.token {
+				wantFile = "/var/run/nexus/token/NEXUS_TOKEN"
+			}
+			if got := envValue(p, "NEXUS_TOKEN_FILE"); got != wantFile {
+				t.Fatalf("%s moderation=%v: token file %q", tc.kind, !tc.disabled, got)
+			}
+			if got := envValue(p, "NEXUS_MODERATION_ENABLED"); got != strconv.FormatBool(tc.enforces) {
+				t.Fatalf("%s moderation=%v: enforcement flag %v", tc.kind, !tc.disabled, got)
+			}
+			var volume *core.SecretVolumeSource
+			for _, v := range p.Spec.Volumes {
+				if v.Name == "token" {
+					volume = v.Secret
+				}
+			}
+			mounted := false
+			for _, m := range p.Spec.Containers[0].VolumeMounts {
+				mounted = mounted || m.Name == "token" && m.MountPath == workload.TokenMountPath && m.ReadOnly
+			}
+			if (volume != nil) != tc.token || mounted != tc.token {
+				t.Fatalf("%s moderation=%v: token volume %v mounted=%v", tc.kind, !tc.disabled, volume, mounted)
+			}
+			// A token issued after the pod started must still reach the file.
+			if tc.token && (volume.SecretName != "nexus-token-test-01" || volume.Optional == nil || !*volume.Optional ||
+				len(volume.Items) != 1 || volume.Items[0].Path != "NEXUS_TOKEN") {
+				t.Fatalf("token volume %+v", volume)
+			}
+		})
 	}
 }
 

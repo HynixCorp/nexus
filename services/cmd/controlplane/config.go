@@ -44,12 +44,14 @@ func parseConfig(args []string) (config, error) {
 		}
 		kube = enabled
 	}
-	if value := os.Getenv("NEXUS_PAPER_MODERATION"); value != "" {
-		enabled, err := strconv.ParseBool(value)
-		if err != nil {
-			return cfg, errors.New("NEXUS_PAPER_MODERATION must be a boolean")
+	for _, name := range []string{"NEXUS_PAPER_MODERATION", "NEXUS_MODERATION_OFFICIAL_SERVERS"} {
+		if value, set := os.LookupEnv(name); set {
+			enabled, err := strconv.ParseBool(value)
+			if err != nil {
+				return cfg, fmt.Errorf("%s must be a boolean", name)
+			}
+			cfg.OfficialModeration = enabled
 		}
-		cfg.PaperModeration = enabled
 	}
 	if value := os.Getenv("NEXUS_GAME_SERVER_READS"); value != "" {
 		enabled, err := strconv.ParseBool(value)
@@ -77,7 +79,8 @@ func parseConfig(args []string) (config, error) {
 	fs.StringVar(&cfg.natsCurveSeed, "nats-curve-seed-file", os.Getenv("NEXUS_NATS_AUTH_CURVE_SEED_FILE"), "NATS curve seed file for the auth callout")
 	fs.StringVar(&cfg.natsSystemURL, "nats-system-url", os.Getenv("NEXUS_NATS_SYSTEM_URL"), "system-account broker URL for active grant revocation")
 	fs.StringVar(&cfg.natsSystemURLFile, "nats-system-url-file", os.Getenv("NEXUS_NATS_SYSTEM_URL_FILE"), "file containing the authenticated system-account broker URL")
-	fs.BoolVar(&cfg.PaperModeration, "paper-moderation", cfg.PaperModeration, "issue tokens and moderation event grants to Paper workloads that enforce moderation")
+	fs.BoolVar(&cfg.OfficialModeration, "paper-moderation", cfg.OfficialModeration, "legacy alias for --official-moderation")
+	fs.BoolVar(&cfg.OfficialModeration, "official-moderation", cfg.OfficialModeration, "enable Paper moderation for network-operated servers")
 	fs.StringVar(&cfg.s3Endpoint, "s3-endpoint", os.Getenv("NEXUS_S3_ENDPOINT"), "MinIO endpoint for snapshot credential issuance")
 	fs.StringVar(&cfg.s3Bucket, "s3-bucket", os.Getenv("NEXUS_S3_BUCKET"), "bucket for the MinIO snapshot policy")
 	fs.BoolVar(&cfg.kube, "kube", kube, "use the Kubernetes API; false starts the single-process development mode")

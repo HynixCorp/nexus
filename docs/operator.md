@@ -48,7 +48,7 @@ Command-line flags override environment defaults. The Helm chart supplies its na
 | `--lobby-nats-secret` | `NEXUS_LOBBY_NATS_SECRET` | Use the game-pod NATS setting |
 | `--nats-secret-key` | `NEXUS_NATS_SECRET_KEY` | `NEXUS_NATS_URL` |
 | | `NEXUS_NATS_PER_SERVER` | `false`. Mount each server's own `nexus-nats-server-<serverID>` Secret instead of a role Secret |
-| | `NEXUS_PAPER_MODERATION` | `false`. Mark Paper workloads that enforce moderation and mount a token into game pods |
+| | `NEXUS_MODERATION_OFFICIAL_SERVERS` | `true`. Enable Paper moderation on network-operated lobbies, Minigame fleets and official realms |
 | `--credential-wait` | `NEXUS_CREDENTIAL_WAIT` | `60s` |
 | `--snapshot-writer-secret` | `NEXUS_SNAPSHOT_WRITER_SECRET` | `nexus-snapshot-{serverID}` |
 | `--template-reader-secret` | `NEXUS_TEMPLATE_READER_SECRET` | `nexus-template-reader` |
@@ -56,7 +56,7 @@ Command-line flags override environment defaults. The Helm chart supplies its na
 | `--s3-bucket` | `NEXUS_S3_BUCKET` | Empty |
 | `--s3-region` | `NEXUS_S3_REGION` | `us-east-1` |
 
-The runtime Secret supplies the forwarding key `NEXUS_VELOCITY_SECRET`. Each workload receives individual secret-key references. The game-pod NATS Secret supplies the broker URL. Set the lobby NATS Secret to give Lobby pods their own broker role. Both use `--nats-secret-key`. The two environment-only settings must match the control plane's, and the chart sets all of them from `nats.perServer.enabled` and `auth.paperModeration`.
+The runtime Secret supplies the forwarding key `NEXUS_VELOCITY_SECRET`. Each workload receives individual secret-key references. The game-pod NATS Secret supplies the broker URL. Set the lobby NATS Secret to give Lobby pods their own broker role. Both use `--nats-secret-key`. The chart sets matching operator and control-plane settings from `nats.perServer.enabled` and `auth.moderation.officialServers`. A legacy `NEXUS_PAPER_MODERATION` environment variable still supplies the official setting when the new variable is absent.
 
 ### Credential issuance
 

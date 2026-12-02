@@ -99,7 +99,7 @@ func testProgressionMatchToWallet(t *testing.T, pool *pgxpool.Pool) {
 		store, err = cp.NewPostgresStore(t.Context(), pool)
 		require(t, err)
 	}
-	cfg.PaperModeration = true
+	cfg.OfficialModeration = true
 	cfg.GameServerReads = true
 	control, err := cp.NewService(cfg, store, catalog, bus, log)
 	require(t, err)

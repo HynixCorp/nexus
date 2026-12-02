@@ -51,7 +51,7 @@ Each role Secret contains `NEXUS_NATS_URL` with its own `nats://user:password@ho
 
 The `agent` and `lobby` rows are role-wide users shared by every game pod, and the default. Any pod holding one can publish another server's heartbeat, result or KV key. Per-server credentials below remove both users.
 
-With `auth.paperModeration: true` the `agent` and `lobby` users, and every eligible per-server login, can also subscribe to `nexus.moderation.punishment` and `nexus.moderation.report`. Staff chat stays with the proxy. Every per-server login may subscribe to `nexus.player.roles`, which carries a player's new public roles so Paper can refresh their [role permissions](roles.md).
+With `auth.moderation.officialServers: true` (the default), the shared `agent` and `lobby` logins can subscribe to `nexus.moderation.punishment` and `nexus.moderation.report`. Per-server logins grant those subscriptions to eligible official workloads only. Staff chat stays with the proxy. Every per-server login may subscribe to `nexus.player.roles` for [role permission updates](roles.md).
 
 ### Per-server broker credentials
 
@@ -84,7 +84,7 @@ With `networkPolicy.enabled`, the bundled broker admits the release's control pl
 
 ### Workload tokens
 
-The control plane issues `nexus-token-<id>` to every Lobby and player-owned Persistent server. The chart defaults `auth.gameServerReads` to true and issues a renewable, server-scoped token to Minigame and CustomGame workloads. Their tokens allow player-facing economy, role and progression reads for players whose current proxy location is that server. `auth.paperModeration: true` independently enables the existing enforcement RPCs, `GetActivePunishments` and `CreateReport`, and their event subscriptions. [Economy scope and catalog](economy.md)
+The control plane issues `nexus-token-<id>` to lobbies, Minigame and CustomGame workloads, player-owned Persistent worlds, and declared official realms. `auth.gameServerReads` defaults to true and enables economy, role and progression reads for connected players on game workloads. Paper moderation is a separate policy. It enables report submission and mute enforcement for official workloads. `auth.moderation.playerServers` must be false. A legacy `auth.paperModeration` boolean still overrides the official setting when supplied. Remove it to adopt the new default. The control plane verifies workload ownership even when official moderation is enabled. [Moderation credentials](moderation.md#credentials) · [Economy scope](economy.md)
 
 - A token lasts `auth.workloadTokenTTL` (`NEXUS_WORKLOAD_TOKEN_TTL`, default `24h`, minimum `10m`). The control plane writes a renewed token to the Secret once half of that has elapsed.
 - The operator projects the Secret as a file. The agent relays Paper's control-plane requests on `127.0.0.1:9100` and signs each one with the newest token, so a running pod picks up a renewal within the kubelet's Secret sync period. No restart is needed.

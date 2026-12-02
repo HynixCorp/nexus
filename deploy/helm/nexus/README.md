@@ -55,7 +55,7 @@ Set `auth.runtime.inline.enabled` to have Helm create the forwarding Secret from
 | `nats.enabled`, `nats.storage` | Single-node JetStream with a persistent volume. The prod overlay uses an external JetStream service. |
 | `nats.credentials` | The four named role Secret references used with bundled or external JetStream. |
 | `nats.perServer` | Per-server broker logins authorized by the control plane through a NATS auth callout. Each game pod may publish only its own heartbeat, results and `nexus_servers` key. Off by default. |
-| `auth.paperModeration` | Managed Paper servers enforce mutes and take reports. Grants the two moderation event subjects and issues a server-scoped token to Minigame and CustomGame pods. |
+| `auth.moderation.officialServers` | Enables Paper moderation for network-operated lobbies, Minigame fleets and official realms by default. Legacy `auth.paperModeration` overrides this value when set. `auth.moderation.playerServers` must be false. |
 | `auth.workloadTokenTTL` | Lifetime of issued workload tokens, `24h` by default. Renewed at half-life and reloaded by running pods. |
 | `controlplane.regionPlans` | Placement catalog: each region a player may request, mapped to the lowest plan allowed there. Empty disables region selection by players. |
 | `s3.endpoint`, `s3.bucket`, `s3.region`, `s3.snapshotIssuer` | Configure snapshot and template storage. The external issuer defaults to `disabled`. Set `b2` and `s3.b2.bucketID`, `minio`, or explicitly opt in to `shared`. |

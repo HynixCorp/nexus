@@ -151,7 +151,7 @@ func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced
 	mux := http.NewServeMux()
 	mux.Handle("/", service.Handler(key, synced))
 	path, handler := moderation.NewHandler(ext.moderation, key, log, service, ext.moderationOptions...)
-	mux.Handle(path, service.GuardModerationRPC(key, handler))
+	mux.Handle(path, handler)
 	if ext.economy != nil {
 		mux.Handle(ext.economy.Handler(key, service, log, service.PlayerRoleIDs))
 	}

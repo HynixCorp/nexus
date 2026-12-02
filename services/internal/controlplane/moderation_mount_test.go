@@ -13,18 +13,27 @@ import (
 	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/HynixCorp/nexus/services/internal/moderation"
 	"github.com/HynixCorp/nexus/services/internal/platform"
+	"github.com/HynixCorp/nexus/services/internal/platform/workload"
 	core "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 // TestMountedModerationAcceptsIssuedWorkloadCredentials serves the moderation
-// handler behind the control plane's guard, as the control-plane binary does,
+// handler with the control-plane workload authorizer, as the binary does,
 // and calls it with the credentials the control plane issues to workloads.
 func TestMountedModerationAcceptsIssuedWorkloadCredentials(t *testing.T) {
-	t.Parallel()
+	stores(t, testMountedModeration)
+}
+
+func testMountedModeration(t *testing.T, store Store) {
+	t.Helper()
 	world := credentialServer("world", api.KindPersistent, api.PersistenceSnapshot)
 	hub := credentialServer("lobby-1", api.KindLobby, api.PersistenceEphemeral)
-	s, _ := testService(t, world, hub)
+	world.Annotations = map[string]string{managedAnnotation: "true", workload.OfficialRealmAnnotation: "spoofed"}
+	custom := credentialServer("player-game", api.KindCustomGame, api.PersistenceEphemeral)
+	custom.Spec.OwnerUUID, custom.Spec.Fleet = ownerID, "official-fleet"
+	custom.Annotations = world.Annotations
+	s, _ := testServiceWith(t, store, world, hub, custom)
 	public, private, err := ed25519.GenerateKey(nil)
 	must(t, err)
 	s.UseCredentialIssuance(private, nil)
@@ -36,11 +45,11 @@ func TestMountedModerationAcceptsIssuedWorkloadCredentials(t *testing.T) {
 		must(t, s.kube.Get(t.Context(), client.ObjectKey{Namespace: cr.Namespace, Name: "nexus-token-" + cr.Name}, &secret))
 		return string(secret.Data[lobbyToken])
 	}
-	worldToken, lobbyTokenValue := issued(world), issued(hub)
+	worldToken, lobbyTokenValue, customToken := issued(world), issued(hub), issued(custom)
 
 	mux := http.NewServeMux()
 	path, handler := moderation.NewHandler(moderation.NewMemoryStore(), public, quietLogger(), s)
-	mux.Handle(path, s.GuardModerationRPC(public, handler))
+	mux.Handle(path, handler)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	rpc := nexusv1connect.NewModerationServiceClient(server.Client(), server.URL)
@@ -72,12 +81,19 @@ func TestMountedModerationAcceptsIssuedWorkloadCredentials(t *testing.T) {
 		}, token))
 		return err
 	}
-	// A persistent world and a lobby can read mutes and file reports with their issued tokens.
-	must(t, enforce(worldToken, world.Name))
+	// Enable all eligible writes. Neither ownership nor kind can be overridden
+	// by official-looking annotations and fleet metadata.
+	s.config.OfficialModeration = true
+	code(t, enforce(worldToken, world.Name), connect.CodePermissionDenied)
 	must(t, enforce(lobbyTokenValue, hub.Name))
+	_, err = rpc.CreateReport(t.Context(), bearer(&v1.CreateReportRequest{
+		ReporterUuid: ownerID, TargetUuid: friendID, Category: v1.ReportCategory_REPORT_CATEGORY_CHAT,
+		Message: "spoofed report", ServerId: custom.Name,
+	}, customToken))
+	code(t, err, connect.CodePermissionDenied)
 
 	// Nothing else in the moderation API is open to a workload.
-	for _, token := range []string{worldToken, lobbyTokenValue} {
+	for _, token := range []string{worldToken, lobbyTokenValue, customToken} {
 		_, err = rpc.IssuePunishment(t.Context(), bearer(&v1.IssuePunishmentRequest{
 			PlayerUuid: otherID, Kind: v1.PunishmentKind_PUNISHMENT_KIND_BAN, Reason: "abuse",
 		}, token))
@@ -97,6 +113,7 @@ func TestMountedModerationAcceptsIssuedWorkloadCredentials(t *testing.T) {
 		"replaced object": {Role: "server", Subject: "server:" + world.Name, ServerUID: "an-earlier-uid"},
 		"wrong role":      {Role: "lobby", Subject: "server:" + world.Name, ServerUID: string(world.UID)},
 		"unknown server":  {Role: "server", Subject: "server:missing", ServerUID: "uid"},
+		"unbound server":  {Role: "server", Subject: "server:" + world.Name},
 	} {
 		if err := enforce(sign(claims), world.Name); connect.CodeOf(err) != connect.CodeUnauthenticated {
 			t.Fatalf("%s: %v", name, err)

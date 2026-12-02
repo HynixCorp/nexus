@@ -169,8 +169,23 @@ func renderChart(t *testing.T, arguments ...string) string {
 // moderation subjects only when Paper moderation is enabled.
 func TestChartModerationSubjects(t *testing.T) {
 	chart := filepath.Join("..", "..", "..", "deploy", "helm", "nexus")
-	for _, enabled := range []bool{false, true} {
-		manifest := renderChart(t, "-f", filepath.Join(chart, "values-dev.yaml"), "--set", fmt.Sprintf("auth.paperModeration=%t", enabled))
+	for _, tc := range []struct {
+		enabled bool
+		values  []string
+	}{
+		{true, nil},
+		{false, []string{"--set", "auth.moderation.officialServers=false"}},
+		{false, []string{"--set", "auth.paperModeration=false"}},
+		{true, []string{"--set", "auth.moderation.officialServers=false", "--set", "auth.paperModeration=true"}},
+	} {
+		enabled := tc.enabled
+		manifest := renderChart(t, append([]string{"-f", filepath.Join(chart, "values-dev.yaml")}, tc.values...)...)
+		raw, err := os.ReadFile(manifest)
+		must(t, err)
+		configured := fmt.Sprintf("name: NEXUS_MODERATION_OFFICIAL_SERVERS, value: %q", fmt.Sprint(enabled))
+		if count := bytes.Count(raw, []byte(configured)); count != 2 {
+			t.Fatalf("operator and control plane must agree on moderation (%v), matched %d deployments for %v", enabled, count, tc.values)
+		}
 		for _, role := range []string{"controlplane", "proxy", "agent", "lobby"} {
 			t.Setenv("NATS_"+strings.ToUpper(role)+"_PASSWORD", "test-"+role)
 		}

@@ -118,7 +118,7 @@ LobbySettings settings = YamlConfigs.load(
 
 ## Network roles
 
-NexusCore applies each player's [network role](../../docs/roles.md) permission bundle and shows their role prefix. `PaperRoles` (`us.jcedeno.nexus.core.roles`) starts on a managed server with a control-plane credential: a lobby, a player-owned world, or a Minigame or CustomGame server with `auth.paperModeration`. Elsewhere it logs that role permissions are off.
+NexusCore applies each player's [network role](../../docs/roles.md) permission bundle and shows their role prefix. `PaperRoles` (`us.jcedeno.nexus.core.roles`) starts on a managed server with a control-plane credential. Lobbies and player-owned worlds have role lookup scope by default. Minigame, CustomGame and official realm workloads use `auth.gameServerReads`. Elsewhere it logs that role permissions are off.
 
 - **Join.** `AsyncPlayerPreLoginEvent` reads the player's roles with `PlayerService.GetPlayerRoles` off the server thread and waits up to `roles.login-wait-millis` for them. At `PlayerJoinEvent` (lowest priority) `RoleAttachments` grants the catalog bundle through one `PermissionAttachment` owned by NexusCore, and at quit removes it. A late read is applied when it completes. A player whose roles cannot be read holds no role permissions.
 - **Changes.** A `nexus.player.roles` event re-reads the player's roles, and every online player is re-read every `roles.refresh-seconds`, so a missed event heals. The attachment is replaced and the player's command list refreshed, without a relog.

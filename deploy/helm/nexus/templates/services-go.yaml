@@ -87,7 +87,7 @@ spec:
               value: "$(POD_NAMESPACE)"
             - name: NEXUS_LEASE_NAME
               value: {{ $resource | quote }}
-            - {name: NEXUS_PAPER_MODERATION, value: {{ $.Values.auth.paperModeration | quote }}}
+            - {name: NEXUS_MODERATION_OFFICIAL_SERVERS, value: {{ include "nexus.officialModeration" $ | quote }}}
             - {name: NEXUS_MATCHMAKING_BATCH_SIZE, value: {{ $config.matchmaking.batchSize | quote }}}
             - {name: NEXUS_MATCHMAKING_MAX_BATCH_SIZE, value: {{ $config.matchmaking.maxBatchSize | quote }}}
             - {name: NEXUS_GAME_SERVER_READS, value: {{ $.Values.auth.gameServerReads | quote }}}
@@ -199,7 +199,7 @@ spec:
             {{- else if eq $name "operator" }}
             - {name: NEXUS_HOSTING, value: {{ $hosting.enabled | default false | quote }}}
             - {name: NEXUS_NATS_PER_SERVER, value: {{ $.Values.nats.perServer.enabled | quote }}}
-            - {name: NEXUS_PAPER_MODERATION, value: {{ $.Values.auth.paperModeration | quote }}}
+            - {name: NEXUS_MODERATION_OFFICIAL_SERVERS, value: {{ include "nexus.officialModeration" $ | quote }}}
             {{- if not $.Values.nats.perServer.enabled }}
             - {name: NEXUS_NATS_SECRET, value: {{ include "nexus.natsSecret" (dict "root" $ "role" "agent") | quote }}}
             - {name: NEXUS_LOBBY_NATS_SECRET, value: {{ include "nexus.natsSecret" (dict "root" $ "role" "lobby") | quote }}}

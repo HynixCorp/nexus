@@ -275,7 +275,7 @@ func (a *NATSAuth) grant(ctx context.Context, s *Service, req *jwt.Authorization
 	claims.Audience = a.account
 	// Spread out expiries if a broker restart reconnects many workloads.
 	claims.Expires = time.Now().Add(a.connectionTTL + mathrand.N(a.connectionTTL/4+1)).Unix()
-	workloadPermissions(&claims.Permissions, id, cr.Spec.Kind, workload.ModerationEnabled(s.config.PaperModeration, cr.Spec.Kind))
+	workloadPermissions(&claims.Permissions, id, cr.Spec.Kind, s.moderationEnabled(cr))
 	if s.hosting != nil && isHostedWorld(cr) {
 		claims.Permissions.Sub.Allow.Add(hostingConsoleSubject + id)
 		claims.Permissions.Pub.Allow.Add(hostingReplySubject + id + ".*")

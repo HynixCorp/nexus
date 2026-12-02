@@ -32,8 +32,9 @@ type PodConfig struct {
 	// Hosting enables owner tools on control-plane-managed player worlds.
 	Hosting bool `json:",omitempty"`
 	// PerServerNATS mounts each server's own broker Secret instead of a role Secret.
-	// PaperModeration marks Paper workloads that enforce moderation and hold a token.
-	PerServerNATS, PaperModeration                                                                  bool
+	PerServerNATS bool
+	// DisableOfficialModeration turns off Paper moderation on network-operated workloads.
+	DisableOfficialModeration                                                                       bool
 	CredentialWait                                                                                  time.Duration
 	LobbyNATSSecret, SnapshotWriterSecret, TemplateReaderSecret                                     string
 	Secret, ControlPlaneURL, NATSURL, NATSSecret, NATSKey, S3Endpoint, S3Bucket, S3Region, DataSize string
@@ -62,9 +63,10 @@ func serverHash(s *api.MinecraftServer, c PodConfig) string {
 	spec.Lifecycle.DesiredState = ""
 	c.Hosting = c.Hosting && usesHostingRuntime(s)
 	return digest(struct {
-		Spec   api.MinecraftServerSpec
-		Config PodConfig
-	}{spec, c})
+		Spec       api.MinecraftServerSpec
+		Config     PodConfig
+		Moderation bool
+	}{spec, c, paperModerationEnabled(spec, s.Annotations, c)})
 }
 func usesHostingRuntime(s *api.MinecraftServer) bool {
 	return s.Spec.Kind == api.KindPersistent && s.Spec.OwnerUUID != "" &&
@@ -99,7 +101,7 @@ func probe(path string) *core.Probe {
 	return &core.Probe{ProbeHandler: core.ProbeHandler{HTTPGet: &core.HTTPGetAction{Path: path, Port: intstr.FromInt32(9101)}}, PeriodSeconds: 10, TimeoutSeconds: 3, FailureThreshold: 3}
 }
 func envInt(v int32) string { return strconv.FormatInt(int64(v), 10) }
-func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, limitMi int64) []core.EnvVar {
+func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, moderation bool, limitMi int64) []core.EnvVar {
 	settings, _ := json.Marshal(s.Settings)
 	files, _ := json.Marshal(append([]api.TemplateFile{}, t.Spec.Files...))
 	kind := strings.ToUpper(string(s.Kind))
@@ -146,9 +148,7 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 	if c.Hosting {
 		vals["NEXUS_HOSTING"] = "true"
 	}
-	if workload.ModerationEnabled(c.PaperModeration, s.Kind) {
-		vals["NEXUS_MODERATION_ENABLED"] = "true"
-	}
+	vals["NEXUS_MODERATION_ENABLED"] = strconv.FormatBool(moderation)
 	if natsSecret != "" {
 		delete(vals, "NEXUS_NATS_URL")
 		env = append(env, core.EnvVar{Name: "NEXUS_NATS_URL", ValueFrom: &core.EnvVarSource{SecretKeyRef: &core.SecretKeySelector{LocalObjectReference: core.LocalObjectReference{Name: natsSecret}, Key: natsKey}}})
@@ -160,7 +160,7 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 		env = append(env, core.EnvVar{Name: name, ValueFrom: &core.EnvVarSource{SecretKeyRef: &core.SecretKeySelector{LocalObjectReference: core.LocalObjectReference{Name: secret}, Key: key, Optional: ptr.To(optional)}}})
 	}
 	addSecret("NEXUS_VELOCITY_SECRET", c.Secret, "NEXUS_VELOCITY_SECRET", false)
-	if mountsToken(s, c) {
+	if mountsToken(s) {
 		addSecret(workload.TokenKey, workload.TokenSecretPrefix+s.ServerID, workload.TokenKey, true)
 		// The agent reads renewed tokens from the projected file.
 		env = append(env, core.EnvVar{Name: workload.TokenFileVariable, Value: workload.TokenMountPath + "/" + workload.TokenKey})
@@ -212,9 +212,26 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 
 // mountsToken reports whether the pod receives the server's control-plane
 // token for Lobby, Persistent and game pods.
-func mountsToken(s api.MinecraftServerSpec, c PodConfig) bool {
-	return s.Kind == api.KindLobby || s.Kind == api.KindPersistent ||
-		workload.ControlTokenRole(s.Kind, s.OwnerUUID, c.PaperModeration) != ""
+func mountsToken(s api.MinecraftServerSpec) bool {
+	return s.Kind == api.KindPersistent || workload.ControlTokenRole(s.Kind, s.OwnerUUID, false) != ""
+}
+
+// Workload metadata is assigned by the fleet controller or control plane.
+func paperModerationEnabled(s api.MinecraftServerSpec, annotations map[string]string, c PodConfig) bool {
+	if c.DisableOfficialModeration || s.OwnerUUID != "" {
+		return false
+	}
+	realm := annotations[domain+"controlplane-managed"] == "true" && annotations[workload.OfficialRealmAnnotation] != ""
+	switch s.Kind {
+	case api.KindLobby:
+		return true
+	case api.KindMinigame:
+		return s.Fleet != "" || realm
+	case api.KindPersistent:
+		return realm
+	default:
+		return false
+	}
 }
 
 func buildPod(server *api.MinecraftServer, t *api.ServerTemplate, c PodConfig) (*core.Pod, error) {
@@ -271,7 +288,7 @@ func buildPod(server *api.MinecraftServer, t *api.ServerTemplate, c PodConfig) (
 	container := core.Container{
 		Name: "server", Image: s.Image, WorkingDir: "/data",
 		Resources: s.Resources,
-		Env:       runtimeEnv(s, t, c, limit.Value()>>20),
+		Env:       runtimeEnv(s, t, c, paperModerationEnabled(s, server.Annotations, c), limit.Value()>>20),
 		Ports: []core.ContainerPort{
 			{Name: "minecraft", ContainerPort: 25565},
 			{Name: "agent", ContainerPort: 9101},
@@ -292,7 +309,7 @@ func buildPod(server *api.MinecraftServer, t *api.ServerTemplate, c PodConfig) (
 		volumes = append(volumes, core.Volume{Name: "templates", VolumeSource: core.VolumeSource{Projected: projection}})
 		container.VolumeMounts = append(container.VolumeMounts, core.VolumeMount{Name: "templates", MountPath: "/etc/nexus/templates", ReadOnly: true})
 	}
-	if mountsToken(s, c) {
+	if mountsToken(s) {
 		// The file follows Secret updates, so a renewed or late token needs no restart.
 		volumes = append(volumes, core.Volume{Name: "token", VolumeSource: core.VolumeSource{Secret: &core.SecretVolumeSource{
 			SecretName: workload.TokenSecretPrefix + s.ServerID, Optional: ptr.To(true), DefaultMode: ptr.To[int32](0440),

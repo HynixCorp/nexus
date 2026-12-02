@@ -77,3 +77,15 @@ readOnlyRootFilesystem: true
 capabilities:
   drop: [ALL]
 {{- end -}}
+
+{{- define "nexus.officialModeration" -}}
+{{- $moderation := .Values.auth.moderation | default dict -}}
+{{- if get $moderation "playerServers" -}}
+{{- fail "auth.moderation.playerServers must be false" -}}
+{{- end -}}
+{{- if kindIs "bool" .Values.auth.paperModeration -}}
+{{- .Values.auth.paperModeration -}}
+{{- else -}}
+{{- dig "officialServers" true $moderation -}}
+{{- end -}}
+{{- end -}}
