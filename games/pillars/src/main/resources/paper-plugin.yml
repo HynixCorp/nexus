@@ -1,0 +1,15 @@
+name: NexusPillars
+version: '${version}'
+main: us.jcedeno.nexus.pillars.PillarsPlugin
+api-version: '26.3'
+description: Last player standing on a ring of pillars
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  nexus.pillars.host:
+    description: Manage a custom Pillars lobby alongside its owner
+    default: op

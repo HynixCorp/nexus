@@ -1,0 +1,34 @@
+game:
+  countdown-seconds: 5
+  disconnect-grace-seconds: 0
+  kill-credit-seconds: 10
+  recycle-seconds: 5
+pillars:
+  capacity: 12
+  minimum: 2
+  spacing: 10
+  height: 24
+  top-y: 80
+  interval-ticks: 60
+  afk-seconds: 90
+  limit-seconds: 480
+  party-wait-seconds: 15
+  modifier: rotation
+  rotation: [classic, low-gravity, double-items, only-blocks, mace-madness]
+  low-gravity: 0.035
+  starting-blocks: 8
+  mace-wind-charges: 4
+  # Each draw grants one stack. Weights are relative, including in the filtered block pool.
+  items:
+    stone: {weight: 16, amount: 12}
+    orange_concrete: {weight: 4, amount: 16}
+    stone_sword: {weight: 3}
+    snowball: {weight: 6, amount: 8}
+    wind_charge: {weight: 7, amount: 3}
+    ender_pearl: {weight: 3}
+    splash_potion: {weight: 3, potion: swiftness}
+    wolf_spawn_egg: {weight: 1}
+    breeze_spawn_egg: {weight: 1}
+    trident: {weight: 2}
+    golden_apple: {weight: 3}
+    mace: {weight: 1}
