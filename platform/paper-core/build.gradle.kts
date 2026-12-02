@@ -30,10 +30,11 @@ tasks.shadowJar {
     // in the nexus.paper-plugin convention (Paper 26.3 bundles an older protobuf-java on the parent classpath).
 }
 
-// English catalogs in new modules join this check without registering them separately.
-val languageCatalogs = rootProject.fileTree(".") {
-    include("*/src/main/resources/**/lang/*.yml", "*/*/src/main/resources/**/lang/*.yml")
-}
+// English catalogs in new modules join this check without registering them separately. The trees are
+// rooted at each module's resources (not the repository root), so they never overlap build outputs such
+// as the root pluginJars directory.
+val languageCatalogs = files(rootProject.subprojects.map { it.projectDir.resolve("src/main/resources") })
+    .asFileTree.matching { include("**/lang/*.yml") }
 tasks.withType<Test>().configureEach {
     inputs.files(languageCatalogs).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("nexus.catalogs", languageCatalogs.files.sorted().joinToString(File.pathSeparator))
