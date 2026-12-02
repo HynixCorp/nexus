@@ -49,11 +49,17 @@ type rank struct {
 }
 
 type audit struct {
-	Fingerprint string
-	Actor       string
-	Reason      string
-	At          time.Time
-	Level       *v1.ProgressionLevel
+	Fingerprint     string
+	Actor           string
+	Reason          string
+	At              time.Time
+	Level           *v1.ProgressionLevel
+	BestStatRemoval *bestStatRemoval `json:",omitempty"`
+}
+
+type bestStatRemoval struct {
+	Board   board
+	Removed bool
 }
 
 type receipt struct{ Reward Reward }

@@ -33,7 +33,7 @@ Commands:
   economy grant|revoke|adjust|payouts
   economy stripe bootstrap
   progression season start|end
-  progression grant-xp|reset|review-ranked
+  progression grant-xp|reset|review-ranked|remove-best-stat
   tokens mint|keygen
 
 Use <command> -h for command options. Put options before positional arguments.

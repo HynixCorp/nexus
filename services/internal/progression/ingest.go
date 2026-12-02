@@ -136,6 +136,9 @@ func (s *Service) Ingest(ctx context.Context, event *v1.MatchResultEvent, eligib
 			if name := m.Participants[id]; name != "" && !m.At.Before(p.NameAt) {
 				p.Name, p.NameAt = name, m.At
 			}
+			if err := s.filterBestStats(tx, event, m, id); err != nil {
+				return err
+			}
 			scores, err = s.playerMatch(tx, m, active, rule, qualifies, multiplier, id, &p, scores)
 			if err != nil {
 				return err
@@ -196,10 +199,8 @@ func (s *Service) playerActivityStats(tx transaction, m match, active season, id
 		}
 	}
 	for stat, delta := range deltas {
-		if s.config.bestStat(m.Game, stat) {
-			if delta > 0 {
-				scores = bestScores(m, active.ID, id, stat, delta, scores)
-			}
+		if s.config.IsBestStat(m.Game, stat) {
+			scores = bestScores(m, active.ID, id, stat, delta, scores)
 			continue
 		}
 		for _, b := range boards(m.At, active.ID, statMetric, m.Game, stat) {
@@ -251,9 +252,9 @@ func (s *Service) accumulate(tx transaction, kind, player, id, game, mode string
 		group = statGroup{Game: game, Mode: mode, Values: make(map[string]int64)}
 	}
 	for key, delta := range deltas {
-		if !s.config.bestStat(game, key) {
+		if !s.config.IsBestStat(game, key) {
 			group.Values[key] = add(group.Values[key], delta)
-		} else if delta > 0 {
+		} else {
 			key = bestValuePrefix + key
 			group.Values[key] = lowerPositive(group.Values[key], delta)
 		}
@@ -314,7 +315,7 @@ func (s *Service) achievements(tx transaction, id string, at time.Time, notify b
 	for _, rule := range s.config.Achievements {
 		var value int64
 		for _, group := range groups {
-			if rule.matches(group.Game, group.Mode) {
+			if rule.matches(group.Game, group.Mode) && !s.config.IsBestStat(group.Game, rule.Stat) {
 				value = add(value, group.Values[rule.Stat])
 			}
 		}

@@ -89,7 +89,7 @@ func (s *Service) boardFor(tx transaction, msg *v1.GetProgressionLeaderboardRequ
 				return b, invalid("a parkour course ID is required")
 			}
 			b.Key = parkourKey(msg.Mode)
-		} else if s.config.bestStat(b.Game, b.Key) {
+		} else if s.config.IsBestStat(b.Game, b.Key) {
 			if msg.Mode != "" && !labelPattern.MatchString(msg.Mode) {
 				return b, invalid("invalid best stat leaderboard mode")
 			}

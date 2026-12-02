@@ -126,7 +126,7 @@ func (s *Service) GrantProgressionXp(ctx context.Context, req *connect.Request[v
 			return err
 		}
 		result = s.config.levelFor(p.XP)
-		return save(tx, "audit", id, key, audit{fingerprint, admin, msg.Reason, at, result})
+		return save(tx, "audit", id, key, audit{Fingerprint: fingerprint, Actor: admin, Reason: msg.Reason, At: at, Level: result})
 	})
 	return respond(&v1.GrantProgressionXpResponse{Level: result}, err)
 }
@@ -165,7 +165,7 @@ func (s *Service) ResetProgression(ctx context.Context, req *connect.Request[v1.
 		if err := tx.changeVisibility(); err != nil {
 			return err
 		}
-		return save(tx, "audit", id, key, audit{fingerprint, admin, msg.Reason, at, nil})
+		return save(tx, "audit", id, key, audit{Fingerprint: fingerprint, Actor: admin, Reason: msg.Reason, At: at})
 	})
 	return respond(&v1.ResetProgressionResponse{}, err)
 }

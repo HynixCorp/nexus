@@ -40,6 +40,16 @@ func (progressionAdminFixture) ReviewRankedResult(_ context.Context, req *connec
 	return connect.NewResponse(&v1.ReviewRankedResultResponse{Decision: req.Msg.Decision}), nil
 }
 
+func (progressionAdminFixture) RemoveBestStatEntry(_ context.Context, req *connect.Request[v1.RemoveBestStatEntryRequest]) (*connect.Response[v1.RemoveBestStatEntryResponse], error) {
+	msg := req.Msg
+	if msg.PlayerUuid != "player" || msg.GameType != "races" || msg.StatKey != "best_time_ms" || msg.Mode != "boat" ||
+		msg.Period != v1.ProgressionPeriod_PROGRESSION_PERIOD_SEASON || msg.SeasonId != "winter" ||
+		msg.Reason != "invalid finish" || msg.IdempotencyKey != "race-1" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("incorrect removal payload"))
+	}
+	return connect.NewResponse(&v1.RemoveBestStatEntryResponse{Removed: true}), nil
+}
+
 func TestProgressionAdminCommands(t *testing.T) {
 	_, handler := nexusv1connect.NewProgressionServiceHandler(progressionAdminFixture{})
 	server := httptest.NewServer(handler)
@@ -56,6 +66,8 @@ func TestProgressionAdminCommands(t *testing.T) {
 		{[]string{"review-ranked", "-reason", "evidence", "arena", "round-2", "clear"}, "clear"},
 		{[]string{"review-ranked", "-reason", "evidence", "arena", "round-2", "confirm"}, "confirm"},
 		{[]string{"reset", "-reason", "support", "-key", "b", "player"}, "Progression reset"},
+		{[]string{"remove-best-stat", "-key", "race-1", "-reason", "invalid finish", "-mode", "boat",
+			"-period", "season", "-season", "winter", "player", "races", "best_time_ms"}, "Best stat entry removed"},
 	} {
 		var out, stderr bytes.Buffer
 		err := Run(t.Context(), append([]string{"progression"}, tc.args...), &out, &stderr)

@@ -27,6 +27,7 @@ service ProgressionService {
   rpc ListRankedReviews(ListRankedReviewsRequest) returns (ListRankedReviewsResponse);
   rpc ReviewRankedResult(ReviewRankedResultRequest) returns (ReviewRankedResultResponse);
   rpc RecordParkourTime(RecordParkourTimeRequest) returns (RecordParkourTimeResponse);
+  rpc RemoveBestStatEntry(RemoveBestStatEntryRequest) returns (RemoveBestStatEntryResponse);
 }
 
 message ProgressionReward {
@@ -128,7 +129,7 @@ message GetProgressionLeaderboardRequest {
   // Required for STAT and RATING. LEVEL is network-wide.
   string game_type = 3;
   string stat_key = 4;
-  // Required for RATING. Optional for current_winstreak or best_winstreak stats.
+  // Required for RATING. Optional for streaks and configured minimum stats.
   // For game_type "parkour" and stat_key "best_time_ms", this is the course ID.
   string mode = 5;
   // Optional for SEASON. Defaults to the active season.
@@ -247,6 +248,24 @@ message ResetProgressionRequest {
   string idempotency_key = 3;
 }
 message ResetProgressionResponse {}
+
+message RemoveBestStatEntryRequest {
+  string player_uuid = 1;
+  string game_type = 2;
+  string stat_key = 3;
+  // Omit for the game-wide board.
+  string mode = 4;
+  // Defaults to all time. Calendar periods target the current UTC bucket.
+  ProgressionPeriod period = 5;
+  // Optional for SEASON. Defaults to the active season.
+  string season_id = 6;
+  string reason = 7;
+  string idempotency_key = 8;
+}
+message RemoveBestStatEntryResponse {
+  // True if the original operation removed a score.
+  bool removed = 1;
+}
 
 message ReviewRankedResultRequest {
   string server_id = 1;

@@ -107,6 +107,16 @@ type Config struct {
 	Pass              []TierRule          `json:"pass"`
 	Ranked            RankedRule          `json:"ranked"`
 	BestStats         map[string][]string `json:"bestStats"`
+	BestStatMinimums  []BestStatMinimum   `json:"bestStatMinimums"`
+}
+
+// BestStatMinimum sets the smallest plausible measurement for a declared stat.
+// An empty mode supplies the fallback for modes without their own minimum.
+type BestStatMinimum struct {
+	Game    string `json:"game"`
+	Stat    string `json:"stat"`
+	Mode    string `json:"mode"`
+	Minimum int64  `json:"minimum"`
 }
 
 // LoadConfig overlays a JSON configuration document on the bundled defaults.
@@ -117,6 +127,10 @@ func LoadConfig(raw string) (Config, error) {
 		return cfg, err
 	}
 	if raw != "" {
+		// Decode an explicit replacement list from zero values. A reused slice
+		// would inherit fields (for example a mode) from the bundled rules.
+		bundledMinimums := cfg.BestStatMinimums
+		cfg.BestStatMinimums = nil
 		decoder := json.NewDecoder(bytes.NewBufferString(raw))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&cfg); err != nil {
@@ -124,6 +138,13 @@ func LoadConfig(raw string) (Config, error) {
 		}
 		if err := decoder.Decode(new(any)); err != io.EOF {
 			return cfg, errors.New("expected a single progression configuration object")
+		}
+		if cfg.BestStatMinimums == nil {
+			for _, rule := range bundledMinimums {
+				if cfg.IsBestStat(rule.Game, rule.Stat) {
+					cfg.BestStatMinimums = append(cfg.BestStatMinimums, rule)
+				}
+			}
 		}
 	}
 	return cfg, cfg.validate()
@@ -156,6 +177,15 @@ func (cfg Config) validate() error {
 			}
 			keys[stat] = true
 		}
+	}
+	minimums := map[string]bool{}
+	for _, rule := range cfg.BestStatMinimums {
+		key := rule.Game + ":" + rule.Stat + ":" + rule.Mode
+		if !cfg.IsBestStat(rule.Game, rule.Stat) || rule.Minimum < 1 || minimums[key] ||
+			(rule.Mode != "" && !labelPattern.MatchString(rule.Mode)) {
+			return fmt.Errorf("invalid or duplicate best stat minimum for %s", key)
+		}
+		minimums[key] = true
 	}
 	for level, reward := range cfg.LevelRewards {
 		if level < 2 || level > cfg.MaxLevel || !validReward(reward) {
@@ -239,8 +269,24 @@ func validReward(r Reward) bool {
 	return true
 }
 
-func (cfg Config) bestStat(game, stat string) bool {
+// IsBestStat reports whether a stat is a minimum measurement instead of an additive counter.
+func (cfg Config) IsBestStat(game, stat string) bool {
 	return slices.Contains(cfg.BestStats[game], stat)
+}
+
+func (cfg Config) bestStatMinimum(game, stat, mode string) int64 {
+	minimum := int64(1)
+	for _, rule := range cfg.BestStatMinimums {
+		if rule.Game == game && rule.Stat == stat {
+			if rule.Mode == mode {
+				return rule.Minimum
+			}
+			if rule.Mode == "" {
+				minimum = rule.Minimum
+			}
+		}
+	}
+	return minimum
 }
 
 func (cfg Config) xpRule(game, mode string) XPRule {

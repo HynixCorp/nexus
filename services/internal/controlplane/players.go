@@ -114,6 +114,16 @@ func profileWithQuota(tx transaction, id string, profile *v1.PlayerProfile) (*v1
 
 func statID(game, player string) string { return game + ":" + player }
 
+// UseMinimumStats excludes progression measurements from legacy additive statistics.
+// Configure it before serving requests or starting match consumers.
+func (s *Service) UseMinimumStats(isMinimum func(game, stat string) bool) {
+	s.minimumStat = isMinimum
+}
+
+func (s *Service) isMinimumStat(game, stat string) bool {
+	return s.minimumStat != nil && s.minimumStat(game, stat)
+}
+
 func validStatKey(key string) bool {
 	if key == "" || len(key) > 64 {
 		return false
@@ -144,6 +154,9 @@ func (s *Service) GetStats(ctx context.Context, req *connect.Request[v1.GetStats
 			return err
 		}
 		for key, value := range stats {
+			if s.isMinimumStat(game, key) {
+				continue
+			}
 			response.Stats = append(response.Stats, &v1.StatEntry{Key: key, Value: value})
 		}
 		slices.SortFunc(response.Stats, func(a, b *v1.StatEntry) int { return cmp.Compare(a.Key, b.Key) })
@@ -166,6 +179,9 @@ func (s *Service) Leaderboard(ctx context.Context, req *connect.Request[v1.Leade
 		return nil, invalid("limit must be between 1 and 100")
 	}
 	response := &v1.LeaderboardResponse{}
+	if s.isMinimumStat(game, key) {
+		return connect.NewResponse(response), nil
+	}
 	err := s.store.Read(ctx, func(tx transaction) error {
 		stats, err := tx.leaders(game, key, int(limit))
 		if err != nil {
@@ -226,7 +242,7 @@ func (s *Service) ingestVerifiedMatch(ctx context.Context, event *v1.MatchResult
 		}
 		game := result.GameType
 		for player, deltas := range normalized {
-			if err := applyStatDeltas(tx, game, player, deltas); err != nil {
+			if err := s.applyStatDeltas(tx, game, player, deltas); err != nil {
 				return err
 			}
 		}
@@ -248,8 +264,7 @@ func (s *Service) ingestVerifiedMatch(ctx context.Context, event *v1.MatchResult
 	})
 }
 
-// An internal namespace that public GetStats rejects as a game type.
-func applyStatDeltas(tx transaction, game, player string, deltas map[string]int64) error {
+func (s *Service) applyStatDeltas(tx transaction, game, player string, deltas map[string]int64) error {
 	id := statID(game, player)
 	current, exists, err := get[map[string]int64](tx, playerStats, id)
 	if err != nil {
@@ -259,11 +274,15 @@ func applyStatDeltas(tx transaction, game, player string, deltas map[string]int6
 		current = make(map[string]int64)
 	}
 	for key, delta := range deltas {
+		if s.isMinimumStat(game, key) {
+			continue
+		}
 		current[key] = addStat(current[key], delta)
 	}
 	return put(tx, playerStats, id, game, current)
 }
 
+// An internal namespace that public GetStats rejects as a game type.
 const verifiedParticipation = "_verified_participation"
 
 // VerifiedGamesPlayed counts unique admitted matches containing this player.

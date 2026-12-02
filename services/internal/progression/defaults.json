@@ -1,6 +1,12 @@
 {
   "initialSeasonDays": 90,
   "bestStats": {"races": ["best_time_ms"]},
+  "bestStatMinimums": [
+    {"game": "races", "stat": "best_time_ms", "mode": "dropper", "minimum": 2000},
+    {"game": "races", "stat": "best_time_ms", "mode": "deathrun", "minimum": 6000},
+    {"game": "races", "stat": "best_time_ms", "mode": "parkour", "minimum": 4000},
+    {"game": "races", "stat": "best_time_ms", "mode": "boat", "minimum": 8000}
+  ],
   "defaultXp": {"minSeconds": 45, "minParticipants": 2, "perStat": {"games_played": 30, "wins": 25, "kills": 3}, "dailySoftCap": 1200, "afterCapPercent": 20},
   "xp": [
     {"game": "duels", "minSeconds": 15, "minParticipants": 2, "perStat": {"games_played": 15, "wins": 15}, "dailySoftCap": 600, "afterCapPercent": 20},

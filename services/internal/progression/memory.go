@@ -89,11 +89,18 @@ func (m *memoryTx) list(kind, player string) ([]document, error) {
 
 func (m *memoryTx) reset(player string) error {
 	maps.DeleteFunc(m.docs, func(k documentKey, _ json.RawMessage) bool {
-		return k.Player == player && k.Kind != "player" && k.Kind != "receipt" && k.Kind != "audit"
+		return k.Player == player && k.Kind != "player" && k.Kind != "receipt" && k.Kind != "audit" && k.Kind != "best-stat-flag"
 	})
 	maps.DeleteFunc(m.scores, func(k scoreKey, _ scoreChange) bool { return k.Player == player })
 	m.removeOutcomes(player)
 	return nil
+}
+
+func (m *memoryTx) deleteScore(b board, player string) (bool, error) {
+	key := scoreKey{b, player}
+	_, found := m.scores[key]
+	delete(m.scores, key)
+	return found, nil
 }
 
 func (m *memoryTx) changeScores(changes []scoreChange) error {

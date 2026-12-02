@@ -78,6 +78,9 @@ const (
 	// ProgressionServiceRecordParkourTimeProcedure is the fully-qualified name of the
 	// ProgressionService's RecordParkourTime RPC.
 	ProgressionServiceRecordParkourTimeProcedure = "/nexus.v1.ProgressionService/RecordParkourTime"
+	// ProgressionServiceRemoveBestStatEntryProcedure is the fully-qualified name of the
+	// ProgressionService's RemoveBestStatEntry RPC.
+	ProgressionServiceRemoveBestStatEntryProcedure = "/nexus.v1.ProgressionService/RemoveBestStatEntry"
 )
 
 // ProgressionServiceClient is a client for the nexus.v1.ProgressionService service.
@@ -97,6 +100,7 @@ type ProgressionServiceClient interface {
 	ListRankedReviews(context.Context, *connect.Request[v1.ListRankedReviewsRequest]) (*connect.Response[v1.ListRankedReviewsResponse], error)
 	ReviewRankedResult(context.Context, *connect.Request[v1.ReviewRankedResultRequest]) (*connect.Response[v1.ReviewRankedResultResponse], error)
 	RecordParkourTime(context.Context, *connect.Request[v1.RecordParkourTimeRequest]) (*connect.Response[v1.RecordParkourTimeResponse], error)
+	RemoveBestStatEntry(context.Context, *connect.Request[v1.RemoveBestStatEntryRequest]) (*connect.Response[v1.RemoveBestStatEntryResponse], error)
 }
 
 // NewProgressionServiceClient constructs a client for the nexus.v1.ProgressionService service. By
@@ -200,6 +204,12 @@ func NewProgressionServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(progressionServiceMethods.ByName("RecordParkourTime")),
 			connect.WithClientOptions(opts...),
 		),
+		removeBestStatEntry: connect.NewClient[v1.RemoveBestStatEntryRequest, v1.RemoveBestStatEntryResponse](
+			httpClient,
+			baseURL+ProgressionServiceRemoveBestStatEntryProcedure,
+			connect.WithSchema(progressionServiceMethods.ByName("RemoveBestStatEntry")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -220,6 +230,7 @@ type progressionServiceClient struct {
 	listRankedReviews         *connect.Client[v1.ListRankedReviewsRequest, v1.ListRankedReviewsResponse]
 	reviewRankedResult        *connect.Client[v1.ReviewRankedResultRequest, v1.ReviewRankedResultResponse]
 	recordParkourTime         *connect.Client[v1.RecordParkourTimeRequest, v1.RecordParkourTimeResponse]
+	removeBestStatEntry       *connect.Client[v1.RemoveBestStatEntryRequest, v1.RemoveBestStatEntryResponse]
 }
 
 // GetProgressionProfile calls nexus.v1.ProgressionService.GetProgressionProfile.
@@ -297,6 +308,11 @@ func (c *progressionServiceClient) RecordParkourTime(ctx context.Context, req *c
 	return c.recordParkourTime.CallUnary(ctx, req)
 }
 
+// RemoveBestStatEntry calls nexus.v1.ProgressionService.RemoveBestStatEntry.
+func (c *progressionServiceClient) RemoveBestStatEntry(ctx context.Context, req *connect.Request[v1.RemoveBestStatEntryRequest]) (*connect.Response[v1.RemoveBestStatEntryResponse], error) {
+	return c.removeBestStatEntry.CallUnary(ctx, req)
+}
+
 // ProgressionServiceHandler is an implementation of the nexus.v1.ProgressionService service.
 type ProgressionServiceHandler interface {
 	GetProgressionProfile(context.Context, *connect.Request[v1.GetProgressionProfileRequest]) (*connect.Response[v1.GetProgressionProfileResponse], error)
@@ -314,6 +330,7 @@ type ProgressionServiceHandler interface {
 	ListRankedReviews(context.Context, *connect.Request[v1.ListRankedReviewsRequest]) (*connect.Response[v1.ListRankedReviewsResponse], error)
 	ReviewRankedResult(context.Context, *connect.Request[v1.ReviewRankedResultRequest]) (*connect.Response[v1.ReviewRankedResultResponse], error)
 	RecordParkourTime(context.Context, *connect.Request[v1.RecordParkourTimeRequest]) (*connect.Response[v1.RecordParkourTimeResponse], error)
+	RemoveBestStatEntry(context.Context, *connect.Request[v1.RemoveBestStatEntryRequest]) (*connect.Response[v1.RemoveBestStatEntryResponse], error)
 }
 
 // NewProgressionServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -413,6 +430,12 @@ func NewProgressionServiceHandler(svc ProgressionServiceHandler, opts ...connect
 		connect.WithSchema(progressionServiceMethods.ByName("RecordParkourTime")),
 		connect.WithHandlerOptions(opts...),
 	)
+	progressionServiceRemoveBestStatEntryHandler := connect.NewUnaryHandler(
+		ProgressionServiceRemoveBestStatEntryProcedure,
+		svc.RemoveBestStatEntry,
+		connect.WithSchema(progressionServiceMethods.ByName("RemoveBestStatEntry")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/nexus.v1.ProgressionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ProgressionServiceGetProgressionProfileProcedure:
@@ -445,6 +468,8 @@ func NewProgressionServiceHandler(svc ProgressionServiceHandler, opts ...connect
 			progressionServiceReviewRankedResultHandler.ServeHTTP(w, r)
 		case ProgressionServiceRecordParkourTimeProcedure:
 			progressionServiceRecordParkourTimeHandler.ServeHTTP(w, r)
+		case ProgressionServiceRemoveBestStatEntryProcedure:
+			progressionServiceRemoveBestStatEntryHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -512,4 +537,8 @@ func (UnimplementedProgressionServiceHandler) ReviewRankedResult(context.Context
 
 func (UnimplementedProgressionServiceHandler) RecordParkourTime(context.Context, *connect.Request[v1.RecordParkourTimeRequest]) (*connect.Response[v1.RecordParkourTimeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.ProgressionService.RecordParkourTime is not implemented"))
+}
+
+func (UnimplementedProgressionServiceHandler) RemoveBestStatEntry(context.Context, *connect.Request[v1.RemoveBestStatEntryRequest]) (*connect.Response[v1.RemoveBestStatEntryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.ProgressionService.RemoveBestStatEntry is not implemented"))
 }

@@ -150,7 +150,7 @@ func (s *Service) admitSession(ctx context.Context, claims platform.Claims, resu
 			if credited {
 				continue
 			}
-			if err := applyStatDeltas(tx, game, player, stats[player]); err != nil {
+			if err := s.applyStatDeltas(tx, game, player, stats[player]); err != nil {
 				return err
 			}
 			if err := put(tx, sessionReceipts, creditID, window, reportID); err != nil {

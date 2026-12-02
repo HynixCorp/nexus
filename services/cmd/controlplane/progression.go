@@ -30,6 +30,11 @@ func (e progressionEconomy) GrantProgressionReward(ctx context.Context, player, 
 }
 
 func (ext *extensions) configureProgression(ctx context.Context, pool *pgxpool.Pool, cfgCP cp.Config) error {
+	cfg, err := progression.LoadConfig(os.Getenv("NEXUS_PROGRESSION_CONFIG"))
+	if err != nil {
+		return fmt.Errorf("load progression configuration: %w", err)
+	}
+	ext.service.UseMinimumStats(cfg.IsBestStat)
 	if raw := os.Getenv("NEXUS_PROGRESSION_ENABLED"); raw != "" {
 		enabled, err := strconv.ParseBool(raw)
 		if err != nil {
@@ -38,10 +43,6 @@ func (ext *extensions) configureProgression(ctx context.Context, pool *pgxpool.P
 		if !enabled {
 			return nil
 		}
-	}
-	cfg, err := progression.LoadConfig(os.Getenv("NEXUS_PROGRESSION_CONFIG"))
-	if err != nil {
-		return fmt.Errorf("load progression configuration: %w", err)
 	}
 	store := progression.NewMemoryStore()
 	if pool != nil {

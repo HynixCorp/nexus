@@ -17,6 +17,8 @@ func progressionCommand(name string, opts *options, stderr io.Writer) (command, 
 	switch name {
 	case "progression review-ranked":
 		return newCommand(name, " SERVER_ID RESULT_ID clear|confirm", opts, stderr), reviewRanked
+	case "progression remove-best-stat":
+		return newCommand(name, " PLAYER_UUID GAME_TYPE STAT_KEY", opts, stderr), removeBestStat
 	case "progression season start":
 		return newCommand(name, " SEASON_ID", opts, stderr), startProgressionSeason
 	case "progression season end":
@@ -26,6 +28,39 @@ func progressionCommand(name string, opts *options, stderr io.Writer) (command, 
 	default:
 		return command{}, nil
 	}
+}
+
+func removeBestStat(c command, args []string) (operation, error) {
+	key := c.flags.String("key", "", "unique idempotency key (reuse for retries)")
+	reason := c.flags.String("reason", "", "reason recorded in the audit journal")
+	mode := c.flags.String("mode", "", "mode board (default game-wide)")
+	period := c.flags.String("period", "all-time", "all-time, daily, weekly, monthly, or season")
+	season := c.flags.String("season", "", "season ID (defaults to the active season)")
+	if err := parse(c, args, 3); err != nil {
+		return nil, err
+	}
+	if *key == "" || *reason == "" {
+		return nil, errors.New("-key and -reason are required")
+	}
+	periods := map[string]v1.ProgressionPeriod{
+		"all-time": v1.ProgressionPeriod_PROGRESSION_PERIOD_ALL_TIME,
+		"daily":    v1.ProgressionPeriod_PROGRESSION_PERIOD_DAILY,
+		"weekly":   v1.ProgressionPeriod_PROGRESSION_PERIOD_WEEKLY,
+		"monthly":  v1.ProgressionPeriod_PROGRESSION_PERIOD_MONTHLY,
+		"season":   v1.ProgressionPeriod_PROGRESSION_PERIOD_SEASON,
+	}
+	selected, ok := periods[*period]
+	if !ok || (*season != "" && *period != "season") {
+		return nil, errors.New("invalid -period, or -season supplied without -period season")
+	}
+	a := c.flags.Args()
+	req := &v1.RemoveBestStatEntryRequest{
+		PlayerUuid: a[0], GameType: a[1], StatKey: a[2], Mode: *mode, Period: selected, SeasonId: *season,
+		Reason: *reason, IdempotencyKey: *key,
+	}
+	return func(ctx context.Context, api api) (proto.Message, error) {
+		return response(api.progression.RemoveBestStatEntry(ctx, connect.NewRequest(req)))
+	}, nil
 }
 
 func reviewRanked(c command, args []string) (operation, error) {
@@ -134,6 +169,12 @@ func progressionRows(message proto.Message, row func(...string)) bool {
 		row("Ranked result review", v.Decision)
 	case *v1.ResetProgressionResponse:
 		row("Progression reset")
+	case *v1.RemoveBestStatEntryResponse:
+		if v.Removed {
+			row("Best stat entry removed")
+		} else {
+			row("No best stat entry found")
+		}
 	default:
 		return false
 	}

@@ -56,6 +56,7 @@ type transaction interface {
 	insertOutcome(player, game, mode string, outcome streakOutcome) (bool, error)
 	streakHistory(player, game, mode string, from, until time.Time) ([]streakOutcome, error)
 	changeScores([]scoreChange) error
+	deleteScore(board, string) (bool, error)
 	hasScores(board) (bool, error)
 	top(board, int) ([]score, error)
 	myRank(board, string) (*score, error)

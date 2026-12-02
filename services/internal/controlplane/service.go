@@ -78,6 +78,7 @@ type Service struct {
 	operationLocks [64]chan struct{}
 	seasonalModes  func(context.Context, time.Time) (map[string]bool, error)
 	ranked         *rankedMatchmaking
+	minimumStat    func(game, stat string) bool
 	dispatchMu     sync.Mutex
 	dispatchAfter  string
 	supporters     *supporterAccess

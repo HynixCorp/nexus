@@ -45,7 +45,7 @@ func (s *Service) IngestSession(ctx context.Context, event *v1.VerifiedSessionRe
 					key = "games_played"
 				}
 			}
-			if value > 0 && statPattern.MatchString(key) && !isStreak(key) && !s.config.bestStat(m.Game, key) {
+			if value > 0 && statPattern.MatchString(key) && !isStreak(key) && !s.config.IsBestStat(m.Game, key) {
 				deltas[key] = value
 			}
 		}

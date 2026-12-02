@@ -93,7 +93,7 @@ func (p postgresTx) list(kind, player string) ([]document, error) {
 
 func (p postgresTx) reset(player string) error {
 	if _, err := p.tx.Exec(p.ctx, `DELETE FROM progression_documents
-		WHERE player=$1 AND kind NOT IN ('player','receipt','audit')`, player); err != nil {
+		WHERE player=$1 AND kind NOT IN ('player','receipt','audit','best-stat-flag')`, player); err != nil {
 		return err
 	}
 	if _, err := p.tx.Exec(p.ctx, `DELETE FROM progression_scores WHERE player=$1`, player); err != nil {
@@ -101,6 +101,12 @@ func (p postgresTx) reset(player string) error {
 	}
 	_, err := p.tx.Exec(p.ctx, `DELETE FROM progression_streak_outcomes WHERE player=$1`, player)
 	return err
+}
+
+func (p postgresTx) deleteScore(b board, player string) (bool, error) {
+	rows, err := p.tx.Exec(p.ctx, `DELETE FROM progression_scores s WHERE `+boardPredicate+` AND s.player=$6`,
+		b.Period, b.Metric, b.Bucket, b.Game, b.Key, player)
+	return rows.RowsAffected() > 0, err
 }
 
 func (p postgresTx) changeScores(changes []scoreChange) error {
