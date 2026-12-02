@@ -244,18 +244,24 @@ func matchPosition(tx transaction, ticket storedTicket, now time.Time, prioritie
 }
 
 func enqueueCapacity(tx transaction, key queueKey, roster []*v1.PlayerRef, live []LiveServer, now time.Time) (bool, error) {
-	m := newMatchmaker(0)
+	var ids []string
 	for _, server := range live {
-		if !joinable(server) || server.Event.Fleet != key.fleet() || server.Event.GameType != key.game {
-			continue
+		if joinable(server) && server.Event.Fleet == key.fleet() && server.Event.GameType == key.game {
+			ids = append(ids, server.Event.ServerId)
 		}
-		rows, err := scan[seatReservation](tx, matchReservations, server.Event.ServerId)
-		if err != nil {
-			return false, err
-		}
-		for _, r := range rows {
-			if r.value.Deadline.After(now) {
-				m.addReservation(r.id, r.value)
+	}
+	if len(ids) == 0 {
+		return false, nil
+	}
+	rows, err := scanGrouped[seatReservation](tx, matchReservations, ids)
+	if err != nil {
+		return false, err
+	}
+	m := newMatchmaker(0)
+	for _, reservations := range rows {
+		for _, reservation := range reservations {
+			if reservation.value.Deadline.After(now) {
+				m.addReservation(reservation.id, reservation.value)
 			}
 		}
 	}

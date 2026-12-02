@@ -45,15 +45,15 @@ func (s *Service) readQueueOrdering(ctx context.Context, group string, extra []*
 	if s.supporters == nil || s.config.PriorityMaxWait == 0 {
 		return queueOrdering{}, nil
 	}
-	var queue []record[storedTicket]
+	var players map[string]bool
 	if err := s.store.Read(ctx, func(tx transaction) error {
 		var err error
-		queue, err = scan[storedTicket](tx, matchTickets, group)
+		players, err = waitingPlayerIDs(tx, group, extra, now)
 		return err
 	}); err != nil {
 		return queueOrdering{}, err
 	}
-	return s.queuePriorities(ctx, queuePlayers(queue, extra, now), now), nil
+	return s.queuePriorities(ctx, players, now), nil
 }
 
 // queuePriorities reads outside the matchmaking transaction. A failed refresh

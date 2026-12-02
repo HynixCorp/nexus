@@ -278,14 +278,8 @@ func (s *Service) ListServers(ctx context.Context, req *connect.Request[v1.ListS
 			}
 			response.NextPageToken = base64.RawURLEncoding.EncodeToString(token)
 		}
-		for _, item := range page {
-			full, err := hydrateServer(tx, item.record)
-			if err != nil {
-				return err
-			}
-			response.Servers = append(response.Servers, full)
-		}
-		return nil
+		response.Servers, err = hydrateDirectoryPage(tx, page)
+		return err
 	})
 	if err != nil {
 		return nil, err

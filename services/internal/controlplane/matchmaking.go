@@ -493,18 +493,23 @@ func (m *matchmaker) countQueues(entries map[string]*v1.QueueStatus, live []Live
 
 func (s *Service) liveServers(ctx context.Context) ([]LiveServer, error) {
 	live := s.bus.Servers()
+	var ids []string
+	for _, server := range live {
+		if server.Event.GetKind() == v1.ServerKind_SERVER_KIND_MINIGAME {
+			ids = append(ids, server.Event.GetServerId())
+		}
+	}
+	if len(ids) == 0 {
+		return live, nil
+	}
 	err := s.store.Read(ctx, func(tx transaction) error {
-		for i := range live {
-			event := live[i].Event
-			if event.GetKind() != v1.ServerKind_SERVER_KIND_MINIGAME {
-				continue
-			}
-			record, found, err := get[serverRecord](tx, servers, event.GetServerId())
-			if err != nil {
-				return err
-			}
-			if found && !record.Deleting && record.Server.Phase == v1.ServerPhase_SERVER_PHASE_READY &&
-				record.Server.Address != nil && proto.Equal(record.Server.Address, event.GetAddress()) {
+		records, err := matchReadyAddresses(tx, ids)
+		if err != nil {
+			return err
+		}
+		for i, server := range live {
+			if address := records[server.Event.GetServerId()]; address != nil && server.Event.GetKind() == v1.ServerKind_SERVER_KIND_MINIGAME &&
+				proto.Equal(address, server.Event.GetAddress()) {
 				live[i].Ready = true
 			}
 		}

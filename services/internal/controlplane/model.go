@@ -219,7 +219,6 @@ func readServer(tx transaction, id string) (serverRecord, error) {
 }
 
 func hydrateServer(tx transaction, record serverRecord) (*v1.Server, error) {
-	record.Server = proto.CloneOf(record.Server)
 	members, err := scan[string](tx, serverMembers, record.Server.Id)
 	if err != nil {
 		return nil, err
@@ -228,22 +227,27 @@ func hydrateServer(tx transaction, record serverRecord) (*v1.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	record.Server.MemberUuids = make([]string, 0, len(members))
+	return projectServerRelations(record, members, domains), nil
+}
+
+func projectServerRelations(entry serverRecord, members []record[string], domains []record[hostnameRecord]) *v1.Server {
+	entry.Server = proto.CloneOf(entry.Server)
+	entry.Server.MemberUuids = make([]string, 0, len(members))
 	for _, member := range members {
-		record.Server.MemberUuids = append(record.Server.MemberUuids, member.value)
+		entry.Server.MemberUuids = append(entry.Server.MemberUuids, member.value)
 	}
-	record.Server.Hostnames = make([]string, 0, len(domains))
-	record.Server.PendingDomains = nil
+	entry.Server.Hostnames = make([]string, 0, len(domains))
+	entry.Server.PendingDomains = nil
 	for _, domain := range domains {
 		switch {
 		case domain.value.routable():
-			record.Server.Hostnames = append(record.Server.Hostnames, domain.id)
+			entry.Server.Hostnames = append(entry.Server.Hostnames, domain.id)
 		case !domain.value.Dedicated:
-			record.Server.PendingDomains = append(record.Server.PendingDomains, pendingDomain(domain.id, domain.value))
+			entry.Server.PendingDomains = append(entry.Server.PendingDomains, pendingDomain(domain.id, domain.value))
 		}
 	}
-	projectOverQuota(record.Server, record.OverQuota)
-	return record.Server, nil
+	projectOverQuota(entry.Server, entry.OverQuota)
+	return entry.Server
 }
 
 func ownedCount(tx transaction, owner string) (int32, error) {
