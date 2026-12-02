@@ -7,6 +7,7 @@ import java.util.Locale;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.inventory.ItemStack;
 import us.jcedeno.nexus.game.GameSettings;
 
 /** Bed Wars server settings and the selected rules for a single match. */
@@ -78,7 +79,10 @@ record BedWarsSettings(
     record Utility(double fireballSpeed, float fireballYield, int tntFuse, float tntYield, int milk,
                    int eggTicks, int towerHeight, int towerRadius) {}
 
-    record Vaults(int distance, int count, NamespacedKey loot) {}
+    record Vaults(int distance, int count, NamespacedKey loot, List<Reward> rewards) {}
+    record Reward(Material material, int amount) {
+        ItemStack stack() { return ItemStack.of(material, amount); }
+    }
     record Forge(int seconds, Material material, int ingredients, Material result) {}
     record Mutator(String id, double fallMultiplier, int shopUnlock, Vaults vaults, Forge forge) {}
 
@@ -145,16 +149,31 @@ record BedWarsSettings(
         if (choice.equals("none")) return new Mutator(choice, 1, 0, null, null);
         var config = source.defaults().getConfigurationSection("bedwars.mutators." + choice);
         if (config == null) throw new IllegalArgumentException("Unknown Bed Wars mutator " + choice);
-        var vaults = config.isSet("vault-distance") ? new Vaults(
-            Math.clamp(config.getInt("vault-distance"), 1, 16), Math.clamp(config.getInt("count", 2), 1, 4),
-            NamespacedKey.fromString(config.getString("loot-table", "minecraft:chests/trial_chambers/reward_ominous"))
-        ) : null;
+        var vaults = config.isSet("vault-distance") ? vaults(config) : null;
         var forge = config.isSet("craft-seconds") ? new Forge(
             Math.clamp(config.getInt("craft-seconds"), 1, 60), material(config, "material"),
             Math.clamp(config.getInt("ingredient-count"), 1, 64), material(config, "result")
         ) : null;
         return new Mutator(choice, Math.clamp(config.getDouble("fall-multiplier", 1), 0, 1),
             Math.max(0, config.getInt("shop-unlock-seconds")), vaults, forge);
+    }
+
+    private static Vaults vaults(ConfigurationSection config) {
+        var key = NamespacedKey.fromString(config.getString("loot-table", "minecraft:chests/trial_chambers/reward_ominous"));
+        var section = config.getConfigurationSection("rewards");
+        if (key == null || section == null || section.getKeys(false).isEmpty()) {
+            throw new IllegalArgumentException("Bed Wars vaults require a loot table and at least one reward");
+        }
+        var rewards = section.getKeys(false).stream().map(id -> {
+            Material material = Material.matchMaterial(id);
+            int amount = section.getInt(id);
+            if (material == null || !material.isItem() || material.isAir() || amount < 1 || amount > material.getMaxStackSize()) {
+                throw new IllegalArgumentException("Invalid Bed Wars vault reward " + id);
+            }
+            return new Reward(material, amount);
+        }).toList();
+        return new Vaults(Math.clamp(config.getInt("vault-distance"), 1, 16),
+            Math.clamp(config.getInt("count", 2), 1, 4), key, rewards);
     }
 
     static Material material(ConfigurationSection section, String key) {

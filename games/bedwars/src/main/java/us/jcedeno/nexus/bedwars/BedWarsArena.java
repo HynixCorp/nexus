@@ -118,6 +118,10 @@ final class BedWarsArena {
     boolean ready() { return ready; }
     ArenaPlan plan() { return plan; }
 
+    boolean isVault(Block block) {
+        return ready && contains(block.getWorld()) && plan.vaults.contains(point(block));
+    }
+
     Block block(ArenaPlan.Point point) { return world.getBlockAt(point.x(), point.y(), point.z()); }
 
     Location at(ArenaPlan.Point point) { return new Location(world, point.x() + 0.5, point.y(), point.z() + 0.5); }

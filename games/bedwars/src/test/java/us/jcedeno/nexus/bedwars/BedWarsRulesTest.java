@@ -108,7 +108,8 @@ class BedWarsRulesTest {
         assertThat(BedWarsSettings.select(source, epoch.minusDays(1)).id()).isEqualTo("crafter-forge");
         assertThat(BedWarsSettings.select(source, epoch.plusDays(6)).id()).isEqualTo("wind-rush");
         assertThat(BedWarsSettings.select(source, epoch.plusDays(7)).id()).isEqualTo("mace-mayhem");
-        assertThat(BedWarsSettings.select(source, epoch.plusDays(14)).vaults()).isNotNull();
+        assertThat(BedWarsSettings.select(source, epoch.plusDays(14)).vaults().rewards())
+            .contains(new BedWarsSettings.Reward(Material.DIAMOND, 3));
         assertThat(BedWarsSettings.select(source, epoch.plusDays(21)).forge()).isNotNull();
     }
 

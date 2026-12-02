@@ -34,7 +34,7 @@ The weekly rotation advances every Monday at 00:00 UTC from `bedwars.mutator-epo
 | --- | --- |
 | Wind Rush | The shop sells wind charges and single-use Breeze Rods. Players take less fall damage. |
 | Mace Mayhem | The shop unlocks the mace at its configured late-game time. |
-| Vault Raid | Players spend ominous keys from the shop to open native trial vaults around mid. |
+| Vault Raid | Players spend ominous keys from the shop to open native trial vaults around mid. The vaults preview and dispense the configured match supplies. |
 | Crafter Forge | Teammates can load iron into their base's crafter. It produces iron blocks at a configured interval and leaves them in the crafter inventory. |
 
 The mutator collection and its effects live under `bedwars.mutators` in [config.yml](../../games/bedwars/src/main/resources/config.yml). The `mutator` property on an offer in [shop.yml](../../games/bedwars/src/main/resources/shop.yml) controls its availability. Add a label in [lang/en_US.yml](../../games/bedwars/src/main/resources/lang/en_US.yml) for a new ID.

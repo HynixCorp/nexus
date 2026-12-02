@@ -184,9 +184,9 @@ final class BedWarsMatch {
         // Fours may have too many three-player premades to fit without moving some members.
         for (int index = bases.size(); index < groups.size(); index++) {
             for (var member : groups.get(index).members()) {
-                groups.subList(0, bases.size()).stream()
-                    .filter(group -> group.members().size() < settings.mode().size).findFirst()
-                    .ifPresent(group -> session.teams().join(group, member));
+                var available = groups.subList(0, bases.size()).stream()
+                    .filter(group -> group.members().size() < settings.mode().size).findFirst().orElseThrow();
+                session.teams().join(available, member);
             }
         }
         var active = new ArrayList<BedWarsTeam>();

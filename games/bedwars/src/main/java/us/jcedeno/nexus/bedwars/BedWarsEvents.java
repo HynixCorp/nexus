@@ -19,11 +19,13 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockBurnEvent;
+import org.bukkit.event.block.BlockDispenseLootEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.CrafterCraftEvent;
+import org.bukkit.event.block.VaultDisplayItemEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
@@ -319,6 +321,19 @@ final class BedWarsEvents implements Listener {
             match.life(player).milkUntil = match.time() + 20L * match.settings.utility().milk();
             match.tell(player, "milk", BedWarsMatch.number("seconds", match.settings.utility().milk()));
         }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void vaultLoot(BlockDispenseLootEvent event) {
+        if (!match.playing() || !match.arena.isVault(event.getBlock())) return;
+        event.setDispensedLoot(match.settings.mutator().vaults().rewards().stream().map(BedWarsSettings.Reward::stack).toList());
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void vaultPreview(VaultDisplayItemEvent event) {
+        if (!match.playing() || !match.arena.isVault(event.getBlock())) return;
+        var rewards = match.settings.mutator().vaults().rewards();
+        event.setDisplayItem(rewards.get(Math.floorMod(match.time() / 20, rewards.size())).stack());
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

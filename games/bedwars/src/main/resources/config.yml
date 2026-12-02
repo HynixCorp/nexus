@@ -62,5 +62,9 @@ bedwars:
   mutators:
     wind-rush: {fall-multiplier: 0.4}
     mace-mayhem: {shop-unlock-seconds: 1320}
-    vault-raid: {vault-distance: 5, count: 2, loot-table: 'minecraft:chests/trial_chambers/reward_ominous'}
+    vault-raid:
+      vault-distance: 5
+      count: 2
+      loot-table: 'minecraft:chests/trial_chambers/reward_ominous'
+      rewards: {DIAMOND: 3, GOLDEN_APPLE: 2, WIND_CHARGE: 2}
     crafter-forge: {craft-seconds: 10, material: IRON_INGOT, ingredient-count: 9, result: IRON_BLOCK}
