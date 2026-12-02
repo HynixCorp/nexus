@@ -1,3 +1,4 @@
+import { LanguageSwitcher, useLanguage } from "./language";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
@@ -35,10 +36,12 @@ function initialTheme() {
 }
 
 function PageUnavailable() {
-  return <section className="card empty"><h1>Page unavailable</h1><Link className="button" to="/">Return home</Link></section>;
+  const { t } = useLanguage();
+  return <section className="card empty"><h1>{t("Page unavailable")}</h1><Link className="button" to="/">{t("Return home")}</Link></section>;
 }
 
 function App() {
+  const { t } = useLanguage();
   const [theme, setTheme] = useState(initialTheme);
   const location = useLocation();
   const previousPath = useRef(location.pathname);
@@ -66,29 +69,30 @@ function App() {
   }, [path]);
 
   return <>
-    <a className="skip-link" href="#main">Skip to content</a>
+    <a className="skip-link" href="#main">{t("Skip to content")}</a>
     <header className="topbar">
       <div className="shell nav-shell">
-        <Link className="wordmark" to="/" aria-label="Nexus home"><span><Box size={21} strokeWidth={2.4} aria-hidden="true" /></span>NEXUS</Link>
-        <nav className="nav-links" aria-label="Main navigation">
-          <NavLink to="/games">Games</NavLink><NavLink to="/browse">Servers</NavLink>
-          <NavLink to="/leaderboards">Leaderboards</NavLink><NavLink to="/guilds">Guilds</NavLink><NavLink to="/store">Store</NavLink>
-          <NavLink to="/tournaments">Tournaments</NavLink>
-          {canAdministerRoles(roles.data) && <NavLink to="/staff">Staff</NavLink>}
-          {canViewRevenue(roles.data) && <NavLink to="/admin/revenue">Revenue</NavLink>}
+        <Link className="wordmark" to="/" aria-label={t("Nexus home")}><span><Box size={21} strokeWidth={2.4} aria-hidden="true" /></span>NEXUS</Link>
+        <nav className="nav-links" aria-label={t("Main navigation")}>
+          <NavLink to="/games">{t("Games")}</NavLink><NavLink to="/browse">{t("Servers")}</NavLink>
+          <NavLink to="/leaderboards">{t("Leaderboards")}</NavLink><NavLink to="/guilds">{t("Guilds")}</NavLink><NavLink to="/store">{t("Store")}</NavLink>
+          <NavLink to="/tournaments">{t("Tournaments")}</NavLink>
+          {canAdministerRoles(roles.data) && <NavLink to="/staff">{t("Staff")}</NavLink>}
+          {canViewRevenue(roles.data) && <NavLink to="/admin/revenue">{t("Revenue")}</NavLink>}
         </nav>
         <div className="nav-actions">
-          <button className="icon-button theme-button" aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+          <LanguageSwitcher key={viewer ?? "guest"} viewer={viewer} />
+          <button className="icon-button theme-button" aria-label={theme === "dark" ? t("Use light theme") : t("Use dark theme")} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
             {theme === "dark" ? <Sun size={20} /> : <Moon size={19} />}
           </button>
           {session.session?.player ? <>
             <Link className={`account${accountPage ? " active" : ""}`} to="/account"><span aria-hidden="true">{session.session.player.name.charAt(0).toUpperCase()}</span>{session.session.player.name}</Link>
-            <button className="icon-button theme-button" aria-label="Sign out" title="Sign out" disabled={action.busy} onClick={() => void action.run(async () => {
+            <button className="icon-button theme-button" aria-label={t("Sign out")} title={t("Sign out")} disabled={action.busy} onClick={() => void action.run(async () => {
               await auth.logout({});
               session.setSession(undefined);
               navigate("/");
             })}><LogOut size={18} /></button>
-          </> : <Link className="button nav-signin" to="/login">Sign in</Link>}
+          </> : <Link className="button nav-signin" to="/login">{t("Sign in")}</Link>}
         </div>
       </div>
     </header>
@@ -108,9 +112,9 @@ function App() {
         <Route path="/account/inventory" element={<RequirePlayer>{(uuid) => <Inventory key={uuid} uuid={uuid} />}</RequirePlayer>} />
         <Route path="/account/purchases" element={<RequirePlayer>{(uuid) => <PurchaseHistory key={uuid} uuid={uuid} />}</RequirePlayer>} />
         <Route path="/staff" element={<RequirePlayer>{(uuid) => <Staff uuid={uuid} />}</RequirePlayer>} />
-        <Route path="/admin/revenue" element={<RequirePlayer>{() => roles.loading ? <p role="status">Checking your roles…</p> : roles.error
-          ? <Notice>{roles.error} <button className="text-link" onClick={roles.reload}>Retry</button></Notice>
-          : canViewRevenue(roles.data) ? <Suspense fallback={<p role="status">Loading revenue…</p>}><Revenue /></Suspense> : <PageUnavailable />}</RequirePlayer>} />
+        <Route path="/admin/revenue" element={<RequirePlayer>{() => roles.loading ? <p role="status">{t("Checking your roles…")}</p> : roles.error
+          ? <Notice>{roles.error} <button className="text-link" onClick={roles.reload}>{t("Retry")}</button></Notice>
+          : canViewRevenue(roles.data) ? <Suspense fallback={<p role="status">{t("Loading revenue…")}</p>}><Revenue /></Suspense> : <PageUnavailable />}</RequirePlayer>} />
         <Route path="/leaderboards/:game?" element={<GameLeaderboards />} />
         <Route path="/games" element={<GamesCatalogue />} />
         <Route path="/players/:uuid" element={<PublicProfile />} />
@@ -138,8 +142,8 @@ function App() {
     </main>
     <footer className="page-footer"><div className="shell">
       <div className="footer-row"><Link className="wordmark" to="/"><Box size={20} aria-hidden="true" />NEXUS</Link>
-        <nav aria-label="Legal"><Link to="/terms">Terms of sale</Link><Link to="/refunds">Refund policy</Link><Link to="/privacy">Privacy notice</Link><Link to="/plans">Hosting plans</Link></nav>
-        {mockMode && <span>Local demo</span>}</div>
+        <nav aria-label={t("Legal")}><Link to="/terms">{t("Terms of sale")}</Link><Link to="/refunds">{t("Refund policy")}</Link><Link to="/privacy">{t("Privacy notice")}</Link><Link to="/plans">{t("Hosting plans")}</Link></nav>
+        {mockMode && <span>{t("Local demo")}</span>}</div>
       <p>{minecraftNotice}</p>
     </div></footer>
   </>;

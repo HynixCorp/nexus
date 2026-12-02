@@ -1,3 +1,5 @@
+import { useLanguage } from "./language";
+import { translate } from "./i18n";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, BadgeCheck, Clock, Flag, Globe2, PauseCircle, RefreshCw, ShieldCheck, UserPlus } from "lucide-react";
@@ -13,18 +15,20 @@ import { ServerKind, Visibility } from "./gen/nexus/v1/common_pb";
 import { type Server } from "./gen/nexus/v1/server_pb";
 
 export function ServerSettings({ uuid }: { uuid: string }) {
+  const { t } = useLanguage();
   const { id = "" } = useParams();
   const query = useQuery(async (signal) => (await ownedServers(uuid, signal)).find((server) => server.id === id), [id, uuid], 8000);
   return <>
-    <Link className="back-link" to="/servers"><ArrowLeft size={16} /> My servers</Link>
+    <Link className="back-link" to="/servers"><ArrowLeft size={16} /> {t("My servers")}</Link>
     <Notice>{query.error}</Notice>
-    {query.loading && <p role="status">Loading server settings…</p>}
-    {!query.loading && !query.data && !query.error && <Empty title="Server unavailable"><p>It may have been deleted or may belong to another player.</p></Empty>}
+    {query.loading && <p role="status">{t("Loading server settings…")}</p>}
+    {!query.loading && !query.data && !query.error && <Empty title={t("Server unavailable")}><p>{t("It may have been deleted or may belong to another player.")}</p></Empty>}
     {query.data && <Settings key={query.data.id} server={query.data} uuid={uuid} reload={query.reload} />}
   </>;
 }
 
 function Settings({ server, uuid, reload }: { server: Server; uuid: string; reload: () => void }) {
+  const { t } = useLanguage();
   const [motd, setMotd] = useState(server.motd);
   const [visibility, setVisibility] = useState<Visibility>(server.visibility || Visibility.PRIVATE);
   const [saved, setSaved] = useState(false);
@@ -32,7 +36,7 @@ function Settings({ server, uuid, reload }: { server: Server; uuid: string; relo
   const request = { id: server.id, actorUuid: uuid };
   return <>
     <div className="page-heading">
-      <div><h1>{server.displayName}</h1><p>Server settings</p></div>
+      <div><h1>{server.displayName}</h1><p>{t("Server settings")}</p></div>
       <ServerStatus server={server} />
     </div>
     {isOverQuota(server.tags) && <PlanPauseNote owner />}
@@ -46,15 +50,15 @@ function Settings({ server, uuid, reload }: { server: Server; uuid: string; relo
           reload();
         });
       }}>
-        <h2>General</h2>
-        <label>Visibility<select value={visibility} onChange={(event) => { setVisibility(Number(event.target.value) as Visibility); setSaved(false); }}>
-          {visibilityOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        <h2>{t("General")}</h2>
+        <label>{t("Visibility")}<select value={visibility} onChange={(event) => { setVisibility(Number(event.target.value) as Visibility); setSaved(false); }}>
+          {visibilityOptions.map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
         </select></label>
-        <label>Message of the day <small>Shown in the Minecraft server list. Supports MiniMessage.</small>
+        <label>{t("Message of the day")} <small>{t("Shown in the Minecraft server list. Supports MiniMessage.")}</small>
           <textarea rows={3} maxLength={1024} value={motd} onChange={(event) => { setMotd(event.target.value); setSaved(false); }} />
         </label>
         <Notice>{action.error}</Notice>
-        <div className="actions"><button className="button primary" disabled={action.busy}>Save settings</button>{saved && <span role="status" className="success">Settings saved.</span>}</div>
+        <div className="actions"><button className="button primary" disabled={action.busy}>{t("Save settings")}</button>{saved && <span role="status" className="success">{t("Settings saved.")}</span>}</div>
       </form>
       <Members request={request} server={server} reload={reload} />
       <Domains request={request} server={server} reload={reload} />
@@ -65,6 +69,7 @@ function Settings({ server, uuid, reload }: { server: Server; uuid: string; relo
 type OwnerRequest = { id: string; actorUuid: string };
 
 function Members({ request, server, reload }: { request: OwnerRequest; server: Server; reload: () => void }) {
+  const { t } = useLanguage();
   const [name, setName] = useState("");
   const [known, setKnown] = useState<Record<string, string>>({});
   const [status, setStatus] = useState("");
@@ -74,42 +79,42 @@ function Members({ request, server, reload }: { request: OwnerRequest; server: S
   const delegates = server.kind === ServerKind.PERSISTENT;
   async function update(remove: boolean) {
     const { player } = await auth.resolveMinecraftPlayer({ name: name.trim() });
-    if (!player) throw new Error("Minecraft player not found.");
+    if (!player) throw new Error(translate("Minecraft player not found."));
     await servers.updateServer({ ...request, ...(remove ? { removeMemberUuids: [player.uuid] } : { addMemberUuids: [player.uuid] }) });
     setKnown((previous) => ({ ...previous, [player.uuid]: player.name }));
     setName("");
-    setStatus(remove ? `Removed ${player.name}.` : `Added ${player.name}.`);
+    setStatus(t(remove ? "Removed {name}." : "Added {name}.", { name: player.name }));
     reload();
   }
   return <section className="card form-stack form-card">
-    <div><h2>Members</h2><p className="muted">Members can join this server when it’s private.{delegates && " Admins can also change its visibility and MOTD and put it to sleep."}</p></div>
+    <div><h2>{t("Members")}</h2><p className="muted">{t("Members can join this server when it’s private.")}{delegates && " Admins can also change its visibility and MOTD and put it to sleep."}</p></div>
     {members.length ? <ul className="member-list">{members.map((member) => {
       const admin = delegates && server.adminMemberUuids.includes(member);
       return <li key={member}>
-        <span>{known[member] ?? member}{admin && <span className="role-chip"><ShieldCheck size={13} aria-hidden="true" />Admin</span>}</span>
+        <span>{known[member] ?? member}{admin && <span className="role-chip"><ShieldCheck size={13} aria-hidden="true" />{t("Admin")}</span>}</span>
         <span className="actions">
           {delegates && <button className="button subtle" disabled={action.busy} onClick={() => void action.run(async () => {
             await servers.updateServer({ ...request, ...(admin ? { removeAdminMemberUuids: [member] } : { addAdminMemberUuids: [member] }) });
-            setStatus(admin ? "Admin role removed." : "Member promoted to admin.");
+            setStatus(admin ? t("Admin role removed.") : t("Member promoted to admin."));
             reload();
-          })}>{admin ? "Remove admin" : "Make admin"}</button>}
+          })}>{admin ? t("Remove admin") : t("Make admin")}</button>}
           <button className="button subtle danger" disabled={action.busy} onClick={() => void action.run(async () => {
             await servers.updateServer({ ...request, removeMemberUuids: [member] });
             setStatus("Member removed.");
             reload();
-          })}>Remove</button>
+          })}>{t("Remove")}</button>
         </span>
       </li>;
-    })}</ul> : <p className="muted">No members yet.</p>}
+    })}</ul> : <p className="muted">{t("No members yet.")}</p>}
     <form className="form-stack" onSubmit={(event) => {
       event.preventDefault();
       const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
       void action.run(() => update(submitter?.value === "remove"));
     }}>
-      <label>Minecraft name<input required value={name} maxLength={16} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Player name" onChange={(event) => setName(event.target.value)} /></label>
+      <label>{t("Minecraft name")}<input required value={name} maxLength={16} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={t("Player name")} onChange={(event) => setName(event.target.value)} /></label>
       <div className="actions">
-        <button className="button" disabled={action.busy}><UserPlus size={16} /> Add member</button>
-        {members.length > 0 && <button value="remove" className="button subtle" disabled={action.busy}>Remove by name</button>}
+        <button className="button" disabled={action.busy}><UserPlus size={16} /> {t("Add member")}</button>
+        {members.length > 0 && <button value="remove" className="button subtle" disabled={action.busy}>{t("Remove by name")}</button>}
       </div>
     </form>
     <Notice>{action.error}</Notice>
@@ -138,6 +143,7 @@ const claimHelp: Record<ClaimState, string> = {
 };
 
 function Domains({ request, server, reload }: { request: OwnerRequest; server: Server; reload: () => void }) {
+  const { t } = useLanguage();
   const [hostname, setHostname] = useState("");
   const [now, setNow] = useState(Date.now);
   const [status, setStatus] = useState("");
@@ -152,7 +158,7 @@ function Domains({ request, server, reload }: { request: OwnerRequest; server: S
 
   function claim(name: string) {
     return action.run(async () => {
-      if (!name) throw new Error("Enter a hostname.");
+      if (!name) throw new Error(translate("Enter a hostname."));
       const reply = await servers.addCustomDomain({ ...request, hostname: name });
       const requested = Date.now();
       setNow(requested);
@@ -173,13 +179,13 @@ function Domains({ request, server, reload }: { request: OwnerRequest; server: S
   }
 
   return <section className="card form-stack form-card domains">
-    <div><h2>Custom domains</h2><p className="muted">Point a domain you own at this server. Plus and Pro include custom domains.</p></div>
-    {server.hostnames.length > 0 && <ul className="hostname-list" aria-label="Active addresses">{server.hostnames.map((host) =>
+    <div><h2>{t("Custom domains")}</h2><p className="muted">{t("Point a domain you own at this server. Plus and Pro include custom domains.")}</p></div>
+    {server.hostnames.length > 0 && <ul className="hostname-list" aria-label={t("Active addresses")}>{server.hostnames.map((host) =>
       <li key={host}><span className={`domain-state ${host === dedicated ? "" : "verified"}`}>{host === dedicated
-        ? "Nexus address" : <><BadgeCheck size={15} aria-hidden="true" />Verified domain</>}</span><CopyAddress address={host} /></li>)}</ul>}
+        ? t("Nexus address") : <><BadgeCheck size={15} aria-hidden="true" />{t("Verified domain")}</>}</span><CopyAddress address={host} /></li>)}</ul>}
     <form className="form-stack" onSubmit={(event) => { event.preventDefault(); void claim(normalizeHostname(hostname)); }}>
-      <label>Hostname<input required value={hostname} onChange={(event) => setHostname(event.target.value)} placeholder="minecraft.example.com" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={239} /></label>
-      <div className="actions"><button className="button" disabled={action.busy}><Globe2 size={17} /> Get DNS records</button></div>
+      <label>{t("Hostname")}<input required value={hostname} onChange={(event) => setHostname(event.target.value)} placeholder="minecraft.example.com" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={239} /></label>
+      <div className="actions"><button className="button" disabled={action.busy}><Globe2 size={17} /> {t("Get DNS records")}</button></div>
     </form>
     <Notice>{action.error}</Notice>
     <span className="success" role="status">{status}</span>
@@ -191,25 +197,25 @@ function Domains({ request, server, reload }: { request: OwnerRequest; server: S
         <div className="split-header">
           <h3>{entry.hostname}</h3>
           <span className={`domain-state ${state === "pending" || state === "challenge" ? "pending" : "expired"}`}><Icon size={15} aria-hidden="true" />
-            {claimLabels[state]}{lease}</span>
+            {t(claimLabels[state])}{lease}</span>
         </div>
-        <p className="muted">{claimHelp[state]}</p>
+        <p className="muted">{t(claimHelp[state])}</p>
         {state !== "paused" && <>
-          <dl><div><dt>TXT · <code>_nexus-verify.{entry.hostname}</code></dt><dd><CopyAddress address={entry.token} /></dd></div>
-            <div><dt>CNAME · <code>{entry.hostname}</code></dt><dd><CopyAddress address={entry.target} /></dd></div></dl>
+          <dl><div><dt>{t("TXT ·")} <code>_nexus-verify.{entry.hostname}</code></dt><dd><CopyAddress address={entry.token} /></dd></div>
+            <div><dt>{t("CNAME ·")} <code>{entry.hostname}</code></dt><dd><CopyAddress address={entry.target} /></dd></div></dl>
           <div className="actions">
-            <button className="button" disabled={action.busy} onClick={() => void claim(entry.hostname)}><RefreshCw size={15} /> Renew lease</button>
+            <button className="button" disabled={action.busy} onClick={() => void claim(entry.hostname)}><RefreshCw size={15} /> {t("Renew lease")}</button>
           </div>
         </>}
       </div>;
     })}
     <details className="domain-rules">
-      <summary>How custom domains are claimed</summary>
+      <summary>{t("How custom domains are claimed")}</summary>
       <ul>
-        <li>An unverified claim holds a hostname for {domainLeaseHours} hours. Renewing returns the same records and restarts the lease. An expired claim is released.</li>
-        <li>If another server already holds the hostname, your records are a challenge. The hostname goes to the server its DNS points to, so a proven challenge replaces the earlier holder.</li>
-        <li>Verified domains are rechecked every 6 hours. A domain whose CNAME no longer names this server goes back to an unverified claim.</li>
-        <li>Domains beyond your plan’s limit stay reserved but stop routing until the plan covers them again.</li>
+        <li>{t("An unverified claim holds a hostname for")} {domainLeaseHours} {t("hours. Renewing returns the same records and restarts the lease. An expired claim is released.")}</li>
+        <li>{t("If another server already holds the hostname, your records are a challenge. The hostname goes to the server its DNS points to, so a proven challenge replaces the earlier holder.")}</li>
+        <li>{t("Verified domains are rechecked every 6 hours. A domain whose CNAME no longer names this server goes back to an unverified claim.")}</li>
+        <li>{t("Domains beyond your plan’s limit stay reserved but stop routing until the plan covers them again.")}</li>
       </ul>
     </details>
   </section>;
