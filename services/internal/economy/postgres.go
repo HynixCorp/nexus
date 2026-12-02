@@ -298,3 +298,8 @@ func (s *PostgresStore) expired(ctx context.Context, now time.Time) ([]string, e
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
+
+func (s *PostgresStore) pruneMatchClaims(ctx context.Context, before time.Time) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM economy_rewarded_matches WHERE played_at < $1`, before)
+	return err
+}

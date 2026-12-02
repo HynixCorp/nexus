@@ -120,4 +120,5 @@ type Store interface {
 	events(context.Context) ([]event, error)
 	ack(context.Context, int64) error
 	expired(context.Context, time.Time) ([]string, error)
+	pruneMatchClaims(context.Context, time.Time) error
 }

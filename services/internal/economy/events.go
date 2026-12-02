@@ -10,6 +10,11 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+const (
+	matchRewardMaxAge   = 8 * 24 * time.Hour
+	matchClaimRetention = matchRewardMaxAge + 24*time.Hour
+)
+
 // Publisher sends economy refresh notifications after their transactions commit.
 type Publisher interface {
 	Publish(context.Context, string, []byte) error
@@ -25,7 +30,7 @@ func (s *Service) CreditMatch(ctx context.Context, event *v1.MatchResultEvent) e
 	}
 	now := s.now()
 	at := event.At.AsTime()
-	if at.After(now.Add(5*time.Minute)) || at.Before(now.AddDate(0, 0, -8)) {
+	if at.After(now.Add(5*time.Minute)) || at.Before(now.Add(-matchRewardMaxAge)) {
 		return errInvalid
 	}
 	reward, configured := s.config.MatchRewards[result.GameType]
@@ -88,11 +93,24 @@ func (s *Service) CreditMatch(ctx context.Context, event *v1.MatchResultEvent) e
 	})
 }
 
-// RunMaintenance flushes the transactional outbox and updates due entitlements.
+// RunMaintenance flushes the transactional outbox, updates due entitlements and
+// prunes old match claims. The control-plane leader runs this worker.
 func (s *Service) RunMaintenance(ctx context.Context, bus Publisher, log *slog.Logger) error {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
+	var nextPrune time.Time
 	for ctx.Err() == nil {
+		now := s.now()
+		if !now.Before(nextPrune) {
+			nextPrune = now.Add(time.Hour)
+			attempt, cancel := context.WithTimeout(ctx, 10*time.Second)
+			err := s.pruneMatchClaims(attempt, now)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				log.WarnContext(ctx, "economy match claim pruning will retry", "error", err)
+				nextPrune = now.Add(time.Minute)
+			}
+		}
 		attempt, cancel := context.WithTimeout(ctx, 10*time.Second)
 		if err := s.runDue(attempt); err != nil && ctx.Err() == nil {
 			log.WarnContext(ctx, "economy entitlement update will retry", "error", err)
@@ -109,6 +127,10 @@ func (s *Service) RunMaintenance(ctx context.Context, bus Publisher, log *slog.L
 		}
 	}
 	return nil
+}
+
+func (s *Service) pruneMatchClaims(ctx context.Context, now time.Time) error {
+	return s.store.pruneMatchClaims(ctx, now.Add(-matchClaimRetention))
 }
 
 func (s *Service) runDue(ctx context.Context) error {

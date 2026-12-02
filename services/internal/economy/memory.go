@@ -309,3 +309,13 @@ func (s *MemoryStore) expired(_ context.Context, now time.Time) ([]string, error
 	}
 	return out[:min(len(out), 64)], nil
 }
+
+func (s *MemoryStore) pruneMatchClaims(ctx context.Context, before time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	maps.DeleteFunc(s.matches, func(_ string, at time.Time) bool { return at.Before(before) })
+	return nil
+}
