@@ -1,0 +1,6 @@
+language:
+  title: "<accent>Language</accent>"
+  auto: "<accent>Use client language</accent>"
+  saved: "<accent>Language saved.</accent>"
+  session: "<accent>Language changed for this session.</accent>"
+  failed: "<accent>Could not save your language. Try again in the lobby.</accent>"

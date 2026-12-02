@@ -1,0 +1,6 @@
+language:
+  title: "<accent>Sprache</accent>"
+  auto: "<accent>Minecraft-Sprache verwenden</accent>"
+  saved: "<accent>Sprache gespeichert.</accent>"
+  session: "<accent>Sprache für diese Sitzung geändert.</accent>"
+  failed: "<accent>Sprache konnte nicht gespeichert werden. Versuche es in der Lobby erneut.</accent>"

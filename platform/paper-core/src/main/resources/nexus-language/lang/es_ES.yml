@@ -1,0 +1,6 @@
+language:
+  title: "<accent>Idioma</accent>"
+  auto: "<accent>Usar el idioma de Minecraft</accent>"
+  saved: "<accent>Idioma guardado.</accent>"
+  session: "<accent>Idioma cambiado para esta sesión.</accent>"
+  failed: "<accent>No se pudo guardar el idioma. Vuelve a intentarlo en el lobby.</accent>"

@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Function;
+import com.velocitypowered.api.command.CommandSource;
 import net.kyori.adventure.text.Component;
 import org.slf4j.Logger;
 import us.jcedeno.nexus.client.NexusEvents;
@@ -21,7 +23,7 @@ public final class ProxySocial implements AutoCloseable {
     private static final Duration MAX_EVENT_AGE = Duration.ofMinutes(1);
 
     private final SocialClient client;
-    private final SocialText text;
+    private final Function<CommandSource, BiFunction<String, String[], Component>> templates;
     private final NexusEvents.Subscription subscription;
     private final ProxyServer proxy;
     private final BiConsumer<List<String>, String> transfer;
@@ -30,13 +32,13 @@ public final class ProxySocial implements AutoCloseable {
 
     /** Subscribes to social events and registers the social commands. */
     public ProxySocial(ProxyServer proxy, Object plugin, SocialClient client, NexusEvents broker,
-                       BiFunction<String, String[], Component> templates, BiConsumer<List<String>, String> transfer, Logger log) {
+                       Function<CommandSource, BiFunction<String, String[], Component>> templates, BiConsumer<List<String>, String> transfer, Logger log) {
         this.proxy = proxy;
         this.client = client;
         this.transfer = transfer;
-        this.text = new SocialText(templates);
+        this.templates = templates;
         subscription = broker.subscribe(SocialClient.EVENT_SUBJECT, SocialEvent.parser(), this::onEvent);
-        new SocialCommands(client, templates, log).register(proxy, plugin);
+        SocialCommands.register(proxy, plugin, source -> new SocialCommands(client, templates.apply(source), log));
     }
 
     private void onEvent(SocialEvent event) {
@@ -49,23 +51,22 @@ public final class ProxySocial implements AutoCloseable {
             case SOCIAL_EVENT_KIND_PARTY_WARP, SOCIAL_EVENT_KIND_JOIN_FRIEND -> {
                 if (!event.getServerId().isBlank()) transfer.accept(event.getRecipientUuidsList(), event.getServerId());
             }
-            default -> {
-                Component message = render(event);
-                if (message == null) return;
-                event.getRecipientUuidsList().stream().distinct().forEach(id -> deliver(id, message));
-            }
+            default -> event.getRecipientUuidsList().stream().distinct().forEach(id -> deliver(id, event));
         }
     }
 
-    private void deliver(String id, Component message) {
+    private void deliver(String id, SocialEvent event) {
         try {
-            proxy.getPlayer(UUID.fromString(id)).filter(Player::isActive).ifPresent(player -> player.sendMessage(message));
+            proxy.getPlayer(UUID.fromString(id)).filter(Player::isActive).ifPresent(player -> {
+                var message = render(event, new SocialText(templates.apply(player)));
+                if (message != null) player.sendMessage(message);
+            });
         } catch (IllegalArgumentException ignored) {
             // A malformed recipient cannot affect delivery to the remaining UUIDs.
         }
     }
 
-    private Component render(SocialEvent event) {
+    private Component render(SocialEvent event, SocialText text) {
         String name = SocialText.name(event.getActor());
         return switch (event.getKind()) {
             case SOCIAL_EVENT_KIND_FRIEND_REQUEST -> text.friendRequest(event.getActor());

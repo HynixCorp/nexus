@@ -43,6 +43,8 @@ final class PlayerMenus {
                     lore, () -> stats(player, game, 0));
                 index++;
             }
+            screen.tile("language", 8, Material.WRITABLE_BOOK, plugin.api.messages().translate(player, "language.title"),
+                List.of(), () -> { player.closeInventory(); player.performCommand("language"); });
             screen.action("store", 46, Material.EMERALD, "profile.store", () -> plugin.store.home(player));
             screen.action("quests", 47, Material.MAP, "profile.quests",
                 () -> plugin.progression.quests(player, ProgressionPeriod.PROGRESSION_PERIOD_DAILY, 0));

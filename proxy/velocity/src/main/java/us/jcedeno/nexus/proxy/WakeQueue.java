@@ -22,7 +22,7 @@ final class WakeQueue {
         var server = reply.getServer();
         Duration eta = reply.getEstimatedReadySeconds() > 0 ? Duration.ofSeconds(reply.getEstimatedReadySeconds()) : config.estimate();
         var wake = new WakeState(server.getId(), server.getDisplayName(), host, System.nanoTime(), config.wakeTimeout(), eta);
-        var bar = BossBar.bossBar(label(lang, wake, server.getPhase()), 0, BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
+        var bar = BossBar.bossBar(label(lang.forSource(p), wake, server.getPhase()), 0, BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
         waiting.put(p, new Entry(wake, bar, server.getPhase(), staged));
         if (staged) p.showBossBar(bar);
     }
@@ -67,7 +67,7 @@ final class WakeQueue {
                 });
             });
             case RETRY -> { cancel(p); retry(p, wake, lang); }
-            case WAIT -> entry.bar().name(label(lang, wake, phase)).progress(wake.progress(now));
+            case WAIT -> entry.bar().name(label(lang.forSource(p), wake, phase)).progress(wake.progress(now));
         }
     }
 
@@ -85,7 +85,7 @@ final class WakeQueue {
     }
 
     private static void retry(Player p, WakeState state, Messages lang) {
-        p.sendMessage(lang.get("retry", "name", state.name(), "host", state.host()));
+        p.sendMessage(lang.forSource(p).get("retry", "name", state.name(), "host", state.host()));
     }
 
     synchronized void cancel(Player p) {

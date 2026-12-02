@@ -115,23 +115,23 @@ public final class ProxyModeration implements AutoCloseable {
         var settings = plugin.settings.moderation();
         String hash = BanChecks.addressHash(player.getRemoteAddress().getAddress(), settings.ipKey());
         return checks.check(new BanChecks.Key(player.getUniqueId(), hash), server).handle((ban, error) -> {
-            if (error == null) return ban.map(this::banScreen).orElse(null);
+            if (error == null) return ban.map(value -> banScreen(player, value)).orElse(null);
             long now = System.currentTimeMillis();
             long next = nextFailureLog.get();
             if (now >= next && nextFailureLog.compareAndSet(next, now + 30_000)) {
                 plugin.log.warn("Could not reach the moderation service for a ban check");
             }
-            return settings.failClosed() ? plugin.messages.get("moderation-unavailable") : null;
+            return settings.failClosed() ? plugin.messages.forSource(player).get("moderation-unavailable") : null;
         });
     }
 
-    private Component banScreen(Punishment p) {
+    private Component banScreen(Player player, Punishment p) {
         String remaining = p.hasExpiresAt() ? BanChecks.remaining(p, Instant.now()) : "";
         String appeal = plugin.settings.moderation().appealUrl();
-        var screen = plugin.messages.get("moderation-ban", "reason", p.getReason())
-                .append(plugin.messages.get(p.hasExpiresAt() ? "moderation-remaining" : "moderation-permanent",
+        var screen = plugin.messages.forSource(player).get("moderation-ban", "reason", p.getReason())
+                .append(plugin.messages.forSource(player).get(p.hasExpiresAt() ? "moderation-remaining" : "moderation-permanent",
                         "remaining", remaining));
-        if (!appeal.isEmpty()) screen = screen.append(plugin.messages.get("moderation-appeal", "url", appeal));
+        if (!appeal.isEmpty()) screen = screen.append(plugin.messages.forSource(player).get("moderation-appeal", "url", appeal));
         return screen;
     }
 
@@ -149,8 +149,8 @@ public final class ProxyModeration implements AutoCloseable {
         if (!p.hasIssuedAt() || Instant.ofEpochSecond(p.getIssuedAt().getSeconds()).isBefore(Instant.now().minusSeconds(30))) return;
         plugin.local(p.getPlayerUuid()).filter(player -> inScope(player, p)).ifPresent(player -> {
             switch (p.getKind()) {
-                case PUNISHMENT_KIND_KICK -> player.disconnect(plugin.messages.get("moderation-kicked", "reason", p.getReason()));
-                case PUNISHMENT_KIND_WARN -> player.sendMessage(plugin.messages.get("moderation-warned", "reason", p.getReason()));
+                case PUNISHMENT_KIND_KICK -> player.disconnect(plugin.messages.forSource(player).get("moderation-kicked", "reason", p.getReason()));
+                case PUNISHMENT_KIND_WARN -> player.sendMessage(plugin.messages.forSource(player).get("moderation-warned", "reason", p.getReason()));
                 default -> { }
             }
         });
@@ -160,7 +160,7 @@ public final class ProxyModeration implements AutoCloseable {
         String server = NexusProxyPlugin.currentId(player);
         String hash = BanChecks.addressHash(player.getRemoteAddress().getAddress(), plugin.settings.moderation().ipKey());
         checks.check(new BanChecks.Key(player.getUniqueId(), hash), server).thenAccept(ban -> {
-            if (player.isActive() && ban.isPresent() && inScope(player, ban.get())) player.disconnect(banScreen(ban.get()));
+            if (player.isActive() && ban.isPresent() && inScope(player, ban.get())) player.disconnect(banScreen(player, ban.get()));
         }).exceptionally(error -> null);
     }
 
@@ -172,10 +172,11 @@ public final class ProxyModeration implements AutoCloseable {
         if (event.getEventId().isEmpty() || !event.hasSentAt()
                 || Instant.ofEpochSecond(event.getSentAt().getSeconds()).isBefore(Instant.now().minusSeconds(30))
                 || delivered.asMap().putIfAbsent(event.getEventId(), true) != null) return;
-        var text = plugin.messages.get("moderation-staff-chat", "name", event.getSenderName(), "message", event.getMessage());
-        plugin.proxy.getAllPlayers().stream().filter(p -> p.hasPermission("nexus.moderation.staffchat"))
-                .forEach(p -> p.sendMessage(text));
-        plugin.proxy.getConsoleCommandSource().sendMessage(text);
+        java.util.function.Consumer<com.velocitypowered.api.command.CommandSource> send = source ->
+            source.sendMessage(plugin.messages.forSource(source).get("moderation-staff-chat", "name", event.getSenderName(),
+                "message", event.getMessage()));
+        plugin.proxy.getAllPlayers().stream().filter(p -> p.hasPermission("nexus.moderation.staffchat")).forEach(send);
+        send.accept(plugin.proxy.getConsoleCommandSource());
     }
 
     @Override

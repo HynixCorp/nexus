@@ -84,6 +84,7 @@ public final class NexusCorePlugin extends JavaPlugin {
                 getServer().getServicesManager().register(PaperPreferences.class, preferences, this, ServicePriority.Normal);
             }
         }
+        new us.jcedeno.nexus.core.text.LanguageCommand(this, runtime.messages, preferences);
         if (!standalone) {
             runtime.status.installAdmissionGate(this, runtime.messages.translate(getServer().getConsoleSender(), "nexus.draining"));
             heartbeat = getServer().getAsyncScheduler().runAtFixedRate(this, ignored ->

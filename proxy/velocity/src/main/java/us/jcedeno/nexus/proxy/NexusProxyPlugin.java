@@ -80,7 +80,7 @@ public final class NexusProxyPlugin {
             var startup = startRouting(new PlayerLocations(proxy, settings, log));
             new ProxyCommands(this).register();
             social = new ProxySocial(proxy, this, SocialClient.connect(settings.api(), settings.token()), events,
-                    (key, values) -> messages.get(key, values), (players, server) -> transfer(players, server, "", ""), log);
+                    source -> (key, values) -> messages.forSource(source).get(key, values), (players, server) -> transfer(players, server, "", ""), log);
             if (settings.rolesEnabled()) {
                 roles = new ProxyRoles(this, api, startupCatalog());
                 roles.start();
@@ -224,11 +224,8 @@ public final class NexusProxyPlugin {
             return;
         }
         var local = e.getMemberUuidsList().stream().distinct().map(this::local).flatMap(Optional::stream).toList();
-        if (!local.isEmpty()) {
-            var text = messages.get(e.getType().equals("invite") ? "party-invite" : "party-update",
-                    "id", e.getPartyId(), "name", e.getActor().getName(), "action", e.getType());
-            local.forEach(p -> p.sendMessage(text));
-        }
+        local.forEach(p -> p.sendMessage(messages.forSource(p).get(e.getType().equals("invite") ? "party-invite" : "party-update",
+                "id", e.getPartyId(), "name", e.getActor().getName(), "action", e.getType())));
     }
 
     Optional<Player> local(String id) {
@@ -274,7 +271,7 @@ public final class NexusProxyPlugin {
         if (destination.isEmpty()) {
             metrics.rejected.increment();
             log.warn("Rejected transfer for player {} to server {} (lookup, readiness or access check failed)", p.getUniqueId(), id);
-            p.sendMessage(messages.get("unavailable"));
+            p.sendMessage(messages.forSource(p).get("unavailable"));
             t.session().retry(t.generation(), ticket);
             return;
         }
@@ -302,7 +299,7 @@ public final class NexusProxyPlugin {
     @Subscribe public EventTask onInitial(PlayerChooseInitialServerEvent e) {
         if (!routingReady()) {
             e.setInitialServer(null);
-            e.getPlayer().disconnect(messages.get("unavailable"));
+            e.getPlayer().disconnect(messages.forSource(e.getPlayer()).get("unavailable"));
             return null;
         }
         var host = host(e.getPlayer());
@@ -313,8 +310,8 @@ public final class NexusProxyPlugin {
     synchronized CompletableFuture<Void> join(Player p, String host, PlayerChooseInitialServerEvent initial) {
         RoutingSession session = routes.get(p);
         if (!routingReady() || session == null) {
-            if (initial == null) p.sendMessage(messages.get("unavailable"));
-            else { initial.setInitialServer(null); p.disconnect(messages.get("unavailable")); }
+            if (initial == null) p.sendMessage(messages.forSource(p).get("unavailable"));
+            else { initial.setInitialServer(null); p.disconnect(messages.forSource(p).get("unavailable")); }
             return CompletableFuture.completedFuture(null);
         }
         long intent = session.begin();
@@ -327,7 +324,7 @@ public final class NexusProxyPlugin {
                                          PlayerChooseInitialServerEvent initial, ResolveHostResponse reply, Throwable failure) {
         if (!online || !p.isActive() || routes.get(p) != session || !session.current(intent)) return null;
         if (failure != null) {
-            notice(p, initial, messages.get("error"));
+            notice(p, initial, messages.forSource(p).get("error"));
             if (initial != null) lobby(p, initial);
             return null;
         }
@@ -341,18 +338,18 @@ public final class NexusProxyPlugin {
                 var server = registry.resolved(reply.getServer());
                 if (server.isPresent()) route(p, server.get(), initial);
                 else {
-                    notice(p, initial, messages.get("unavailable"));
+                    notice(p, initial, messages.forSource(p).get("unavailable"));
                     if (initial != null) lobby(p, initial);
                 }
             }
             case UNKNOWN, UNAVAILABLE -> {
-                notice(p, initial, messages.get(reply.hasServer() ? "unavailable" : "unknown", "host", host));
+                notice(p, initial, messages.forSource(p).get(reply.hasServer() ? "unavailable" : "unknown", "host", host));
                 lobby(p, initial);
             }
             case WAIT -> {
                 var lobby = registry.lobby(settings, Set.of());
                 if (lobby.isEmpty()) {
-                    var text = messages.get("no-wait-lobby", "name", reply.getServer().getDisplayName(), "eta",
+                    var text = messages.forSource(p).get("no-wait-lobby", "name", reply.getServer().getDisplayName(), "eta",
                             Long.toString(reply.getEstimatedReadySeconds() > 0 ? reply.getEstimatedReadySeconds() : settings.estimate().toSeconds()));
                     if (initial != null) { initial.setInitialServer(null); p.disconnect(text); }
                     else p.sendMessage(text);
@@ -382,8 +379,8 @@ public final class NexusProxyPlugin {
     private void lobby(Player p, PlayerChooseInitialServerEvent initial) {
         var lobby = registry.lobby(settings, Set.of());
         if (lobby.isPresent()) route(p, lobby.get(), initial);
-        else if (initial != null) { initial.setInitialServer(null); p.disconnect(messages.get("no-lobby")); }
-        else p.sendMessage(messages.get("no-lobby"));
+        else if (initial != null) { initial.setInitialServer(null); p.disconnect(messages.forSource(p).get("no-lobby")); }
+        else p.sendMessage(messages.forSource(p).get("no-lobby"));
     }
 
     private void route(Player p, RegisteredServer server, PlayerChooseInitialServerEvent initial) {
@@ -409,7 +406,7 @@ public final class NexusProxyPlugin {
         var ready = registry.ready(id);
         if (ready.isEmpty() || description.isEmpty()) {
             e.setResult(ServerPreConnectEvent.ServerResult.denied());
-            e.getPlayer().sendMessage(messages.get("unavailable"));
+            e.getPlayer().sendMessage(messages.forSource(e.getPlayer()).get("unavailable"));
             return null;
         }
         var server = description.orElseThrow();
@@ -441,7 +438,7 @@ public final class NexusProxyPlugin {
                             e.setResult(ServerPreConnectEvent.ServerResult.allowed(current.get()));
                         } else {
                             e.setResult(ServerPreConnectEvent.ServerResult.denied());
-                            e.getPlayer().sendMessage(messages.get(record != null && record.getVisibility() == Visibility.VISIBILITY_PRIVATE
+                            e.getPlayer().sendMessage(messages.forSource(e.getPlayer()).get(record != null && record.getVisibility() == Visibility.VISIBILITY_PRIVATE
                                     ? "private-world" : "unavailable"));
                         }
                     }
@@ -459,13 +456,13 @@ public final class NexusProxyPlugin {
                 && !currentId(p).equals(e.getServer().getServerInfo().getName())) {
             var currentLobby = registry.lobby(settings, tried);
             if (currentLobby.isEmpty() || currentId(p).equals(currentLobby.get().getServerInfo().getName())) {
-                e.setResult(KickedFromServerEvent.Notify.create(messages.get("unavailable")));
+                e.setResult(KickedFromServerEvent.Notify.create(messages.forSource(e.getPlayer()).get("unavailable")));
                 kicked.remove(p);
                 return;
             }
         }
         registry.lobby(settings, tried).ifPresent(server ->
-                e.setResult(KickedFromServerEvent.RedirectPlayer.create(server, messages.get("fallback"))));
+                e.setResult(KickedFromServerEvent.RedirectPlayer.create(server, messages.forSource(e.getPlayer()).get("fallback"))));
     }
 
     /** Renders host-scoped status without leaking the default proxy's player sample. */

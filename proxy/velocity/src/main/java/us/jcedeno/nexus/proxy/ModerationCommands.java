@@ -125,7 +125,7 @@ final class ModerationCommands {
         var result = moderation.staffCall("IssuePunishment", request.setServerId(details.server())
                 .setReason(details.reason()).setEvidence(details.evidence()).build(), IssuePunishmentResponse.parser(), false).join();
         var p = result.getPunishment();
-        source.sendMessage(plugin.messages.get("moderation-issued", Map.of("player", target.about(p.getPlayerUuid()).label()),
+        source.sendMessage(plugin.messages.forSource(source).get("moderation-issued", Map.of("player", target.about(p.getPlayerUuid()).label()),
                 "kind", label(p.getKind()), "id", p.getId()));
     }
 
@@ -135,7 +135,7 @@ final class ModerationCommands {
                 .setKind(command.equals("unban") ? PUNISHMENT_KIND_BAN : PUNISHMENT_KIND_MUTE)
                 .setServerId(details.server()).setReason(details.reason()).build();
         var result = moderation.staffCall("RevokePunishment", request, RevokePunishmentResponse.parser(), false).join();
-        source.sendMessage(plugin.messages.get("moderation-revoked", Map.of("player", target.label()),
+        source.sendMessage(plugin.messages.forSource(source).get("moderation-revoked", Map.of("player", target.label()),
                 "count", Integer.toString(result.getPunishmentsCount())));
     }
 
@@ -409,6 +409,6 @@ final class ModerationCommands {
     }
 
     private void say(CommandSource source, String key, String... values) {
-        source.sendMessage(plugin.messages.get(key, values));
+        source.sendMessage(plugin.messages.forSource(source).get(key, values));
     }
 }

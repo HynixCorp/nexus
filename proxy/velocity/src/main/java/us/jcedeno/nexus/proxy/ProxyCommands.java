@@ -41,10 +41,10 @@ final class ProxyCommands {
                         Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
                         if (cause instanceof NexusRpcException rpc && Set.of("permission_denied", "failed_precondition",
                                 "not_found", "invalid_argument", "already_exists", "resource_exhausted").contains(rpc.code())) {
-                            source.sendMessage(plugin.messages.get("rpc-error", "detail", rpc.getMessage()));
+                            source.sendMessage(plugin.messages.forSource(source).get("rpc-error", "detail", rpc.getMessage()));
                         } else {
                             plugin.log.warn("Proxy command /{} failed", command, cause);
-                            source.sendMessage(plugin.messages.get("error"));
+                            source.sendMessage(plugin.messages.forSource(source).get("error"));
                         }
                     }
                 });
@@ -209,5 +209,5 @@ final class ProxyCommands {
     }
 
     private void usage(CommandSource source, String usage) { say(source, "usage", "usage", usage); }
-    private void say(CommandSource source, String key, String... values) { source.sendMessage(plugin.messages.get(key, values)); }
+    private void say(CommandSource source, String key, String... values) { source.sendMessage(plugin.messages.forSource(source).get(key, values)); }
 }

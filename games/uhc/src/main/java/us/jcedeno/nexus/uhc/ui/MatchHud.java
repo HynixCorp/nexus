@@ -59,7 +59,7 @@ public final class MatchHud implements AutoCloseable {
             renderedSecond = second;
         }
         // Most lines are identical for every viewer of a locale, so 100 sidebars parse each of them once a second.
-        var cache = rendered.computeIfAbsent(player.locale(), ignored -> new HashMap<>());
+        var cache = rendered.computeIfAbsent(match.api().messages().locale(player), ignored -> new HashMap<>());
         List<Component> lines = new ArrayList<>(7);
         lines.add(cache.computeIfAbsent("stage", ignored -> text.get(player, "stage." + match.stage().id())));
         if (!match.stage().locked()) {

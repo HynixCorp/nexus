@@ -61,19 +61,21 @@ public final class SocialCommands {
     }
 
     /** Replaces the original proxy party commands with SocialService and installs the new commands. */
-    public void register(ProxyServer proxy, Object plugin) {
+    static void register(ProxyServer proxy, Object plugin,
+                         java.util.function.Function<com.velocitypowered.api.command.CommandSource, SocialCommands> localized) {
         var manager = proxy.getCommandManager();
         manager.unregister("party");
         for (String name : List.of("friend", "party", "guild", "msg", "r", "ignore")) {
             var meta = manager.metaBuilder(name).plugin(plugin).build();
             manager.register(meta, new SimpleCommand() {
                 @Override public void execute(Invocation invocation) {
+                    var commands = localized.apply(invocation.source());
                     if (!(invocation.source() instanceof Player player)) {
-                        invocation.source().sendMessage(text.render("players-only"));
+                        invocation.source().sendMessage(commands.text.render("players-only"));
                         return;
                     }
                     if (!player.isActive()) return;
-                    run(name, player.getUniqueId().toString(), invocation.arguments(),
+                    commands.run(name, player.getUniqueId().toString(), invocation.arguments(),
                             message -> { if (player.isActive()) player.sendMessage(message); });
                 }
 

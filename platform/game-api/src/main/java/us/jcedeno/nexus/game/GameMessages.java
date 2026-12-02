@@ -11,19 +11,19 @@ import net.kyori.adventure.text.minimessage.tag.resolver.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import us.jcedeno.nexus.core.text.MessageLocales;
 
 /** Localized framework text. Game plugins may override framework keys in lang/en_US.yml. */
 public final class GameMessages {
     private final Plugin plugin;
     private final us.jcedeno.nexus.core.text.Messages core;
-    private final YamlConfiguration fallback;
+    private final Map<String, YamlConfiguration> framework = new HashMap<>();
     private final Map<String, YamlConfiguration> locales = new HashMap<>();
 
     public GameMessages(Plugin plugin) {
         this.plugin = plugin;
         var api = plugin.getServer().getServicesManager().load(us.jcedeno.nexus.core.NexusApi.class);
         core = api == null ? null : api.messages();
-        fallback = read(plugin.getResource("nexus-game/lang/en_US.yml"));
     }
 
     private static YamlConfiguration read(InputStream stream) {
@@ -35,14 +35,22 @@ public final class GameMessages {
         }
     }
 
-    private YamlConfiguration language(String locale) {
-        return locales.computeIfAbsent(locale, id -> read(plugin.getResource("lang/" + id + ".yml")));
+    private String template(Map<String, YamlConfiguration> bundles, String folder, List<String> candidates, String key) {
+        for (String id : candidates) {
+            var yaml = bundles.computeIfAbsent(id, locale -> read(plugin.getResource(folder + locale + ".yml")));
+            String value = yaml.getString(key);
+            if (value != null) return value;
+        }
+        return null;
     }
 
+    /** Selects the game-specific template before consulting the framework defaults. */
     public Component text(Audience audience, String key, TagResolver... values) {
-        String locale = audience instanceof Player player ? player.locale().toString() : "en_US";
-        String defaultText = language("en_US").getString(key, fallback.getString(key, key));
-        String template = language(locale).getString(key, defaultText);
+        Locale locale = core == null ? (audience instanceof Player p ? p.locale() : Locale.US) : core.locale(audience);
+        List<String> candidates = MessageLocales.candidates(locale);
+        String template = template(locales, "lang/", candidates, key);
+        if (template == null) template = template(framework, "nexus-game/lang/", candidates, key);
+        if (template == null) template = key;
         return core == null ? MiniMessage.miniMessage().deserialize(template, values) : core.parse(template, values);
     }
 
