@@ -32,6 +32,8 @@ final class RealmWorld {
             .keepSpawnLoaded(TriState.FALSE).createWorld();
         if (world == null) throw new IllegalStateException("Could not open the SkyBlock world");
         grid = config.grid();
+        world.setViewDistance(config.viewDistance());
+        world.setSimulationDistance(config.simulationDistance());
         world.setGameRule(GameRule.PVP, true);
         world.setGameRule(GameRule.SPAWN_RADIUS, 0);
         world.setGameRule(GameRule.DO_FIRE_TICK, false);

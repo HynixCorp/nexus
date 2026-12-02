@@ -13,7 +13,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.block.Biome;
 import org.bukkit.configuration.ConfigurationSection;
 
-record RealmConfig(String world, PlotGrid grid, Duration reset, Duration invite, int warps,
+record RealmConfig(String world, PlotGrid grid, int viewDistance, int simulationDistance, Duration reset, Duration invite, int warps,
                    int entities, int hoppers, int crafters, double minTps, int scans,
                    int points, Map<Material, Integer> values, Map<Material, Integer> supplies,
                    Map<String, Starter> starters, Map<Upgrade, List<Tier>> upgrades,
@@ -97,7 +97,8 @@ record RealmConfig(String world, PlotGrid grid, Duration reset, Duration invite,
         if (!world.matches("[a-zA-Z0-9_-]{1,32}")) throw new IllegalArgumentException("Invalid SkyBlock world name");
         double minTps = c.getDouble("min-tps", 17);
         if (!(minTps > 0 && minTps <= 20)) throw new IllegalArgumentException("Invalid SkyBlock lag threshold");
-        return new RealmConfig(world, grid,
+        int viewDistance = bounded(c, "view-distance", 3, 12);
+        return new RealmConfig(world, grid, viewDistance, bounded(c, "simulation-distance", 3, viewDistance),
             Duration.ofHours(bounded(c, "reset-cooldown-hours", 1, 8760)),
             Duration.ofMinutes(bounded(c, "invite-minutes", 1, 1440)),
             bounded(c, "warps-per-island", 1, 32), bounded(c, "entity-limit", 8, 500),
