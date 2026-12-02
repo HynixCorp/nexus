@@ -1,0 +1,44 @@
+game:
+  mode: teams
+  countdown-seconds: 10
+  disconnect-grace-seconds: 20
+  kill-credit-seconds: 8
+  recycle-seconds: 6
+teams:
+  size: 4
+woolbattle:
+  lives: 5
+  match-seconds: 900
+  spawn-protection-seconds: 2
+  arena:
+    floor-y: 80
+    distance: 24
+    radius: 7
+    build-height: 16
+    void-depth: 20
+  shearing:
+    yield: 4
+    regrow-seconds: 3
+  kit:
+    stick-strength-percent: 135
+    bow-strength-percent: 100
+    stick-cooldown-ticks: 12
+    hit-lift-percent: 42
+    arrow-seconds: 4
+    wind-seconds: 12
+  perks:
+    double-jump:
+      cooldown-seconds: 6
+      horizontal-percent: 80
+      lift-percent: 75
+    grapple:
+      cooldown-seconds: 8
+      range: 24
+      pull-percent: 135
+      lift-percent: 38
+    rescue:
+      cooldown-seconds: 12
+      duration-seconds: 5
+    launcher:
+      cooldown-seconds: 5
+      speed-multiplier-percent: 150

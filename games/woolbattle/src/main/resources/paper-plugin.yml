@@ -1,0 +1,15 @@
+name: NexusWoolBattle
+version: '${version}'
+main: us.jcedeno.nexus.woolbattle.WoolBattlePlugin
+api-version: '26.3'
+description: Team knockback and wool building
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  nexus.woolbattle.host:
+    description: Start or cancel the countdown in a hosted Wool Battle game
+    default: op
