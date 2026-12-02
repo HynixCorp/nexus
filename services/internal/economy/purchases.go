@@ -22,10 +22,18 @@ func (s *Service) purchaseVirtual(ctx context.Context, req virtualPurchase) (*v1
 	}
 	var p *v1.EconomyPurchase
 	var wallet *v1.EconomyWallet
-	err := s.transactRecovery(ctx, []string{req.Payer, req.Recipient}, func(tx transaction) error {
+	now := s.now()
+	windows, err := s.seasonalAvailability(ctx, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	err = s.transactRecovery(ctx, []string{req.Payer, req.Recipient}, func(tx transaction) error {
 		key := "purchase:" + req.Key
 		id, err := once(tx, req.Payer, key, req, func() (string, error) {
-			return s.applyVirtualPurchase(tx, req, key, s.now())
+			if !seasonallyOpen(windows, req.Product) {
+				return "", errUnavailable
+			}
+			return s.applyVirtualPurchase(tx, req, key, now)
 		})
 		if err != nil {
 			return err

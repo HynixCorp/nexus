@@ -21,6 +21,7 @@ import (
 	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
 	"github.com/HynixCorp/nexus/services/internal/preferences"
 	"github.com/HynixCorp/nexus/services/internal/social"
+	"github.com/HynixCorp/nexus/services/internal/tournaments"
 	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -36,6 +37,7 @@ type extensions struct {
 	progression     *progressionExtension
 	economy         *economy.Service
 	growth          *growth.Service
+	tournaments     *tournaments.Service
 	social          *social.Service
 	auth            *webauth.Service
 	billing         *billing.Service
@@ -168,6 +170,9 @@ func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced
 	if ext.progression != nil {
 		mux.Handle(ext.progression.Handler(key, service, ext.progression.gameServerReads, log))
 	}
+	if ext.tournaments != nil {
+		mux.Handle(ext.tournaments.Handler(key, log))
+	}
 	if ext.auth == nil {
 		return mux
 	}
@@ -199,6 +204,12 @@ func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.
 				log.WarnContext(ctx, "progression rating decay will retry", "error", err)
 			})
 		})
+	}
+	if ext.tournaments != nil {
+		group.Go(func() error {
+			return matchresult.Run(ctx, conn, key, "nexus-controlplane-tournaments", ext.tournaments.ApplyVerified, log)
+		})
+		group.Go(func() error { return ext.tournaments.Run(ctx, log) })
 	}
 	group.Go(func() error { return moderation.RunEvents(ctx, ext.moderation, bus, log) })
 	group.Go(func() error { return ext.service.RunSnapshotCleanup(ctx) })

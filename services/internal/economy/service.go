@@ -58,10 +58,11 @@ type Granter interface {
 
 // Service implements the economy use cases independently of the RPC transport.
 type Service struct {
-	config   Config
-	store    Store
-	now      func() time.Time
-	checkout CheckoutProvider
+	config          Config
+	store           Store
+	now             func() time.Time
+	checkout        CheckoutProvider
+	seasonalCatalog func(context.Context, time.Time) (map[string]bool, error)
 }
 
 // NewService creates an economy service using the same rules with either store.

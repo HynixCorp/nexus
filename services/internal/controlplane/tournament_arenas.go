@@ -1,0 +1,176 @@
+package controlplane
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/platform"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+const tournamentArenaSetting = "tournament.arena"
+
+// EnsureTournamentArena stages a private, single-game allocation outside public
+// fleet discovery. Repeated calls use the same desired operation and roster.
+func (s *Service) EnsureTournamentArena(ctx context.Context, id, game, mode string, sides [2][]*v1.PlayerRef, featured bool) (bool, error) {
+	template, err := s.template(ctx, game)
+	if err != nil {
+		return false, err
+	}
+	if template.Spec.Kind != api.KindMinigame || template.Spec.GameType != game || !template.DeletionTimestamp.IsZero() ||
+		template.Annotations[matchRewardsAnnotation] == "disabled" {
+		return false, rpcError(connect.CodeFailedPrecondition, "the tournament requires a verified minigame template")
+	}
+	settings := make(map[string]string)
+	maps.Copy(settings, template.Spec.DefaultSettings)
+	settings[tournamentArenaSetting] = id
+	settings["game.mode"] = mode
+	runtimeSize := len(sides[0]) + len(sides[1])
+	settings["game.max-players"] = strconv.Itoa(runtimeSize)
+	settings["game.min-players"] = strconv.Itoa(runtimeSize)
+	settings["teams.size"] = strconv.Itoa(len(sides[0]))
+	for i, side := range sides {
+		var team []string
+		for _, p := range side {
+			team = append(team, p.Uuid)
+		}
+		settings[[]string{"tournament.first", "tournament.second"}[i]] = strings.Join(team, ",")
+	}
+	switch game {
+	case "duels":
+		settings["duels.arenas"] = "1"
+	case "uhc":
+		settings["uhc.min-players"] = strconv.Itoa(runtimeSize)
+		settings["uhc.auto-start"] = "true"
+	case "skywars":
+		keyMode := "solo"
+		if len(sides[0]) == 2 {
+			keyMode = "doubles"
+		}
+		settings["skywars.min-players."+keyMode] = strconv.Itoa(runtimeSize)
+	}
+	// The participant capacity stays exact. Featured arenas have separate
+	// transport capacity for a bounded number of read-only spectators.
+	capacity := runtimeSize
+	if featured {
+		settings["tournament.featured"] = "true"
+		capacity += 12
+	}
+	isReady := false
+	created := false
+	err = s.store.Write(ctx, func(tx transaction) error {
+		record, found, err := get[serverRecord](tx, servers, id)
+		if err != nil {
+			return err
+		}
+		if found {
+			if record.Deleting || record.Server.Settings[tournamentArenaSetting] != id {
+				return rpcError(connect.CodeFailedPrecondition, "the tournament arena is unavailable")
+			}
+			isReady = record.Server.Phase == v1.ServerPhase_SERVER_PHASE_READY
+			return nil
+		}
+		created = true
+		lifecycle := template.Spec.Lifecycle
+		lifecycle.DesiredState, lifecycle.WakeOnPing = api.DesiredRunning, false
+		t := templateMessage(template)
+		server := &v1.Server{
+			Id: id, Slug: id, DisplayName: t.DisplayName + " Tournament", TemplateId: template.Name, GameType: game,
+			Kind: t.Kind, Visibility: v1.Visibility_VISIBILITY_PRIVATE, Phase: pending, Settings: settings,
+			Resources: t.DefaultResources, MaxPlayers: int32(capacity), Region: template.Spec.Placement.Region,
+			CreatedAt: timestamppb.New(s.now()),
+		}
+		if err := saveServer(tx, serverRecord{Server: server, Managed: true, PlanExempt: true, WakeRequestedAt: s.now()}); err != nil {
+			return err
+		}
+		for _, side := range sides {
+			for _, p := range side {
+				if err := put(tx, serverMembers, memberKey(id, p.Uuid), id, p.Uuid); err != nil {
+					return err
+				}
+			}
+		}
+		instance := &api.MinecraftServerSpec{
+			ServerID: id, TemplateRef: template.Name, Kind: api.KindMinigame, GameType: game,
+			DisplayName: server.DisplayName, MemoryMB: t.DefaultResources.MemoryMb, MaxPlayers: server.MaxPlayers,
+			Settings: settings, Lifecycle: lifecycle, Persistence: api.PersistenceSpec{Mode: api.PersistenceEphemeral},
+			Placement: api.PlacementSpec{Region: server.Region},
+		}
+		if err := stageOperation(tx, id, func(op *serverOperation) { op.Create = instance }); err != nil {
+			return err
+		}
+		return s.queueLifecycle(tx, server, v1.ServerPhase_SERVER_PHASE_UNSPECIFIED, "created")
+	})
+	if err != nil {
+		return false, err
+	}
+	if created {
+		s.tryApply(ctx, id)
+	}
+	return isReady && slices.ContainsFunc(s.bus.Servers(), func(live LiveServer) bool {
+		return live.Event.GetServerId() == id && joinable(live)
+	}), nil
+}
+
+// AdmitTournamentSpectator grants access only to an explicitly featured arena.
+func (s *Service) AdmitTournamentSpectator(ctx context.Context, id, player string) error {
+	return s.store.Write(ctx, func(tx transaction) error {
+		r, err := readServer(tx, id)
+		if err != nil {
+			return err
+		}
+		if r.Server.Settings[tournamentArenaSetting] != id || r.Server.Settings["tournament.featured"] != "true" {
+			return rpcError(connect.CodePermissionDenied, "the arena is private")
+		}
+		member := memberKey(id, player)
+		if _, found, err := get[string](tx, serverMembers, member); err != nil || found {
+			return err
+		}
+		members, err := scan[string](tx, serverMembers, id)
+		if err != nil {
+			return err
+		}
+		if len(members) >= int(r.Server.MaxPlayers) {
+			return rpcError(connect.CodeResourceExhausted, "the spectator seats are full")
+		}
+		if err := put(tx, serverMembers, member, id, player); err != nil {
+			return err
+		}
+		view, err := hydrateServer(tx, r)
+		if err != nil {
+			return err
+		}
+		return s.queueLifecycle(tx, view, r.Server.Phase, "updated")
+	})
+}
+
+// RetireTournamentArena deletes the private allocation through normal retirement.
+func (s *Service) RetireTournamentArena(ctx context.Context, id string) error {
+	err := s.store.Read(ctx, func(tx transaction) error {
+		record, err := readServer(tx, id)
+		if err != nil {
+			return err
+		}
+		if record.Server.Settings[tournamentArenaSetting] != id {
+			return rpcError(connect.CodeFailedPrecondition, "not a tournament arena")
+		}
+		return nil
+	})
+	if err == nil {
+		ctx = context.WithValue(ctx, identityKey{}, platform.Claims{Role: "admin"})
+		retire, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		_, err = s.DeleteServer(retire, connect.NewRequest(&v1.DeleteServerRequest{Id: id}))
+	}
+	if connect.CodeOf(err) == connect.CodeNotFound {
+		return nil
+	}
+	return err
+}

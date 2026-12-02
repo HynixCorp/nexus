@@ -29,6 +29,7 @@ type Service struct {
 	store            Store
 	config           Config
 	economy          Economy
+	seasonalXP       func(context.Context, string, string, time.Time) (int64, error)
 	now              func() time.Time
 	cache            leaderboardCache
 }

@@ -253,6 +253,10 @@ func (cfg Config) levelFor(xp int64) *v1.ProgressionLevel {
 }
 
 func (r XPRule) credit(duration int64, participants int, deltas map[string]int64, used int64) int64 {
+	return r.creditSeasonal(duration, participants, deltas, used, 1)
+}
+
+func (r XPRule) creditSeasonal(duration int64, participants int, deltas map[string]int64, used, multiplier int64) int64 {
 	if duration < r.MinSeconds || participants < r.MinParticipants {
 		return 0
 	}
@@ -262,6 +266,8 @@ func (r XPRule) credit(duration int64, participants int, deltas map[string]int64
 			gross = add(gross, min(math.MaxInt64/rate, deltas[key])*rate)
 		}
 	}
+	multiplier = min(4, max(1, multiplier))
+	gross = min(math.MaxInt64/multiplier, gross) * multiplier
 	full := min(gross, max(0, r.DailySoftCap-used))
 	excess := gross - full
 	return full + excess/100*r.AfterCapPercent + excess%100*r.AfterCapPercent/100

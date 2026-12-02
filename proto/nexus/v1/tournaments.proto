@@ -1,0 +1,227 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "google/protobuf/timestamp.proto";
+import "nexus/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+enum TournamentFormat {
+  TOURNAMENT_FORMAT_UNSPECIFIED = 0;
+  TOURNAMENT_FORMAT_SINGLE_ELIMINATION = 1;
+  TOURNAMENT_FORMAT_DOUBLE_ELIMINATION = 2;
+  TOURNAMENT_FORMAT_SWISS = 3;
+  TOURNAMENT_FORMAT_ROUND_ROBIN = 4;
+}
+
+enum TournamentStatus {
+  TOURNAMENT_STATUS_UNSPECIFIED = 0;
+  TOURNAMENT_STATUS_SIGN_UP = 1;
+  TOURNAMENT_STATUS_CHECK_IN = 2;
+  TOURNAMENT_STATUS_RUNNING = 3;
+  TOURNAMENT_STATUS_COMPLETE = 4;
+  TOURNAMENT_STATUS_CANCELED = 5;
+  TOURNAMENT_STATUS_SCHEDULED = 6;
+}
+
+enum TournamentMatchStatus {
+  TOURNAMENT_MATCH_STATUS_UNSPECIFIED = 0;
+  TOURNAMENT_MATCH_STATUS_PREPARING = 1;
+  TOURNAMENT_MATCH_STATUS_READY = 2;
+  TOURNAMENT_MATCH_STATUS_DISPUTED = 3;
+  TOURNAMENT_MATCH_STATUS_COMPLETE = 4;
+}
+
+message TournamentPrize {
+  int64 coins = 1;
+  repeated string item_ids = 2;
+}
+
+message TournamentRules {
+  string name = 1;
+  string game = 2;
+  string mode = 3;
+  TournamentFormat format = 4;
+  // An odd number of games. The first entry to win a majority wins the series.
+  int32 best_of = 5;
+  int32 team_size = 6;
+  int32 max_entries = 7;
+  int32 swiss_rounds = 8;
+  google.protobuf.Timestamp signup_opens_at = 9;
+  google.protobuf.Timestamp check_in_opens_at = 10;
+  google.protobuf.Timestamp starts_at = 11;
+  TournamentPrize prize = 12;
+  bool featured = 13;
+}
+
+message TournamentEntry {
+  string id = 1;
+  repeated PlayerRef players = 2;
+  int32 seed = 3;
+  int32 wins = 4;
+  int32 losses = 5;
+  int32 byes = 6;
+  bool checked_in = 7;
+  bool dropped = 8;
+}
+
+message TournamentMatch {
+  string id = 1;
+  int32 round = 2;
+  string first_entry_id = 3;
+  string second_entry_id = 4;
+  int32 first_wins = 5;
+  int32 second_wins = 6;
+  TournamentMatchStatus status = 7;
+  string winner_entry_id = 8;
+  string resolution = 9;
+  string bracket = 10;
+  google.protobuf.Timestamp join_deadline = 11;
+}
+
+message Tournament {
+  string id = 1;
+  TournamentRules rules = 2;
+  TournamentStatus status = 3;
+  repeated TournamentEntry entries = 4;
+  repeated TournamentMatch matches = 5;
+  string winner_entry_id = 6;
+}
+
+message SeasonalEventRules {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  google.protobuf.Timestamp starts_at = 4;
+  google.protobuf.Timestamp ends_at = 5;
+  // Optional integer XP multiplier. Zero keeps the normal rate.
+  int32 xp_multiplier = 6;
+  string featured_game = 7;
+  string featured_mode = 8;
+  string lobby_theme = 9;
+  repeated string catalog_product_ids = 10;
+  // Count verified games, optionally limited to featured_game/featured_mode.
+  int64 community_goal = 11;
+}
+
+message SeasonalEvent {
+  SeasonalEventRules rules = 1;
+  int64 progress = 2;
+  bool active = 3;
+}
+
+message ListTournamentsRequest {
+  string page_token = 1;
+}
+message ListTournamentsResponse {
+  repeated Tournament tournaments = 1;
+  string next_page_token = 2;
+}
+
+message GetTournamentRequest {
+  string tournament_id = 1;
+}
+message GetTournamentResponse {
+  Tournament tournament = 1;
+}
+
+message CreateTournamentRequest {
+  string player_uuid = 1;
+  string tournament_id = 2;
+  TournamentRules rules = 3;
+}
+message CreateTournamentResponse {
+  Tournament tournament = 1;
+}
+
+message EnterTournamentRequest {
+  string player_uuid = 1;
+  string tournament_id = 2;
+  // Team entries use the caller's current network party.
+  bool party = 3;
+}
+message EnterTournamentResponse {
+  TournamentEntry entry = 1;
+}
+
+message CheckInTournamentRequest {
+  string player_uuid = 1;
+  string tournament_id = 2;
+}
+message CheckInTournamentResponse {
+  TournamentEntry entry = 1;
+}
+
+message JoinTournamentMatchRequest {
+  string player_uuid = 1;
+  string tournament_id = 2;
+  string match_id = 3;
+  bool spectate = 4;
+}
+message JoinTournamentMatchResponse {}
+
+message DisputeTournamentMatchRequest {
+  string player_uuid = 1;
+  string tournament_id = 2;
+  string match_id = 3;
+  string reason = 4;
+}
+message DisputeTournamentMatchResponse {}
+
+message ResolveTournamentMatchRequest {
+  string player_uuid = 1;
+  string tournament_id = 2;
+  string match_id = 3;
+  string winner_entry_id = 4;
+  string reason = 5;
+}
+message ResolveTournamentMatchResponse {
+  TournamentMatch match = 1;
+}
+
+message ListSeasonalEventsRequest {}
+message ListSeasonalEventsResponse {
+  repeated SeasonalEvent events = 1;
+}
+
+message PutSeasonalEventRequest {
+  string player_uuid = 1;
+  SeasonalEventRules rules = 2;
+}
+message PutSeasonalEventResponse {
+  SeasonalEvent event = 1;
+}
+
+// Control-plane events. Match and round IDs are stable across retries.
+message TournamentRoundStartedEvent {
+  string tournament_id = 1;
+  int32 round = 2;
+  string name = 3;
+}
+message TournamentMatchReadyEvent {
+  string tournament_id = 1;
+  string match_id = 2;
+  string name = 3;
+  bool featured = 4;
+  // Runs in a Nexus lobby. The RPC checks the caller's access.
+  string join_command = 5;
+  int32 game_number = 6;
+}
+message SeasonalEventTransition {
+  SeasonalEvent event = 1;
+}
+
+service TournamentService {
+  rpc ListTournaments(ListTournamentsRequest) returns (ListTournamentsResponse);
+  rpc GetTournament(GetTournamentRequest) returns (GetTournamentResponse);
+  rpc CreateTournament(CreateTournamentRequest) returns (CreateTournamentResponse);
+  rpc EnterTournament(EnterTournamentRequest) returns (EnterTournamentResponse);
+  rpc CheckInTournament(CheckInTournamentRequest) returns (CheckInTournamentResponse);
+  rpc JoinTournamentMatch(JoinTournamentMatchRequest) returns (JoinTournamentMatchResponse);
+  rpc DisputeTournamentMatch(DisputeTournamentMatchRequest) returns (DisputeTournamentMatchResponse);
+  rpc ResolveTournamentMatch(ResolveTournamentMatchRequest) returns (ResolveTournamentMatchResponse);
+  rpc ListSeasonalEvents(ListSeasonalEventsRequest) returns (ListSeasonalEventsResponse);
+  rpc PutSeasonalEvent(PutSeasonalEventRequest) returns (PutSeasonalEventResponse);
+}

@@ -233,11 +233,19 @@ func player(ctx context.Context, req playerRequest) (string, error) {
 	return id, nil
 }
 
-func (s *rpc) ListCatalog(_ context.Context, req *connect.Request[v1.ListCatalogRequest]) (*connect.Response[v1.ListCatalogResponse], error) {
+func (s *rpc) ListCatalog(ctx context.Context, req *connect.Request[v1.ListCatalogRequest]) (*connect.Response[v1.ListCatalogResponse], error) {
 	now := s.now()
+	var windows map[string]bool
+	if !req.Msg.IncludeUnavailable {
+		var err error
+		windows, err = s.seasonalAvailability(ctx, now)
+		if err != nil {
+			return nil, err
+		}
+	}
 	out := &v1.ListCatalogResponse{CheckoutEnabled: s.checkout != nil && len(s.config.StripePrices) > 0}
 	for _, p := range s.config.products {
-		if req.Msg.IncludeUnavailable || available(p, now) {
+		if req.Msg.IncludeUnavailable || available(p, now) && seasonallyOpen(windows, p.Id) {
 			out.Products = append(out.Products, proto.CloneOf(p))
 		}
 	}
