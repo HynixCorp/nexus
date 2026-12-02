@@ -4,6 +4,8 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.IntSupplier;
 
@@ -15,7 +17,20 @@ final class Metrics implements AutoCloseable {
     final LongAdder waking = new LongAdder();
     private final HttpServer http;
 
-    Metrics(ProxySettings settings, IntSupplier players) throws IOException {
+    /** Tracks authenticated sessions until their first backend connection or disconnect. */
+    static final class InitialJoins<T> {
+        private final Set<T> pending = ConcurrentHashMap.newKeySet();
+        final LongAdder succeeded = new LongAdder();
+        final LongAdder failed = new LongAdder();
+
+        void start(T session) { pending.add(session); }
+
+        void finish(T session, boolean connected) {
+            if (pending.remove(session)) (connected ? succeeded : failed).increment();
+        }
+    }
+
+    Metrics(ProxySettings settings, IntSupplier players, InitialJoins<?> joins) throws IOException {
         if (settings.port() == 0) { http = null; return; }
         http = HttpServer.create(new InetSocketAddress(settings.bind(), settings.port()), 8);
         http.createContext("/metrics", exchange -> {
@@ -32,7 +47,11 @@ final class Metrics implements AutoCloseable {
                         nexus_proxy_wake_requests_total %d
                         # TYPE nexus_proxy_transfer_rejections_total counter
                         nexus_proxy_transfer_rejections_total %d
-                        """.formatted(players.getAsInt(), resolves.sum(), Double.toString(nanos.sum() / 1e9), waking.sum(), rejected.sum()))
+                        # TYPE nexus_proxy_initial_joins_total counter
+                        nexus_proxy_initial_joins_total{result="success"} %d
+                        nexus_proxy_initial_joins_total{result="failure"} %d
+                        """.formatted(players.getAsInt(), resolves.sum(), Double.toString(nanos.sum() / 1e9), waking.sum(), rejected.sum(),
+                                joins.succeeded.sum(), joins.failed.sum()))
                         .getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
                 exchange.sendResponseHeaders(200, body.length);

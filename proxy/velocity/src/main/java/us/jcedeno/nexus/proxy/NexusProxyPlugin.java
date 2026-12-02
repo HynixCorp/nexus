@@ -54,6 +54,7 @@ public final class NexusProxyPlugin {
     private volatile HostResolver resolver;
     private final AsyncCache<String, Server> transferRecords = Caffeine.newBuilder()
             .maximumSize(4096).expireAfterWrite(Duration.ofMillis(250)).buildAsync();
+    private final Metrics.InitialJoins<Player> initialJoins = new Metrics.InitialJoins<>();
     private Metrics metrics;
     private ProxyModeration moderation;
     private ProxySocial social;
@@ -154,7 +155,7 @@ public final class NexusProxyPlugin {
         this.locations = locations;
         registry = new ServerRegistry(proxy, api, events, log);
         wakes = new WakeQueue(registry);
-        metrics = new Metrics(settings, proxy::getPlayerCount);
+        metrics = new Metrics(settings, proxy::getPlayerCount, initialJoins);
         resolver = resolver(settings);
         online = true;
         subscribe();
@@ -494,6 +495,7 @@ public final class NexusProxyPlugin {
     @Subscribe public void onLogin(PostLoginEvent e) {
         if (!online) return;
         var player = e.getPlayer();
+        initialJoins.start(player);
         routes.put(player, new RoutingSession());
         locations.login(player);
         var request = TouchProfileRequest.newBuilder().setPlayer(PlayerLocations.ref(player)).setProxyId(settings.id())
@@ -509,6 +511,7 @@ public final class NexusProxyPlugin {
     /** Publishes the new location and checks for a wake that completed during initial connection. */
     @Subscribe public void onSwitch(ServerPostConnectEvent e) {
         if (!online) return;
+        initialJoins.finish(e.getPlayer(), true);
         kicked.remove(e.getPlayer());
         locations.refresh(e.getPlayer());
         var notice = arrivalNotices.remove(e.getPlayer());
@@ -520,6 +523,7 @@ public final class NexusProxyPlugin {
     @Subscribe public synchronized void onDisconnect(DisconnectEvent e) {
         if (!online) return;
         var p = e.getPlayer();
+        initialJoins.finish(p, false);
         routes.remove(p);
         wakes.cancel(p);
         kicked.remove(p);
