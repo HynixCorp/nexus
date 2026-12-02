@@ -35,6 +35,7 @@ var (
 	errConflict     = errors.New("idempotency key was already used for a different request")
 	errUnavailable  = errors.New("product or payment method is unavailable")
 	errAlreadyOwned = errors.New("all of the product's contents are already owned")
+	errStaleQuote   = errors.New("catalog product has changed since confirmation")
 	errRequirements = errors.New("player does not meet the product requirements")
 	errFunds        = errors.New("balance cannot cover this debit")
 	errLimit        = errors.New("wallet limit exceeded")

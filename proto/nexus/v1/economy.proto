@@ -184,6 +184,8 @@ message PurchaseProductRequest {
   string product_id = 2;
   EconomyCurrency currency = 3;
   string idempotency_key = 4;
+  // If supplied, a new purchase must match the catalog entry the buyer reviewed.
+  EconomyProduct expected_product = 5;
 }
 message PurchaseProductResponse {
   EconomyPurchase purchase = 1;

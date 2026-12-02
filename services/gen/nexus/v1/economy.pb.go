@@ -1635,8 +1635,10 @@ type PurchaseProductRequest struct {
 	ProductId      string                 `protobuf:"bytes,2,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
 	Currency       EconomyCurrency        `protobuf:"varint,3,opt,name=currency,proto3,enum=nexus.v1.EconomyCurrency" json:"currency,omitempty"`
 	IdempotencyKey string                 `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// If supplied, a new purchase must match the catalog entry the buyer reviewed.
+	ExpectedProduct *EconomyProduct `protobuf:"bytes,5,opt,name=expected_product,json=expectedProduct,proto3" json:"expected_product,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PurchaseProductRequest) Reset() {
@@ -1695,6 +1697,13 @@ func (x *PurchaseProductRequest) GetIdempotencyKey() string {
 		return x.IdempotencyKey
 	}
 	return ""
+}
+
+func (x *PurchaseProductRequest) GetExpectedProduct() *EconomyProduct {
+	if x != nil {
+		return x.ExpectedProduct
+	}
+	return nil
 }
 
 type PurchaseProductResponse struct {
@@ -2865,14 +2874,15 @@ const file_nexus_v1_economy_proto_rawDesc = "" +
 	"playerUuid\x12\x12\n" +
 	"\x04slot\x18\x02 \x01(\tR\x04slot\"I\n" +
 	"\x13UnequipItemResponse\x122\n" +
-	"\aloadout\x18\x01 \x01(\v2\x18.nexus.v1.EconomyLoadoutR\aloadout\"\xb8\x01\n" +
+	"\aloadout\x18\x01 \x01(\v2\x18.nexus.v1.EconomyLoadoutR\aloadout\"\xfd\x01\n" +
 	"\x16PurchaseProductRequest\x12\x1f\n" +
 	"\vplayer_uuid\x18\x01 \x01(\tR\n" +
 	"playerUuid\x12\x1d\n" +
 	"\n" +
 	"product_id\x18\x02 \x01(\tR\tproductId\x125\n" +
 	"\bcurrency\x18\x03 \x01(\x0e2\x19.nexus.v1.EconomyCurrencyR\bcurrency\x12'\n" +
-	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\"\x81\x01\n" +
+	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\x12C\n" +
+	"\x10expected_product\x18\x05 \x01(\v2\x18.nexus.v1.EconomyProductR\x0fexpectedProduct\"\x81\x01\n" +
 	"\x17PurchaseProductResponse\x125\n" +
 	"\bpurchase\x18\x01 \x01(\v2\x19.nexus.v1.EconomyPurchaseR\bpurchase\x12/\n" +
 	"\x06wallet\x18\x02 \x01(\v2\x17.nexus.v1.EconomyWalletR\x06wallet\"\xdb\x01\n" +
@@ -3077,54 +3087,55 @@ var file_nexus_v1_economy_proto_depIdxs = []int32{
 	10, // 20: nexus.v1.EquipItemResponse.loadout:type_name -> nexus.v1.EconomyLoadout
 	10, // 21: nexus.v1.UnequipItemResponse.loadout:type_name -> nexus.v1.EconomyLoadout
 	0,  // 22: nexus.v1.PurchaseProductRequest.currency:type_name -> nexus.v1.EconomyCurrency
-	12, // 23: nexus.v1.PurchaseProductResponse.purchase:type_name -> nexus.v1.EconomyPurchase
-	3,  // 24: nexus.v1.PurchaseProductResponse.wallet:type_name -> nexus.v1.EconomyWallet
-	0,  // 25: nexus.v1.GiftProductRequest.currency:type_name -> nexus.v1.EconomyCurrency
-	12, // 26: nexus.v1.GiftProductResponse.purchase:type_name -> nexus.v1.EconomyPurchase
-	3,  // 27: nexus.v1.GiftProductResponse.wallet:type_name -> nexus.v1.EconomyWallet
-	12, // 28: nexus.v1.ListEconomyPurchasesResponse.purchases:type_name -> nexus.v1.EconomyPurchase
-	0,  // 29: nexus.v1.AdjustEconomyBalanceRequest.currency:type_name -> nexus.v1.EconomyCurrency
-	3,  // 30: nexus.v1.AdjustEconomyBalanceResponse.wallet:type_name -> nexus.v1.EconomyWallet
-	48, // 31: nexus.v1.GetCreatorPayoutsRequest.from:type_name -> google.protobuf.Timestamp
-	48, // 32: nexus.v1.GetCreatorPayoutsRequest.until:type_name -> google.protobuf.Timestamp
-	44, // 33: nexus.v1.GetCreatorPayoutsResponse.payouts:type_name -> nexus.v1.CreatorPayout
-	13, // 34: nexus.v1.EconomyService.GetWallet:input_type -> nexus.v1.GetWalletRequest
-	15, // 35: nexus.v1.EconomyService.ListCatalog:input_type -> nexus.v1.ListCatalogRequest
-	17, // 36: nexus.v1.EconomyService.GetInventory:input_type -> nexus.v1.GetInventoryRequest
-	19, // 37: nexus.v1.EconomyService.GetLoadout:input_type -> nexus.v1.GetLoadoutRequest
-	21, // 38: nexus.v1.EconomyService.GetEntitlements:input_type -> nexus.v1.GetEntitlementsRequest
-	23, // 39: nexus.v1.EconomyService.EquipItem:input_type -> nexus.v1.EquipItemRequest
-	25, // 40: nexus.v1.EconomyService.UnequipItem:input_type -> nexus.v1.UnequipItemRequest
-	27, // 41: nexus.v1.EconomyService.PurchaseProduct:input_type -> nexus.v1.PurchaseProductRequest
-	29, // 42: nexus.v1.EconomyService.GiftProduct:input_type -> nexus.v1.GiftProductRequest
-	31, // 43: nexus.v1.EconomyService.CreateEconomyCheckout:input_type -> nexus.v1.CreateEconomyCheckoutRequest
-	33, // 44: nexus.v1.EconomyService.ListEconomyPurchases:input_type -> nexus.v1.ListEconomyPurchasesRequest
-	35, // 45: nexus.v1.EconomyService.SetCreatorCode:input_type -> nexus.v1.SetCreatorCodeRequest
-	37, // 46: nexus.v1.EconomyService.GrantEconomyItem:input_type -> nexus.v1.GrantEconomyItemRequest
-	39, // 47: nexus.v1.EconomyService.RevokeEconomyItem:input_type -> nexus.v1.RevokeEconomyItemRequest
-	41, // 48: nexus.v1.EconomyService.AdjustEconomyBalance:input_type -> nexus.v1.AdjustEconomyBalanceRequest
-	43, // 49: nexus.v1.EconomyService.GetCreatorPayouts:input_type -> nexus.v1.GetCreatorPayoutsRequest
-	14, // 50: nexus.v1.EconomyService.GetWallet:output_type -> nexus.v1.GetWalletResponse
-	16, // 51: nexus.v1.EconomyService.ListCatalog:output_type -> nexus.v1.ListCatalogResponse
-	18, // 52: nexus.v1.EconomyService.GetInventory:output_type -> nexus.v1.GetInventoryResponse
-	20, // 53: nexus.v1.EconomyService.GetLoadout:output_type -> nexus.v1.GetLoadoutResponse
-	22, // 54: nexus.v1.EconomyService.GetEntitlements:output_type -> nexus.v1.GetEntitlementsResponse
-	24, // 55: nexus.v1.EconomyService.EquipItem:output_type -> nexus.v1.EquipItemResponse
-	26, // 56: nexus.v1.EconomyService.UnequipItem:output_type -> nexus.v1.UnequipItemResponse
-	28, // 57: nexus.v1.EconomyService.PurchaseProduct:output_type -> nexus.v1.PurchaseProductResponse
-	30, // 58: nexus.v1.EconomyService.GiftProduct:output_type -> nexus.v1.GiftProductResponse
-	32, // 59: nexus.v1.EconomyService.CreateEconomyCheckout:output_type -> nexus.v1.CreateEconomyCheckoutResponse
-	34, // 60: nexus.v1.EconomyService.ListEconomyPurchases:output_type -> nexus.v1.ListEconomyPurchasesResponse
-	36, // 61: nexus.v1.EconomyService.SetCreatorCode:output_type -> nexus.v1.SetCreatorCodeResponse
-	38, // 62: nexus.v1.EconomyService.GrantEconomyItem:output_type -> nexus.v1.GrantEconomyItemResponse
-	40, // 63: nexus.v1.EconomyService.RevokeEconomyItem:output_type -> nexus.v1.RevokeEconomyItemResponse
-	42, // 64: nexus.v1.EconomyService.AdjustEconomyBalance:output_type -> nexus.v1.AdjustEconomyBalanceResponse
-	45, // 65: nexus.v1.EconomyService.GetCreatorPayouts:output_type -> nexus.v1.GetCreatorPayoutsResponse
-	50, // [50:66] is the sub-list for method output_type
-	34, // [34:50] is the sub-list for method input_type
-	34, // [34:34] is the sub-list for extension type_name
-	34, // [34:34] is the sub-list for extension extendee
-	0,  // [0:34] is the sub-list for field type_name
+	8,  // 23: nexus.v1.PurchaseProductRequest.expected_product:type_name -> nexus.v1.EconomyProduct
+	12, // 24: nexus.v1.PurchaseProductResponse.purchase:type_name -> nexus.v1.EconomyPurchase
+	3,  // 25: nexus.v1.PurchaseProductResponse.wallet:type_name -> nexus.v1.EconomyWallet
+	0,  // 26: nexus.v1.GiftProductRequest.currency:type_name -> nexus.v1.EconomyCurrency
+	12, // 27: nexus.v1.GiftProductResponse.purchase:type_name -> nexus.v1.EconomyPurchase
+	3,  // 28: nexus.v1.GiftProductResponse.wallet:type_name -> nexus.v1.EconomyWallet
+	12, // 29: nexus.v1.ListEconomyPurchasesResponse.purchases:type_name -> nexus.v1.EconomyPurchase
+	0,  // 30: nexus.v1.AdjustEconomyBalanceRequest.currency:type_name -> nexus.v1.EconomyCurrency
+	3,  // 31: nexus.v1.AdjustEconomyBalanceResponse.wallet:type_name -> nexus.v1.EconomyWallet
+	48, // 32: nexus.v1.GetCreatorPayoutsRequest.from:type_name -> google.protobuf.Timestamp
+	48, // 33: nexus.v1.GetCreatorPayoutsRequest.until:type_name -> google.protobuf.Timestamp
+	44, // 34: nexus.v1.GetCreatorPayoutsResponse.payouts:type_name -> nexus.v1.CreatorPayout
+	13, // 35: nexus.v1.EconomyService.GetWallet:input_type -> nexus.v1.GetWalletRequest
+	15, // 36: nexus.v1.EconomyService.ListCatalog:input_type -> nexus.v1.ListCatalogRequest
+	17, // 37: nexus.v1.EconomyService.GetInventory:input_type -> nexus.v1.GetInventoryRequest
+	19, // 38: nexus.v1.EconomyService.GetLoadout:input_type -> nexus.v1.GetLoadoutRequest
+	21, // 39: nexus.v1.EconomyService.GetEntitlements:input_type -> nexus.v1.GetEntitlementsRequest
+	23, // 40: nexus.v1.EconomyService.EquipItem:input_type -> nexus.v1.EquipItemRequest
+	25, // 41: nexus.v1.EconomyService.UnequipItem:input_type -> nexus.v1.UnequipItemRequest
+	27, // 42: nexus.v1.EconomyService.PurchaseProduct:input_type -> nexus.v1.PurchaseProductRequest
+	29, // 43: nexus.v1.EconomyService.GiftProduct:input_type -> nexus.v1.GiftProductRequest
+	31, // 44: nexus.v1.EconomyService.CreateEconomyCheckout:input_type -> nexus.v1.CreateEconomyCheckoutRequest
+	33, // 45: nexus.v1.EconomyService.ListEconomyPurchases:input_type -> nexus.v1.ListEconomyPurchasesRequest
+	35, // 46: nexus.v1.EconomyService.SetCreatorCode:input_type -> nexus.v1.SetCreatorCodeRequest
+	37, // 47: nexus.v1.EconomyService.GrantEconomyItem:input_type -> nexus.v1.GrantEconomyItemRequest
+	39, // 48: nexus.v1.EconomyService.RevokeEconomyItem:input_type -> nexus.v1.RevokeEconomyItemRequest
+	41, // 49: nexus.v1.EconomyService.AdjustEconomyBalance:input_type -> nexus.v1.AdjustEconomyBalanceRequest
+	43, // 50: nexus.v1.EconomyService.GetCreatorPayouts:input_type -> nexus.v1.GetCreatorPayoutsRequest
+	14, // 51: nexus.v1.EconomyService.GetWallet:output_type -> nexus.v1.GetWalletResponse
+	16, // 52: nexus.v1.EconomyService.ListCatalog:output_type -> nexus.v1.ListCatalogResponse
+	18, // 53: nexus.v1.EconomyService.GetInventory:output_type -> nexus.v1.GetInventoryResponse
+	20, // 54: nexus.v1.EconomyService.GetLoadout:output_type -> nexus.v1.GetLoadoutResponse
+	22, // 55: nexus.v1.EconomyService.GetEntitlements:output_type -> nexus.v1.GetEntitlementsResponse
+	24, // 56: nexus.v1.EconomyService.EquipItem:output_type -> nexus.v1.EquipItemResponse
+	26, // 57: nexus.v1.EconomyService.UnequipItem:output_type -> nexus.v1.UnequipItemResponse
+	28, // 58: nexus.v1.EconomyService.PurchaseProduct:output_type -> nexus.v1.PurchaseProductResponse
+	30, // 59: nexus.v1.EconomyService.GiftProduct:output_type -> nexus.v1.GiftProductResponse
+	32, // 60: nexus.v1.EconomyService.CreateEconomyCheckout:output_type -> nexus.v1.CreateEconomyCheckoutResponse
+	34, // 61: nexus.v1.EconomyService.ListEconomyPurchases:output_type -> nexus.v1.ListEconomyPurchasesResponse
+	36, // 62: nexus.v1.EconomyService.SetCreatorCode:output_type -> nexus.v1.SetCreatorCodeResponse
+	38, // 63: nexus.v1.EconomyService.GrantEconomyItem:output_type -> nexus.v1.GrantEconomyItemResponse
+	40, // 64: nexus.v1.EconomyService.RevokeEconomyItem:output_type -> nexus.v1.RevokeEconomyItemResponse
+	42, // 65: nexus.v1.EconomyService.AdjustEconomyBalance:output_type -> nexus.v1.AdjustEconomyBalanceResponse
+	45, // 66: nexus.v1.EconomyService.GetCreatorPayouts:output_type -> nexus.v1.GetCreatorPayoutsResponse
+	51, // [51:67] is the sub-list for method output_type
+	35, // [35:51] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_economy_proto_init() }

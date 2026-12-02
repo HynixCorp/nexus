@@ -114,8 +114,8 @@ func TestSpendingAndLedger(t *testing.T) {
 		require.ErrorIs(t, s.Grant(ctx, conflict), errConflict)
 
 		requests := []virtualPurchase{
-			{alice, alice, "ember-burst", "purchase-a", coins},
-			{alice, bob, "petal-pop", "purchase-b", coins},
+			{Payer: alice, Recipient: alice, Product: "ember-burst", Key: "purchase-a", Currency: coins},
+			{Payer: alice, Recipient: bob, Product: "petal-pop", Key: "purchase-b", Currency: coins},
 		}
 		type result struct {
 			request  virtualPurchase
@@ -168,7 +168,7 @@ func TestGiftAndWardrobe(t *testing.T) {
 		s := fixture(t, store)
 		ctx := t.Context()
 		require.NoError(t, s.Grant(ctx, GrantRequest{PlayerUUID: alice, Source: "test", IdempotencyKey: "gr1", Reason: "Testing", Coins: 500}))
-		gift := virtualPurchase{alice, bob, "petal-pop", "gift", coins}
+		gift := virtualPurchase{Payer: alice, Recipient: bob, Product: "petal-pop", Key: "gift", Currency: coins}
 		p, w, err := s.purchaseVirtual(ctx, gift)
 		require.NoError(t, err)
 		require.Equal(t, bob, p.RecipientUuid)
@@ -369,5 +369,28 @@ func TestOutbox(t *testing.T) {
 		require.NoError(t, s.flushEvents(t.Context(), bus))
 		require.NoError(t, s.flushEvents(t.Context(), bus))
 		require.ElementsMatch(t, []string{WalletSubject + " " + alice, LoadoutSubject + " " + alice}, bus.seen)
+	})
+}
+
+func TestPurchaseChecksReviewedCatalogEntry(t *testing.T) {
+	eachStore(t, func(t *testing.T, store Store) {
+		s := fixture(t, store)
+		ctx := t.Context()
+		require.NoError(t, s.Grant(ctx, GrantRequest{PlayerUUID: alice, Source: "test", IdempotencyKey: "seed", Reason: "Testing", Coins: 300}))
+		product := s.config.byID["petal-pop"]
+		req := virtualPurchase{Payer: alice, Recipient: alice, Product: product.Id, Key: "quote", Currency: coins, Expected: proto.CloneOf(product)}
+		product.Price.Coins = 200
+		_, _, err := s.purchaseVirtual(ctx, req)
+		require.ErrorIs(t, err, errStaleQuote)
+		balance(t, store, alice, 300, 0)
+		req.Expected = proto.CloneOf(product)
+		purchase, _, err := s.purchaseVirtual(ctx, req)
+		require.NoError(t, err)
+		require.EqualValues(t, 200, purchase.Amount)
+		product.Price.Coins = 250
+		replayed, _, err := s.purchaseVirtual(ctx, req)
+		require.NoError(t, err)
+		require.True(t, proto.Equal(purchase, replayed))
+		balance(t, store, alice, 100, 0)
 	})
 }

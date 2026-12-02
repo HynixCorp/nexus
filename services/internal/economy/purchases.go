@@ -6,12 +6,14 @@ import (
 
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type virtualPurchase struct {
 	Payer, Recipient, Product, Key string
 	Currency                       v1.EconomyCurrency
+	Expected                       *v1.EconomyProduct `json:",omitempty"`
 }
 
 func (s *Service) purchaseVirtual(ctx context.Context, req virtualPurchase) (*v1.EconomyPurchase, *v1.EconomyWallet, error) {
@@ -42,6 +44,9 @@ func (s *Service) applyVirtualPurchase(tx transaction, req virtualPurchase, key 
 	p := s.config.byID[req.Product]
 	if p == nil {
 		return "", errMissing
+	}
+	if req.Expected != nil && !proto.Equal(req.Expected, p) {
+		return "", errStaleQuote
 	}
 	if !available(p, now) || req.Payer != req.Recipient && !p.Giftable {
 		return "", errUnavailable

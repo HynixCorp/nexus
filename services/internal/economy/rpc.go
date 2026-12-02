@@ -118,7 +118,7 @@ func rpcFailure(ctx context.Context, log *slog.Logger, err error) error {
 		code = connect.CodeNotFound
 	case errors.Is(err, errConflict), errors.Is(err, errAlreadyOwned):
 		code = connect.CodeAlreadyExists
-	case errors.Is(err, errFunds), errors.Is(err, errRequirements), errors.Is(err, errUnavailable):
+	case errors.Is(err, errFunds), errors.Is(err, errRequirements), errors.Is(err, errUnavailable), errors.Is(err, errStaleQuote):
 		code = connect.CodeFailedPrecondition
 	case errors.Is(err, errLimit):
 		code = connect.CodeResourceExhausted
@@ -282,7 +282,10 @@ func (s *rpc) PurchaseProduct(ctx context.Context, req *connect.Request[v1.Purch
 		return nil, err
 	}
 	product := req.Msg
-	p, w, err := s.purchaseVirtual(ctx, virtualPurchase{id, id, product.ProductId, product.IdempotencyKey, product.Currency})
+	p, w, err := s.purchaseVirtual(ctx, virtualPurchase{
+		Payer: id, Recipient: id, Product: product.ProductId, Key: product.IdempotencyKey,
+		Currency: product.Currency, Expected: product.ExpectedProduct,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -299,7 +302,7 @@ func (s *rpc) GiftProduct(ctx context.Context, req *connect.Request[v1.GiftProdu
 		return nil, errInvalid
 	}
 	product := req.Msg
-	p, w, err := s.purchaseVirtual(ctx, virtualPurchase{id, recipient, product.ProductId, product.IdempotencyKey, product.Currency})
+	p, w, err := s.purchaseVirtual(ctx, virtualPurchase{Payer: id, Recipient: recipient, Product: product.ProductId, Key: product.IdempotencyKey, Currency: product.Currency})
 	if err != nil {
 		return nil, err
 	}

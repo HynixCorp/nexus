@@ -107,9 +107,13 @@ public final class EconomyClient implements AutoCloseable {
     /** Purchases a product with virtual currency. Reuse the key when retrying the same purchase. */
     public CompletableFuture<PurchaseProductResponse> purchaseProduct(UUID player, String productId,
                                                                         EconomyCurrency currency, String key) {
-        return call("PurchaseProduct", PurchaseProductRequest.newBuilder().setPlayerUuid(player.toString())
-            .setProductId(productId).setCurrency(currency).setIdempotencyKey(key).build(),
-            PurchaseProductResponse.parser(), true);
+        return purchaseProduct(PurchaseProductRequest.newBuilder().setPlayerUuid(player.toString())
+            .setProductId(productId).setCurrency(currency).setIdempotencyKey(key).build());
+    }
+
+    /** Purchases a product, optionally binding the debit to the catalog entry the buyer reviewed. */
+    public CompletableFuture<PurchaseProductResponse> purchaseProduct(PurchaseProductRequest request) {
+        return call("PurchaseProduct", request, PurchaseProductResponse.parser(), true);
     }
 
     /** Sends a cosmetic gift paid by the giver. Reuse the key on retry. */
