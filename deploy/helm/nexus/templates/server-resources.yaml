@@ -7,6 +7,9 @@ metadata:
   name: {{ $name }}
   namespace: {{ $.Release.Namespace }}
   labels:{{ include "nexus.labels" $ | nindent 4 }}
+  {{- with $config.annotations }}
+  annotations:{{ toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   {{- $image := include "nexus.image" (dict "root" $ "image" $.Values.paper.image) }}
   {{- toYaml (merge (deepCopy $config.spec) (dict "image" $image "persistence" (dict "mode" "Ephemeral") "resources" (dict "requests" (dict "cpu" "250m")))) | nindent 2 }}

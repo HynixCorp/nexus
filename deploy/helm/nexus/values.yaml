@@ -607,6 +607,7 @@ serverTemplates:
       lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
       placement: {priorityClassName: nexus-minigame}
   skyblock:
+    annotations: {nexus.jcedeno.us/session-results: enabled}
     spec:
       displayName: SkyBlock
       kind: Persistent
@@ -618,6 +619,7 @@ serverTemplates:
       persistence: {mode: Snapshot, retainSnapshots: 10}
       placement: {priorityClassName: nexus-minigame}
   prison:
+    annotations: {nexus.jcedeno.us/session-results: enabled}
     spec:
       displayName: Prison
       kind: Persistent
@@ -629,6 +631,7 @@ serverTemplates:
       persistence: {mode: Snapshot, retainSnapshots: 10}
       placement: {priorityClassName: nexus-minigame}
   lifesteal:
+    annotations: {nexus.jcedeno.us/session-results: enabled}
     spec:
       displayName: Lifesteal SMP
       kind: Persistent
@@ -645,6 +648,7 @@ serverTemplates:
       persistence: {mode: Snapshot, retainSnapshots: 10}
       placement: {priorityClassName: nexus-minigame}
   kitpvp:
+    annotations: {nexus.jcedeno.us/session-results: enabled}
     spec:
       displayName: KitPvP
       kind: Minigame
@@ -671,6 +675,9 @@ serverTemplates:
       options:
         - {key: wakeOnJoin, displayName: Wake on player join, type: bool, defaultValue: "true"}
       placement: {priorityClassName: nexus-free}
+
+# Fixed network-operated realms. Removing an entry leaves its server in place.
+officialServers: {}
 
 serverFleets:
   lobby:

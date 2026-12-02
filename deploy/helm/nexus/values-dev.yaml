@@ -12,6 +12,13 @@ minio:
 s3:
   snapshotIssuer: minio
 
+# Enable individual examples to provision them through the control plane.
+officialServers:
+  skyblock-1: {enabled: false, template: skyblock, displayName: SkyBlock}
+  prison-1: {enabled: false, template: prison, displayName: Prison}
+  lifesteal-1: {enabled: false, template: lifesteal, displayName: Lifesteal SMP}
+  kitpvp-1: {enabled: false, template: kitpvp, displayName: KitPvP}
+
 # Keep the default laptop cluster small. All templates remain available.
 serverFleets:
   lobby:

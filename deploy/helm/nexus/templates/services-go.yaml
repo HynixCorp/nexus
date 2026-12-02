@@ -86,6 +86,9 @@ spec:
             - {name: NEXUS_PAPER_MODERATION, value: {{ $.Values.auth.paperModeration | quote }}}
             - {name: NEXUS_GAME_SERVER_READS, value: {{ $.Values.auth.gameServerReads | quote }}}
             - {name: NEXUS_ECONOMY_CONFIG, value: /var/run/nexus/economy/catalog.yaml}
+            {{- with $.Values.officialServers }}
+            - {name: NEXUS_OFFICIAL_SERVERS, value: {{ mustToJson . | replace "$" "$$" | quote }}}
+            {{- end }}
             {{- include "nexus.growthEnv" $ | nindent 12 }}
             - {name: NEXUS_PROGRESSION_ENABLED, value: {{ $.Values.progression.enabled | quote }}}
             {{- with $.Values.progression.config }}
