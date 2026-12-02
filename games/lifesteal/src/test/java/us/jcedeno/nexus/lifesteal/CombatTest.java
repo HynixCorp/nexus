@@ -48,7 +48,9 @@ class CombatTest {
         when(killer.getUniqueId()).thenReturn(attackerId);
         when(victim.getUniqueId()).thenReturn(victimId);
         when(game.number("protection.combat-seconds",0,31536000)).thenReturn(30);
-        when(game.getConfig()).thenReturn(new YamlConfiguration());
+        var config = new YamlConfiguration();
+        config.set("protection.same-address", true);
+        when(game.getConfig()).thenReturn(config);
         when(game.live()).thenReturn(true);
         when(game.playing(any())).thenReturn(true);
         when(game.now()).thenReturn(1000L);
@@ -87,6 +89,21 @@ class CombatTest {
         verify(hooks).death(victimId, at);
         verify(hooks).kill(killer, victimId, at, true);
         verify(chunk).removePluginChunkTicket(game);
+    }
+
+    @Test void sharedAddressOnOfflineBodyDoesNotAwardHeartsOrEscrow() {
+        var address = new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 25565);
+        when(killer.getAddress()).thenReturn(address);
+        when(victim.getAddress()).thenReturn(address);
+        game.season.bounties.put(victimId, 8);
+        depart(true);
+        var death = mock(EntityDeathEvent.class);
+        when(death.getEntity()).thenReturn(body);
+        combat.death(death);
+        assertThat(game.season.members.get(attackerId).hearts).isOne();
+        assertThat(game.season.bounties).containsEntry(victimId, 8);
+        verify(hooks).death(victimId, at);
+        verify(hooks, never()).kill(killer, victimId, at, true);
     }
 
     @Test void reconnectRestoresRemainingBodyHealthWithoutASecondDeath() {
