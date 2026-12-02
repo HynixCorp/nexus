@@ -1,0 +1,272 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+// Player UUIDs are explicit for trusted lobby and proxy workloads. Browser
+// sessions may omit the actor UUID, which the service derives from the session.
+service EconomyService {
+  rpc GetWallet(GetWalletRequest) returns (GetWalletResponse);
+  rpc ListCatalog(ListCatalogRequest) returns (ListCatalogResponse);
+  rpc GetInventory(GetInventoryRequest) returns (GetInventoryResponse);
+  rpc GetLoadout(GetLoadoutRequest) returns (GetLoadoutResponse);
+  rpc GetEntitlements(GetEntitlementsRequest) returns (GetEntitlementsResponse);
+  rpc EquipItem(EquipItemRequest) returns (EquipItemResponse);
+  rpc UnequipItem(UnequipItemRequest) returns (UnequipItemResponse);
+  rpc PurchaseProduct(PurchaseProductRequest) returns (PurchaseProductResponse);
+  rpc GiftProduct(GiftProductRequest) returns (GiftProductResponse);
+  rpc CreateEconomyCheckout(CreateEconomyCheckoutRequest) returns (CreateEconomyCheckoutResponse);
+  rpc ListEconomyPurchases(ListEconomyPurchasesRequest) returns (ListEconomyPurchasesResponse);
+  rpc SetCreatorCode(SetCreatorCodeRequest) returns (SetCreatorCodeResponse);
+
+  rpc GrantEconomyItem(GrantEconomyItemRequest) returns (GrantEconomyItemResponse);
+  rpc RevokeEconomyItem(RevokeEconomyItemRequest) returns (RevokeEconomyItemResponse);
+  rpc AdjustEconomyBalance(AdjustEconomyBalanceRequest) returns (AdjustEconomyBalanceResponse);
+  rpc GetCreatorPayouts(GetCreatorPayoutsRequest) returns (GetCreatorPayoutsResponse);
+}
+
+enum EconomyCurrency {
+  ECONOMY_CURRENCY_UNSPECIFIED = 0;
+  ECONOMY_CURRENCY_COINS = 1;
+  ECONOMY_CURRENCY_GEMS = 2;
+}
+
+enum EconomyProductKind {
+  ECONOMY_PRODUCT_KIND_UNSPECIFIED = 0;
+  ECONOMY_PRODUCT_KIND_COSMETIC = 1;
+  ECONOMY_PRODUCT_KIND_BUNDLE = 2;
+  ECONOMY_PRODUCT_KIND_SUPPORTER_RANK = 3;
+  ECONOMY_PRODUCT_KIND_BATTLE_PASS = 4;
+  ECONOMY_PRODUCT_KIND_GEM_PACK = 5;
+}
+
+enum EconomyRarity {
+  ECONOMY_RARITY_UNSPECIFIED = 0;
+  ECONOMY_RARITY_COMMON = 1;
+  ECONOMY_RARITY_UNCOMMON = 2;
+  ECONOMY_RARITY_RARE = 3;
+  ECONOMY_RARITY_EPIC = 4;
+  ECONOMY_RARITY_LEGENDARY = 5;
+}
+
+message EconomyWallet {
+  string player_uuid = 1;
+  int64 coins = 2;
+  int64 gems = 3;
+  // Empty when the player has no creator referral selected.
+  string creator_code = 4;
+}
+
+message EconomyMoney {
+  // Lowercase ISO 4217 currency code. The amount is in its minor unit.
+  string currency = 1;
+  int64 amount_minor = 2;
+}
+
+message EconomyPrice {
+  // Positive alternatives. One payment method is chosen per purchase.
+  int64 coins = 1;
+  int64 gems = 2;
+  EconomyMoney real_money = 3;
+  bool monthly_subscription = 4;
+}
+
+message SupporterPerks {
+  string rank_id = 1;
+  string display_name = 2;
+  string prefix = 3;
+  string chat_color = 4;
+  int64 monthly_gems = 5;
+  bool queue_priority = 6;
+  int32 extra_private_game_slots = 7;
+  int32 extra_saved_kit_layouts = 8;
+}
+
+message EconomyRequirements {
+  // A minimum supporter tier. Higher tiers satisfy lower-tier requirements.
+  string supporter_rank_id = 1;
+  repeated string owned_item_ids = 2;
+}
+
+message EconomyProduct {
+  string id = 1;
+  string display_name = 2;
+  string description = 3;
+  EconomyProductKind kind = 4;
+  // For cosmetics, the product ID is also the item ID used by inventory and loadout.
+  string slot = 5;
+  EconomyRarity rarity = 6;
+  EconomyPrice price = 7;
+  google.protobuf.Timestamp available_from = 8;
+  google.protobuf.Timestamp available_until = 9;
+  EconomyRequirements requirements = 10;
+  // Fixed contents for bundles, each referring to a cosmetic product ID.
+  repeated string item_ids = 11;
+  SupporterPerks supporter = 12;
+  string season_id = 13;
+  int64 pack_gems = 14;
+  bool giftable = 15;
+}
+
+message EconomyOwnedItem {
+  string item_id = 1;
+  string slot = 2;
+  google.protobuf.Timestamp acquired_at = 3;
+}
+
+message EconomyLoadout {
+  string player_uuid = 1;
+  // Slot ID to cosmetic product ID. Absent slots use the gameplay default.
+  map<string, string> equipped = 2;
+}
+
+message EconomyEntitlements {
+  string player_uuid = 1;
+  // The highest currently active supporter tier, absent for a non-supporter.
+  SupporterPerks supporter = 2;
+  google.protobuf.Timestamp supporter_expires_at = 3;
+  repeated string premium_season_ids = 4;
+}
+
+message EconomyPurchase {
+  string id = 1;
+  string product_id = 2;
+  string player_uuid = 3;
+  string recipient_uuid = 4;
+  EconomyCurrency currency = 5;
+  int64 amount = 6;
+  EconomyMoney real_money = 7;
+  google.protobuf.Timestamp purchased_at = 8;
+  // For a fully reversed grant. Money refunds can also be partial.
+  bool reversed = 9;
+  int64 refunded_minor = 10;
+}
+
+message GetWalletRequest { string player_uuid = 1; }
+message GetWalletResponse { EconomyWallet wallet = 1; }
+
+message ListCatalogRequest {
+  // Include scheduled and expired products as well as the currently offered products.
+  bool include_unavailable = 1;
+}
+message ListCatalogResponse {
+  repeated EconomyProduct products = 1;
+  bool checkout_enabled = 2;
+}
+
+message GetInventoryRequest { string player_uuid = 1; }
+message GetInventoryResponse { repeated EconomyOwnedItem items = 1; }
+
+message GetLoadoutRequest { string player_uuid = 1; }
+message GetLoadoutResponse { EconomyLoadout loadout = 1; }
+
+message GetEntitlementsRequest { string player_uuid = 1; }
+message GetEntitlementsResponse { EconomyEntitlements entitlements = 1; }
+
+message EquipItemRequest {
+  string player_uuid = 1;
+  string item_id = 2;
+}
+message EquipItemResponse { EconomyLoadout loadout = 1; }
+
+message UnequipItemRequest {
+  string player_uuid = 1;
+  string slot = 2;
+}
+message UnequipItemResponse { EconomyLoadout loadout = 1; }
+
+message PurchaseProductRequest {
+  string player_uuid = 1;
+  string product_id = 2;
+  EconomyCurrency currency = 3;
+  string idempotency_key = 4;
+}
+message PurchaseProductResponse {
+  EconomyPurchase purchase = 1;
+  EconomyWallet wallet = 2;
+}
+
+message GiftProductRequest {
+  string player_uuid = 1;
+  string product_id = 2;
+  EconomyCurrency currency = 3;
+  string idempotency_key = 4;
+  string recipient_uuid = 5;
+}
+message GiftProductResponse {
+  EconomyPurchase purchase = 1;
+  EconomyWallet wallet = 2;
+}
+
+message CreateEconomyCheckoutRequest {
+  string player_uuid = 1;
+  string product_id = 2;
+  string idempotency_key = 3;
+}
+message CreateEconomyCheckoutResponse { string checkout_url = 1; }
+
+message ListEconomyPurchasesRequest {
+  string player_uuid = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+}
+message ListEconomyPurchasesResponse {
+  repeated EconomyPurchase purchases = 1;
+  string next_page_token = 2;
+}
+
+message SetCreatorCodeRequest {
+  string player_uuid = 1;
+  // Empty clears the referral. Codes are case-insensitive.
+  string code = 2;
+}
+message SetCreatorCodeResponse { string code = 1; }
+
+message GrantEconomyItemRequest {
+  string player_uuid = 1;
+  string item_id = 2;
+  string reason = 3;
+  string idempotency_key = 4;
+}
+message GrantEconomyItemResponse {}
+
+message RevokeEconomyItemRequest {
+  string player_uuid = 1;
+  string item_id = 2;
+  string reason = 3;
+  string idempotency_key = 4;
+}
+message RevokeEconomyItemResponse {}
+
+message AdjustEconomyBalanceRequest {
+  string player_uuid = 1;
+  EconomyCurrency currency = 2;
+  int64 delta = 3;
+  string reason = 4;
+  string idempotency_key = 5;
+}
+message AdjustEconomyBalanceResponse { EconomyWallet wallet = 1; }
+
+message GetCreatorPayoutsRequest {
+  // An inclusive start and an exclusive end for ledger activity, in UTC.
+  google.protobuf.Timestamp from = 1;
+  google.protobuf.Timestamp until = 2;
+  // Empty includes all creator codes.
+  string creator_code = 3;
+}
+message CreatorPayout {
+  string creator_code = 1;
+  string currency = 2;
+  int64 gross_minor = 3;
+  int64 refunded_minor = 4;
+  int64 payout_minor = 5;
+}
+message GetCreatorPayoutsResponse { repeated CreatorPayout payouts = 1; }
+
+// Binary protobuf invalidation on nexus.economy.wallet, nexus.economy.loadout,
+// and nexus.economy.entitlement. Re-read the corresponding RPC after receipt.
+message EconomyPlayerChangedEvent { string player_uuid = 1; }
