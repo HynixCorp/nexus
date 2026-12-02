@@ -30,6 +30,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.game.GameSession.EliminationCause;
 import us.jcedeno.nexus.game.GameSession;
+import us.jcedeno.nexus.game.assignment.MatchAssignments.Arrival;
 import us.jcedeno.nexus.game.participant.Participant;
 import us.jcedeno.nexus.game.phase.Phase;
 import us.jcedeno.nexus.game.team.Team;
@@ -58,6 +59,7 @@ final class MeetupMatch {
     final MeetupKits kits;
     final Ballot<Scenario> ballot;
     private final Random random = new Random();
+    private final QueuedParties parties = new QueuedParties();
     private final Map<UUID, Long> seeds = new HashMap<>();
     private final Set<UUID> rerolled = new HashSet<>();
     private final Map<UUID, Integer> sides = new HashMap<>();
@@ -99,7 +101,10 @@ final class MeetupMatch {
     Scenario scenario() { return scenario; }
     Scenario forcedScenario() { return forcedScenario; }
     boolean voting() { return settings.voting() && forcedScenario == null; }
-    boolean canConfigure(Player player) { return player.getUniqueId().equals(owner) && in(Stage.WAITING); }
+    boolean canConfigure(Player player) {
+        return core.context().kind() == ServerKind.SERVER_KIND_CUSTOM_GAME && in(Stage.WAITING)
+            && (player.getUniqueId().equals(owner) || player.hasPermission("nexus.meetup.host"));
+    }
     boolean frozen() { return in(Stage.SCATTER); }
     boolean inLobby() { return in(Stage.WAITING) || in(Stage.COUNTDOWN); }
     boolean rerolls() { return rerolls; }
@@ -194,6 +199,7 @@ final class MeetupMatch {
     }
 
     void departed(Player player) {
+        parties.leave(player.getUniqueId());
         core.sidebars().hide(player);
         ballot.remove(player.getUniqueId());
         if (frozen()) {
@@ -235,8 +241,14 @@ final class MeetupMatch {
         return session.alive().stream().filter(p -> sides.containsKey(p.uuid())).toList();
     }
 
+    void assigned(Arrival arrival) {
+        if (inLobby()) parties.arrive(arrival);
+    }
+
     private boolean ready(int minimum) {
-        return !core.status().drainRequested() && onlineEntrants().size() >= minimum;
+        var online = onlineEntrants();
+        return !core.status().drainRequested() && online.size() >= minimum
+            && parties.hasOpponents(online.stream().map(Participant::uuid).toList(), session.teams().teamSize());
     }
 
     private boolean in(Stage stage) {
@@ -245,6 +257,7 @@ final class MeetupMatch {
 
     private void prepare() {
         roster = onlineEntrants();
+        parties.assign(session.teams(), roster.stream().map(Participant::uuid).toList());
         scenario = forcedScenario != null ? forcedScenario : voting() ? ballot.winner(random) : null;
         var standard = settings.border();
         border = new Shrink(radius, standard.finalRadius(), standard.holdSeconds(), standard.shrinkSeconds());
@@ -267,7 +280,9 @@ final class MeetupMatch {
 
         List<Participant> shuffled = new ArrayList<>(roster);
         Collections.shuffle(shuffled, random);
-        var groups = Victory.group(shuffled, teamSize);
+        var assignedParties = parties.groups(roster.stream().map(Participant::uuid).toList(), teamSize);
+        var groups = assignedParties.isEmpty() ? Victory.group(shuffled, teamSize)
+            : opposingGroups(shuffled, assignedParties, teamSize);
         if (teamSize > 1) {
             // Small lobbies still need opposing sides.
             roster.forEach(player -> session.teams().leave(player.uuid()));
@@ -276,6 +291,18 @@ final class MeetupMatch {
                 group.forEach(member -> session.teams().join(team, member.uuid()));
             }
         }
+        return groups;
+    }
+
+    private static List<List<Participant>> opposingGroups(List<Participant> players, List<List<UUID>> parties, int size) {
+        // The framework can merge a whole small roster into one team before scatter.
+        var firstParty = parties.getFirst();
+        var first = players.stream().filter(player -> firstParty.contains(player.uuid())).toList();
+        var rest = players.stream().filter(player -> !firstParty.contains(player.uuid())).toList();
+        if (rest.size() <= size) return List.of(first, rest);
+        var groups = new ArrayList<List<Participant>>();
+        groups.add(first);
+        groups.addAll(Victory.group(rest, size));
         return groups;
     }
 
@@ -317,7 +344,7 @@ final class MeetupMatch {
                 freezeAt = ticks;
             } else if (ticks >= settings.scatterTimeout() * 20L) {
                 broadcast("meetup.scatter-failure");
-                session.end(List.of());
+                finish(List.of());
                 return;
             } else {
                 return;
@@ -350,14 +377,25 @@ final class MeetupMatch {
         }
         if (ticks >= border.endsAt() + settings.finale() * 20L && !finishIfDecided()) {
             broadcast("meetup.time-limit");
-            session.end(List.of());
+            finish(List.of());
         }
     }
 
     private boolean finishIfDecided() {
         var decision = Victory.decide(roster, remaining(), p -> sides.get(p.uuid()));
-        decision.ifPresent(session::end);
+        decision.ifPresent(this::finish);
         return decision.isPresent();
+    }
+
+    private void finish(List<Participant> winners) {
+        var winningIds = winners.stream().map(Participant::uuid).collect(java.util.stream.Collectors.toSet());
+        for (var participant : roster) {
+            session.stat(participant.uuid(), "games_played", 1);
+            if (!winningIds.isEmpty() && !winningIds.contains(participant.uuid())) {
+                session.stat(participant.uuid(), "losses", 1);
+            }
+        }
+        session.end(winners);
     }
 
     private void beginShrink() {

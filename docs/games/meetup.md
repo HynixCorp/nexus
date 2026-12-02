@@ -10,13 +10,13 @@ UHC Meetup is the final fight of a UHC match in a generated arena. Each entrant 
 4. Players scatter to dry positions, with teammates spawning together. Everyone stays frozen until the arena teleports complete and the PvP countdown ends.
 5. The last surviving player or side wins. Teammates who were eliminated earlier share their side's win. In the finale, players outside the configured vertical limits take damage once per second. A round ends in a draw if all remaining players die in the same tick or the finale runs out of time.
 
-Eliminated players and late arrivals can use `/meetup spectate` to teleport to active players. The sidebar shows combat time, contenders, personal kills, and border radius. The framework publishes the kill feed and reports winners, kills, deaths, and `damage_dealt` (whole Minecraft health points), then requests server recycle.
+Eliminated players and late arrivals can use `/meetup spectate` to teleport to active players. The sidebar shows combat time, contenders, personal kills, and border radius. The framework publishes the kill feed and requests server recycle after reporting the result.
 
 ## Modes and hosting
 
-Set `game.mode` to `solo`, `duos`, `teams-4`, or `teams`. All team modes support the shared `/team` commands. The game fills open slots and splits the roster when it would otherwise start with a single side. The `teams` alias uses four-player teams and is still reported as `teams`.
+Set `game.mode` to `solo`, `duos`, `teams-4`, `teams`, or `modern`. Matchmaking parties that fit the selected team size are seated together. All team modes support the shared `/team` commands. The game fills open slots and splits the roster when it would otherwise start with a single side. The `teams` alias uses four-player teams and is still reported as `teams`.
 
-On `CUSTOM_GAME` servers, the player whose UUID matches the server owner can use `/meetup host` to cycle the starting radius and countdown, toggle rerolls, choose a scenario or player voting, and start. `/meetup start` also starts the host countdown. Host controls lock once the countdown starts. Force start requires two online entrants and can bypass the configured automatic-start minimum.
+On `CUSTOM_GAME` servers, the owner or a player with `nexus.meetup.host` can use `/meetup host` to cycle the starting radius and countdown, toggle rerolls, choose a scenario or player voting, and start. `/meetup start` also starts the host countdown. Host controls lock once the countdown starts. Force start requires two online entrants and can bypass the configured automatic-start minimum.
 
 ## Configure an instance
 
@@ -24,7 +24,8 @@ Use the plugin's `config.yml` for defaults. Nexus server settings override match
 
 | Keys | Purpose |
 | --- | --- |
-| `game.mode` | Solo, duos, or teams |
+| `game.mode` | Solo, duos, teams, or modern solo |
+| `meetup.kit-set` | `classic` or `modern`. Defaults to the modern pool in modern mode. |
 | `meetup.min-players`, `meetup.max-players` | Automatic start threshold and participant limit, subject to server capacity |
 | `meetup.countdown-seconds`, `meetup.freeze-seconds`, `meetup.scatter-timeout-seconds` | Lobby countdown, post-teleport countdown, and arena teleport timeout |
 | `meetup.border-radius`, `meetup.final-radius`, `meetup.border-hold-seconds`, `meetup.border-shrink-seconds`, `meetup.finale-seconds` | Starting and final radii, shrink schedule, and finale time limit |
@@ -37,6 +38,20 @@ Use the plugin's `config.yml` for defaults. Nexus server settings override match
 Available scenarios are NoClean, Bowless, Rodless, Fireless, Soup, Absorptionless, TimeBomb, and DoubleHealth. TimeBomb transfers death loot into an exploding barrel when there is room to place one. Excess items drop normally.
 
 In `kits.yml`, each equipment group has weighted choices with point costs. Every roll chooses one item from each group and spends the exact configured budget. Supply counts are identical for all entrants. All bow variants must share a point cost so the Bowless scenario removes the same amount of gear value from every kit.
+
+The **Custom UHC Meetup** template includes the modern option. The modern kit pool in `kits-modern.yml` adds maces, wind charges, and Quick Charge crossbows at the same roll budget for every entrant. Bowless removes crossbows and ammunition.
+
+## Stats
+
+| Key | Delta |
+| --- | --- |
+| `games_played` | One for each entrant when a started match finishes, including a draw. |
+| `wins` | One for each member of the winning side. |
+| `losses` | One for each entrant outside the winning side in a decided match. |
+| `kills` | Eliminations credited to the most recent eligible attacker. |
+| `deaths` | Entrant eliminations, including forfeits. |
+| `assists` | Eliminations credited to other recent eligible attackers. |
+| `damage_dealt` | Whole Minecraft health points dealt in eligible combat. |
 
 ## Build and run
 

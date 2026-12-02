@@ -33,7 +33,7 @@ final class MeetupKits {
     private record Item(Material material, int amount, Gear gear, int level, boolean head) {
         ItemStack stack(Component goldenHead, int headRegen) {
             ItemStack item = ItemStack.of(material, amount);
-            if (gear != null && level > 0) item.addEnchantment(gear.enchant, level);
+            if (gear != null && level > 0) item.addEnchantment(enchantment(gear, material), level);
             if (head) {
                 item.editMeta(meta -> meta.displayName(goldenHead));
                 // Reuse vanilla golden-apple timing and sound, with stronger regeneration.
@@ -111,15 +111,24 @@ final class MeetupKits {
                 || amount > material.getMaxStackSize() || (head && (material != Material.GOLDEN_APPLE || gear != null))) {
             throw new IllegalArgumentException("Invalid kit item " + row);
         }
-        if (gear != null && (amount != 1 || !matches(gear, material) || level < 0 || level > gear.enchant.getMaxLevel())) {
+        if (gear != null && (amount != 1 || !matches(gear, material) || level < 0 || level > enchantment(gear, material).getMaxLevel())) {
             throw new IllegalArgumentException("Invalid " + gear + " option " + row);
         }
         return new Item(material, amount, gear, level, head);
     }
 
+    private static Enchantment enchantment(Gear gear, Material material) {
+        return switch (material) {
+            case MACE -> Enchantment.DENSITY;
+            case CROSSBOW -> Enchantment.QUICK_CHARGE;
+            default -> gear.enchant;
+        };
+    }
+
     private static boolean matches(Gear gear, Material material) {
         return switch (gear) {
-            case BOW -> material == Material.BOW;
+            case BOW -> material == Material.BOW || material == Material.CROSSBOW;
+            case SWORD -> material == Material.MACE || material.name().endsWith("_SWORD");
             default -> material.name().endsWith("_" + gear.name());
         };
     }

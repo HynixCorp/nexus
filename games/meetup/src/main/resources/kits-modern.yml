@@ -1,0 +1,46 @@
+# Exactly one choice is drawn per group. All rolls spend exactly this budget.
+budget: 26
+helmet:
+  - { item: iron_helmet, level: 1, points: 2, weight: 7 }
+  - { item: iron_helmet, level: 2, points: 3, weight: 6 }
+  - { item: diamond_helmet, level: 1, points: 4, weight: 5 }
+  - { item: diamond_helmet, level: 2, points: 5, weight: 3 }
+  - { item: diamond_helmet, level: 3, points: 6, weight: 1 }
+chestplate:
+  - { item: iron_chestplate, level: 1, points: 2, weight: 7 }
+  - { item: iron_chestplate, level: 2, points: 3, weight: 6 }
+  - { item: diamond_chestplate, level: 1, points: 4, weight: 5 }
+  - { item: diamond_chestplate, level: 2, points: 5, weight: 3 }
+  - { item: diamond_chestplate, level: 3, points: 6, weight: 1 }
+leggings:
+  - { item: iron_leggings, level: 1, points: 2, weight: 7 }
+  - { item: iron_leggings, level: 2, points: 3, weight: 6 }
+  - { item: diamond_leggings, level: 1, points: 4, weight: 5 }
+  - { item: diamond_leggings, level: 2, points: 5, weight: 3 }
+  - { item: diamond_leggings, level: 3, points: 6, weight: 1 }
+boots:
+  - { item: iron_boots, level: 1, points: 2, weight: 7 }
+  - { item: iron_boots, level: 2, points: 3, weight: 6 }
+  - { item: diamond_boots, level: 1, points: 4, weight: 5 }
+  - { item: diamond_boots, level: 2, points: 5, weight: 3 }
+  - { item: diamond_boots, level: 3, points: 6, weight: 1 }
+sword:
+  - { item: mace, level: 1, points: 4, weight: 8 }
+  - { item: diamond_sword, level: 1, points: 4, weight: 6 }
+  - { item: iron_sword, level: 3, points: 5, weight: 6 }
+  - { item: mace, level: 2, points: 6, weight: 4 }
+  - { item: diamond_sword, level: 3, points: 8, weight: 1 }
+# Bow choices share a cost so Bowless removes the same points from every kit.
+bow:
+  - { item: crossbow, level: 2, points: 4, weight: 1 }
+supplies:
+  - { item: wind_charge, amount: 8 }
+  - { item: cooked_beef, amount: 16 }
+  - { item: golden_apple, amount: 4 }
+  - { item: golden_apple, amount: 2, head: true }
+  - { item: lava_bucket }
+  - { item: water_bucket }
+  - { item: cobblestone, amount: 64 }
+  - { item: oak_planks, amount: 64 }
+  - { item: iron_axe }
+  - { item: arrow, amount: 32 }

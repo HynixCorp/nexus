@@ -9,3 +9,7 @@ dependencies:
       load: BEFORE
       required: true
       join-classpath: true
+permissions:
+  nexus.meetup.host:
+    description: Start and configure hosted Meetup matches
+    default: op
