@@ -60,7 +60,7 @@ class PlayerUiTest {
             ui.onPluginMessageReceived(PlayerUi.CHANNEL, player, new byte[]{3});
             assertThat(PlayerUi.isBedrock(player)).isTrue();
             var title = Component.text("Purchase");
-            var buttons = List.of(Component.text("Buy"), Component.text("Back"));
+            List<Component> buttons = List.of(Component.text("Buy"), Component.text("Back"));
             var calls = new AtomicInteger();
             var selection = new AtomicReference<Integer>();
             assertThat(PlayerUi.showForm(player, title, List.of(), buttons, ignored -> calls.incrementAndGet())).isTrue();
