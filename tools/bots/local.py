@@ -38,6 +38,7 @@ RUNTIMES = {
 }
 SETTINGS = {
     "bedwars": bedwars_fixture.SETTINGS,
+    "eggwars": bedwars_fixture.SETTINGS,
     "lobby": {},
     "lobby-storefront": {},
     "buildbattle": {"ballot-seconds": 5, "build-seconds": 10, "review-seconds": 5, "podium-seconds": 2},
@@ -66,7 +67,7 @@ SETTINGS.update({
 SETTINGS.update(arcade_fixture.SETTINGS)
 # Scenarios whose assertions need more than the default two clients.
 MIN_BOTS = {"spectators": 3, "survival-moderation": 3, "moderation": 3, "tntrun": 3}
-MIN_BOTS["bedwars"] = 4
+MIN_BOTS["bedwars"] = MIN_BOTS["eggwars"] = 4
 MIN_BOTS["murdermystery"] = 3
 classic_modes.register(SETTINGS, MIN_BOTS)
 # Scenarios played through Velocity with NexusProxy and a JetStream broker.
@@ -330,7 +331,7 @@ def verify_plugin_lifecycle(paper_log):
 
 
 def run(name, count, reports, built_plugins, fixture):
-    game = {"lobby-storefront": "lobby", "proxy": "lobby", "social": "moderation", "equipment": "survival", "survival-moderation": "survival", "survival-managed": "survival",
+    game = {"eggwars": "bedwars", "lobby-storefront": "lobby", "proxy": "lobby", "social": "moderation", "equipment": "survival", "survival-moderation": "survival", "survival-managed": "survival",
             "spectators": "uhc", "uhc-host": "uhc", "tntrun": "tntgames", "tnttag": "tntgames"}.get(name, name)
     if name in arcade_fixture.SETTINGS:
         game = "arcade"
@@ -390,6 +391,8 @@ def run(name, count, reports, built_plugins, fixture):
             overrides.update({"game.mode": "classic", "murdermystery.min-players.classic": str(count)})
         if game == "bedwars":
             overrides.update(bedwars_fixture.OVERRIDES)
+            if name == "eggwars":
+                overrides["game.mode"] = "eggwars-doubles"
         if game == "arcade":
             overrides.update(arcade_fixture.configure(name, count))
         if name in classic_modes.MODES:
