@@ -28,6 +28,7 @@ import bedwars_fixture
 
 import arcade_fixture
 import classic_modes
+import ctw_fixture
 
 MODULE = Path(__file__).resolve().parent
 ROOT = MODULE.parents[1]
@@ -46,6 +47,7 @@ SETTINGS = {
     "lobby-storefront": {},
     "buildbattle": {"ballot-seconds": 5, "build-seconds": 10, "review-seconds": 5, "podium-seconds": 2},
     "proxy": {},
+    "ctw": {},
     "bridge": {"goals-to-win": 2, "cage-seconds": 2, "mutator": "none"},
     "fightclub": {"countdown-seconds": 5, "duel-seconds": 80, "preparation-seconds": 2},
     "skywars": {"countdown-seconds": 5, "spawn-islands.solo": 2, "arena.side-islands": 0, "arena.island-gap": 3, "seed": "17"},
@@ -390,6 +392,8 @@ def run(name, count, reports, built_plugins, fixture):
             overrides.update({"skywars.spawn-islands.solo": str(count), "skywars.min-players.solo": str(count)})
         if game == "tntgames":
             overrides.update({"game.mode": name, "game.min-players": str(count), "game.countdown-seconds": "3"})
+        if game == "ctw":
+            overrides.update({"game.mode": "blitz", "game.min-players": str(count), "game.countdown-seconds": "2"})
         if game == "murdermystery":
             overrides.update({"game.mode": "classic", "murdermystery.min-players.classic": str(count)})
         if game == "bedwars":
@@ -404,7 +408,7 @@ def run(name, count, reports, built_plugins, fixture):
             overrides.update(walls_fixture.OVERRIDES)
         fixture["settings"] = overrides
         env.update(NEXUS_GAME_TYPE=game, NEXUS_SETTINGS=json.dumps(overrides))
-        if game in ("survival", "bedwars") or name == "uhc-host":
+        if game in ("survival", "bedwars", "ctw") or name == "uhc-host":
             env.update(NEXUS_OWNER_UUID=whitelist[0]["uuid"],
                        NEXUS_SERVER_KIND="PERSISTENT" if game == "survival" else "CUSTOM_GAME")
         if game == "walls":
@@ -540,6 +544,8 @@ def run(name, count, reports, built_plugins, fixture):
                 walls_fixture.stage(client_log.read_text(), proc.stdin, handled)
             if game == "bedwars":
                 bedwars_fixture.stage_reports(client_log.read_text(), proc.stdin, handled)
+            if game == "ctw":
+                ctw_fixture.stage(client_log.read_text(), proc.stdin, handled)
             if name in classic_modes.MODES:
                 classic_modes.stage(name, client_log.read_text(), proc.stdin, handled)
             if not staged and name == "equipment" and "E2E equipment setup" in client_log.read_text():

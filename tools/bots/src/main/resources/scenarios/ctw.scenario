@@ -1,0 +1,17 @@
+# An owner starts a private Blitz match. Stage travel and exercise real pickup and placement.
+join ordered
+command ctw kit vault
+wait 10 chat Vault selected
+command ctw host start
+wait 10 chat Match requested
+wait 90 chat Raid the enemy wool room
+fixture ctw-room
+wait 10 chat ctw-room ready
+dig 17 73 8
+wait 10 chat NexusBot01 picked up
+fixture ctw-monument
+wait 10 chat ctw-monument ready
+place-floor 8 0 1
+wait 10 chat NexusBot01 captured
+wait 10 chat Victory for NexusBot01
+shutdown 45

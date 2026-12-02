@@ -32,6 +32,7 @@ serverFleets:
   walls-classic: {enabled: false}
   walls-classes: {enabled: false}
   ctw-classic: {enabled: false}
+  ctw-blitz: {enabled: false}
   races-dropper: {enabled: false}
   races-deathrun: {enabled: false}
   races-parkour: {enabled: false}
