@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import us.jcedeno.nexus.proto.v1.GameState;
 import us.jcedeno.nexus.proto.v1.MatchResult;
+import us.jcedeno.nexus.proto.v1.SessionResult;
 
 /**
  * Live status reported to the platform. nexus-core sends a heartbeat every 5 seconds containing the
@@ -20,6 +21,11 @@ public interface ServerStatus {
     void metadata(String key, String value);
 
     CompletableFuture<Void> reportMatchResult(MatchResult result);
+
+    /** Relays the immutable result of a completed session window. */
+    default CompletableFuture<Void> reportSessionResult(SessionResult result) {
+        return CompletableFuture.failedFuture(new UnsupportedOperationException("Session reporting is unavailable"));
+    }
 
     /** Ask the platform to recycle this server (ephemeral) after the given delay. */
     CompletableFuture<Void> requestShutdown(String reason, Duration delay);

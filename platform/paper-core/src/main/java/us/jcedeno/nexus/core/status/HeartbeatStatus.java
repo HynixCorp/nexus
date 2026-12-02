@@ -17,6 +17,7 @@ import us.jcedeno.nexus.proto.v1.GameState;
 import us.jcedeno.nexus.proto.v1.InstanceHeartbeat;
 import us.jcedeno.nexus.proto.v1.MatchResult;
 import us.jcedeno.nexus.proto.v1.PlayerRef;
+import us.jcedeno.nexus.proto.v1.SessionResult;
 
 /** Thread-safe game status and the main-thread snapshot used by the heartbeat bridge. */
 public final class HeartbeatStatus implements ServerStatus {
@@ -79,6 +80,11 @@ public final class HeartbeatStatus implements ServerStatus {
         if (agent != null) return agent.reportMatchResult(result);
         logger.info("Standalone match result for " + result.getGameType() + " (" + result.getParticipantsCount() + " players)");
         return CompletableFuture.completedFuture(null);
+    }
+
+    @Override
+    public CompletableFuture<Void> reportSessionResult(SessionResult result) {
+        return agent == null ? CompletableFuture.completedFuture(null) : agent.reportSessionResult(result);
     }
 
     @Override

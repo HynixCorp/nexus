@@ -653,6 +653,193 @@ func (*ReportMatchResultResponse) Descriptor() ([]byte, []int) {
 	return file_nexus_v1_agent_proto_rawDescGZIP(), []int{9}
 }
 
+// One completed UTC minute of positive stat deltas. The server ID and minute
+// identify the report. Retries must reuse the same window and payload.
+type SessionResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WindowStart   *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=window_start,json=windowStart,proto3" json:"window_start,omitempty"`
+	Stats         map[string]*StatDeltas `protobuf:"bytes,2,rep,name=stats,proto3" json:"stats,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SessionResult) Reset() {
+	*x = SessionResult{}
+	mi := &file_nexus_v1_agent_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionResult) ProtoMessage() {}
+
+func (x *SessionResult) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_agent_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionResult.ProtoReflect.Descriptor instead.
+func (*SessionResult) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_agent_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SessionResult) GetWindowStart() *timestamppb.Timestamp {
+	if x != nil {
+		return x.WindowStart
+	}
+	return nil
+}
+
+func (x *SessionResult) GetStats() map[string]*StatDeltas {
+	if x != nil {
+		return x.Stats
+	}
+	return nil
+}
+
+type ReportSessionResultRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Result        *SessionResult         `protobuf:"bytes,1,opt,name=result,proto3" json:"result,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportSessionResultRequest) Reset() {
+	*x = ReportSessionResultRequest{}
+	mi := &file_nexus_v1_agent_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportSessionResultRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportSessionResultRequest) ProtoMessage() {}
+
+func (x *ReportSessionResultRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_agent_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportSessionResultRequest.ProtoReflect.Descriptor instead.
+func (*ReportSessionResultRequest) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_agent_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ReportSessionResultRequest) GetResult() *SessionResult {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+type ReportSessionResultResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportSessionResultResponse) Reset() {
+	*x = ReportSessionResultResponse{}
+	mi := &file_nexus_v1_agent_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportSessionResultResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportSessionResultResponse) ProtoMessage() {}
+
+func (x *ReportSessionResultResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_agent_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportSessionResultResponse.ProtoReflect.Descriptor instead.
+func (*ReportSessionResultResponse) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_agent_proto_rawDescGZIP(), []int{12}
+}
+
+// Internal agent-to-control-plane request, bound to the agent's workload token.
+type SessionResultReport struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ServerId      string                 `protobuf:"bytes,1,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	Result        *SessionResult         `protobuf:"bytes,2,opt,name=result,proto3" json:"result,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SessionResultReport) Reset() {
+	*x = SessionResultReport{}
+	mi := &file_nexus_v1_agent_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SessionResultReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SessionResultReport) ProtoMessage() {}
+
+func (x *SessionResultReport) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_agent_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SessionResultReport.ProtoReflect.Descriptor instead.
+func (*SessionResultReport) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_agent_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *SessionResultReport) GetServerId() string {
+	if x != nil {
+		return x.ServerId
+	}
+	return ""
+}
+
+func (x *SessionResultReport) GetResult() *SessionResult {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
 // Game finished / server wants to be recycled. Agent stops the JVM after `delay_seconds`.
 type RequestShutdownRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -664,7 +851,7 @@ type RequestShutdownRequest struct {
 
 func (x *RequestShutdownRequest) Reset() {
 	*x = RequestShutdownRequest{}
-	mi := &file_nexus_v1_agent_proto_msgTypes[10]
+	mi := &file_nexus_v1_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -676,7 +863,7 @@ func (x *RequestShutdownRequest) String() string {
 func (*RequestShutdownRequest) ProtoMessage() {}
 
 func (x *RequestShutdownRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_agent_proto_msgTypes[10]
+	mi := &file_nexus_v1_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -689,7 +876,7 @@ func (x *RequestShutdownRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestShutdownRequest.ProtoReflect.Descriptor instead.
 func (*RequestShutdownRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_agent_proto_rawDescGZIP(), []int{10}
+	return file_nexus_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RequestShutdownRequest) GetReason() string {
@@ -714,7 +901,7 @@ type RequestShutdownResponse struct {
 
 func (x *RequestShutdownResponse) Reset() {
 	*x = RequestShutdownResponse{}
-	mi := &file_nexus_v1_agent_proto_msgTypes[11]
+	mi := &file_nexus_v1_agent_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -726,7 +913,7 @@ func (x *RequestShutdownResponse) String() string {
 func (*RequestShutdownResponse) ProtoMessage() {}
 
 func (x *RequestShutdownResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_agent_proto_msgTypes[11]
+	mi := &file_nexus_v1_agent_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -739,7 +926,7 @@ func (x *RequestShutdownResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestShutdownResponse.ProtoReflect.Descriptor instead.
 func (*RequestShutdownResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_agent_proto_rawDescGZIP(), []int{11}
+	return file_nexus_v1_agent_proto_rawDescGZIP(), []int{15}
 }
 
 var File_nexus_v1_agent_proto protoreflect.FileDescriptor
@@ -811,15 +998,29 @@ const file_nexus_v1_agent_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"I\n" +
 	"\x18ReportMatchResultRequest\x12-\n" +
 	"\x06result\x18\x01 \x01(\v2\x15.nexus.v1.MatchResultR\x06result\"\x1b\n" +
-	"\x19ReportMatchResultResponse\"U\n" +
+	"\x19ReportMatchResultResponse\"\xd8\x01\n" +
+	"\rSessionResult\x12=\n" +
+	"\fwindow_start\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\vwindowStart\x128\n" +
+	"\x05stats\x18\x02 \x03(\v2\".nexus.v1.SessionResult.StatsEntryR\x05stats\x1aN\n" +
+	"\n" +
+	"StatsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12*\n" +
+	"\x05value\x18\x02 \x01(\v2\x14.nexus.v1.StatDeltasR\x05value:\x028\x01\"M\n" +
+	"\x1aReportSessionResultRequest\x12/\n" +
+	"\x06result\x18\x01 \x01(\v2\x17.nexus.v1.SessionResultR\x06result\"\x1d\n" +
+	"\x1bReportSessionResultResponse\"c\n" +
+	"\x13SessionResultReport\x12\x1b\n" +
+	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12/\n" +
+	"\x06result\x18\x02 \x01(\v2\x17.nexus.v1.SessionResultR\x06result\"U\n" +
 	"\x16RequestShutdownRequest\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12#\n" +
 	"\rdelay_seconds\x18\x02 \x01(\x05R\fdelaySeconds\"\x19\n" +
-	"\x17RequestShutdownResponse2\xd2\x02\n" +
+	"\x17RequestShutdownResponse2\xb6\x03\n" +
 	"\x11AgentLocalService\x12A\n" +
 	"\bIdentify\x12\x19.nexus.v1.IdentifyRequest\x1a\x1a.nexus.v1.IdentifyResponse\x12D\n" +
 	"\tHeartbeat\x12\x1a.nexus.v1.HeartbeatRequest\x1a\x1b.nexus.v1.HeartbeatResponse\x12\\\n" +
-	"\x11ReportMatchResult\x12\".nexus.v1.ReportMatchResultRequest\x1a#.nexus.v1.ReportMatchResultResponse\x12V\n" +
+	"\x11ReportMatchResult\x12\".nexus.v1.ReportMatchResultRequest\x1a#.nexus.v1.ReportMatchResultResponse\x12b\n" +
+	"\x13ReportSessionResult\x12$.nexus.v1.ReportSessionResultRequest\x1a%.nexus.v1.ReportSessionResultResponse\x12V\n" +
 	"\x0fRequestShutdown\x12 .nexus.v1.RequestShutdownRequest\x1a!.nexus.v1.RequestShutdownResponseB\x95\x01\n" +
 	"\fcom.nexus.v1B\n" +
 	"AgentProtoP\x01Z8github.com/HynixCorp/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
@@ -836,57 +1037,69 @@ func file_nexus_v1_agent_proto_rawDescGZIP() []byte {
 	return file_nexus_v1_agent_proto_rawDescData
 }
 
-var file_nexus_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_nexus_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_nexus_v1_agent_proto_goTypes = []any{
-	(*ServerIdentity)(nil),            // 0: nexus.v1.ServerIdentity
-	(*IdentifyRequest)(nil),           // 1: nexus.v1.IdentifyRequest
-	(*IdentifyResponse)(nil),          // 2: nexus.v1.IdentifyResponse
-	(*InstanceHeartbeat)(nil),         // 3: nexus.v1.InstanceHeartbeat
-	(*HeartbeatRequest)(nil),          // 4: nexus.v1.HeartbeatRequest
-	(*HeartbeatResponse)(nil),         // 5: nexus.v1.HeartbeatResponse
-	(*MatchResult)(nil),               // 6: nexus.v1.MatchResult
-	(*StatDeltas)(nil),                // 7: nexus.v1.StatDeltas
-	(*ReportMatchResultRequest)(nil),  // 8: nexus.v1.ReportMatchResultRequest
-	(*ReportMatchResultResponse)(nil), // 9: nexus.v1.ReportMatchResultResponse
-	(*RequestShutdownRequest)(nil),    // 10: nexus.v1.RequestShutdownRequest
-	(*RequestShutdownResponse)(nil),   // 11: nexus.v1.RequestShutdownResponse
-	nil,                               // 12: nexus.v1.ServerIdentity.SettingsEntry
-	nil,                               // 13: nexus.v1.InstanceHeartbeat.MetadataEntry
-	nil,                               // 14: nexus.v1.MatchResult.StatsEntry
-	nil,                               // 15: nexus.v1.StatDeltas.DeltasEntry
-	(ServerKind)(0),                   // 16: nexus.v1.ServerKind
-	(*PlayerRef)(nil),                 // 17: nexus.v1.PlayerRef
-	(GameState)(0),                    // 18: nexus.v1.GameState
-	(*timestamppb.Timestamp)(nil),     // 19: google.protobuf.Timestamp
+	(*ServerIdentity)(nil),              // 0: nexus.v1.ServerIdentity
+	(*IdentifyRequest)(nil),             // 1: nexus.v1.IdentifyRequest
+	(*IdentifyResponse)(nil),            // 2: nexus.v1.IdentifyResponse
+	(*InstanceHeartbeat)(nil),           // 3: nexus.v1.InstanceHeartbeat
+	(*HeartbeatRequest)(nil),            // 4: nexus.v1.HeartbeatRequest
+	(*HeartbeatResponse)(nil),           // 5: nexus.v1.HeartbeatResponse
+	(*MatchResult)(nil),                 // 6: nexus.v1.MatchResult
+	(*StatDeltas)(nil),                  // 7: nexus.v1.StatDeltas
+	(*ReportMatchResultRequest)(nil),    // 8: nexus.v1.ReportMatchResultRequest
+	(*ReportMatchResultResponse)(nil),   // 9: nexus.v1.ReportMatchResultResponse
+	(*SessionResult)(nil),               // 10: nexus.v1.SessionResult
+	(*ReportSessionResultRequest)(nil),  // 11: nexus.v1.ReportSessionResultRequest
+	(*ReportSessionResultResponse)(nil), // 12: nexus.v1.ReportSessionResultResponse
+	(*SessionResultReport)(nil),         // 13: nexus.v1.SessionResultReport
+	(*RequestShutdownRequest)(nil),      // 14: nexus.v1.RequestShutdownRequest
+	(*RequestShutdownResponse)(nil),     // 15: nexus.v1.RequestShutdownResponse
+	nil,                                 // 16: nexus.v1.ServerIdentity.SettingsEntry
+	nil,                                 // 17: nexus.v1.InstanceHeartbeat.MetadataEntry
+	nil,                                 // 18: nexus.v1.MatchResult.StatsEntry
+	nil,                                 // 19: nexus.v1.StatDeltas.DeltasEntry
+	nil,                                 // 20: nexus.v1.SessionResult.StatsEntry
+	(ServerKind)(0),                     // 21: nexus.v1.ServerKind
+	(*PlayerRef)(nil),                   // 22: nexus.v1.PlayerRef
+	(GameState)(0),                      // 23: nexus.v1.GameState
+	(*timestamppb.Timestamp)(nil),       // 24: google.protobuf.Timestamp
 }
 var file_nexus_v1_agent_proto_depIdxs = []int32{
-	16, // 0: nexus.v1.ServerIdentity.kind:type_name -> nexus.v1.ServerKind
-	12, // 1: nexus.v1.ServerIdentity.settings:type_name -> nexus.v1.ServerIdentity.SettingsEntry
+	21, // 0: nexus.v1.ServerIdentity.kind:type_name -> nexus.v1.ServerKind
+	16, // 1: nexus.v1.ServerIdentity.settings:type_name -> nexus.v1.ServerIdentity.SettingsEntry
 	0,  // 2: nexus.v1.IdentifyResponse.identity:type_name -> nexus.v1.ServerIdentity
-	17, // 3: nexus.v1.InstanceHeartbeat.players:type_name -> nexus.v1.PlayerRef
-	18, // 4: nexus.v1.InstanceHeartbeat.game_state:type_name -> nexus.v1.GameState
-	13, // 5: nexus.v1.InstanceHeartbeat.metadata:type_name -> nexus.v1.InstanceHeartbeat.MetadataEntry
+	22, // 3: nexus.v1.InstanceHeartbeat.players:type_name -> nexus.v1.PlayerRef
+	23, // 4: nexus.v1.InstanceHeartbeat.game_state:type_name -> nexus.v1.GameState
+	17, // 5: nexus.v1.InstanceHeartbeat.metadata:type_name -> nexus.v1.InstanceHeartbeat.MetadataEntry
 	3,  // 6: nexus.v1.HeartbeatRequest.heartbeat:type_name -> nexus.v1.InstanceHeartbeat
-	17, // 7: nexus.v1.MatchResult.winners:type_name -> nexus.v1.PlayerRef
-	17, // 8: nexus.v1.MatchResult.participants:type_name -> nexus.v1.PlayerRef
-	14, // 9: nexus.v1.MatchResult.stats:type_name -> nexus.v1.MatchResult.StatsEntry
-	19, // 10: nexus.v1.MatchResult.finished_at:type_name -> google.protobuf.Timestamp
-	15, // 11: nexus.v1.StatDeltas.deltas:type_name -> nexus.v1.StatDeltas.DeltasEntry
+	22, // 7: nexus.v1.MatchResult.winners:type_name -> nexus.v1.PlayerRef
+	22, // 8: nexus.v1.MatchResult.participants:type_name -> nexus.v1.PlayerRef
+	18, // 9: nexus.v1.MatchResult.stats:type_name -> nexus.v1.MatchResult.StatsEntry
+	24, // 10: nexus.v1.MatchResult.finished_at:type_name -> google.protobuf.Timestamp
+	19, // 11: nexus.v1.StatDeltas.deltas:type_name -> nexus.v1.StatDeltas.DeltasEntry
 	6,  // 12: nexus.v1.ReportMatchResultRequest.result:type_name -> nexus.v1.MatchResult
-	7,  // 13: nexus.v1.MatchResult.StatsEntry.value:type_name -> nexus.v1.StatDeltas
-	1,  // 14: nexus.v1.AgentLocalService.Identify:input_type -> nexus.v1.IdentifyRequest
-	4,  // 15: nexus.v1.AgentLocalService.Heartbeat:input_type -> nexus.v1.HeartbeatRequest
-	8,  // 16: nexus.v1.AgentLocalService.ReportMatchResult:input_type -> nexus.v1.ReportMatchResultRequest
-	10, // 17: nexus.v1.AgentLocalService.RequestShutdown:input_type -> nexus.v1.RequestShutdownRequest
-	2,  // 18: nexus.v1.AgentLocalService.Identify:output_type -> nexus.v1.IdentifyResponse
-	5,  // 19: nexus.v1.AgentLocalService.Heartbeat:output_type -> nexus.v1.HeartbeatResponse
-	9,  // 20: nexus.v1.AgentLocalService.ReportMatchResult:output_type -> nexus.v1.ReportMatchResultResponse
-	11, // 21: nexus.v1.AgentLocalService.RequestShutdown:output_type -> nexus.v1.RequestShutdownResponse
-	18, // [18:22] is the sub-list for method output_type
-	14, // [14:18] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	24, // 13: nexus.v1.SessionResult.window_start:type_name -> google.protobuf.Timestamp
+	20, // 14: nexus.v1.SessionResult.stats:type_name -> nexus.v1.SessionResult.StatsEntry
+	10, // 15: nexus.v1.ReportSessionResultRequest.result:type_name -> nexus.v1.SessionResult
+	10, // 16: nexus.v1.SessionResultReport.result:type_name -> nexus.v1.SessionResult
+	7,  // 17: nexus.v1.MatchResult.StatsEntry.value:type_name -> nexus.v1.StatDeltas
+	7,  // 18: nexus.v1.SessionResult.StatsEntry.value:type_name -> nexus.v1.StatDeltas
+	1,  // 19: nexus.v1.AgentLocalService.Identify:input_type -> nexus.v1.IdentifyRequest
+	4,  // 20: nexus.v1.AgentLocalService.Heartbeat:input_type -> nexus.v1.HeartbeatRequest
+	8,  // 21: nexus.v1.AgentLocalService.ReportMatchResult:input_type -> nexus.v1.ReportMatchResultRequest
+	11, // 22: nexus.v1.AgentLocalService.ReportSessionResult:input_type -> nexus.v1.ReportSessionResultRequest
+	14, // 23: nexus.v1.AgentLocalService.RequestShutdown:input_type -> nexus.v1.RequestShutdownRequest
+	2,  // 24: nexus.v1.AgentLocalService.Identify:output_type -> nexus.v1.IdentifyResponse
+	5,  // 25: nexus.v1.AgentLocalService.Heartbeat:output_type -> nexus.v1.HeartbeatResponse
+	9,  // 26: nexus.v1.AgentLocalService.ReportMatchResult:output_type -> nexus.v1.ReportMatchResultResponse
+	12, // 27: nexus.v1.AgentLocalService.ReportSessionResult:output_type -> nexus.v1.ReportSessionResultResponse
+	15, // 28: nexus.v1.AgentLocalService.RequestShutdown:output_type -> nexus.v1.RequestShutdownResponse
+	24, // [24:29] is the sub-list for method output_type
+	19, // [19:24] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_agent_proto_init() }
@@ -901,7 +1114,7 @@ func file_nexus_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexus_v1_agent_proto_rawDesc), len(file_nexus_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

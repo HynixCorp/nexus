@@ -42,6 +42,9 @@ const (
 	// AgentLocalServiceReportMatchResultProcedure is the fully-qualified name of the
 	// AgentLocalService's ReportMatchResult RPC.
 	AgentLocalServiceReportMatchResultProcedure = "/nexus.v1.AgentLocalService/ReportMatchResult"
+	// AgentLocalServiceReportSessionResultProcedure is the fully-qualified name of the
+	// AgentLocalService's ReportSessionResult RPC.
+	AgentLocalServiceReportSessionResultProcedure = "/nexus.v1.AgentLocalService/ReportSessionResult"
 	// AgentLocalServiceRequestShutdownProcedure is the fully-qualified name of the AgentLocalService's
 	// RequestShutdown RPC.
 	AgentLocalServiceRequestShutdownProcedure = "/nexus.v1.AgentLocalService/RequestShutdown"
@@ -52,6 +55,7 @@ type AgentLocalServiceClient interface {
 	Identify(context.Context, *connect.Request[v1.IdentifyRequest]) (*connect.Response[v1.IdentifyResponse], error)
 	Heartbeat(context.Context, *connect.Request[v1.HeartbeatRequest]) (*connect.Response[v1.HeartbeatResponse], error)
 	ReportMatchResult(context.Context, *connect.Request[v1.ReportMatchResultRequest]) (*connect.Response[v1.ReportMatchResultResponse], error)
+	ReportSessionResult(context.Context, *connect.Request[v1.ReportSessionResultRequest]) (*connect.Response[v1.ReportSessionResultResponse], error)
 	RequestShutdown(context.Context, *connect.Request[v1.RequestShutdownRequest]) (*connect.Response[v1.RequestShutdownResponse], error)
 }
 
@@ -84,6 +88,12 @@ func NewAgentLocalServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(agentLocalServiceMethods.ByName("ReportMatchResult")),
 			connect.WithClientOptions(opts...),
 		),
+		reportSessionResult: connect.NewClient[v1.ReportSessionResultRequest, v1.ReportSessionResultResponse](
+			httpClient,
+			baseURL+AgentLocalServiceReportSessionResultProcedure,
+			connect.WithSchema(agentLocalServiceMethods.ByName("ReportSessionResult")),
+			connect.WithClientOptions(opts...),
+		),
 		requestShutdown: connect.NewClient[v1.RequestShutdownRequest, v1.RequestShutdownResponse](
 			httpClient,
 			baseURL+AgentLocalServiceRequestShutdownProcedure,
@@ -95,10 +105,11 @@ func NewAgentLocalServiceClient(httpClient connect.HTTPClient, baseURL string, o
 
 // agentLocalServiceClient implements AgentLocalServiceClient.
 type agentLocalServiceClient struct {
-	identify          *connect.Client[v1.IdentifyRequest, v1.IdentifyResponse]
-	heartbeat         *connect.Client[v1.HeartbeatRequest, v1.HeartbeatResponse]
-	reportMatchResult *connect.Client[v1.ReportMatchResultRequest, v1.ReportMatchResultResponse]
-	requestShutdown   *connect.Client[v1.RequestShutdownRequest, v1.RequestShutdownResponse]
+	identify            *connect.Client[v1.IdentifyRequest, v1.IdentifyResponse]
+	heartbeat           *connect.Client[v1.HeartbeatRequest, v1.HeartbeatResponse]
+	reportMatchResult   *connect.Client[v1.ReportMatchResultRequest, v1.ReportMatchResultResponse]
+	reportSessionResult *connect.Client[v1.ReportSessionResultRequest, v1.ReportSessionResultResponse]
+	requestShutdown     *connect.Client[v1.RequestShutdownRequest, v1.RequestShutdownResponse]
 }
 
 // Identify calls nexus.v1.AgentLocalService.Identify.
@@ -116,6 +127,11 @@ func (c *agentLocalServiceClient) ReportMatchResult(ctx context.Context, req *co
 	return c.reportMatchResult.CallUnary(ctx, req)
 }
 
+// ReportSessionResult calls nexus.v1.AgentLocalService.ReportSessionResult.
+func (c *agentLocalServiceClient) ReportSessionResult(ctx context.Context, req *connect.Request[v1.ReportSessionResultRequest]) (*connect.Response[v1.ReportSessionResultResponse], error) {
+	return c.reportSessionResult.CallUnary(ctx, req)
+}
+
 // RequestShutdown calls nexus.v1.AgentLocalService.RequestShutdown.
 func (c *agentLocalServiceClient) RequestShutdown(ctx context.Context, req *connect.Request[v1.RequestShutdownRequest]) (*connect.Response[v1.RequestShutdownResponse], error) {
 	return c.requestShutdown.CallUnary(ctx, req)
@@ -126,6 +142,7 @@ type AgentLocalServiceHandler interface {
 	Identify(context.Context, *connect.Request[v1.IdentifyRequest]) (*connect.Response[v1.IdentifyResponse], error)
 	Heartbeat(context.Context, *connect.Request[v1.HeartbeatRequest]) (*connect.Response[v1.HeartbeatResponse], error)
 	ReportMatchResult(context.Context, *connect.Request[v1.ReportMatchResultRequest]) (*connect.Response[v1.ReportMatchResultResponse], error)
+	ReportSessionResult(context.Context, *connect.Request[v1.ReportSessionResultRequest]) (*connect.Response[v1.ReportSessionResultResponse], error)
 	RequestShutdown(context.Context, *connect.Request[v1.RequestShutdownRequest]) (*connect.Response[v1.RequestShutdownResponse], error)
 }
 
@@ -154,6 +171,12 @@ func NewAgentLocalServiceHandler(svc AgentLocalServiceHandler, opts ...connect.H
 		connect.WithSchema(agentLocalServiceMethods.ByName("ReportMatchResult")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentLocalServiceReportSessionResultHandler := connect.NewUnaryHandler(
+		AgentLocalServiceReportSessionResultProcedure,
+		svc.ReportSessionResult,
+		connect.WithSchema(agentLocalServiceMethods.ByName("ReportSessionResult")),
+		connect.WithHandlerOptions(opts...),
+	)
 	agentLocalServiceRequestShutdownHandler := connect.NewUnaryHandler(
 		AgentLocalServiceRequestShutdownProcedure,
 		svc.RequestShutdown,
@@ -168,6 +191,8 @@ func NewAgentLocalServiceHandler(svc AgentLocalServiceHandler, opts ...connect.H
 			agentLocalServiceHeartbeatHandler.ServeHTTP(w, r)
 		case AgentLocalServiceReportMatchResultProcedure:
 			agentLocalServiceReportMatchResultHandler.ServeHTTP(w, r)
+		case AgentLocalServiceReportSessionResultProcedure:
+			agentLocalServiceReportSessionResultHandler.ServeHTTP(w, r)
 		case AgentLocalServiceRequestShutdownProcedure:
 			agentLocalServiceRequestShutdownHandler.ServeHTTP(w, r)
 		default:
@@ -189,6 +214,10 @@ func (UnimplementedAgentLocalServiceHandler) Heartbeat(context.Context, *connect
 
 func (UnimplementedAgentLocalServiceHandler) ReportMatchResult(context.Context, *connect.Request[v1.ReportMatchResultRequest]) (*connect.Response[v1.ReportMatchResultResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.AgentLocalService.ReportMatchResult is not implemented"))
+}
+
+func (UnimplementedAgentLocalServiceHandler) ReportSessionResult(context.Context, *connect.Request[v1.ReportSessionResultRequest]) (*connect.Response[v1.ReportSessionResultResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.AgentLocalService.ReportSessionResult is not implemented"))
 }
 
 func (UnimplementedAgentLocalServiceHandler) RequestShutdown(context.Context, *connect.Request[v1.RequestShutdownRequest]) (*connect.Response[v1.RequestShutdownResponse], error) {

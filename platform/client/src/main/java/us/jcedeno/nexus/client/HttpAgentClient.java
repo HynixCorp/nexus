@@ -44,6 +44,13 @@ public final class HttpAgentClient implements AgentClient {
     }
 
     @Override
+    public CompletableFuture<Void> reportSessionResult(SessionResult result) {
+        return transport.call("AgentLocalService", "ReportSessionResult",
+            ReportSessionResultRequest.newBuilder().setResult(result).build(),
+            ReportSessionResultResponse.parser(), false).thenApply(ignored -> null);
+    }
+
+    @Override
     public CompletableFuture<Void> requestShutdown(String reason, int delaySeconds) {
         return transport.call("AgentLocalService", "RequestShutdown", RequestShutdownRequest.newBuilder().setReason(reason).setDelaySeconds(delaySeconds).build(),
             RequestShutdownResponse.parser(), false).thenApply(ignored -> null);

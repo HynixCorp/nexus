@@ -69,6 +69,21 @@ message StatDeltas { map<string, int64> deltas = 1; }
 message ReportMatchResultRequest { MatchResult result = 1; }
 message ReportMatchResultResponse {}
 
+// One completed UTC minute of positive stat deltas. The server ID and minute
+// identify the report. Retries must reuse the same window and payload.
+message SessionResult {
+  google.protobuf.Timestamp window_start = 1;
+  map<string, StatDeltas> stats = 2;
+}
+message ReportSessionResultRequest { SessionResult result = 1; }
+message ReportSessionResultResponse {}
+
+// Internal agent-to-control-plane request, bound to the agent's workload token.
+message SessionResultReport {
+  string server_id = 1;
+  SessionResult result = 2;
+}
+
 // Game finished / server wants to be recycled. Agent stops the JVM after `delay_seconds`.
 message RequestShutdownRequest { string reason = 1; int32 delay_seconds = 2; }
 message RequestShutdownResponse {}
@@ -77,5 +92,6 @@ service AgentLocalService {
   rpc Identify(IdentifyRequest) returns (IdentifyResponse);
   rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
   rpc ReportMatchResult(ReportMatchResultRequest) returns (ReportMatchResultResponse);
+  rpc ReportSessionResult(ReportSessionResultRequest) returns (ReportSessionResultResponse);
   rpc RequestShutdown(RequestShutdownRequest) returns (RequestShutdownResponse);
 }
