@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 type sessionTestBus struct {
@@ -23,6 +24,47 @@ type sessionTestBus struct {
 	ready    bool
 	reports  []*v1.VerifiedSessionResult
 	fail     bool
+}
+
+func TestOfficialPersistentSessionAdmission(t *testing.T) {
+	stores(t, func(t *testing.T, store Store) {
+		ctx := t.Context()
+		s, fake := testServiceWith(t, store)
+		var template api.ServerTemplate
+		must(t, s.kube.Get(ctx, client.ObjectKey{Namespace: "nexus", Name: "survival"}, &template))
+		template.Annotations = map[string]string{sessionResultsAnnotation: "enabled"}
+		must(t, s.kube.Update(ctx, &template))
+		must(t, s.UseOfficialServers(`{"official-world":{"template":"survival"}}`))
+		must(t, s.reconcileOfficialServers(ctx))
+
+		var official serverRecord
+		must(t, s.store.Read(ctx, func(tx transaction) error {
+			var err error
+			official, err = tx.officialRealm("official-world")
+			return err
+		}))
+		cr := kubeServer(t, s, official.Server.Id)
+		cr.UID = "official-workload"
+		must(t, s.kube.Update(ctx, cr))
+		must(t, s.observeServer(ctx, cr))
+		bus := &sessionTestBus{fakeBus: fake, ready: true, presence: map[string]map[string]int64{
+			cr.Name: {ownerID: 45},
+		}}
+		s.bus = bus
+		now := time.Now().UTC()
+		start := now.Truncate(time.Minute).Add(-time.Minute)
+		result := &v1.SessionResult{
+			WindowStart: timestamppb.New(start),
+			Stats:       map[string]*v1.StatDeltas{ownerID: {Deltas: map[string]int64{"blocks_mined": 4}}},
+		}
+		claims := platform.Claims{Role: "server", Subject: "server:" + cr.Name, ServerUID: string(cr.UID)}
+		must(t, s.admitSession(ctx, claims, result))
+		stats, err := s.GetStats(ctx, connect.NewRequest(&v1.GetStatsRequest{GameType: "survival", Uuid: ownerID}))
+		must(t, err)
+		if got := stats.Msg.GetStats().GetStats(); len(got) != 1 || got[0].GetValue() != 4 {
+			t.Fatalf("expected four blocks mined from the official world, got %v", got)
+		}
+	})
 }
 
 func (b *sessionTestBus) sessionPlayerDurations(server string, players map[string]map[string]int64, _, _ time.Time) (map[string]int64, bool) {

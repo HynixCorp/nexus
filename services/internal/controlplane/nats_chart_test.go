@@ -15,6 +15,7 @@ import (
 	"time"
 
 	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	"github.com/HynixCorp/nexus/services/internal/platform/sessionresult"
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -123,8 +124,10 @@ func TestChartNATSRoles(t *testing.T) {
 		subject string
 	}{
 		{agent, agentErrors, assignmentSubject},
+		{agent, agentErrors, sessionresult.Prefix + "game"},
 		{agent, agentErrors, "$KV.nexus_players." + ownerID},
 		{lobby, lobbyErrors, assignmentSubject},
+		{lobby, lobbyErrors, sessionresult.Prefix + "game"},
 		{lobby, lobbyErrors, "$KV.nexus_players." + ownerID},
 		{proxy, proxyErrors, "$KV.nexus_servers.game"},
 	} {
