@@ -46,3 +46,15 @@ tests:
             exp_annotations:
               summary: Running snapshot world missed two configured backup intervals
               runbook_url: https://github.com/HynixCorp/nexus/blob/main/docs/runbooks/NexusSnapshotStale.md
+
+  - name: Healthy traffic with no previously observed error codes has zero availability burn
+    interval: 1m
+    input_series:
+      - series: 'nexus_controlplane_rpc_requests_total{namespace="nexus",service="nexus-controlplane",code="ok"}'
+        values: '0+1x20'
+    promql_expr_test:
+      - expr: 'nexus:sli_bad_ratio:rate5m{slo="availability"}'
+        eval_time: 10m
+        exp_samples:
+          - labels: 'nexus:sli_bad_ratio:rate5m{namespace="nexus",release="nexus",slo="availability"}'
+            value: 0

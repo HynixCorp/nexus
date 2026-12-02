@@ -9,6 +9,9 @@ cd "$work"
 args=(--kube-version 1.35.0 --set monitoring.enabled=true,postgres.cnpg.enabled=true,autoscaler.enabled=true
       --set postgres.cnpg.backups.enabled=true,postgres.cnpg.backups.destinationPath=s3://nexus-drill)
 helm lint --strict "$chart" "${args[@]}"
+# Simulate an upgrade that reuses values from before operations settings existed.
+helm template nexus "$chart" -n nexus --set monitoring.enabled=true,postgres.cnpg.enabled=true \
+  --set smokeTest=null,postgres.cnpg.backups=null,monitoring.runbookBaseURL=null,monitoring.errorBudgets=null >/dev/null
 helm template nexus "$chart" -n nexus "${args[@]}" > rendered.yaml
 python3 - "$runbooks" <<'PY'
 import json

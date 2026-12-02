@@ -1,5 +1,5 @@
 {{- $pg := .Values.postgres.cnpg }}
-{{- if $pg.backups.enabled }}
+{{- if ($pg.backups | default dict).enabled }}
 {{- if not $pg.enabled }}{{ fail "postgres.cnpg.backups requires postgres.cnpg.enabled" }}{{ end }}
 {{- $cluster := printf "%s-postgres" (include "nexus.fullname" .) }}
 apiVersion: barmancloud.cnpg.io/v1
@@ -9,15 +9,15 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:{{ include "nexus.labels" . | nindent 4 }}
 spec:
-  retentionPolicy: {{ $pg.backups.retentionPolicy | quote }}
+  retentionPolicy: {{ $pg.backups.retentionPolicy | default "30d" | quote }}
   configuration:
     destinationPath: {{ required "provide a distinct postgres.cnpg.backups.destinationPath" $pg.backups.destinationPath | quote }}
     {{- with $pg.backups.endpointURL }}
     endpointURL: {{ . | quote }}
     {{- end }}
     s3Credentials:
-      accessKeyId: {name: {{ $pg.backups.credentialsSecret | quote }}, key: AWS_ACCESS_KEY_ID}
-      secretAccessKey: {name: {{ $pg.backups.credentialsSecret | quote }}, key: AWS_SECRET_ACCESS_KEY}
+      accessKeyId: {name: {{ $pg.backups.credentialsSecret | default "nexus-postgres-backup" | quote }}, key: AWS_ACCESS_KEY_ID}
+      secretAccessKey: {name: {{ $pg.backups.credentialsSecret | default "nexus-postgres-backup" | quote }}, key: AWS_SECRET_ACCESS_KEY}
     wal: {compression: gzip}
     data: {compression: gzip}
 ---
@@ -28,7 +28,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:{{ include "nexus.labels" . | nindent 4 }}
 spec:
-  schedule: {{ $pg.backups.schedule | quote }}
+  schedule: {{ $pg.backups.schedule | default "0 0 2 * * *" | quote }}
   immediate: true
   backupOwnerReference: self
   cluster: {name: {{ $cluster }}}

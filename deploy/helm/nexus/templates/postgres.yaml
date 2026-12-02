@@ -14,10 +14,10 @@ spec:
     customQueriesConfigMap:
       - {name: {{ include "nexus.fullname" $ }}-postgres-metrics, key: queries}
   {{- end }}
-  {{- if .backups.enabled }}
+  {{- if (.backups | default dict).enabled }}
   postgresql:
     parameters:
-      archive_timeout: {{ .backups.archiveTimeout | quote }}
+      archive_timeout: {{ .backups.archiveTimeout | default "5min" | quote }}
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true

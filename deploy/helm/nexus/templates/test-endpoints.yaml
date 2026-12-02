@@ -15,7 +15,7 @@ spec:
   securityContext: {runAsNonRoot: true, runAsUser: 65532, seccompProfile: {type: RuntimeDefault}}
   containers:
     - name: probe
-      image: {{ .Values.smokeTest.image | quote }}
+      image: {{ (.Values.smokeTest | default dict).image | default "busybox:1.37.0" | quote }}
       securityContext:{{ include "nexus.restricted" . | nindent 8 }}
       command: [sh, -ec]
       args:

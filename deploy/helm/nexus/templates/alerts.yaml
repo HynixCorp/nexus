@@ -4,7 +4,8 @@
 {{- $scope := printf "namespace=%q,service=%q" $ns (printf "%s-controlplane" $name) }}
 {{- $proxy := printf "namespace=%q,service=%q" $ns (printf "%s-proxy-metrics" $name) }}
 {{- $agents := printf "namespace=%q" $ns }}
-{{- $runbooks := trimSuffix "/" .Values.monitoring.runbookBaseURL }}
+{{- $runbooks := trimSuffix "/" (default "https://github.com/HynixCorp/nexus/blob/main/docs/runbooks" .Values.monitoring.runbookBaseURL) }}
+{{- $budgets := mergeOverwrite (dict "availability" 0.001 "latency" 0.01 "matchmaking" 0.01 "joins" 0.01 "snapshots" 0.01) (.Values.monitoring.errorBudgets | default dict) }}
 {{- $slos := list
   (dict "id" "availability" "alert" "NexusAPIAvailabilityBurn" "summary" "Control-plane RPCs are failing" "total" "nexus_controlplane_rpc_requests_total" "part" "nexus_controlplane_rpc_requests_total" "filter" ",code=~\"unknown|internal|unavailable|deadline_exceeded|data_loss\"" "scope" $scope)
   (dict "id" "latency" "alert" "NexusAPILatencyBurn" "summary" "Control-plane RPCs exceed 500 ms" "total" "nexus_controlplane_rpc_duration_seconds_count" "part" "nexus_controlplane_rpc_duration_seconds_bucket" "filter" ",le=\"0.5\"" "good" true "scope" $scope)
@@ -28,13 +29,13 @@ spec:
     - name: {{ $name }}.service-level-objectives
       rules:
         {{- range $slo := $slos }}
-        {{- $budget := float64 (index $.Values.monitoring.errorBudgets $slo.id) }}
+        {{- $budget := float64 (index $budgets $slo.id) }}
         {{- if or (le $budget 0.0) (ge $budget 1.0) }}{{ fail "monitoring.errorBudgets must be fractions between zero and one" }}{{ end }}
         {{- range $window := list "5m" "1h" "30m" "6h" }}
         - record: nexus:sli_bad_ratio:rate{{ $window }}
           labels: {slo: {{ $slo.id }}, namespace: {{ $ns | quote }}, release: {{ $.Release.Name | quote }}}
           expr: >-
-            {{ if $slo.good }}1 - {{ end }}sum(rate({{ $slo.part }}{ {{ $slo.scope }}{{ $slo.filter }} }[{{ $window }}]))
+            {{ if $slo.good }}1 - {{ end }}(sum(rate({{ $slo.part }}{ {{ $slo.scope }}{{ $slo.filter }} }[{{ $window }}])) or vector(0))
             / sum(rate({{ $slo.total }}{ {{ $slo.scope }} }[{{ $window }}]))
         {{- end }}
         {{- $series := printf "{slo=%q,namespace=%q,release=%q}" $slo.id $ns $.Release.Name }}
