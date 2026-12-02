@@ -26,3 +26,6 @@ world:
   spawn: 16
   # Calls a registered ChatFilter service when enabled.
   chat-filter: false
+  # Hosted worlds only. Opt in to exact read-only sign commands: list, time query day,
+  # time query daytime, or time query gametime.
+  sign-commands: []

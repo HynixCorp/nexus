@@ -47,6 +47,7 @@ public final class SurvivalPlugin extends JavaPlugin implements Listener {
         world = new WorldOptions(this);
         if (!api.standalone() && "true".equals(System.getenv("NEXUS_HOSTING"))) {
             hosting = new HostingConsole(api.context().serverId());
+            getServer().getPluginManager().registerEvents(new HostedSignCommands(getConfig().getStringList("world.sign-commands")), this);
             Bukkit.getWorlds().forEach(world -> world.setGameRule(GameRules.COMMAND_BLOCKS_WORK, false));
         }
         menus = new ServerMenus(this);
