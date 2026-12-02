@@ -63,10 +63,7 @@ def run(agent, s3rver):
                                      *java], work, log, env)
         local.wait_for(backend, log, "Done (", 180)
         scenario = work / "live.scenario"
-        source = (SCENARIOS / "skyblock.scenario").read_text()
-        # Let the island rescan after the invited player loads its chunks.
-        scenario.write_text(source.replace("command is challenges foundations", "pause 4\ncommand is challenges foundations")
-                            + "\npause 25\n")
+        scenario.write_text((SCENARIOS / "skyblock.scenario").read_text() + "\npause 25\n")
         clients = local.start(stack, [cli, "scenario", "skyblock", "--bots", "2", "--port", str(game_port),
                                       "--script", scenario, "--report", reports / "live.json"],
                               work, reports / "live-clients.log", env)

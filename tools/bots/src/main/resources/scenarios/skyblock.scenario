@@ -42,6 +42,7 @@ wait 10 chat Island invitation accepted
 wait 20 chat Island #1
 command is info
 wait 12 chat 2 residents · MEMBER
+pause 4
 command is challenges foundations
 wait 10 chat foundations claimed
 actor 1
