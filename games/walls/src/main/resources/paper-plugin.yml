@@ -1,0 +1,15 @@
+name: NexusWalls
+version: '${version}'
+main: us.jcedeno.nexus.walls.WallsPlugin
+api-version: '26.3'
+description: Four-quadrant team survival
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  nexus.walls.host:
+    description: Start and cancel a hosted Walls match
+    default: op

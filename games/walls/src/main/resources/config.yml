@@ -1,0 +1,18 @@
+game:
+  mode: classic
+  countdown-seconds: 12
+  recycle-seconds: 12
+walls:
+  prep-seconds: 600
+  border-seconds: 360
+  final-width: 9
+  arena-radius: 40
+  wall-height: 20
+  drop-columns-per-tick: 6
+  core-material: OCHRE_FROGLIGHT
+  class:
+    slipstream: {cooldown-seconds: 15, charges: 1}
+    bellforge: {cooldown-seconds: 45, guard-seconds: 4}
+    reedwatch: {cooldown-seconds: 24, arrows: 2}
+    kilnhand: {cooldown-seconds: 45, batches: 3, interval-seconds: 4, product: BREAD}
+    dewkeeper: {cooldown-seconds: 35, heal: 5, radius: 6}
