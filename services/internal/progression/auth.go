@@ -141,6 +141,17 @@ func (s *Service) caller(ctx context.Context, req connect.AnyRequest, key ed2551
 			who.player = target
 		}
 	}
+	if msg, ok := req.Any().(*v1.GetProgressionLeaderboardRequest); ok && gameServerReads && claims.Role == "server" &&
+		who.bound && msg.ActorUuid != "" {
+		id, err := playerID(msg.ActorUuid)
+		if err != nil {
+			return caller{}, err
+		}
+		game, _, allowed := guard.GameReadWorkload(ctx, claims)
+		if allowed && game == msg.GameType && guard.PlayerOnWorkload(claims, id) {
+			who.player = id
+		}
+	}
 	return who, nil
 }
 

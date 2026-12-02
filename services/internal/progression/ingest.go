@@ -172,6 +172,17 @@ func (s *Service) playerMatch(tx transaction, m match, active season, rule XPRul
 			return nil, err
 		}
 	}
+	scores, err := s.playerActivityStats(tx, m, active, id, scores)
+	if err != nil || len(m.Stats[id]) == 0 {
+		return scores, err
+	}
+	if _, participated := m.Participants[id]; !participated || !qualifies {
+		return scores, nil
+	}
+	return s.playerActivityReward(tx, m, active, rule, multiplier, m.Duration, len(m.Participants), id, p, scores)
+}
+
+func (s *Service) playerActivityStats(tx transaction, m match, active season, id string, scores []scoreChange) ([]scoreChange, error) {
 	deltas := m.Stats[id]
 	if len(deltas) == 0 {
 		return scores, nil
@@ -192,9 +203,12 @@ func (s *Service) playerMatch(tx transaction, m match, active season, rule XPRul
 	if _, err := s.achievements(tx, id, m.At, true); err != nil {
 		return nil, err
 	}
-	if _, participated := m.Participants[id]; !participated || !qualifies {
-		return scores, nil
-	}
+	return scores, nil
+}
+
+func (s *Service) playerActivityReward(tx transaction, m match, active season, rule XPRule, multiplier, duration int64,
+	participants int, id string, p *player, scores []scoreChange,
+) ([]scoreChange, error) {
 	if err := s.progressQuests(tx, m, id); err != nil {
 		return nil, err
 	}
@@ -204,7 +218,7 @@ func (s *Service) playerMatch(tx transaction, m match, active season, rule XPRul
 	if err != nil {
 		return nil, err
 	}
-	credit := rule.creditSeasonal(m.Duration, len(m.Participants), deltas, used, multiplier)
+	credit := rule.creditSeasonal(duration, participants, m.Stats[id], used, multiplier)
 	if credit == 0 {
 		return scores, nil
 	}

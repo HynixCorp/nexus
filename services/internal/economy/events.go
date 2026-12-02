@@ -7,6 +7,8 @@ import (
 	"time"
 
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
+	"github.com/HynixCorp/nexus/services/internal/platform/sessionresult"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -34,7 +36,7 @@ func (s *Service) CreditMatch(ctx context.Context, event *v1.MatchResultEvent) e
 		return errInvalid
 	}
 	reward, configured := s.config.MatchRewards[result.GameType]
-	if !configured || result.DurationSeconds < reward.MinimumSeconds || reward.Participation+reward.Win == 0 {
+	if !configured || result.DurationSeconds < max(reward.MinimumSeconds, int64(matchresult.MinDuration/time.Second)) || reward.Participation+reward.Win == 0 {
 		return nil
 	}
 	players := make(map[string]bool, len(result.Participants))
@@ -58,11 +60,52 @@ func (s *Service) CreditMatch(ctx context.Context, event *v1.MatchResultEvent) e
 	if len(ids) == 0 {
 		return nil
 	}
-	slices.Sort(ids)
 	key := event.ServerId + ":" + result.ResultId
+	return s.creditActivity(ctx, ids, now, at, "match:"+key, key, "match:"+event.ServerId,
+		"Completed "+result.GameType+" match", func(player string) int64 {
+			if players[player] {
+				return reward.Participation + reward.Win
+			}
+			return reward.Participation
+		})
+}
+
+// CreditSession applies the configured participation reward to qualified
+// players and shares the daily coin cap with match earnings.
+func (s *Service) CreditSession(ctx context.Context, event *v1.VerifiedSessionResult) error {
+	if !sessionresult.Validate(event) {
+		return matchresult.ErrInvalid
+	}
+	now := s.now()
+	at := event.WindowStart.AsTime().Add(sessionresult.Window)
+	if at.After(now.Add(5*time.Minute)) || at.Before(now.Add(-matchRewardMaxAge)) {
+		return matchresult.ErrInvalid
+	}
+	reward := s.config.MatchRewards[event.GameType]
+	if reward.Participation == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(event.Players))
+	for id, player := range event.Players {
+		if player.PresentSeconds >= reward.MinimumSeconds {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	key := sessionresult.ID(event)
+	return s.creditActivity(ctx, ids, now, at, "session:"+key, "session/"+key, "session:"+event.ServerId,
+		"Played "+event.GameType+" session", func(string) int64 { return reward.Participation })
+}
+
+func (s *Service) creditActivity(ctx context.Context, ids []string, now, at time.Time, journalKey, claimKey, actor, reason string,
+	credit func(player string) int64,
+) error {
+	slices.Sort(ids)
 	day := now.UTC().Format(time.DateOnly)
 	return s.store.transact(ctx, ids, func(tx transaction) error {
-		first, err := tx.claimMatch(key, at)
+		first, err := tx.claimMatch(claimKey, at)
 		if err != nil || !first {
 			return err
 		}
@@ -71,11 +114,7 @@ func (s *Service) CreditMatch(ctx context.Context, event *v1.MatchResultEvent) e
 			if err != nil {
 				return err
 			}
-			amount := reward.Participation
-			if players[player] {
-				amount += reward.Win
-			}
-			amount = min(s.config.DailyCoinCap-earned, amount)
+			amount := min(s.config.DailyCoinCap-earned, credit(player))
 			if amount <= 0 {
 				continue
 			}
@@ -83,8 +122,7 @@ func (s *Service) CreditMatch(ctx context.Context, event *v1.MatchResultEvent) e
 				return err
 			}
 			if err := s.changeBalance(tx, journalEntry{
-				Player: player, Key: "match:" + key, Actor: "match:" + event.ServerId,
-				Reason: "Completed " + result.GameType + " match", Coins: amount, At: at,
+				Player: player, Key: journalKey, Actor: actor, Reason: reason, Coins: amount, At: at,
 			}); err != nil {
 				return err
 			}

@@ -19,6 +19,7 @@ import (
 	"github.com/HynixCorp/nexus/services/internal/growth"
 	"github.com/HynixCorp/nexus/services/internal/moderation"
 	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
+	"github.com/HynixCorp/nexus/services/internal/platform/sessionresult"
 	"github.com/HynixCorp/nexus/services/internal/preferences"
 	"github.com/HynixCorp/nexus/services/internal/social"
 	"github.com/HynixCorp/nexus/services/internal/tournaments"
@@ -187,6 +188,9 @@ func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.
 		group.Go(func() error {
 			return matchresult.Run(ctx, conn, key, "nexus-controlplane-economy", ext.economy.CreditMatch, log)
 		})
+		group.Go(func() error {
+			return sessionresult.Run(ctx, conn, key, "nexus-economy-sessions", ext.economy.CreditSession, log)
+		})
 		group.Go(func() error { return ext.economy.RunMaintenance(ctx, bus, log) })
 	}
 	if ext.social != nil {
@@ -198,6 +202,9 @@ func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.
 	}
 	if ext.progression != nil {
 		group.Go(func() error { return ext.progression.RunMatches(ctx, conn, key, log) })
+		group.Go(func() error {
+			return sessionresult.Run(ctx, conn, key, "nexus-progression-sessions", ext.progression.IngestSession, log)
+		})
 		group.Go(func() error { return ext.progression.RunOutbox(ctx, bus, log) })
 		group.Go(func() error {
 			return ext.progression.RunRatingDecay(ctx, func(err error) {
