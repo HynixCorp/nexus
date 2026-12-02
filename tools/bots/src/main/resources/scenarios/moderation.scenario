@@ -1,7 +1,9 @@
 # Moderation through Velocity against the control plane's Kubernetes-free development mode.
-# Fixture: NexusBot01 holds the Velocity nexus.moderation.* permissions and the profile role
-# moderator, NexusBot03 has the profile role admin, NexusBot02 is a player. Paper runs NexusCore
-# with a server-scoped workload token (see tools/bots/local.py and docs/testing-e2e.md).
+# Fixture: NexusBot01 has the profile role moderator and NexusBot03 the role admin; their staff
+# permissions come from those roles through NexusProxy and NexusCore. NexusBot02 has no role, but the
+# fixture's Velocity permission plugin grants it every nexus.moderation.* permission, so only the
+# control plane's strict rank check stops it. Paper runs NexusCore with a server-scoped workload token
+# (see tools/bots/local.py and docs/testing-e2e.md).
 join 3500
 # Paper /report opens the category menu. Slot 1 is Cheating, filed through CreateReport.
 command report NexusBot02 smoke-test
@@ -14,6 +16,26 @@ command ban NexusBot03 rank-check
 wait 12 chat equal or higher staff rank
 actor 3
 absent 3 disconnect .
+# Strict roles: a permission plugin alone grants no staff powers. The moderator stays online.
+actor 2
+command kick NexusBot01 strict-check
+wait 12 chat staff role is required
+actor 1
+absent 3 disconnect .
+# Paper shows the moderator's role prefix in chat.
+chat E2E staff probe
+actor 2
+wait 12 chat MOD NexusBot01.*E2E staff probe
+# A role granted mid-session applies without a relog: the API ranks NexusBot02 as a helper, which
+# may not ban, and Paper refreshes the chat prefix from the nexus.player.roles event.
+fixture grant helper NexusBot02
+wait 20 chat E2E fixture granted helper to NexusBot02
+command ban NexusBot01 helper-check
+wait 12 chat bans and permanent mutes require the moderator role
+pause 2
+chat E2E helper probe
+actor 1
+wait 12 chat HELPER NexusBot02.*E2E helper probe
 # Positive control: unmuted chat reaches the other players.
 actor 2
 chat E2E open probe

@@ -10,9 +10,11 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Test-only Velocity plugin for the local moderation fixture. Velocity has no permission plugin there, so the
- * players named in {@code E2E_STAFF_PLAYERS} (comma-separated usernames) receive every
- * {@code nexus.moderation.*} permission. Other permissions keep Velocity's defaults.
+ * Test-only Velocity plugin for the local moderation fixture. It stands in for a permission plugin that grants
+ * staff commands without a network role: the players named in {@code E2E_STAFF_PLAYERS} (comma-separated
+ * usernames) receive every {@code nexus.moderation.*} permission, so Velocity runs their staff commands and the
+ * control plane must refuse them for lacking a staff role. Real staff get their permissions from their profile
+ * roles through NexusProxy. Other permissions keep the previously installed function's decisions.
  *
  * <p>{@code tools/bots/local.py} compiles this file against the Velocity server jar and stages it next to
  * NexusProxy. It is never part of a production build.

@@ -58,11 +58,13 @@ PROXIED = ("proxy", "moderation")
 # Scenarios backed by the control plane's development mode (and therefore a JetStream broker).
 CONTROLLED = ("moderation", "survival-managed")
 # The moderation fixture's identities: the Paper server ID, the proxy ID, and the profile roles
-# set through SetPlayerRoles before the clients join. STAFF also get Velocity's moderation permissions.
+# set through SetPlayerRoles before the clients join. Staff powers come from these roles through
+# NexusProxy's and NexusCore's role bridges. PERMISSION_ONLY players get every nexus.moderation.*
+# Velocity permission from the fixture plugin but no role, so the API must still refuse them.
 MODERATION_SERVER = "e2e-paper"
 MODERATION_PROXY = "e2e"
 MODERATION_ROLES = {"NexusBot01": "moderator", "NexusBot03": "admin"}
-MODERATION_STAFF = ("NexusBot01",)
+MODERATION_PERMISSION_ONLY = ("NexusBot02",)
 # The managed survival fixture: a Persistent MinecraftServer in the static catalog, owned by the first bot,
 # with these members. The Paper server runs with that server's identity.
 MANAGED_WORLD = "e2e-world"
@@ -186,7 +188,19 @@ status: {{phase: Ready, podIP: {HOST}, port: {port}}}
 
 
 def build_go_tools():
-    """Build the control plane and the admin CLIs into the module's build directory."""
+    """Build the control plane and the admin CLIs into the module's build directory.
+
+    A machine without Go (such as a shared test runner) uses tools built for it elsewhere and copied into
+    tools/bots/build/bin; the fixture then names each binary's age so a stale build is visible.
+    """
+    if shutil.which("go") is None:
+        missing = [name for name in GO_TOOLS if not (BUILD / "bin" / name).is_file()]
+        if missing:
+            raise RuntimeError(f"Go is not installed and tools/bots/build/bin lacks {', '.join(missing)}")
+        for name in GO_TOOLS:
+            age = (time.time() - (BUILD / "bin" / name).stat().st_mtime) / 60
+            print(f"Go is not installed; using prebuilt {name} ({age:.0f} minutes old)", flush=True)
+        return
     for name, package in GO_TOOLS.items():
         subprocess.run(["go", "build", "-o", str(BUILD / "bin" / name), package], cwd=ROOT / "services", check=True)
 
@@ -385,7 +399,7 @@ def run(name, count, reports, built_plugins, fixture):
                              NEXUS_TOKEN=control.token("proxy", f"proxy:{MODERATION_PROXY}"),
                              NEXUS_MODERATION_ENABLED="true",
                              NEXUS_MODERATION_STAFF_TOKEN=control.staff_token(f"proxy/{MODERATION_PROXY}"),
-                             E2E_STAFF_PLAYERS=",".join(MODERATION_STAFF))
+                             E2E_STAFF_PLAYERS=",".join(MODERATION_PERMISSION_ONLY))
         if managed:
             control = ControlPlane(stack, work, reports, env, nats_url, fixture,
                                    catalog=managed_catalog(work, whitelist[0]["uuid"], backend))
@@ -452,6 +466,16 @@ def run(name, count, reports, built_plugins, fixture):
                     if offline_uuid(player) not in server.get("adminMemberUuids", []):
                         raise RuntimeError(f"UpdateServer did not confirm {player} as an admin: {server}")
                     proc.stdin.write(f"say E2E fixture promoted {player}\n")
+                    proc.stdin.flush()
+            if moderated:
+                # A role granted mid-session must reach Velocity, Paper and the API without a relog.
+                for request in re.findall(r"^E2E fixture (grant \w+ \w+)$", client_log.read_text(), re.M):
+                    if request in handled:
+                        continue
+                    handled.add(request)
+                    _, role, player = request.split()
+                    control.set_roles({player: role})
+                    proc.stdin.write(f"say E2E fixture granted {role} to {player}\n")
                     proc.stdin.flush()
             if not staged and name == "equipment" and "E2E equipment setup" in client_log.read_text():
                 proc.stdin.write("execute at NexusBot01 run setblock ~1 ~ ~ minecraft:chest replace\n"
