@@ -14,7 +14,7 @@ pnpm dev
 
 Open `http://localhost:5173`. The development server uses a seeded Connect transport. Sign in with demo code `NEXUS7` or the simulated Microsoft button. The demo saves changes in browser storage, so use a fresh browser profile to start over. Hosting checkouts update the demo plan. Store checkouts let you simulate a completed or canceled payment. Both stay in the browser and make zero Stripe requests.
 
-The seeded player owns four worlds on a Plus plan, so the newest one starts out paused. Choosing Pro on the plans page resumes it. A custom domain is "verified" after about 20 seconds, a hostname that starts with `pending.` stays unverified to show the lease, and one that starts with `taken.` is filed as a challenge. Verified domains beyond the plan's limit (Plus: 3) show as paused. The seeded player is an admin and sees the Staff page, where an owner, a senior moderator, a moderator, a helper and event hosts are seeded.
+The seeded player owns four worlds on a Plus plan, so the newest one starts out paused. Choosing Pro on the plans page resumes it. A custom domain is "verified" after about 20 seconds, a hostname that starts with `pending.` stays unverified to show the lease, and one that starts with `taken.` is filed as a challenge. Verified domains beyond the plan's limit (Plus: 3) show as paused. The seeded player is an admin and sees the Staff panel and role directory. Look up `ValeRunner` to try punishment history, a linked account, a chat report and a NexusGuard hold. The mock also has audit entries, an official realm and live fleet counts.
 
 Try a gem pack to see the checkout return and purchase history. On a giftable product such as **Starlight Set**, select a wallet payment and enter `MossyPixel` as the recipient. `QUARTZ` is a valid demo creator code. The demo uses the [cosmetics catalog](../features/cosmetics/src/main/resources/economy-products.json) for the gallery and seeds its own offers, season progress, guilds, and revenue.
 
@@ -77,9 +77,23 @@ Set `NEXUS_WEB_ORIGIN=http://localhost:5173` on the API. The browser always send
 - `pending_domains` reaches the browser only for the server's owner and its delegated admins. Public listings omit it and keep only the `over-quota` tag. The challenge rule and the plan rule are under **How custom domains are claimed** ([leases](controlplane.md#custom-domain-leases)).
 - Members are managed on the same page with the player's session. On a persistent world the owner can also promote a member to admin or remove the grant.
 
+## Staff panel
+
+The **Staff** navigation opens `/staff/players` for helpers and higher network staff. Private staff routes require a same-origin session. The control plane reads the signed-in player's current stored roles on every protected RPC.
+
+| Page | Access |
+| --- | --- |
+| **Player lookup** at `/staff/players` | Helpers and above can look up a known Minecraft name or UUID, view roles and last login, inspect reports and issue permitted punishments. Moderators and above also see the current proxy-reported backend, punishment history, associated accounts and pending ranked holds for the player. |
+| **Reports** at `/staff/reports` | Helpers can list and claim open reports and add private notes to their own claims. Moderators can resolve their own claims. Admins can add notes to and resolve any unresolved report. |
+| **Ranked review** at `/staff/ranked` | Admins and owners can clear a hold to apply its rating or confirm it to exclude the match from rating. The decision needs a reason. The evidence disclosure shows NexusGuard reports for the flagged player on that server. |
+| **Audit log** at `/staff/audit` | Moderators and above can filter moderation, role and tournament staff actions by exact actor, target ID and action. Admins and owners also see hosting-console and ranked-review audits. Each source shows up to the latest 100 matches. |
+| **Server overview** at `/staff/servers` | Admins and owners can see fleet status, official realms, and the latest player and server counts from fresh heartbeats. |
+
+Evidence can be a link or a plain reference. Issue, revoke and extend forms require a reason. Temporary durations use whole seconds. Extensions add time to the recorded expiry, and an equal expiry is safe to retry. The player page keeps history and alt lookups at moderator rank and applies the same punishment limits as in game. [Moderation hierarchy](moderation.md#staff-hierarchy)
+
 ## Staff administration
 
-Players whose roles grant other roles (`owner`, `admin` or `senior_moderator`) get a **Staff** link and the `/staff` page. Everyone else sees neither: the page answers "Page unavailable" and the API refuses the calls. [Network roles](roles.md) lists who may grant what.
+Players whose roles grant other roles (`owner`, `admin` or `senior_moderator`) get a **Manage roles** link on the panel and can open the existing `/staff` directory. Direct visits by other players return "Page unavailable". [Network roles](roles.md) lists who may grant what.
 
 - The page lists staff from `PlayerService.ListStaff`, with a filter for each of the eight roles, each member's last login and who last changed their roles.
 - **Change roles** and **Add staff** call `SetPlayerRoles` with an optional reason for the audit log. The form offers only the roles the viewer can grant: an owner every role but `owner`, an admin every role below `admin`, a senior moderator `helper`. Saving keeps the member's other roles, which the viewer cannot change. **Add staff** adds to a player's existing roles.
@@ -106,7 +120,7 @@ The packages in `services/internal/webauth` and `services/internal/billing` are 
    httpAPI.Handler = webAuth.Middleware(mux)
    ```
 
-5. With web enabled, add the following branch to the existing control-plane unary interceptor before bearer parsing. Keep the existing logging outer wrapper and service bearer auth after the branch. The helper allows public listings, queues and leaderboards. Player RPCs receive the cookie-derived actor or viewer UUID. Server ownership, start permissions, validation and plan quotas continue to run inside the control-plane methods. Server settings look up the ID in the player's own listing. General `GetServer`, `ResolveHost`, queue mutation and staff RPCs stay service-only.
+5. With web enabled, add the following branch to the existing control-plane unary interceptor before bearer parsing. Keep the existing logging outer wrapper and service bearer auth after the branch. The helper allows public listings, queues and leaderboards. Player RPCs receive the cookie-derived actor or viewer UUID. Server ownership, start permissions, validation and plan quotas continue to run inside the control-plane methods. Server settings look up the ID in the player's own listing. General `GetServer`, `ResolveHost` and queue mutation stay service-only. The moderation, progression and staff handlers authorize their own staff panel RPCs.
 
    ```go
    if webEnabled {

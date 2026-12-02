@@ -8,7 +8,7 @@ import { auth, mockMode, players } from "./api";
 import { GameLeaderboards, GamesCatalogue, Guilds, PublicProfile } from "./community";
 import { Notice } from "./components";
 import { CreateServer } from "./create";
-import { canAdministerRoles } from "./hosting";
+import { canViewStaff } from "./staff-model";
 import { useAction, useQuery } from "./hooks";
 import { Legal, minecraftNotice } from "./legal";
 import { sourceOfferHref } from "./source-offer";
@@ -27,6 +27,7 @@ import { EventsCalendar, TournamentBracket, TournamentList } from "./tournaments
 import "./styles.css";
 import "./tournaments.css";
 
+const StaffPanel = lazy(async () => ({ default: (await import("./staff-panel")).StaffPanel }));
 const Revenue = lazy(async () => ({ default: (await import("./revenue")).Revenue }));
 
 function initialTheme() {
@@ -83,7 +84,7 @@ export function App() {
           <NavLink to="/games">{t("Games")}</NavLink><NavLink to="/browse">{t("Servers")}</NavLink>
           <NavLink to="/leaderboards">{t("Leaderboards")}</NavLink><NavLink to="/guilds">{t("Guilds")}</NavLink><NavLink to="/store">{t("Store")}</NavLink>
           <NavLink to="/tournaments">{t("Tournaments")}</NavLink>
-          {canAdministerRoles(roles.data) && <NavLink to="/staff">{t("Staff")}</NavLink>}
+          {canViewStaff(roles.data, "players") && <NavLink to="/staff/players">{t("Staff")}</NavLink>}
           {canViewRevenue(roles.data) && <NavLink to="/admin/revenue">{t("Revenue")}</NavLink>}
         </nav>
         <div className="nav-actions">
@@ -119,6 +120,7 @@ export function App() {
         <Route path="/account/inventory" element={<RequirePlayer>{(uuid) => <Inventory key={uuid} uuid={uuid} />}</RequirePlayer>} />
         <Route path="/account/purchases" element={<RequirePlayer>{(uuid) => <PurchaseHistory key={uuid} uuid={uuid} />}</RequirePlayer>} />
         <Route path="/staff" element={<RequirePlayer>{(uuid) => <Staff uuid={uuid} />}</RequirePlayer>} />
+        <Route path="/staff/:view" element={<RequirePlayer>{(uuid) => <Suspense fallback={<p role="status">{t("Loading staff…")}</p>}><StaffPanel key={uuid} uuid={uuid} /></Suspense>}</RequirePlayer>} />
         <Route path="/admin/revenue" element={<RequirePlayer>{() => roles.loading ? <p role="status">{t("Checking your roles…")}</p> : roles.error
           ? <Notice>{roles.error} <button className="text-link" onClick={roles.reload}>{t("Retry")}</button></Notice>
           : canViewRevenue(roles.data) ? <Suspense fallback={<p role="status">{t("Loading revenue…")}</p>}><Revenue /></Suspense> : <PageUnavailable />}</RequirePlayer>} />

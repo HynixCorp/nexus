@@ -1,6 +1,7 @@
 import { create, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
+import { mockStaff } from "./mock-staff";
 import { mountMockTournaments } from "./mock-tournaments";
 import { demoPlayers, mountMockCommunity } from "./mock-community";
 import { createMockStore, demoPlayer as player } from "./mock-store";
@@ -194,7 +195,9 @@ export const finishMockCheckout = store.finishCheckout;
 
 export const mockTransport = createRouterTransport((router) => {
   store.mount(router);
-  mountMockCommunity(router, store, () => !!viewer());
+  const staff = mockStaff(player.uuid, viewerRoles, signedIn, roster);
+  staff.mount(router);
+  mountMockCommunity(router, store, () => !!viewer(), staff.ranked);
   mountMockTournaments(router, () => viewer() ? player : undefined);
   router.service(AuthService, {
     getSession: () => ({ session: viewer(), microsoftEnabled: true }),

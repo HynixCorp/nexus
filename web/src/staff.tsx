@@ -63,7 +63,7 @@ function StaffDirectory({ viewer }: { viewer: Viewer }) {
   const changed = (message: string) => { setStatus(message); query.reload(); };
   return <>
     <div className="page-heading">
-      <div><h1>{t("Staff")}</h1><p>{t("Players with a network role. Moderation ranks follow these roles for online and offline players alike.")}</p></div>
+      <div><Link className="button" to="/staff/players">{t("Staff panel")}</Link><h1>{t("Staff")}</h1><p>{t("Players with a network role. Moderation ranks follow these roles for online and offline players alike.")}</p></div>
       <label className="filter-label">{t("Role")}<select value={role} onChange={(event) => setRole(event.target.value)}>
         <option value="">{t("All roles")}</option>{networkRoles.map((id) => <option key={id} value={id}>{t(roleNames[id])}</option>)}
       </select></label>

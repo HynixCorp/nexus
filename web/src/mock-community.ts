@@ -1,5 +1,5 @@
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { Code, ConnectError, type ConnectRouter } from "@connectrpc/connect";
+import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from "@connectrpc/connect";
 import { gameCatalog } from "./games";
 import { GrowthService } from "./gen/nexus/v1/growth_pb";
 import { BattlePassTrack, ProgressionPeriod, ProgressionService } from "./gen/nexus/v1/progression_pb";
@@ -21,7 +21,8 @@ const guilds = [
 ];
 const stamp = (date: number) => timestampFromDate(new Date(date));
 
-export function mountMockCommunity(router: ConnectRouter, store: ReturnType<typeof createMockStore>, signedIn: () => boolean) {
+export function mountMockCommunity(router: ConnectRouter, store: ReturnType<typeof createMockStore>, signedIn: () => boolean,
+  ranked: Pick<ServiceImpl<typeof ProgressionService>, "listRankedReviews" | "reviewRankedResult">) {
   const xp = 740n;
   function battlePass(season: string) {
     if (season && season !== seasonId) throw new ConnectError("Season unavailable.", Code.NotFound);
@@ -42,6 +43,7 @@ export function mountMockCommunity(router: ConnectRouter, store: ReturnType<type
   }
 
   router.service(ProgressionService, {
+    ...ranked,
     getProgressionProfile: ({ playerUuid }) => {
       const index = demoPlayers.findIndex((player) => player.uuid === playerUuid);
       if (index < 0) throw new ConnectError("Player profile unavailable.", Code.NotFound);

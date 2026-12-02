@@ -150,6 +150,16 @@ A refused request changes nothing and writes no row. The control plane logs it a
 
 No role exists after installation. An operator credential names the first owner with `nexusctl players roles set UUID owner`, as described in [Network roles](roles.md#name-the-first-owner). The owner then names admins on the dashboard's **Staff** page ([dashboard guide](web.md#staff-administration)), admins name the rest of the staff, and senior moderators name helpers. `nexusctl players roles set` replaces the whole set, so name every role the player should keep. Remove all of a player's roles with `nexusctl players roles set -clear UUID`. `nexusctl staff list -role moderator` filters the list, and `-o json` prints the API response.
 
+## Dashboard staff panel
+
+The [staff panel](web.md#staff-panel) uses the same-origin browser session to determine the actor. It rejects a caller-supplied actor UUID. The moderation service looks up the current player roles and applies the same rank checks used for in-game staff. For a report claimed in either interface, the claim belongs to the same player UUID in both.
+
+- Helpers can issue warnings, kicks and temporary mutes up to the configured limit. A moderator can issue bans and permanent mutes. An explicit IP-linked ban through a browser player session requires senior moderator or higher. Enter a digest prepared through existing operator tooling.
+- Moderators can revoke active punishments subject to the recorded authority. They can extend active temporary punishments with a reason and a later expiry if they also outrank the target. An extension keeps the punishment ID and original reason and evidence. Subsequent changes must respect the highest rank that issued or extended it.
+- Helpers can add notes to reports they claimed. Moderators can also resolve those claims. Admins may add notes to and resolve any unresolved report. Reports can hold up to 50 notes. Notes, attached chat and guard reports are private to staff.
+- Admins and owners can decide pending ranked holds. The disposition is recorded with the signed-in player, reason and timestamp. NexusGuard reports provide supporting evidence for the same player and server. [NexusGuard workflow](guard.md#staff-workflow)
+- The audit log shows moderation reads, writes and denials, applied role changes, and tournament and seasonal-event actions. Hosting-console logs are available to admins and owners and include command verbs and delivery results. Console arguments stay outside the log.
+
 ## Report limits
 
 `CreateReport` enforces two bounds in the transaction that stores the report, so concurrent requests and several replicas cannot exceed them.
