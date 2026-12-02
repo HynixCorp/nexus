@@ -6,6 +6,8 @@ slot 28 BedWars
 slot 29 Duels
 slot 34 Arcade
 close
+# Paper queues inventory closes and unsigned commands separately.
+pause 1
 command lobby store
 wait 12 menu NEXUS / Store
 slot 4 500 coins
@@ -32,6 +34,7 @@ click 47
 wait 12 menu Quest board
 slot 10 Play a match
 close
+pause 1
 command lobby daily
 wait 12 menu Daily rewards
 pause 1
@@ -39,10 +42,12 @@ mark
 click 49
 wait 12 chat Today's reward is claimed
 close
+pause 1
 command lobby store
 wait 12 menu NEXUS / Store
 slot 4 425 coins
 close
+pause 1
 command lobby parkour
 wait 12 chat Parkour started
 command lobby parkour leave
