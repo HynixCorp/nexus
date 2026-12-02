@@ -42,4 +42,4 @@ For the full network, inspect state with `kubectl --kubeconfig deploy/local/run/
 
 The five game modules, lobby, survival hosting, dashboard and control-plane services have implementations in this tree. Deployment coverage varies by feature. The bot and Kubernetes guides record what was exercised and the failures observed in those runs. The roadmap calls for authored maps, cosmetics, anti-cheat integration and replays. [Roadmap](docs/ROADMAP.md) · [Platform review](docs/reviews/2026-12-01-platform-review.md)
 
-Nexus succeeds the earlier UHC project. Contributors can run and test one module before touching cluster infrastructure. [Original UHC project](https://github.com/InfinityZ25/uhc) · [Contributing](CONTRIBUTING.md) · [Working tree and ownership rules](AGENTS.md)
+Nexus succeeds the earlier UHC project. Contributors can [start a local network](docs/getting-started.md#one-command-contributor-network), [build a first game](docs/contributing/first-game.md) or [test a single change](docs/contributing/testing.md). [Original UHC project](https://github.com/InfinityZ25/uhc) · [Contributing](CONTRIBUTING.md) · [Working tree and ownership rules](AGENTS.md)

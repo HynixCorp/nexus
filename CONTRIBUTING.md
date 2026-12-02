@@ -2,6 +2,14 @@
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) for component contracts and [AGENTS.md](AGENTS.md) for path ownership and shared checkout rules. Use Java 25, the checked-in Gradle wrapper, and Go 1.27. The [getting started guide](docs/getting-started.md) covers standalone Paper and the full k3d environment.
 
+## Choose a starting point
+
+- [Architecture tour](docs/contributing/architecture-tour.md) follows one player through the components.
+- [One-command contributor network](docs/getting-started.md#one-command-contributor-network) starts the API, data services, proxy and two Paper servers.
+- [Your first game in 30 minutes](docs/contributing/first-game.md) generates, registers, builds and plays a minimal game.
+- [Focused testing guide](docs/contributing/testing.md) maps changed modules to checks.
+- [Review expectations and issue labels](docs/contributing/review.md) explains what evidence to include.
+
 ## Repository map
 
 | Area | Paths |

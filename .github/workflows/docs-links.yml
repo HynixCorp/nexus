@@ -1,0 +1,18 @@
+name: Documentation links
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '**/*.md'
+      - 'scripts/check-doc-links'
+      - '.github/workflows/docs-links.yml'
+permissions:
+  contents: read
+jobs:
+  local-links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: scripts/check-doc-links

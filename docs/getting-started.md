@@ -2,6 +2,26 @@
 
 Use Java 25 (Temurin) for Paper or Velocity development and Go 1.27 for services and the CLI. The repository ships the Gradle wrapper. [Component map](../ARCHITECTURE.md) · [Contribution guide](../CONTRIBUTING.md)
 
+## One-command contributor network
+
+From a checkout with Java 25, Go 1.27, Python 3.9+, Git, Make, OpenSSL and Docker Compose v2 with `--wait` support, run the following after accepting the Minecraft server EULA. The Paper agent writes the EULA acceptance in each disposable backend. Reserve capacity for two Paper JVMs, Velocity, the data services and a cold build.
+
+```sh
+make dev
+```
+
+The command builds just the runtime plugins needed for this network, starts the [shared Compose dependencies](../deploy/local/compose.yaml) and waits for the API, both Paper agents and the Minecraft listener. Join **localhost:25565** with Minecraft Java 26.3. Enter the lobby and queue for FightClub solo with a second player. Check the API at `http://localhost:8080/readyz`.
+
+This stack runs the control plane in development mode with an in-memory Kubernetes catalog and an explicit local PostgreSQL DSN. NATS handles messaging and MinIO provides the local bucket. The catalog advertises one lobby and one game. Use the k3d fixture below for fleet controllers or snapshot lifecycle changes. Credentials are generated under `deploy/local/run/`; run the start command again to renew the one-day service tokens. The stack and `dev-up` share the `nexus-local` Compose project and its data volumes.
+
+```sh
+make dev-down
+```
+
+This stops the local Compose project and keeps its data volumes. On a shared Docker daemon, check who is using that project before starting or stopping it. To validate its configuration without starting services, run `scripts/dev config`.
+
+For a consistent build toolchain, open the checkout with **Dev Containers: Reopen in Container**. The [devcontainer](../.devcontainer/Dockerfile) installs Temurin 25, Go 1.27.1, Node 24, pnpm, Buf, the Go protobuf and Connect plugins and controller-gen. Run the Compose network on the host. For a first code change, start with the [architecture tour](contributing/architecture-tour.md) or [game tutorial](contributing/first-game.md).
+
 ## Run a plugin
 
 ```sh

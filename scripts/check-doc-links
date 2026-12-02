@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Check repository-relative destinations in Markdown without network requests."""
+import re
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+LINK = re.compile(r'\]\(\s*(?:<([^>]+)>|([^\s)]+))')
+REFERENCE = re.compile(r'^\s{0,3}\[[^\]]+\]:\s*(?:<([^>]+)>|(\S+))')
+
+
+def missing_links(path):
+    fence = ""
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        marker = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if marker:
+            delimiter = marker.group(1)
+            if not fence:
+                fence = delimiter
+            elif delimiter.startswith(fence):
+                fence = ""
+            continue
+        if fence:
+            continue
+        for match in [*LINK.finditer(line), REFERENCE.match(line)]:
+            if not match:
+                continue
+            target = match[1] or match[2]
+            url = urlsplit(target)
+            if url.scheme or url.netloc or not url.path:
+                continue
+            dest = unquote(url.path)
+            base = ROOT if dest.startswith("/") else path.parent
+            if not (base / dest.lstrip("/")).exists():
+                yield f"{path}:{number}: missing {target}"
+
+
+if __name__ == "__main__":
+    files = [Path(arg) for arg in sys.argv[1:]] or [
+        *ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")]
+    errors = [error for file in files for error in missing_links(file)]
+    for error in errors:
+        print(error, file=sys.stderr)
+    print(f"Checked {len(files)} Markdown files; {len(errors)} missing local destinations.")
+    sys.exit(bool(errors))
