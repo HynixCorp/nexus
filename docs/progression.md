@@ -12,6 +12,7 @@ Progression uses the unary Connect service in [progression.proto](../proto/nexus
 | Current daily and weekly assignments, free reroll, and reward claim | `GetQuests`, `RerollQuest`, `ClaimQuest` |
 | Free and premium tier progress and rewards | `GetBattlePass`, `ClaimBattlePassReward` |
 | Operator season and player management | `StartProgressionSeason`, `EndProgressionSeason`, `GrantProgressionXp`, `ResetProgression` |
+| Operator removal of one best-stat score | `RemoveBestStatEntry` |
 
 Periods use UTC calendar days, Monday-start weeks, calendar months, explicit seasons, and all time. UUID breaks score ties. Stat boards require a game and stat key. Winstreak and configured minimum-stat boards also take an optional mode. Rating boards require a game and ranked mode. Level boards are network-wide. A season board defaults to the active season. Personal reward claims are keyed by quest assignment or season/tier/track and can be retried. Premium claims require the matching economy entitlement. The starter season is `season-1`.
 
@@ -39,9 +40,11 @@ Verified session events are eligible for eight days from the end of the reported
 
 ## Lower-is-better match stats
 
-Declare game-specific minimum measurements in `progression.config.bestStats`. The bundled configuration declares `races: [best_time_ms]`. Each verified match contributes one positive measurement per participant and key. Progression retains the smallest observation in each period, both across the game and separately for each reported mode. Zero and negative values are ignored. Measurements do not count as additive quest or XP progress.
+Declare game-specific minimum measurements in `progression.config.bestStats`. The bundled configuration declares `races: [best_time_ms]`. Each verified match contributes one accepted measurement per participant and key. Progression retains the smallest observation in each period, both across the game and separately for each reported mode.
 
-Query a stat board with `game_type=races`, `stat_key=best_time_ms` and, for example, `mode=boat`. Omit the mode for a game-wide board. Values are positive milliseconds for Races. Faster scores rank first, UUID breaks ties, and profile privacy and caller rank work as for other stat boards. The profile's lifetime and season maps display the minimum across modes. Recorded additive totals from before a key was configured as a minimum do not populate these boards.
+Set `progression.config.bestStatMinimums` to a list of rules with `game`, `stat`, `minimum` and an optional `mode`. An exact mode takes precedence over a rule with the mode omitted. The default floor is 1 when neither rule exists. The Races defaults are 2,000 ms for Dropper, 6,000 ms for Deathrun, 4,000 ms for Parkour and 8,000 ms for Boat. The floor applies to newly processed matches. Values below the floor are excluded from both profiles and boards. Each rejected measurement records a `best-stat-flag` document in `progression_documents` with the player, server, result, game, mode, stat, reported value, configured minimum and match time.
+
+Query a stat board with `game_type=races`, `stat_key=best_time_ms` and, for example, `mode=boat`. Omit the mode for a game-wide board. Values are positive milliseconds for Races. Faster scores rank first, UUID breaks ties, and profile privacy and caller rank work as for other stat boards. The profile's lifetime and season maps display the minimum across modes. Declared best stats are excluded from additive quest and XP progress and from the legacy `PlayerService` stats and leaderboards.
 
 ## Parkour times
 
@@ -76,7 +79,10 @@ nexusctl progression season end season-1
 nexusctl progression season start -name 'Season 2' -starts 2027-03-01T00:00:00Z -ends 2027-06-01T00:00:00Z season-2
 nexusctl progression grant-xp -xp 100 -key support-42 -reason 'Event participation' PLAYER_UUID
 nexusctl progression reset -key support-43 -reason 'Requested progression reset' PLAYER_UUID
+nexusctl progression remove-best-stat -mode boat -key support-44 -reason 'Invalid finish confirmed' PLAYER_UUID races best_time_ms
 ```
+
+Best-stat removal targets the requested player's entry in one board. Omit `-mode` for the game-wide board. Use `-period` to select `all-time` (the default), the current UTC `daily`, `weekly` or `monthly` board, or `season`. Use `-season` to select a specific season. Progression records the operator, resolved board and reason in the audit journal. Reuse the same key on retry to receive the original result. A later verified finish can qualify for that board.
 
 A player reset removes their progression counters, assignments, ratings and score rows. Player identity, visibility, audit records, and reward receipts survive a reset. Retained receipts prevent a reset from paying previously issued economy rewards again. An old match delivered after the reset is ignored for the reset player.
 
