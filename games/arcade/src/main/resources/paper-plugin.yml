@@ -1,0 +1,15 @@
+name: NexusArcade
+version: '${version}'
+main: us.jcedeno.nexus.arcade.ArcadePlugin
+api-version: '26.3'
+description: 'Arcade party games and hosted rotations'
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  nexus.arcade.host:
+    description: Manage a hosted Arcade lobby alongside its owner
+    default: op

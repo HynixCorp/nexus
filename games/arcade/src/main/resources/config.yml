@@ -1,0 +1,103 @@
+game:
+  mode: mixed
+  min-players: 2
+  max-players: 24
+  countdown-seconds: 8
+  disconnect-grace-seconds: 30
+  recycle-seconds: 15
+arcade:
+  seed: random
+  rotation: blockparty,prophunt,holeinthewall,zombies,paintball,quake
+  arena-height: 80
+  blocks-per-tick: 1024
+  intermission-seconds: 4
+  afk-seconds: 75
+  placement-points: [5, 3, 1]
+  blockparty:
+    radius: 12
+    colors: [RED_CONCRETE, YELLOW_CONCRETE, CYAN_CONCRETE, LIME_CONCRETE, MAGENTA_CONCRETE, BLUE_CONCRETE, RESIN_BLOCK, PEARLESCENT_FROGLIGHT]
+    tile-width: 2
+    rounds: 10
+    initial-ticks: 120
+    minimum-ticks: 35
+    speedup-ticks: 10
+    drop-ticks: 22
+    powerup-every: 3
+    powerup-speed-ticks: 60
+    song: minecraft:music_disc.pigstep
+  prophunt:
+    radius: 18
+    hide-seconds: 18
+    hunt-seconds: 100
+    seeker-player-ratio: 4
+    seek-reach: 6
+    seek-cooldown-ticks: 10
+    taunt-cooldown-seconds: 18
+    taunt-points: 1
+    scored-taunts: 3
+    sprint-cooldown-seconds: 25
+    sprint-ticks: 60
+    prop-spacing: 4
+    floor: MUD_BRICKS
+    cover: SPRUCE_PLANKS
+    block-props: [BARREL, HAY_BLOCK, PUMPKIN, OCHRE_FROGLIGHT]
+    item-props: [LANTERN, FLOWER_POT]
+  holeinthewall:
+    radius: 12
+    runway-width: 11
+    wall-material: LIGHT_BLUE_STAINED_GLASS
+    floor: POLISHED_DEEPSLATE
+    walls: 9
+    start-interval-ticks: 5
+    minimum-interval-ticks: 2
+    walls-per-speedup: 2
+    pause-ticks: 20
+    push-speed: 1.35
+    # Each shape is bottom row first. Dots are open cells and hashes are solid.
+    shapes: ['.../.#./###', '..#/..#/###', '..#/#../###', '.##/.../###']
+  zombies:
+    radius: 18
+    duration-seconds: 100
+    release-seconds: 8
+    infected-player-ratio: 6
+    sword-uses: 8
+    arrows: 6
+    survivor-health: 3
+    infected-health: 2
+    hit-immunity-ticks: 12
+    respawn-immunity-ticks: 24
+    house-spacing: 10
+    floor: GRASS_BLOCK
+    house: MANGROVE_PLANKS
+    roof: DEEPSLATE_TILES
+  paintball:
+    radius: 15
+    floor: SMOOTH_QUARTZ
+    cover: OXIDIZED_COPPER
+    cover-spacing: 5
+    duration-seconds: 100
+    kill-limit: 15
+    shot-cooldown-ticks: 9
+    streak-kills: 3
+    streak-cooldown-ticks: 3
+    streak-duration-ticks: 100
+    respawn-immunity-ticks: 20
+  quake:
+    radius: 15
+    floor: POLISHED_ANDESITE
+    cover: TUFF_BRICKS
+    cover-spacing: 6
+    duration-seconds: 100
+    frag-limit: 10
+    shot-cooldown-ticks: 18
+    range: 40
+    dash-cooldown-ticks: 65
+    dash-speed: 1.55
+    respawn-immunity-ticks: 18
+  dragonescape:
+    radius: 24
+    platform: PURPUR_BLOCK
+    finish: WAXED_COPPER_BLOCK
+    head-start-seconds: 5
+    chase-ticks-per-block: 11
+    gap-width: 1
