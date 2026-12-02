@@ -99,11 +99,17 @@ func (m *memoryTx) reset(player string) error {
 func (m *memoryTx) changeScores(changes []scoreChange) error {
 	for _, update := range changes {
 		k := scoreKey{update.Board, update.Player}
-		old := m.scores[k]
-		if update.Set && old.At.After(update.At) {
-			continue
-		}
-		if !update.Set {
+		old, exists := m.scores[k]
+		switch update.Aggregation {
+		case scoreBest:
+			if exists && old.Value >= update.Value {
+				continue
+			}
+		case scoreLatest:
+			if old.At.After(update.At) {
+				continue
+			}
+		default:
 			update.Value = add(old.Value, update.Value)
 		}
 		m.scores[k] = update

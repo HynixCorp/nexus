@@ -111,7 +111,8 @@ Mannequins by default. Set `entity: armor-stand` on an NPC entry to use an Armor
 leaderboards are spawned as their chunks load. NPC entries with `feature` open `store`, `rewards`,
 `wardrobe` or `parkour`. Under each `leaderboards` entry, set one game and period or add a
 `rotation` of games and periods. The rotation advances every `refresh.leaderboard-rotation-seconds`.
-Each location has one shared display. Creative players with `nexus.lobby.build` can edit the lobby.
+Each location has one shared display. For a course board, use `game: parkour`, `stat: best_time_ms`,
+and set `mode` to the course's `parkour.id`. Creative players with `nexus.lobby.build` can edit the lobby.
 
 Set `season.active` to a key in `season.themes` and reload the lobby to apply its accent and
 non-colliding block displays. To replace the parkour course, configure `parkour.points` and use a
@@ -170,14 +171,14 @@ messages use NexusCore's `PlanPause`, which the survival `/server` menu shares.
   `/store/product/<id>` page when the catalog enables checkout. Checkout and payment history live
   on the web. [Economy](economy.md) · [Minecraft Usage Guidelines](https://www.minecraft.net/en-us/usage-guidelines)
 - NexusCore supplies the unified role, supporter prefix, colour and other identity decorations.
-  The comparison menu and queue screen mark queue priority and extra private-game slots as planned
-  while their fulfillment is pending. The game queues use SocialService's server-side party operation,
-  with the legacy party path for standalone or older control planes.
+  The comparison menu displays the active rank perks. The game queues use SocialService's server-side
+  party operation, with the legacy party path for standalone or older control planes.
+  [Queue order and hosting limits](controlplane.md)
 - `lobby.visibility` stores the hide-players toggle in slot 0 as UTF-8 `0` or `1`.
   `lobby.parkour.<course-id>` stores the best time in milliseconds in slot 0 as UTF-8 decimal bytes.
   Both have Paper player data fallbacks. Parkour uses the lower of the local and network times when a
-  player reconnects. They use versioned preferences rather than additive match counters.
-  [Preferences and identity](preferences.md)
+  player reconnects. A managed lobby also submits each finish asynchronously for the course leaderboard.
+  [Preferences and identity](preferences.md) · [Parkour leaderboards](progression.md#parkour-times)
 - Load NexusCosmetics on the lobby to equip and see pets, gadgets, trails and other cosmetics.
   The wardrobe NPC and item invoke its `/cosmetics` entry point.
 

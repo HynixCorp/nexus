@@ -80,6 +80,7 @@ leaderboards:
       uhc: {game: uhc, stat: wins, period: all_time}
       bedwars: {game: bedwars, stat: wins, period: weekly}
       duels: {game: duels, stat: wins, period: season}
+      parkour: {game: parkour, stat: best_time_ms, mode: lobby, period: all_time}
 store:
   web-origin: ""               # HTTPS dashboard origin. Products link to /store/product/<product-id>.
 parkour:

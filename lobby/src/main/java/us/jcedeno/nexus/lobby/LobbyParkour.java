@@ -1,6 +1,8 @@
 package us.jcedeno.nexus.lobby;
 
+import com.google.protobuf.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -8,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.logging.Level;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -20,10 +23,16 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.Vector;
+import us.jcedeno.nexus.client.ConnectTransport;
+import us.jcedeno.nexus.client.ControlPlaneAccess;
+import us.jcedeno.nexus.proto.v1.PlayerRef;
+import us.jcedeno.nexus.proto.v1.RecordParkourTimeRequest;
+import us.jcedeno.nexus.proto.v1.RecordParkourTimeResponse;
 
 /** Runs the jump course and stores best times in the lobby world's player data. */
-final class LobbyParkour implements Listener {
+final class LobbyParkour implements Listener, AutoCloseable {
     private final LobbyPlugin plugin;
+    private final ConnectTransport progression;
     private final Map<UUID, ParkourRun> runs = new HashMap<>();
     private final Map<UUID, Object> starting = new HashMap<>();
     private final Map<UUID, Location> recoveries = new HashMap<>();
@@ -34,8 +43,9 @@ final class LobbyParkour implements Listener {
     private double radius;
     private double fallDistance;
 
-    LobbyParkour(LobbyPlugin plugin) {
+    LobbyParkour(LobbyPlugin plugin, ControlPlaneAccess access) {
         this.plugin = plugin;
+        progression = access == null ? null : new ConnectTransport(access.url(), access.token(), Duration.ofSeconds(8));
         reload();
     }
 
@@ -148,14 +158,15 @@ final class LobbyParkour implements Listener {
         run.reach(run.checkpoint() + 1);
         if (run.finished()) {
             quit(player);
-            Duration time = run.elapsed(System.nanoTime());
+            long elapsed = Math.max(1, run.elapsed(System.nanoTime()).toMillis());
             Long best = best(player);
-            boolean record = best == null || best > time.toMillis();
+            boolean record = best == null || best > elapsed;
             if (record) {
-                cacheBest(player, time.toMillis());
-                plugin.preferences.saveRecord(player, time.toMillis());
+                cacheBest(player, elapsed);
+                plugin.preferences.saveRecord(player, elapsed);
             }
-            plugin.ui.say(player, record ? "parkour.record" : "parkour.finished", "time", format(time.toMillis()));
+            reportFinish(player, elapsed);
+            plugin.ui.say(player, record ? "parkour.record" : "parkour.finished", "time", format(elapsed));
             plugin.ui.sound(player, "success");
         } else {
             plugin.ui.say(player, "parkour.checkpoint", "index", Integer.toString(run.checkpoint()));
@@ -163,7 +174,27 @@ final class LobbyParkour implements Listener {
         return null;
     }
 
+    private void reportFinish(Player player, long elapsed) {
+        if (progression == null) return;
+        Instant now = Instant.now();
+        var request = RecordParkourTimeRequest.newBuilder().setCourseId(courseId).setElapsedMs(elapsed)
+            .setPlayer(PlayerRef.newBuilder().setUuid(LobbyPlayers.id(player)).setName(player.getName()))
+            .setFinishedAt(Timestamp.newBuilder().setSeconds(now.getEpochSecond()).setNanos(now.getNano()))
+            .build();
+        progression.call("ProgressionService", "RecordParkourTime", request, RecordParkourTimeResponse.parser(), true)
+            .exceptionally(error -> {
+                plugin.getLogger().log(Level.FINE, "Could not report parkour finish for course " + request.getCourseId(), error);
+                return null;
+            });
+    }
+
     String courseId() { return courseId; }
+
+    @Override
+    public void close() {
+        stop();
+        if (progression != null) progression.close();
+    }
 
     void cacheBest(Player player, long time) {
         if (bestKey != null) player.getPersistentDataContainer().set(bestKey, PersistentDataType.LONG, time);

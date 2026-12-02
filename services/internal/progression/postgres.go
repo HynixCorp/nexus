@@ -104,21 +104,27 @@ func (p postgresTx) reset(player string) error {
 }
 
 func (p postgresTx) changeScores(changes []scoreChange) error {
-	var additions, replacements []scoreChange
+	var additions, replacements, bests []scoreChange
 	for _, change := range changes {
-		if change.Set {
+		switch change.Aggregation {
+		case scoreBest:
+			bests = append(bests, change)
+		case scoreLatest:
 			replacements = append(replacements, change)
-		} else {
+		default:
 			additions = append(additions, change)
 		}
 	}
-	if err := p.writeScores(additions, false); err != nil {
+	if err := p.writeScores(additions, scoreSum); err != nil {
 		return err
 	}
-	return p.writeScores(replacements, true)
+	if err := p.writeScores(replacements, scoreLatest); err != nil {
+		return err
+	}
+	return p.writeScores(bests, scoreBest)
 }
 
-func (p postgresTx) writeScores(changes []scoreChange, set bool) error {
+func (p postgresTx) writeScores(changes []scoreChange, aggregation scoreAggregation) error {
 	// One batched insert per chunk keeps a large game's generic counters from
 	// occupying one database round trip per player and stat.
 	for chunk := range slices.Chunk(changes, 4096) {
@@ -139,11 +145,12 @@ func (p postgresTx) writeScores(changes []scoreChange, set bool) error {
 			SELECT * FROM unnest($1::integer[], $2::integer[], $3::text[], $4::text[],
 				$5::text[], $6::text[], $7::bigint[], $8::timestamptz[])
 			ON CONFLICT (period,metric,bucket,game,key,player) DO UPDATE SET
-				value=CASE WHEN $9::boolean THEN
-					CASE WHEN EXCLUDED.at >= old.at THEN EXCLUDED.value ELSE old.value END
+				value=CASE $9::text
+				WHEN 'best' THEN greatest(old.value,EXCLUDED.value)
+				WHEN 'latest' THEN CASE WHEN EXCLUDED.at >= old.at THEN EXCLUDED.value ELSE old.value END
 				ELSE greatest(-9223372036854775808::numeric,
 					least(9223372036854775807::numeric,old.value::numeric+EXCLUDED.value))::bigint END,
-				at=greatest(old.at,EXCLUDED.at)`, periods, metrics, buckets, games, keys, players, values, times, set)
+				at=greatest(old.at,EXCLUDED.at)`, periods, metrics, buckets, games, keys, players, values, times, string(aggregation))
 		if err != nil {
 			return err
 		}

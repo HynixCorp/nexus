@@ -103,6 +103,8 @@ interface ProgressionBackend {
         }
 
         @Override public CompletableFuture<GetProgressionLeaderboardResponse> leaderboard(GetProgressionLeaderboardRequest request) {
+            if (request.getGameType().equals("parkour"))
+                return CompletableFuture.completedFuture(GetProgressionLeaderboardResponse.getDefaultInstance());
             return CompletableFuture.completedFuture(GetProgressionLeaderboardResponse.newBuilder()
                 .addEntries(ProgressionLeaderboardEntry.newBuilder().setRank(1).setValue(12)
                     .setPlayer(PlayerRef.newBuilder().setName("MossyPlayer")))

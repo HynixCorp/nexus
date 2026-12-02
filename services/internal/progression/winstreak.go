@@ -96,9 +96,9 @@ func updateStreak(tx transaction, player, game, mode string, outcome streakOutco
 		if err := save(tx, kind, player, key, state); err != nil {
 			return nil, err
 		}
-		scores = append(scores, scoreChange{b, player, state.Current, state.Last.At, true})
+		scores = append(scores, scoreChange{b, player, state.Current, state.Last.At, scoreLatest})
 		b.Key = streakScoreKey(bestStreak, mode)
-		scores = append(scores, scoreChange{b, player, state.Best, state.Last.At, true})
+		scores = append(scores, scoreChange{b, player, state.Best, state.Last.At, scoreLatest})
 	}
 	return scores, nil
 }
@@ -122,7 +122,7 @@ func changeMatchScores(tx transaction, scores []scoreChange) error {
 	if err := tx.changeScores(scores); err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(scores, func(c scoreChange) bool { return c.Set && c.Board.Metric == statMetric }) {
+	if !slices.ContainsFunc(scores, func(c scoreChange) bool { return c.Aggregation == scoreLatest && c.Board.Metric == statMetric }) {
 		return nil
 	}
 	revision, _, err := load[int64](tx, "revision", "", streakRevision)

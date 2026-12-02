@@ -69,6 +69,9 @@ const (
 	// ProgressionServiceResetProgressionProcedure is the fully-qualified name of the
 	// ProgressionService's ResetProgression RPC.
 	ProgressionServiceResetProgressionProcedure = "/nexus.v1.ProgressionService/ResetProgression"
+	// ProgressionServiceRecordParkourTimeProcedure is the fully-qualified name of the
+	// ProgressionService's RecordParkourTime RPC.
+	ProgressionServiceRecordParkourTimeProcedure = "/nexus.v1.ProgressionService/RecordParkourTime"
 )
 
 // ProgressionServiceClient is a client for the nexus.v1.ProgressionService service.
@@ -85,6 +88,7 @@ type ProgressionServiceClient interface {
 	EndProgressionSeason(context.Context, *connect.Request[v1.EndProgressionSeasonRequest]) (*connect.Response[v1.EndProgressionSeasonResponse], error)
 	GrantProgressionXp(context.Context, *connect.Request[v1.GrantProgressionXpRequest]) (*connect.Response[v1.GrantProgressionXpResponse], error)
 	ResetProgression(context.Context, *connect.Request[v1.ResetProgressionRequest]) (*connect.Response[v1.ResetProgressionResponse], error)
+	RecordParkourTime(context.Context, *connect.Request[v1.RecordParkourTimeRequest]) (*connect.Response[v1.RecordParkourTimeResponse], error)
 }
 
 // NewProgressionServiceClient constructs a client for the nexus.v1.ProgressionService service. By
@@ -170,6 +174,12 @@ func NewProgressionServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(progressionServiceMethods.ByName("ResetProgression")),
 			connect.WithClientOptions(opts...),
 		),
+		recordParkourTime: connect.NewClient[v1.RecordParkourTimeRequest, v1.RecordParkourTimeResponse](
+			httpClient,
+			baseURL+ProgressionServiceRecordParkourTimeProcedure,
+			connect.WithSchema(progressionServiceMethods.ByName("RecordParkourTime")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -187,6 +197,7 @@ type progressionServiceClient struct {
 	endProgressionSeason      *connect.Client[v1.EndProgressionSeasonRequest, v1.EndProgressionSeasonResponse]
 	grantProgressionXp        *connect.Client[v1.GrantProgressionXpRequest, v1.GrantProgressionXpResponse]
 	resetProgression          *connect.Client[v1.ResetProgressionRequest, v1.ResetProgressionResponse]
+	recordParkourTime         *connect.Client[v1.RecordParkourTimeRequest, v1.RecordParkourTimeResponse]
 }
 
 // GetProgressionProfile calls nexus.v1.ProgressionService.GetProgressionProfile.
@@ -249,6 +260,11 @@ func (c *progressionServiceClient) ResetProgression(ctx context.Context, req *co
 	return c.resetProgression.CallUnary(ctx, req)
 }
 
+// RecordParkourTime calls nexus.v1.ProgressionService.RecordParkourTime.
+func (c *progressionServiceClient) RecordParkourTime(ctx context.Context, req *connect.Request[v1.RecordParkourTimeRequest]) (*connect.Response[v1.RecordParkourTimeResponse], error) {
+	return c.recordParkourTime.CallUnary(ctx, req)
+}
+
 // ProgressionServiceHandler is an implementation of the nexus.v1.ProgressionService service.
 type ProgressionServiceHandler interface {
 	GetProgressionProfile(context.Context, *connect.Request[v1.GetProgressionProfileRequest]) (*connect.Response[v1.GetProgressionProfileResponse], error)
@@ -263,6 +279,7 @@ type ProgressionServiceHandler interface {
 	EndProgressionSeason(context.Context, *connect.Request[v1.EndProgressionSeasonRequest]) (*connect.Response[v1.EndProgressionSeasonResponse], error)
 	GrantProgressionXp(context.Context, *connect.Request[v1.GrantProgressionXpRequest]) (*connect.Response[v1.GrantProgressionXpResponse], error)
 	ResetProgression(context.Context, *connect.Request[v1.ResetProgressionRequest]) (*connect.Response[v1.ResetProgressionResponse], error)
+	RecordParkourTime(context.Context, *connect.Request[v1.RecordParkourTimeRequest]) (*connect.Response[v1.RecordParkourTimeResponse], error)
 }
 
 // NewProgressionServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -344,6 +361,12 @@ func NewProgressionServiceHandler(svc ProgressionServiceHandler, opts ...connect
 		connect.WithSchema(progressionServiceMethods.ByName("ResetProgression")),
 		connect.WithHandlerOptions(opts...),
 	)
+	progressionServiceRecordParkourTimeHandler := connect.NewUnaryHandler(
+		ProgressionServiceRecordParkourTimeProcedure,
+		svc.RecordParkourTime,
+		connect.WithSchema(progressionServiceMethods.ByName("RecordParkourTime")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/nexus.v1.ProgressionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ProgressionServiceGetProgressionProfileProcedure:
@@ -370,6 +393,8 @@ func NewProgressionServiceHandler(svc ProgressionServiceHandler, opts ...connect
 			progressionServiceGrantProgressionXpHandler.ServeHTTP(w, r)
 		case ProgressionServiceResetProgressionProcedure:
 			progressionServiceResetProgressionHandler.ServeHTTP(w, r)
+		case ProgressionServiceRecordParkourTimeProcedure:
+			progressionServiceRecordParkourTimeHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -425,4 +450,8 @@ func (UnimplementedProgressionServiceHandler) GrantProgressionXp(context.Context
 
 func (UnimplementedProgressionServiceHandler) ResetProgression(context.Context, *connect.Request[v1.ResetProgressionRequest]) (*connect.Response[v1.ResetProgressionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.ProgressionService.ResetProgression is not implemented"))
+}
+
+func (UnimplementedProgressionServiceHandler) RecordParkourTime(context.Context, *connect.Request[v1.RecordParkourTimeRequest]) (*connect.Response[v1.RecordParkourTimeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.ProgressionService.RecordParkourTime is not implemented"))
 }

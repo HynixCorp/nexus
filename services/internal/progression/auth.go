@@ -92,6 +92,15 @@ func (s *Service) caller(ctx context.Context, req connect.AnyRequest, key ed2551
 		return caller{}, rpcError(connect.CodeUnauthenticated, "invalid progression service credential")
 	}
 	who := caller{role: claims.Role, subject: claims.Subject}
+	if msg, ok := req.Any().(*v1.RecordParkourTimeRequest); ok && claims.Role == "lobby" && claims.ServerUID != "" {
+		id, err := playerID(msg.GetPlayer().GetUuid())
+		if err != nil {
+			return caller{}, err
+		}
+		if guard.PlayerOnWorkload(claims, id) {
+			who.player = id
+		}
+	}
 	if msg, ok := req.Any().(*v1.GetProgressionProfileRequest); ok && gameServerReads && claims.Role == "server" &&
 		claims.ServerUID != "" && msg.ActorUuid != "" {
 		target, err := playerID(msg.PlayerUuid)

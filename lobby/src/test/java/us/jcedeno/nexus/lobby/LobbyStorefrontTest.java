@@ -130,6 +130,18 @@ class LobbyStorefrontTest {
             .containsExactly("BedWars Wins (Weekly)\nNo scores");
     }
 
+    @Test void configuresTheParkourLeaderboardForTheShippedCourse() throws Exception {
+        var config = resource("config.yml");
+        var request = LobbyDisplays.request(config.getConfigurationSection("leaderboards.uhc-wins.rotation.parkour"));
+        assertThat(request.getGameType()).isEqualTo("parkour");
+        assertThat(request.getStatKey()).isEqualTo("best_time_ms");
+        assertThat(request.getMode()).isEqualTo(config.getString("parkour.id"));
+        assertThat(request.getPeriod()).isEqualTo(PROGRESSION_PERIOD_ALL_TIME);
+        var backend = new ProgressionBackend.Standalone(new StoreBackend.Standalone());
+        assertThat(backend.leaderboard(request).join().getEntriesList()).isEmpty();
+        assertThat(resource("lang/en_US.yml").getString("lobby.progress.parkour-ranking")).contains("<course>", "<period>");
+    }
+
     @Test void enforcesCheckpointOrderAndMeasuresElapsedTime() {
         var run = new ParkourRun(1000, 3);
         assertThat(run.reach(2)).isFalse();

@@ -191,7 +191,7 @@ final class LobbyDisplays implements Listener {
                 plugin.ui.text(audience, empty), entry -> plugin.ui.text(audience, "stats.rank",
                     "rank", Long.toString(entry.getRank()), "player", entry.getPlayer().getName().isBlank()
                         ? plugin.identity.display(entry.getPlayer().getUuid(), "?") : entry.getPlayer().getName(),
-                    "value", Long.toString(entry.getValue()))));
+                    "value", parkourBoard(request) ? LobbyParkour.format(entry.getValue()) + " s" : Long.toString(entry.getValue()))));
         }));
     }
 
@@ -203,8 +203,16 @@ final class LobbyDisplays implements Listener {
     }
 
     private Component ranking(Audience audience, GetProgressionLeaderboardRequest request) {
+        if (parkourBoard(request)) {
+            return plugin.ui.text(audience, "progress.parkour-ranking", "course", LobbyUi.label(request.getMode()),
+                "period", plugin.progression.period(audience, request.getPeriod()));
+        }
         return plugin.ui.text(audience, "progress.ranking", "game", plugin.ui.gameName(request.getGameType()),
             "stat", LobbyUi.label(request.getStatKey()), "period", plugin.progression.period(audience, request.getPeriod()));
+    }
+
+    private static boolean parkourBoard(GetProgressionLeaderboardRequest request) {
+        return request.getGameType().equals("parkour") && request.getStatKey().equals("best_time_ms");
     }
 
     private void show(Board board, Component copy) {
@@ -225,6 +233,7 @@ final class LobbyDisplays implements Listener {
         }
         return GetProgressionLeaderboardRequest.newBuilder().setMetric(PROGRESSION_METRIC_STAT).setPeriod(period)
             .setGameType(section.getString("game", "uhc")).setStatKey(section.getString("stat", "wins"))
+            .setMode(section.getString("mode", ""))
             .setLimit(Math.clamp(section.getInt("entries", 5), 1, 10)).build();
     }
 

@@ -105,7 +105,7 @@ func (s *Service) rateMatch(tx transaction, m match, active season, players map[
 						at = state.DecayedThrough
 					}
 				}
-				scores = append(scores, scoreChange{b, id, int64(state.Rating), at, true})
+				scores = append(scores, scoreChange{b, id, int64(state.Rating), at, scoreLatest})
 			}
 		}
 	}
@@ -196,7 +196,7 @@ func (s *Service) decayBoards(ctx context.Context, at time.Time) error {
 					{Period: seasonal, Metric: ratingMetric, Bucket: active.ID, Game: state.Game, Key: state.Mode},
 					{Period: allTime, Metric: ratingMetric, Game: state.Game, Key: state.Mode},
 				} {
-					scores = append(scores, scoreChange{b, key.Player, int64(decayed.Rating), decayed.DecayedThrough, true})
+					scores = append(scores, scoreChange{b, key.Player, int64(decayed.Rating), decayed.DecayedThrough, scoreLatest})
 				}
 			}
 			return tx.changeScores(scores)

@@ -78,7 +78,12 @@ func boardFor(tx transaction, msg *v1.GetProgressionLeaderboardRequest, at time.
 		if !labelPattern.MatchString(b.Game) || !statPattern.MatchString(b.Key) {
 			return b, invalid("a game and stat key are required")
 		}
-		if msg.Mode != "" {
+		if b.Game == parkourGame && b.Key == parkourStat {
+			if !coursePattern.MatchString(msg.Mode) {
+				return b, invalid("a parkour course ID is required")
+			}
+			b.Key = parkourKey(msg.Mode)
+		} else if msg.Mode != "" {
 			if !labelPattern.MatchString(msg.Mode) || !isStreak(msg.StatKey) {
 				return b, invalid("only streak stat leaderboards support a mode")
 			}
@@ -100,6 +105,9 @@ func boardFor(tx transaction, msg *v1.GetProgressionLeaderboardRequest, at time.
 }
 
 func (s *Service) top(tx transaction, b board, at time.Time) ([]score, error) {
+	if b.isParkour() {
+		return tx.top(b, maxTop)
+	}
 	revision, err := tx.visibilityRevision()
 	if err != nil {
 		return nil, err
@@ -135,7 +143,10 @@ func (s *Service) top(tx transaction, b board, at time.Time) ([]score, error) {
 
 func (s *Service) boardEntry(b board, entry score) *v1.ProgressionLeaderboardEntry {
 	value := entry.Value
-	if b.Metric == levelMetric {
+	switch {
+	case b.isParkour():
+		value = -value
+	case b.Metric == levelMetric:
 		value = int64(s.config.levelFor(value).Level)
 	}
 	return &v1.ProgressionLeaderboardEntry{Player: &v1.PlayerRef{Uuid: entry.Player, Name: entry.Name}, Value: value, Rank: entry.Rank}

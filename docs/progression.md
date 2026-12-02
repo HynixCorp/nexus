@@ -8,6 +8,7 @@ Progression uses the unary Connect service in [progression.proto](../proto/nexus
 | --- | --- |
 | Profile and visibility | `GetProgressionProfile`, `SetProgressionPrivacy` |
 | Public top entries and authenticated caller rank | `GetProgressionLeaderboard` |
+| Course finish from a current lobby workload | `RecordParkourTime` |
 | Current daily and weekly assignments, free reroll, and reward claim | `GetQuests`, `RerollQuest`, `ClaimQuest` |
 | Free and premium tier progress and rewards | `GetBattlePass`, `ClaimBattlePassReward` |
 | Operator season and player management | `StartProgressionSeason`, `EndProgressionSeason`, `GrantProgressionXp`, `ResetProgression` |
@@ -29,6 +30,12 @@ XP credits come from configured stat weights. The daily soft cap applies per XP 
 Each configured game and the network have one daily and one weekly quest assignment per player. Each comes from its own pool and remains stable for the period. Players can reroll an incomplete assignment once for free when the pool has an alternative. The replacement starts at zero and counts matches reported after the reroll time. Claims are accepted before the quest expires and retries return the saved receipt. Completed pass tiers stay claimable by explicit season ID after the season ends. The economy service delivers claims using deterministic idempotency keys. Claim success means the receipt was saved and delivery can proceed independently.
 
 Achievements evaluate configured thresholds against lifetime counters, including existing totals when a definition is added. The profile shows the highest unlocked tier for each achievement. Profile visibility is enforced when reading the profile and each public board. With `auth.gameServerReads`, a live game workload can read a connected player's private profile by supplying the same target and actor UUID.
+
+## Parkour times
+
+Managed lobbies submit each validated course finish with `RecordParkourTime`. The control plane requires a current server-bound lobby credential and verifies the player's fresh proxy location against the same server. Reports carry a completion timestamp for stable period placement on retry. The control plane accepts reports up to one minute old and up to five seconds ahead of its clock.
+
+Query a stat leaderboard with `game_type=parkour`, `stat_key=best_time_ms` and the course ID in `mode`. Each period keeps the lowest positive elapsed time per player. Values are positive milliseconds, quickest first, with UUID breaking ties. Existing visibility and caller-rank rules apply. The board uses reserved score keys that ordinary match results cannot write, and finishes do not award progression credit. Personal records already in preferences stay available in the lobby. Course leaderboards start with newly reported finishes.
 
 ## Winstreaks
 

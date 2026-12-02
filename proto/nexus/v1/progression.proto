@@ -24,6 +24,7 @@ service ProgressionService {
   rpc EndProgressionSeason(EndProgressionSeasonRequest) returns (EndProgressionSeasonResponse);
   rpc GrantProgressionXp(GrantProgressionXpRequest) returns (GrantProgressionXpResponse);
   rpc ResetProgression(ResetProgressionRequest) returns (ResetProgressionResponse);
+  rpc RecordParkourTime(RecordParkourTimeRequest) returns (RecordParkourTimeResponse);
 }
 
 message ProgressionReward {
@@ -126,6 +127,7 @@ message GetProgressionLeaderboardRequest {
   string game_type = 3;
   string stat_key = 4;
   // Required for RATING. Optional for current_winstreak or best_winstreak stats.
+  // For game_type "parkour" and stat_key "best_time_ms", this is the course ID.
   string mode = 5;
   // Optional for SEASON. Defaults to the active season.
   string season_id = 6;
@@ -144,6 +146,16 @@ message GetProgressionLeaderboardResponse {
   repeated ProgressionLeaderboardEntry entries = 1;
   ProgressionLeaderboardEntry my_rank = 2;
 }
+
+// Only a current lobby workload may report a finish for a player on that lobby.
+message RecordParkourTimeRequest {
+  PlayerRef player = 1;
+  string course_id = 2;
+  int64 elapsed_ms = 3;
+  // Keep the time of the finish stable when retrying a report.
+  google.protobuf.Timestamp finished_at = 4;
+}
+message RecordParkourTimeResponse {}
 
 message ProgressionQuest {
   // Opaque assignment ID. Use it for claim and reroll, including on retry.

@@ -67,8 +67,8 @@ public final class LobbyPlugin extends JavaPlugin {
         games = new GameMenus(this);
         playerMenus = new PlayerMenus(this);
         boolean standalone = backend.standalone();
-        if (!standalone) {
-            var access = ControlPlaneAccess.fromEnvironment(System.getenv());
+        var access = standalone ? null : ControlPlaneAccess.fromEnvironment(System.getenv());
+        if (access != null) {
             economyClient = new EconomyClient(access.url(), access.token());
             socialClient = SocialClient.connect(access.url(), access.token());
             progressionClient = new ProgressionClient(access.url(), access.token());
@@ -81,7 +81,7 @@ public final class LobbyPlugin extends JavaPlugin {
         rewards = new RewardMenus(this, standalone ? new RewardMenus.Standalone(demoStore) : new RewardMenus.Managed(growthClient));
         social = new SocialMenus(this, socialClient);
         world = new LobbyWorld(this);
-        parkour = new LobbyParkour(this);
+        parkour = new LobbyParkour(this, access);
         preferences = new LobbyPreferences(this);
         displays = new LobbyDisplays(this);
 
@@ -109,7 +109,7 @@ public final class LobbyPlugin extends JavaPlugin {
         try (transport; subscription; auth; economy; socialConnection; progressionConnection; growthConnection; lobbyPreferences) {
             if (api != null) api.menus().closeAll();
             if (displays != null) displays.reset();
-            if (parkour != null) parkour.stop();
+            if (parkour != null) parkour.close();
             if (world != null) world.stop();
             getServer().getMessenger().unregisterOutgoingPluginChannel(this);
         }

@@ -23,12 +23,20 @@ type document struct {
 	Data json.RawMessage
 }
 
+type scoreAggregation string
+
+const (
+	scoreSum    scoreAggregation = ""
+	scoreLatest scoreAggregation = "latest"
+	scoreBest   scoreAggregation = "best"
+)
+
 type scoreChange struct {
-	Board  board
-	Player string
-	Value  int64
-	At     time.Time
-	Set    bool
+	Board       board
+	Player      string
+	Value       int64
+	At          time.Time
+	Aggregation scoreAggregation
 }
 
 type delivery struct {

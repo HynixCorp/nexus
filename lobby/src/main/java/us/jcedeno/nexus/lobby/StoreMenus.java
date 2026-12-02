@@ -222,7 +222,7 @@ final class StoreMenus {
             if (!perks.getChatColor().isBlank()) lines.add(ui.text(player, "store.perk-color", "color", perks.getChatColor()));
             if (perks.getMonthlyGems() > 0) lines.add(ui.text(player, "store.perk-gems", "count", Long.toString(perks.getMonthlyGems())));
             if (perks.getQueuePriority()) lines.add(ui.text(player, priorityKey()));
-            if (perks.getExtraPrivateGameSlots() > 0) lines.add(ui.text(player, "store.perk-games-pending", "count",
+            if (perks.getExtraPrivateGameSlots() > 0) lines.add(ui.text(player, "store.perk-games", "count",
                 Integer.toString(perks.getExtraPrivateGameSlots())));
             if (perks.getExtraSavedKitLayouts() > 0) lines.add(ui.text(player, "store.perk-layouts", "count",
                 Integer.toString(perks.getExtraSavedKitLayouts())));
@@ -300,7 +300,7 @@ final class StoreMenus {
     }
 
     String priorityKey() {
-        return "store.priority-pending";
+        return "store.priority";
     }
 
     static boolean activeSupporter(EconomyEntitlements entitlements) {
