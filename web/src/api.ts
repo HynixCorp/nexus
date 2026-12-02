@@ -3,6 +3,7 @@ import { createConnectTransport } from "@connectrpc/connect-web";
 import { AuthService, BillingService } from "./gen/nexus/v1/auth_pb";
 import { EconomyService } from "./gen/nexus/v1/economy_pb";
 import { GrowthService } from "./gen/nexus/v1/growth_pb";
+import { HostingService } from "./gen/nexus/v1/hosting_pb";
 import { MatchmakingService } from "./gen/nexus/v1/matchmaking_pb";
 import { PlayerService } from "./gen/nexus/v1/player_pb";
 import { ProgressionService } from "./gen/nexus/v1/progression_pb";
@@ -24,6 +25,7 @@ const transport: Transport = mock?.mockTransport ?? createConnectTransport({
 export const auth = createClient(AuthService, transport);
 export const billing = createClient(BillingService, transport);
 export const growth = createClient(GrowthService, transport);
+export const hosting = createClient(HostingService, transport);
 export const economy = createClient(EconomyService, transport);
 export const progression = createClient(ProgressionService, transport);
 export const social = createClient(SocialService, transport);

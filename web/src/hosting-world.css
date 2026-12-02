@@ -1,0 +1,21 @@
+.hosting-tabs { margin-block-end: 1rem; }
+.hosting-tabs .active { border-color: var(--accent); }
+.hosting-job { margin-block-end: 1rem; }
+.hosting-list { list-style: none; margin: 0; padding: 0; }
+.hosting-list > li { border-top: 1px solid currentColor; padding-block: 1rem; }
+.hosting-list > li:last-child { padding-block-end: 0; }
+.hosting-list p { margin: 0; }
+.hosting-log {
+  overflow: auto;
+  max-height: 24rem;
+  min-height: 8rem;
+  margin: 0;
+  padding: 1rem;
+  border-radius: .625rem;
+  color: #e9f3ed;
+  background: #111b16;
+  font-size: .875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -6,6 +6,7 @@ import { billing, mockMode, players } from "./api";
 import { Notice } from "./components";
 import { useAction, useQuery } from "./hooks";
 import { useSession } from "./session";
+import { HostingPlanComparison } from "./hosting-plans";
 
 const planNames: Record<string, string> = { free: "Free", plus: "Plus", pro: "Pro" };
 
@@ -51,6 +52,7 @@ export function Plans() {
           : <Link className="button full" to="/login" state={{ from: "/plans" }}>{t("Sign in to choose")} {name}</Link>}
       </article>)}
     </div>
+    <HostingPlanComparison />
     {status.data?.enabled === false && <p className="muted">{t("Paid checkout is currently unavailable.")}</p>}
   </>;
 }

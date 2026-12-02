@@ -18,6 +18,7 @@ import { Plans } from "./profile";
 import { Browse, Landing } from "./public";
 import { RequirePlayer, SessionProvider, useSession } from "./session";
 import { ServerSettings } from "./settings";
+import { WorldHosting } from "./hosting-world";
 import { Staff } from "./staff";
 import { BattlePass, CheckoutStatus, ProductDetail, RankComparison, StoreGroup, StoreHome, StoreLayout } from "./store";
 import { canViewRevenue } from "./store-model";
@@ -107,6 +108,7 @@ function App() {
         <Route path="/servers" element={<RequirePlayer>{(uuid) => <MyServers uuid={uuid} />}</RequirePlayer>} />
         <Route path="/servers/new" element={<RequirePlayer>{(uuid) => <CreateServer uuid={uuid} />}</RequirePlayer>} />
         <Route path="/servers/:id" element={<RequirePlayer>{(uuid) => <ServerSettings uuid={uuid} />}</RequirePlayer>} />
+        <Route path="/servers/:id/hosting/:tab?" element={<RequirePlayer>{() => <WorldHosting />}</RequirePlayer>} />
         <Route path="/profile" element={<Navigate replace to="/account" />} />
         <Route path="/account" element={<RequirePlayer>{(uuid) => <Wallet uuid={uuid} />}</RequirePlayer>} />
         <Route path="/account/inventory" element={<RequirePlayer>{(uuid) => <Inventory key={uuid} uuid={uuid} />}</RequirePlayer>} />

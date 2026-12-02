@@ -11,6 +11,7 @@ import {
 } from "./hosting";
 import { useAction, useQuery } from "./hooks";
 import { ownedServers } from "./owned";
+import { worldHostingPath } from "./hosting-world";
 import { ServerKind, Visibility } from "./gen/nexus/v1/common_pb";
 import { type Server } from "./gen/nexus/v1/server_pb";
 
@@ -37,7 +38,10 @@ function Settings({ server, uuid, reload }: { server: Server; uuid: string; relo
   return <>
     <div className="page-heading">
       <div><h1>{server.displayName}</h1><p>{t("Server settings")}</p></div>
-      <ServerStatus server={server} />
+      <div className="actions">
+        <ServerStatus server={server} />
+        {server.kind === ServerKind.PERSISTENT && <Link className="button" to={worldHostingPath(server.id)}>{t("Hosting tools")}</Link>}
+      </div>
     </div>
     {isOverQuota(server.tags) && <PlanPauseNote owner />}
     <div className="settings-grid">
