@@ -29,3 +29,22 @@ tasks.shadowJar {
     // them and resolve them from nexus-core's classloader. com.google.protobuf is relocated for ALL Paper plugins
     // in the nexus.paper-plugin convention (Paper 26.3 bundles an older protobuf-java on the parent classpath).
 }
+
+// English catalogs in new modules join this check without registering them separately.
+val languageCatalogs = rootProject.fileTree(".") {
+    include("*/src/main/resources/**/lang/*.yml", "*/*/src/main/resources/**/lang/*.yml")
+}
+tasks.withType<Test>().configureEach {
+    inputs.files(languageCatalogs).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("nexus.catalogs", languageCatalogs.files.sorted().joinToString(File.pathSeparator))
+}
+tasks.register<Test>("translationCoverage") {
+    group = "verification"
+    description = "Checks translation integrity and reports missing keys by module and locale."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform()
+    filter.includeTestsMatching("*.TranslationCoverageTest")
+    testLogging.showStandardStreams = true
+    outputs.upToDateWhen { false }
+}
