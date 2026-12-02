@@ -265,6 +265,50 @@ func testBrowserStaffPanel(t *testing.T, pool *pgxpool.Pool) {
 	_, err = ranked.ReviewRankedResult(ctx, staffBrowser(review, admin))
 	testify.NoError(t, err)
 
+	ownerID, owner := login("OwnerTest", "owner")
+	// Fetch the participant's live rank even when they are not the flagged player.
+	peerID, _ := login("PeerAdmin", "moderator")
+	setRoles(peerID, "admin")
+	adminPlayer := &v1.PlayerRef{Uuid: adminID, Name: "AdminTest"}
+	peerAdmin := &v1.PlayerRef{Uuid: peerID, Name: "PeerAdmin"}
+	ownerPlayer := &v1.PlayerRef{Uuid: ownerID, Name: "OwnerTest"}
+	for _, tc := range []struct {
+		name, decision, cookie string
+		first, second          *v1.PlayerRef
+		credential             string
+		denied                 bool
+	}{
+		{name: "flagged admin cannot clear", decision: "clear", cookie: admin, first: adminPlayer, second: winner, denied: true},
+		{name: "opposing admin cannot confirm", decision: "confirm", cookie: admin, first: winner, second: adminPlayer, denied: true},
+		{name: "admin cannot confirm peer hold", decision: "confirm", cookie: admin, first: winner, second: peerAdmin, denied: true},
+		{name: "admin cannot confirm owner hold", decision: "confirm", cookie: admin, first: winner, second: ownerPlayer, denied: true},
+		{name: "admin can clear owner hold", decision: "clear", cookie: admin, first: winner, second: ownerPlayer},
+		{name: "owner can confirm admin hold", decision: "confirm", cookie: owner, first: winner, second: peerAdmin},
+		{name: "operator can confirm owner hold", decision: "confirm", credential: adminToken, first: winner, second: ownerPlayer},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resultID := strings.ReplaceAll(tc.name, " ", "-")
+			testify.NoError(t, progress.Ingest(ctx, &v1.MatchResultEvent{ServerId: "arena-one", At: timestamppb.Now(),
+				Result: &v1.MatchResult{
+					ResultId: resultID, GameType: "duels", Mode: "ranked", DurationSeconds: 100, ReviewParticipantUuid: tc.first.Uuid,
+					Winners: []*v1.PlayerRef{tc.first}, Participants: []*v1.PlayerRef{tc.first, tc.second},
+				},
+			}, true))
+			body := &v1.ReviewRankedResultRequest{ServerId: "arena-one", ResultId: resultID, Decision: tc.decision, Reason: "Reviewed"}
+			request := staffBrowser(body, tc.cookie)
+			if tc.credential != "" {
+				request = staffBearer(body, tc.credential)
+			}
+			_, err := ranked.ReviewRankedResult(ctx, request)
+			if tc.denied {
+				testify.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "%v", err)
+				// A denied review leaves the hold available for an operator.
+				_, err = ranked.ReviewRankedResult(ctx, staffBearer(body, adminToken))
+			}
+			testify.NoError(t, err)
+		})
+	}
+
 	_, err = tournamentAPI.PutSeasonalEvent(ctx, staffBearer(&v1.PutSeasonalEventRequest{Rules: &v1.SeasonalEventRules{
 		Id: "test-event", Name: "Test event", Description: "Staff audit fixture", StartsAt: timestamppb.New(time.Now().Add(time.Hour)),
 		EndsAt: timestamppb.New(time.Now().Add(2 * time.Hour)), XpMultiplier: 1,

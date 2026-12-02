@@ -24,6 +24,7 @@ type caller struct {
 	role, player, subject string
 	bound                 bool
 	staffRank             roles.Rank
+	readRoles             func(context.Context, string) ([]string, error)
 }
 
 // WorkloadGuard verifies bound service tokens and the proxy's fresh player location.
@@ -108,7 +109,8 @@ func (s *Service) caller(ctx context.Context, req connect.AnyRequest, key ed2551
 				if !ok {
 					return caller{}, rpcError(connect.CodeUnavailable, "player roles are unavailable")
 				}
-				held, err := reader.PlayerRoleIDs(ctx, player)
+				who.readRoles = reader.PlayerRoleIDs
+				held, err := who.readRoles(ctx, player)
 				if err != nil {
 					return caller{}, rpcError(connect.CodeUnavailable, "player roles are unavailable")
 				}
