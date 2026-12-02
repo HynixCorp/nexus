@@ -6,7 +6,7 @@ bedwars:
   eggwars:
     title: "<light_purple><bold>EGG WARS"
     started: "<light_purple><bold>OPAL ROOST</bold></light_purple> <gray>Proteja seu ovo. Ataque os ovos inimigos para impedir que os adversários renasçam. Melhore os geradores com diamantes e o botão direito."
-    broken: "<red><bold>OVO QUEBRADO</bold></red> <team><gray> perdeu o ovo para </gray><white><player></white>."
+    broken: "<red><bold>OVO QUEBRADO</bold></red> <team><gray> perdeu o ovo para </gray><white><player></white><gray>."
     lost-title: "<red><bold>OVO QUEBRADO"
     destroyed: "<red>Todos os ovos de dragão restantes se quebraram."
     hit: "<light_purple>A casca rachou. Golpes restantes: <white><remaining></white>."
