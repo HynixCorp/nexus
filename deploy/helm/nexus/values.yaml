@@ -648,6 +648,7 @@ serverTemplates:
       plugins: [nexus-core.jar, nexus-kitpvp.jar, nexus-cosmetics.jar]
       memoryMB: 2048
       maxPlayers: 60
+      defaultSettings: {"game.mode": "ffa"}
       placement: {priorityClassName: nexus-minigame}
   survival-vanilla:
     spec:
