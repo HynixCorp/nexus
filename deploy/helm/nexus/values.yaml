@@ -128,7 +128,7 @@ controlplane:
   nodeSelector: {}
   tolerations: []
   resources:
-    requests: {cpu: 100m, memory: 128Mi}
+    requests: {cpu: 500m, memory: 256Mi}
     limits: {memory: 512Mi}
 
   pdb:
@@ -298,6 +298,9 @@ serverTemplates:
       plugins: [nexus-core.jar, nexus-lobby.jar, nexus-cosmetics.jar]
       memoryMB: 1024
       maxPlayers: 100
+      resources:
+        requests: {memory: 2Gi}
+        limits: {memory: 2Gi}
       placement: {priorityClassName: nexus-lobby}
   uhc:
     spec:
