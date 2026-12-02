@@ -1,0 +1,51 @@
+join ordered
+wait 15 chat SkyBlock lobby
+pause 3
+command is create
+wait 30 chat Island created
+wait 20 chat Island #1
+command is level
+wait 10 chat Island level 0
+command is claim
+wait 10 chat Received 8 × CARROT
+command is claim
+wait 10 chat Received 16 × COBBLESTONE
+move 0 0 2
+place-floor 1 1 0
+place-floor 1 -1 0
+move 0 0 1
+place-floor 1 1 0
+place-floor 1 -1 0
+move 0 0 1
+place-floor 1 1 0
+place-floor 1 -1 0
+move 0 0 -6
+place-floor 1 1 0
+place-floor 1 -1 0
+move 0 0 -1
+place-floor 1 1 0
+place-floor 1 -1 0
+pause 2
+command is level
+wait 10 chat Island level 1
+command is invite NexusBot02
+wait 10 chat Island invitation sent
+actor 2
+wait 10 chat invited you as MEMBER
+command is accept
+wait 10 chat Island invitation accepted
+wait 20 chat Island #1
+command is info
+wait 12 chat 2 residents · MEMBER
+command is challenges foundations
+wait 10 chat foundations claimed
+actor 1
+command is auction sell 2 9
+wait 10 chat Item listed as #1
+actor 2
+command is auction buy 1 9
+wait 10 chat Auction purchase saved
+command is auction buy 1 9
+wait 10 chat transaction is unavailable
+command is balance
+wait 10 chat 31 coins

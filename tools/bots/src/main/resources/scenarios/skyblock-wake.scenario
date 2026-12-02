@@ -1,0 +1,28 @@
+join ordered
+wait 20 chat Use /is to manage your island
+command is info
+wait 12 chat 2 residents · OWNER
+command is home
+wait 20 chat Island #1
+pause 3
+command is level
+wait 12 chat Island level 1
+command is balance
+wait 12 chat 9 coins
+command is challenges foundations
+wait 12 chat already claimed
+actor 2
+command is info
+wait 12 chat 2 residents · MEMBER
+command is home
+wait 20 chat Island #1
+command is level
+wait 12 chat Island level 1
+command is balance
+wait 12 chat 31 coins
+command is claim
+wait 12 chat Received 4 × IRON_INGOT
+command is claim
+wait 12 chat Received 2 × COBBLESTONE
+command is claim
+wait 12 chat no pending item deliveries
