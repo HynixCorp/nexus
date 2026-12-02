@@ -15,6 +15,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from uuid import NAMESPACE_URL, uuid5
 from zipfile import ZipFile
 
 from local import BUILD, HOST, ROOT, ControlPlane, offline_uuid, plugin, port, runtime, start, wait_for, verify_plugin_lifecycle
@@ -61,7 +62,7 @@ def catalog(work):
     shutil.copy(ROOT / "deploy/helm/nexus/values.yaml", directory / "00-chart-values.yaml")
     (directory / "10-duels.yaml").write_text(f"""apiVersion: nexus.jcedeno.us/v1alpha1
 kind: MinecraftServer
-metadata: {{name: {SERVER}, uid: dev-duels}}
+metadata: {{name: {SERVER}}}
 spec: {{serverID: {SERVER}, kind: Minigame, gameType: duels, templateRef: duels, fleet: duels-ranked, displayName: E2E Duels, settings: {{game.mode: ranked}}}}
 status: {{phase: Ready, podIP: {HOST}, port: 25565}}
 """)
@@ -159,8 +160,9 @@ def run(reports, prebuilt):
         wait_for(broker, broker_log, "Server is ready", 15)
         control = ControlPlane(stack, work, reports, env, nats_url, fixture, catalog(work))
         proxy_token = control.token("proxy", "proxy:e2e-duels")
-        # The development catalog's issuer provisions generation 1 for this server.
-        result_token = control.token("server", f"server:{SERVER}", "--server-uid=dev-duels", "--generation=1")
+        # Match the static catalog's derived UID and the first issued generation.
+        uid = uuid5(NAMESPACE_URL, f"nexus-static-catalog:MinecraftServer/nexus/{SERVER}")
+        result_token = control.token("server", f"server:{SERVER}", f"--server-uid={uid}", "--generation=1")
         token_file = work / "duels-token"
         token_file.write_text(result_token)
         token_file.chmod(0o600)
