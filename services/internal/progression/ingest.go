@@ -98,6 +98,13 @@ func (s *Service) Ingest(ctx context.Context, event *v1.MatchResultEvent, eligib
 	if err != nil {
 		return err
 	}
+	multiplier := int64(1)
+	if eligible && s.seasonalXP != nil {
+		multiplier, err = s.seasonalXP(ctx, m.Game, m.Mode, m.At)
+		if err != nil {
+			return err
+		}
+	}
 	return s.store.write(ctx, func(tx transaction) error {
 		receipt, err := tx.get(documentKey{Kind: "match", ID: m.ID})
 		if err != nil || receipt != nil {
@@ -129,7 +136,7 @@ func (s *Service) Ingest(ctx context.Context, event *v1.MatchResultEvent, eligib
 			if name := m.Participants[id]; name != "" && !m.At.Before(p.NameAt) {
 				p.Name, p.NameAt = name, m.At
 			}
-			scores, err = s.playerMatch(tx, m, active, rule, qualifies, id, &p, scores)
+			scores, err = s.playerMatch(tx, m, active, rule, qualifies, multiplier, id, &p, scores)
 			if err != nil {
 				return err
 			}
@@ -151,7 +158,7 @@ func (s *Service) Ingest(ctx context.Context, event *v1.MatchResultEvent, eligib
 	})
 }
 
-func (s *Service) playerMatch(tx transaction, m match, active season, rule XPRule, qualifies bool,
+func (s *Service) playerMatch(tx transaction, m match, active season, rule XPRule, qualifies bool, multiplier int64,
 	id string, p *player, scores []scoreChange,
 ) ([]scoreChange, error) {
 	if _, participated := m.Participants[id]; participated {
@@ -193,7 +200,7 @@ func (s *Service) playerMatch(tx transaction, m match, active season, rule XPRul
 	if err != nil {
 		return nil, err
 	}
-	credit := rule.credit(m.Duration, len(m.Participants), deltas, used)
+	credit := rule.creditSeasonal(m.Duration, len(m.Participants), deltas, used, multiplier)
 	if credit == 0 {
 		return scores, nil
 	}
