@@ -13,6 +13,7 @@ import socket
 import subprocess
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from zipfile import ZipFile
 
@@ -21,6 +22,11 @@ from local import BUILD, HOST, ROOT, ControlPlane, offline_uuid, plugin, port, r
 SERVER = "e2e-duels"
 GROUPS = {"solo-one": ((1,), (2,)), "solo-two": ((3,), (4,)), "parties": ((5, 6), (7, 8))}
 JVM = ["java", "-XX:ActiveProcessorCount=2", "-Xms128m"]
+FLAT = "level-type=minecraft:flat\ngenerator-settings=" + json.dumps({
+    "biome": "minecraft:plains",
+    "layers": [{"block": "minecraft:bedrock", "height": 1},
+               {"block": "minecraft:dirt", "height": 2}, {"block": "minecraft:grass_block", "height": 1}],
+}) + "\n"
 
 
 def player(index):
@@ -92,16 +98,32 @@ def verify(control, token, paper_log):
             raise RuntimeError("Control plane did not ingest exactly one result per fighter")
         time.sleep(.25)
     print("PASS ranked rosters, winning sides and per-player stats confirmed by the control plane")
+    # Progression and the aggregate stats service consume the stream independently.
     ratings = {}
-    for index in range(1, 9):
-        ref = player(index)
-        reply = call(control, token, "ProgressionService", "GetProgressionProfile",
-                     {"playerUuid": ref["uuid"], "actorUuid": ref["uuid"]})
-        rank = next((rank for rank in reply["profile"].get("ranks", [])
-                     if rank["gameType"] == "duels" and rank["mode"] == "ranked"), None)
-        if rank is None or rank.get("matches") != 1:
-            raise RuntimeError(f"Expected one rated match for {ref['name']}: {rank}")
-        ratings[ref["name"]] = rank["rating"]
+    deadline = time.monotonic() + 20
+    while len(ratings) < 8:
+        for index in range(1, 9):
+            ref = player(index)
+            if ref["name"] in ratings:
+                continue
+            try:
+                reply = call(control, token, "ProgressionService", "GetProgressionProfile",
+                             {"playerUuid": ref["uuid"], "actorUuid": ref["uuid"]})
+            except urllib.error.HTTPError as error:
+                if error.code == 404:
+                    continue
+                raise
+            rank = next((rank for rank in reply["profile"].get("ranks", [])
+                         if rank["gameType"] == "duels" and rank["mode"] == "ranked"), None)
+            if rank is None:
+                continue
+            if rank.get("matches") != 1:
+                raise RuntimeError(f"Expected one ranked match for {ref['name']}: {rank}")
+            ratings[ref["name"]] = rank["rating"]
+        if len(ratings) < 8:
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"Expected rated results for all eight clients: {ratings}")
+            time.sleep(.25)
     for roster, winners in results.items():
         if min(ratings[name] for name in winners) <= max(ratings[name] for name in roster - winners):
             raise RuntimeError(f"Ranked ratings did not follow the winning side: {ratings}")
@@ -147,7 +169,7 @@ def run(reports, prebuilt):
         stage_port = port()
         (stage / "server.properties").write_text(f"server-ip={HOST}\nserver-port={stage_port}\nonline-mode=false\n"
             "white-list=false\nenforce-secure-profile=false\nview-distance=3\nsimulation-distance=3\n"
-            "level-type=minecraft:flat\npause-when-empty-seconds=-1\n")
+            "pause-when-empty-seconds=-1\n" + FLAT)
         stage_log = reports / "staging.log"
         staging = start(stack, [*JVM, "-Xmx600m", repo, "-jar", paper, "--nogui"], stage, stage_log, env, console="stop")
 
@@ -159,7 +181,7 @@ def run(reports, prebuilt):
         source = (ROOT / "games/duels/src/main/resources/config.yml").read_text()
         (config / "config.yml").write_text(source.replace("  best-of: 3", "  best-of: 1").replace(
             "  time-limit-seconds: 180", "  time-limit-seconds: 50"))
-        (game / "server.properties").write_text("level-type=minecraft:flat\npause-when-empty-seconds=-1\n")
+        (game / "server.properties").write_text("pause-when-empty-seconds=-1\n" + FLAT)
         plugin("platform/paper-core", packaged, fixture)
         plugin("games/duels", packaged, fixture)
         settings = {"game.mode": "ranked", "duels.arenas": "3", "duels.countdown-seconds": "1"}

@@ -39,6 +39,9 @@ public final class DuelsScenario {
 
             checkRoom(0, 1, 2, 4, "duel-isolation-solo");
             checkRoom(4, 5, 0, 2, "duel-isolation-party");
+            // Progression's stock Duels rules require at least 15 seconds of gameplay for rating.
+            long eligibleAt = System.nanoTime() + Duration.ofSeconds(16).toNanos();
+            await(20, () -> System.nanoTime() >= eligibleAt);
             combat();
             verifyInventory();
             verifyRating();
