@@ -46,6 +46,7 @@ export DEV_FORWARDING DEV_PROXY_TOKEN DEV_LOBBY_TOKEN DEV_GAME_TOKEN
 echo 'Starting PostgreSQL, NATS and MinIO...'
 deploy/local/compose-up.sh postgres nats minio-init
 config+=(--env-file deploy/local/run/compose/credentials.env)
+"${config[@]}" wait minio-init
 echo 'Waiting for the development API, lobby, FightClub and Velocity...'
 "${config[@]}" up -d --wait --wait-timeout 900 velocity
 echo 'Join localhost:25565 with Minecraft Java 26.3. API: http://localhost:8080/readyz. Stop: make dev-down'

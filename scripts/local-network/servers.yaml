@@ -3,7 +3,7 @@ kind: MinecraftServer
 metadata:
   name: dev-lobby
   labels: {nexus.jcedeno.us/fleet: lobby}
-spec: {serverID: dev-lobby, kind: Lobby, gameType: lobby, templateRef: lobby, displayName: Dev Lobby}
+spec: {serverID: dev-lobby, kind: Lobby, fleet: lobby, gameType: lobby, templateRef: lobby, displayName: Dev Lobby}
 status: {phase: Ready, podIP: lobby, port: 25565}
 ---
 apiVersion: nexus.jcedeno.us/v1alpha1
@@ -14,6 +14,7 @@ metadata:
 spec:
   serverID: dev-fightclub
   kind: Minigame
+  fleet: fightclub-solo
   gameType: fightclub
   templateRef: fightclub
   displayName: Dev FightClub
