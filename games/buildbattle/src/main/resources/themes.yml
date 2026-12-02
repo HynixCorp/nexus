@@ -1,0 +1,25 @@
+themes:
+  fox: {name: Fox, category: animals, difficulty: easy, weight: 3}
+  greenhouse: {name: Greenhouse, category: buildings, difficulty: easy, weight: 2}
+  mailbox: {name: Mailbox, category: objects, difficulty: easy, weight: 2, aliases: [postbox, letterbox]}
+  lantern: {name: Lantern, category: objects, difficulty: easy, weight: 3}
+  kite: {name: Kite, category: objects, difficulty: easy, weight: 2}
+  teapot: {name: Teapot, category: objects, difficulty: easy, weight: 2}
+  turtle: {name: Turtle, category: animals, difficulty: easy, weight: 2, aliases: [tortoise]}
+  lighthouse: {name: Lighthouse, category: buildings, difficulty: normal, weight: 3}
+  coral-reef: {name: Coral Reef, category: nature, difficulty: normal, weight: 2}
+  windmill: {name: Windmill, category: buildings, difficulty: normal, weight: 2}
+  hot-air-balloon: {name: Hot Air Balloon, category: vehicles, difficulty: normal, weight: 2, aliases: [balloon]}
+  rainstorm: {name: Rainstorm, category: nature, difficulty: normal, weight: 1}
+  clocktower: {name: Clock Tower, category: buildings, difficulty: normal, weight: 2}
+  geode: {name: Amethyst Geode, category: nature, difficulty: normal, weight: 2, aliases: [geode]}
+  midnight-market: {name: Midnight Market, category: buildings, difficulty: hard, weight: 2}
+  orbital-greenhouse: {name: Orbital Greenhouse, category: science, difficulty: hard, weight: 2}
+  canyon-railway: {name: Canyon Railway, category: vehicles, difficulty: hard, weight: 2}
+  flooded-library: {name: Flooded Library, category: buildings, difficulty: hard, weight: 2}
+  aurora-observatory: {name: Aurora Observatory, category: science, difficulty: hard, weight: 1}
+  whale-fall: {name: Whale Fall, category: nature, difficulty: hard, weight: 1}
+  clockwork-garden: {name: Clockwork Garden, category: science, difficulty: hard, weight: 2}
+  sky-whale: {name: Sky Whale, category: animals, difficulty: hard, weight: 2}
+  glass-volcano: {name: Glass Volcano, category: nature, difficulty: hard, weight: 2}
+  submerged-station: {name: Submerged Station, category: buildings, difficulty: hard, weight: 2}

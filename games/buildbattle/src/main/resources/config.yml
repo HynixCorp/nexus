@@ -1,0 +1,29 @@
+game:
+  mode: solo
+  max-players: 16
+  countdown-seconds: 8
+  disconnect-grace-seconds: 3600
+  recycle-seconds: 12
+buildbattle:
+  ballot-seconds: 12
+  build-seconds: 240
+  pro-build-seconds: 150
+  review-seconds: 12
+  podium-seconds: 5
+  recent-themes: 6
+  theme-vote-weight: 4
+  guess:
+    max-rounds: 16
+    round-seconds: 60
+    hint-seconds: 12
+    max-points: 12
+    min-points: 3
+    builder-points: 2
+  plot:
+    size: 24
+    floor-y: 80
+    build-height: 24
+    max-redstone: 32
+    max-displays: 12
+    max-fluids: 24
+    writes-per-tick: 512

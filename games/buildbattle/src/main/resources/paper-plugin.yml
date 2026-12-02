@@ -1,0 +1,15 @@
+name: NexusBuildBattle
+version: '${version}'
+main: us.jcedeno.nexus.buildbattle.BuildBattlePlugin
+api-version: '26.3'
+description: Build Battle and Guess the Build
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  nexus.buildbattle.host:
+    description: Manage a hosted Build Battle lobby alongside its owner
+    default: op
