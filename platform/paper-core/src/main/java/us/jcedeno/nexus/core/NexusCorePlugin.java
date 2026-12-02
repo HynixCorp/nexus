@@ -25,6 +25,8 @@ import us.jcedeno.nexus.core.command.CommandSupport;
 import us.jcedeno.nexus.core.gui.Dialogs;
 import us.jcedeno.nexus.core.gui.InventoryMenus;
 import us.jcedeno.nexus.core.gui.MenuService;
+import us.jcedeno.nexus.core.identity.PaperIdentity;
+import us.jcedeno.nexus.core.identity.PaperPreferences;
 import us.jcedeno.nexus.core.moderation.PaperModeration;
 import us.jcedeno.nexus.core.roles.PaperRoles;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
@@ -50,6 +52,8 @@ public final class NexusCorePlugin extends JavaPlugin {
     private ScheduledTask heartbeat;
     private PaperModeration moderation;
     private PaperRoles roles;
+    private PaperIdentity identityDisplay;
+    private PaperPreferences preferences;
 
     @Override
     public void onLoad() {
@@ -72,7 +76,14 @@ public final class NexusCorePlugin extends JavaPlugin {
         identify.thenAccept(runtime::applyIdentity);
         registerCommands();
         moderation = PaperModeration.start(this, api, environment);
+        identityDisplay = PaperIdentity.start(this, api, environment);
         roles = PaperRoles.start(this, api, environment);
+        if (!standalone) {
+            preferences = PaperPreferences.start(this, environment);
+            if (preferences != null) {
+                getServer().getServicesManager().register(PaperPreferences.class, preferences, this, ServicePriority.Normal);
+            }
+        }
         if (!standalone) {
             runtime.status.installAdmissionGate(this, runtime.messages.translate(getServer().getConsoleSender(), "nexus.draining"));
             heartbeat = getServer().getAsyncScheduler().runAtFixedRate(this, ignored ->
@@ -90,6 +101,12 @@ public final class NexusCorePlugin extends JavaPlugin {
         });
         stop("network roles", () -> {
             if (roles != null) roles.close();
+        });
+        stop("network identity", () -> {
+            if (identityDisplay != null) identityDisplay.close();
+        });
+        stop("network preferences", () -> {
+            if (preferences != null) preferences.close();
         });
         stop("service registration", () -> getServer().getServicesManager().unregisterAll(this));
         stop("runtime services", () -> {

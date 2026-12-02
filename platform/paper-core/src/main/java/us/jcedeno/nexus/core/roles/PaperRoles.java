@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -30,12 +29,13 @@ import us.jcedeno.nexus.client.HttpControlPlaneClient;
 import us.jcedeno.nexus.client.NexusEvents;
 import us.jcedeno.nexus.client.roles.PlayerRoleDirectory;
 import us.jcedeno.nexus.client.roles.RoleCatalog;
-import us.jcedeno.nexus.client.roles.RoleDefinition;
 import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.core.identity.PaperIdentity;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
 import us.jcedeno.nexus.core.text.Messages;
 import us.jcedeno.nexus.proto.v1.PlayerRoles;
 import us.jcedeno.nexus.proto.v1.PlayerRolesEvent;
+import us.jcedeno.nexus.proto.v1.ServerKind;
 
 /**
  * Applies each online player's network role bundle on a managed Paper server and shows their role prefix.
@@ -73,7 +73,9 @@ public final class PaperRoles implements Listener, AutoCloseable {
     private final Settings settings;
     private final PlayerRoleDirectory directory;
     private final RoleAttachments attachments;
-    private final RoleDisplay display;
+    private final PaperIdentity display;
+    private final boolean ownsDisplay;
+    private final boolean presenceScoped;
     private final AtomicLong nextFailureLog = new AtomicLong();
     private volatile RoleCatalog catalog;
     private NexusEvents.Subscription subscription;
@@ -101,7 +103,11 @@ public final class PaperRoles implements Listener, AutoCloseable {
             plugin.getLogger().log(Level.WARNING, "Role change events are unavailable; roles refresh on the interval only", unavailable);
         }
         var client = new HttpControlPlaneClient(access.url(), access.token(), Duration.ofSeconds(3));
-        var roles = new PaperRoles(plugin, api.messages(), client, true, events, loadCatalog(plugin), Settings.from(plugin.getConfig()));
+        var display = plugin.getServer().getServicesManager().load(PaperIdentity.class);
+        ServerKind kind = api.context().kind();
+        boolean presenceScoped = kind == ServerKind.SERVER_KIND_MINIGAME || kind == ServerKind.SERVER_KIND_CUSTOM_GAME;
+        var roles = new PaperRoles(plugin, api.messages(), client, true, events, loadCatalog(plugin),
+            Settings.from(plugin.getConfig()), display, presenceScoped);
         try {
             roles.register();
             return roles;
@@ -119,6 +125,11 @@ public final class PaperRoles implements Listener, AutoCloseable {
      */
     public PaperRoles(JavaPlugin plugin, Messages messages, ControlPlaneClient client, boolean ownsClient, NexusEvents events,
                       RoleCatalog catalog, Settings settings) {
+        this(plugin, messages, client, ownsClient, events, catalog, settings, null, false);
+    }
+
+    private PaperRoles(JavaPlugin plugin, Messages messages, ControlPlaneClient client, boolean ownsClient, NexusEvents events,
+                       RoleCatalog catalog, Settings settings, PaperIdentity display, boolean presenceScoped) {
         this.plugin = plugin;
         this.client = client;
         this.ownsClient = ownsClient;
@@ -129,7 +140,9 @@ public final class PaperRoles implements Listener, AutoCloseable {
             response.getPlayersList().stream().collect(Collectors.toMap(PlayerRoles::getUuid, PlayerRoles::getRolesList, (a, b) -> b))),
             (player, roles) -> Schedulers.sync(plugin, () -> refreshOnline(player)));
         attachments = new RoleAttachments(plugin);
-        display = new RoleDisplay(messages, settings.chat(), settings.tabList(), this::displayRole);
+        ownsDisplay = display == null;
+        this.display = ownsDisplay ? PaperIdentity.rolesOnly(plugin, messages, settings.chat(), settings.tabList()) : display;
+        this.presenceScoped = presenceScoped;
     }
 
     /**
@@ -153,7 +166,7 @@ public final class PaperRoles implements Listener, AutoCloseable {
     public void register() {
         if (events != null) subscription = events.subscribe(NexusEvents.SUBJECT_PLAYER_ROLES, PlayerRolesEvent.parser(), this::event);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        plugin.getServer().getPluginManager().registerEvents(display, plugin);
+        if (ownsDisplay) display.register();
         long period = settings.refresh().toMillis();
         maintenance = plugin.getServer().getAsyncScheduler().runAtFixedRate(plugin, ignored -> reconcile(), period, period, TimeUnit.MILLISECONDS);
         for (Player player : plugin.getServer().getOnlinePlayers()) {
@@ -170,14 +183,13 @@ public final class PaperRoles implements Listener, AutoCloseable {
      */
     public void reloadCatalog() throws IOException {
         catalog = readCatalog(plugin);
-        display.catalogChanged();
         plugin.getServer().getOnlinePlayers().forEach(this::apply);
     }
 
     /** Reads the player's roles while the login is still off the server thread, waiting a bounded time. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
-        if (closed || event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
+        if (closed || presenceScoped || event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
         UUID id = event.getUniqueId();
         directory.track(id);
         CompletableFuture<List<String>> read = directory.refresh(id);
@@ -202,6 +214,13 @@ public final class PaperRoles implements Listener, AutoCloseable {
             watch(directory.refresh(id), "join");
         }
         apply(player);
+        if (presenceScoped) {
+            for (long delay : List.of(20L, 100L)) {
+                plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                    if (!closed && plugin.getServer().getPlayer(id) == player) watch(directory.refresh(id), "arrival");
+                }, delay);
+            }
+        }
     }
 
     /** Removes the bundle and forgets the player. */
@@ -209,7 +228,6 @@ public final class PaperRoles implements Listener, AutoCloseable {
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         attachments.remove(player);
-        display.forget(player);
         directory.forget(player.getUniqueId());
     }
 
@@ -253,11 +271,7 @@ public final class PaperRoles implements Listener, AutoCloseable {
         if (attachments.apply(player, catalog.permissions(held))) {
             plugin.getLogger().fine(() -> "Applied network roles " + held + " to " + player.getName());
         }
-        display.update(player);
-    }
-
-    private Optional<RoleDefinition> displayRole(UUID player) {
-        return catalog.display(directory.roles(player));
+        display.role(player, catalog.display(held).orElse(null));
     }
 
     private void watch(CompletableFuture<?> read, String reason) {
@@ -276,12 +290,11 @@ public final class PaperRoles implements Listener, AutoCloseable {
     public void close() {
         closed = true;
         HandlerList.unregisterAll(this);
-        HandlerList.unregisterAll(display);
         if (maintenance != null) maintenance.cancel();
         if (subscription != null) subscription.close();
         var online = plugin.getServer().getOnlinePlayers();
         attachments.clear(online);
-        display.clear(online);
+        if (ownsDisplay) display.close();
         if (ownsClient) client.close();
     }
 }

@@ -23,3 +23,12 @@ roles:
     # Show the highest display role's prefix before the name in chat and the tab list.
     chat: true
     tab-list: true
+    name-tags: true
+identity:
+  order: [role, rank, name, guild]
+  chat: true
+  tab-list: true
+  name-tags: true
+  refresh-seconds: 60
+preferences:
+  debounce-ticks: 10

@@ -34,6 +34,8 @@ import us.jcedeno.nexus.client.NexusEvents;
 import us.jcedeno.nexus.client.economy.EconomyClient;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.core.cosmetics.CosmeticHooks;
+import us.jcedeno.nexus.core.identity.IdentityCosmetics;
+import us.jcedeno.nexus.core.identity.PaperIdentity;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
 import us.jcedeno.nexus.cosmetics.Catalog.Slot;
 import us.jcedeno.nexus.proto.v1.EconomyPlayerChangedEvent;
@@ -54,6 +56,7 @@ public final class CosmeticsPlugin extends JavaPlugin implements Listener {
     private Effects effects;
     private Visuals visuals;
     private IdentityDisplay identity;
+    private boolean composedIdentity;
     private Wardrobe wardrobe;
     private BukkitTask task;
     private long nextLog;
@@ -84,7 +87,9 @@ public final class CosmeticsPlugin extends JavaPlugin implements Listener {
         services.register(CosmeticHooks.class, effects, this, ServicePriority.Normal);
         services.register(CosmeticIdentity.class, identity, this, ServicePriority.Normal);
         var events = getServer().getPluginManager();
-        events.registerEvents(identity, this);
+        composedIdentity = services.load(PaperIdentity.class) != null;
+        if (composedIdentity) services.register(IdentityCosmetics.class, identity, this, ServicePriority.Normal);
+        else events.registerEvents(identity, this);
         events.registerEvents(this, this);
         commands();
         if (!api.standalone()) {
@@ -181,8 +186,9 @@ public final class CosmeticsPlugin extends JavaPlugin implements Listener {
             }
             if (lobby && phase % settings.frameTicks() == 0) effects.walk(player);
             if (!second) continue;
-            if (api.standalone()) identity.updateStandaloneTab(player);
-            else if (Math.floorMod(id.hashCode(), settings.refreshTicks() / 20)
+            if (api.standalone()) {
+                if (!composedIdentity) identity.updateStandaloneTab(player);
+            } else if (Math.floorMod(id.hashCode(), settings.refreshTicks() / 20)
                 == Math.floorMod(tick / 20, settings.refreshTicks() / 20)) {
                 loadouts.refresh(id, false);
             }

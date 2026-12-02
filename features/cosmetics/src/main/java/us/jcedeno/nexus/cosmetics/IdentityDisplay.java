@@ -12,9 +12,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import us.jcedeno.nexus.core.identity.IdentityCosmetics;
 import us.jcedeno.nexus.cosmetics.Catalog.Slot;
 
-final class IdentityDisplay implements CosmeticIdentity, Listener {
+final class IdentityDisplay implements CosmeticIdentity, IdentityCosmetics, Listener {
     private final Catalog catalog;
     private final Loadouts loadouts;
     private final Predicate<UUID> hidesOthers;
@@ -39,6 +40,15 @@ final class IdentityDisplay implements CosmeticIdentity, Listener {
             if (hidden(id, viewer)) return previous.render(sender, name, message, viewer);
             return previous.render(sender, decorateName(name, color, title), decorateMessage(message, color), viewer);
         });
+    }
+
+    @Override
+    public Style style(UUID subject, Audience viewer) {
+        var snapshot = loadouts.snapshot(subject);
+        if (snapshot == null || hidden(subject, viewer)) return Style.NONE;
+        var color = snapshot.equipped(catalog, Slot.CHAT_COLOR);
+        var title = snapshot.equipped(catalog, Slot.TITLE);
+        return new Style(color == null ? null : color.nameColor(), title == null ? null : title.badge());
     }
 
     @Override

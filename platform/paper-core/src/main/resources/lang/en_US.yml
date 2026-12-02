@@ -42,3 +42,7 @@ moderation:
 roles:
   # <role> is the role's prefix from the catalog, <name> the player's name.
   display-name: "<role><name>"
+
+
+identity:
+  guild-tag: " <dark_gray>[<tag>]</dark_gray>"
