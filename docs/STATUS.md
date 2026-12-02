@@ -1,6 +1,6 @@
-# Project status · 2026-12-01
+# Project status · 2026-12-02
 
-Nexus is a working monorepo for a Minecraft network: a Go control plane, Kubernetes operator, pod agent and autoscaler, Java Paper and Velocity plugins, and a React dashboard. Every component builds and its unit and contract tests pass. Real-client scenarios pass in local fixtures, and the core hosted-world lifecycle (create → hostname ping → idle hibernation with a verified final save → wake on ping with the world restored → delete with cleanup) passed twice on a local k3d cluster. The code is public at [HynixCorp/nexus](https://github.com/HynixCorp/nexus), where CI and image builds pass on `main`. Nexus has not run in production.
+Nexus is a working monorepo for a Minecraft network: a Go control plane, Kubernetes operator, pod agent and autoscaler, Java Paper and Velocity plugins, and a React dashboard. Every component builds and its unit and contract tests pass. Real-client scenarios pass in local fixtures, and the core hosted-world lifecycle (create → hostname ping → idle hibernation with a verified final save → wake on ping with the world restored → delete with cleanup) passed twice on a local k3d cluster. The code is public at [HynixCorp/nexus](https://github.com/HynixCorp/nexus), where CI and image builds pass on `main`. The 2026-12-02 wave added seven classic games with modern twists, the money loop (economy and store, cosmetics, progression with a battle pass and ranked play, social, growth) and a storefront in the lobby and on the web; review 4 of that work is closed. Nexus has not run in production.
 
 ## What is implemented
 
@@ -15,38 +15,32 @@ Nexus is a working monorepo for a Minecraft network: a Go control plane, Kuberne
 | Autoscaler | Burst capacity on Vultr and Linode, with cost-ranked pools and node and spend caps. Disabled in the base chart. | [Autoscaler](autoscaler.md) |
 | Velocity proxy | Host routing and wake, waiting lobby, per-player routing generations, transfer-time access checks, assignment handling, ban checks, staff commands and the network role permission bridge. | [Proxy](proxy.md) |
 | Paper core, client and game API | Menus (spectator clicks now handled), dialogs, sidebars, heartbeat and admission, moderation, the Connect and NATS clients (`ControlPlaneAccess` accepts the agent relay without a token), and the minigame lifecycle with a stable-id result outbox. | [NexusCore](../platform/paper-core/README.md) · [Game API](../platform/game-api/README.md) |
-| Games | UHC (scenarios, host GUI, presets, spectators), Meetup, Hunger Games, SkyWars and FightClub, each on placeholder maps. | [Games](games/) |
-| Lobby and survival | Lobby: queues, server browser, creation and management, plan-pause badges, custom-domain claim state and `/link`. Survival: persistent-world settings, role-aware local moderation and the `/server` menu, whose plan tile shows a plan pause. NexusCore's `PlanPause` and the client library's `LinkCodeClient` are shared. | [Lobby](lobby.md) · [Survival](survival.md) |
-| Web dashboard | Directory, owned servers, settings with live custom-domain claims, plans, a staff page that offers only the roles the viewer can grant, and a mock mode. | [Web](web.md) |
+| Games | Twelve games on procedural or placeholder maps: UHC (scenarios incl. Wind Walker, Trial Run and Crafter's Ban, host GUI, presets, spectators), Meetup, Hunger Games, SkyWars (Insane, Vault, Elytra Start) and FightClub with modern modes; Bed Wars (solo/doubles/fours, weekly mutators), Duels (16 concurrent arenas, 12 kits, ranked), The Bridge (ranked), Build Battle (incl. Guess the Build), Murder Mystery (4 modes), TNT Games (6 modes) and Arcade (7 party games). Every game emits documented stats and calls the cosmetic hooks; private custom templates default to private. | [Games](games/) |
+| Economy and store | Coins from verified matches with daily caps, gems from Stripe packs, a double-entry ledger, a 66-item cosmetic catalog, loadouts, gifting with price binding, Lantern and Beacon supporter ranks (stipend, queue priority, private-game slots, saved layouts, party size), the `season-1` premium pass, creator codes and payouts, and refund/chargeback recovery. | [Economy](economy.md) |
+| Progression and ranked | Stats, network levels with anti-farm XP, daily and weekly quests, achievements, battle pass, cached leaderboards (incl. winstreaks and fastest parkour times), private profiles, and seasonal Elo for ranked Duels and Bridge with widening windows and a repeated-pairing cap. | [Progression](progression.md) |
+| Match result trust | Results enter through a workload-authenticated control-plane RPC that checks the reporting server, template, mode, freshness and every participant's proxy-observed presence, then sign them onto a dedicated JetStream stream; every reward consumer verifies the signature. Player-hosted games pay rewards only with a template opt-in. | [Agent](agent.md) · [Architecture](../ARCHITECTURE.md) |
+| Social | Friends with presence, cross-proxy private messages with block/mute enforcement, parties that queue together, and guilds with chat, tags and XP. | [Social](social.md) |
+| Growth | Votifier v1/v2, vote parties, daily login streaks, referrals paid after a verified play milestone, Discord linking and announcements, and revenue/retention analytics with retention limits and player-data deletion. | [Growth](growth.md) |
+| Preferences and identity | Network player preferences (layouts, quick-buy, visibility, parkour bests) scoped to the player's current server or web session, and one NexusCore name composition for chat, tab and name tags (role, supporter rank and colour, guild tag, cosmetic title). | [Preferences](preferences.md) |
+| Cosmetics | The nexus-cosmetics plugin: kill, death, victory, trail, cage, chat, title, pet, gadget and emote cosmetics with a wardrobe, performance caps and a visual-only contract, loaded on every lobby and minigame template. | [Cosmetics](cosmetics.md) |
+| Lobby and survival | Lobby: a game selector for all twelve games with live counts and party queueing, an in-game store with confirmed coin and gem purchases, profile, quest board, battle pass, daily rewards, leaderboard holograms, social menus and a timed parkour; plus queues, server browser, creation and management, plan-pause badges, custom-domain claim state and `/link`. Survival: persistent-world settings, role-aware local moderation and the `/server` menu, whose plan tile shows a plan pause. NexusCore's `PlanPause` and the client library's `LinkCodeClient` are shared. | [Lobby](lobby.md) · [Survival](survival.md) |
+| Web dashboard | Storefront (ranks, gems, cosmetics, battle pass, Stripe checkout with creator codes), wallet, inventory and purchase history, public game, profile, leaderboard and guild pages with SEO metadata, an admin revenue dashboard, legal pages, directory, owned servers, settings with live custom-domain claims, plans, a staff page that offers only the roles the viewer can grant, and a mock mode. | [Web](web.md) |
 | Deployment | Helm chart with bundled NATS roles, NetworkPolicy and admission policy, plus runtime images, Terraform, Ansible and the local stack. | [Deployment](deployment.md) |
 
 ## Verification evidence
 
-Results from the final integration pass on 2026-12-01.
+Classics and monetization wave, at `89647b9` (earlier evidence is in this file's git history):
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Go build and vet | `cd services && go build ./... && go vet ./...` | Pass |
-| Go tests with PostgreSQL | `NEXUS_TEST_POSTGRES_URL=… go test -race -count=1 ./...` against a throwaway embedded PostgreSQL 17 | 9 of 11 packages pass. `cmd/controlplane` and `internal/controlplane` failed only in per-server NATS tests that another agent was changing at the time (review 3 #4). The PostgreSQL contracts passed for moderation, billing, domain leases, plan downgrades, directory paging and deletion cleanup. |
-| JVM build and tests | `./gradlew build --console=plain` | Pass. 372 tests, 0 failures, 5 skipped (NATS integration tests without a broker). |
-| Plugin jars | `./gradlew pluginJars --configuration-cache` | Pass. Configuration cache reused. |
-| Protobuf | `cd proto && buf lint && buf breaking --against '../.git#branch=main,subdir=proto'` | Pass. The changes are additive. |
-| Web | `cd web && pnpm install --frozen-lockfile && pnpm test && pnpm build` | Pass. 7 tests. |
-
-Network roles pass (strict staff ranks, role catalog, Velocity and Paper bridges, grant matrix), at `2136def`:
-
-| Check | Command | Result |
-| --- | --- | --- |
-| Go build, vet and tests with PostgreSQL | `cd services && go build ./... && go vet ./... && NEXUS_TEST_POSTGRES_URL=… go test -count=1 ./...` against a throwaway embedded PostgreSQL 18 | Pass, every package. Includes the grant matrix, strict denial of role-less proxy-vouched players, helper limits, the issuer-rank remap migration (up to 00004, insert 1/2/3 rows, migrate, check 20/40/60 and revocation, migrate down) and the `nexus.player.roles` event. `-race` passes for moderation, roles, nexusctl and the controlplane role tests. |
-| Catalog drift | `go test ./internal/platform/roles/`, `cd web && pnpm test` | Pass. Both read `platform/client/src/main/resources/nexus/roles.json`. |
-| JVM build and tests | `./gradlew build --console=plain` | Pass. 393 tests, 0 failures, 5 skipped (NATS integration tests without a broker). |
-| Protobuf | `cd proto && buf lint && buf breaking --against '../.git#branch=main,subdir=proto'` | Pass. Additive: `GetPlayerRoles`, `PlayerRolesEvent`. |
-| Web | `cd web && pnpm test && pnpm build` | Pass. 10 tests. |
-| Real clients on a separate arm64 Mac (Temurin 25, Python 3.9.6, Go tools prebuilt on the laptop) | `python3 tools/bots/local.py <scenario>` | `moderation` (3) PASS 138 s and again 45 s at `2136def`; `lobby` PASS 23 s; `uhc-host` PASS 46 s; `survival-moderation` (3) PASS 25 s; `proxy` PASS 17 s at `2136def`. See [moderation through the proxy](testing-e2e.md#moderation-through-the-proxy). |
-
-Real-client scenarios ([headless multiplayer](testing-e2e.md)): the release smoke at `fdaa144` passed all 15 runs in 511 s, including `moderation` and `survival-managed` against the control plane's Kubernetes-free development mode.
-
-Kubernetes lifecycle ([k3d E2E](testing-k8s-e2e.md)): runs 4 and 5 (images from `8415145`) passed every scenario on a single-node k3d cluster: platform up, survival world via nexusctl with ResolveHost and a hostname status ping through Velocity, idle hibernation with a `kind=final` receipt bound to pod UID + retirement id and `RetirementConfirmed=True`, wake on ping with the world marker restored (≈12–15 s), delete with full version purge and MinIO user revocation, lobby backfill, and a headless bot joining through Velocity. The run's blocking findings (default Paper whitelist, runtime image build) and its medium findings (80% heap, hard-coded Velocity online mode) were fixed afterwards in `9bad25e`…`e42f97b`; a re-run to confirm them without the fixture workarounds is pending.
+| Go build, vet and tests with PostgreSQL | `cd services && go build ./... && go vet ./... && NEXUS_TEST_POSTGRES_URL=… go test -count=1 ./...` against an embedded PostgreSQL 18 | Pass, every package. The workstreams also ran `-race` on economy, billing, progression, growth, social, preferences and the control plane. |
+| Go lint | golangci-lint v2.14.0 with `.github/golangci.yml` | 0 issues |
+| JVM build and tests | `./gradlew build --console=plain` | Pass. 543 tests, 0 failures, 5 skipped (NATS integration tests without a broker). |
+| Protobuf | `cd proto && buf lint && buf breaking --against '../.git#branch=main,subdir=proto'` | Pass. Additive: economy, progression, social, growth and preferences services, template `default_visibility`, `MatchResult.finished_at`. |
+| Chart | `helm lint --strict` (dev, prod), yamllint on four renders, rendered NATS role test | Pass |
+| Web | `cd web && pnpm test && pnpm build` | Pass. 20 tests; the storefront was also checked in a browser at 360 px and desktop widths in both themes. |
+| Real clients on a separate arm64 Mac | `tools/bots/release-smoke.sh --built-plugins` | All 32 scenarios pass in 18 min: every game and modern mode, lobby and storefront, proxy, social, moderation, survival, spectators and an eight-client FightClub. Workstream runs also passed the eight-client ranked Duels fixture with rating updates and a saved-layout round trip. |
+| Review 4 | [Tracker](reviews/2026-12-02-review-4.md) | 12 findings (2 high, 3 medium, 7 low), all fixed with tests. |
 
 GitHub, at `10ba23e`:
 
@@ -65,8 +59,14 @@ GitHub, at `10ba23e`:
   - Bound snapshot pods whose container never started still wait for a receipt.
   - `terraform validate` has not been run.
 - **Network roles:**
-  - Paper applies role bundles only where it holds a control-plane credential. Minigame and CustomGame servers get one only with `auth.paperModeration`, so without it `host` and `nexus.uhc.moderate` from roles do not reach official game servers (custom-game owners keep their host powers).
+  - Game servers read roles through the narrow `auth.gameServerReads` credential (on by default); moderation writes from game servers still need `auth.paperModeration`.
   - A Velocity staff command granted mid-session executes at once but appears in the client's command list after the next server switch.
+- **Monetization wave:**
+  - Not exercised live: Stripe test-mode checkout with real Price IDs, Discord, real server lists, and managed (non-standalone) lobby checkout.
+  - Match admission keeps recent presence history in control-plane memory, so a restart can reject a legitimate result from a player who left just before it.
+  - Queue priority, private-game slots, parkour leaderboards and most preference adopters are verified by unit and contract tests; live preference coverage is the Duels round trip.
+  - Party seating on the same team through the real proxy is unit-tested; the standalone fixtures don't route through Velocity.
+  - Lobby holograms and NPCs have no measurement at 100+ players.
 - **Scale and operations:**
   - The chart defaults to two control-plane replicas when per-server NATS is enabled; HA has only been tested in-process.
   - Matchmaking and directory performance have no load data.
@@ -82,4 +82,5 @@ GitHub, at `10ba23e`:
 2. Switch `survival-managed` to a bound token via `controlplane token --generation`.
 3. Load-test matchmaking, the directory and a 100-player UHC; size the chart for two or more control-plane replicas.
 4. Replace placeholder maps; run `terraform validate`, then a staging deployment on the dedicated servers with one cloud burst pool.
-5. Watch the first nightly `e2e.yml` run on GitHub and choose a license (the repository has none yet).
+5. Configure Stripe test mode with real Price IDs and run checkout, subscription renewal, refund and chargeback end to end; then Discord and one real server list.
+6. Watch the first nightly `e2e.yml` run on GitHub and choose a license (the repository has none yet).
