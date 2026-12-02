@@ -1,3 +1,4 @@
+import { useLanguage } from "./language";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { auth } from "./api";
@@ -39,16 +40,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 }
 
 export function useSession() {
+  const { t } = useLanguage();
   const value = useContext(SessionContext);
-  if (!value) throw new Error("Session provider is missing.");
+  if (!value) throw new Error(t("Session provider is missing."));
   return value;
 }
 
 export function RequirePlayer({ children }: { children: (uuid: string) => ReactNode }) {
+  const { t } = useLanguage();
   const session = useSession();
   const location = useLocation();
-  if (session.loading && !session.session) return <p role="status">Checking your session…</p>;
-  if (session.error && !session.session) return <div role="alert">{session.error} <button className="button" onClick={session.reload}>Retry</button></div>;
+  if (session.loading && !session.session) return <p role="status">{t("Checking your session…")}</p>;
+  if (session.error && !session.session) return <div role="alert">{session.error} <button className="button" onClick={session.reload}>{t("Retry")}</button></div>;
   const uuid = session.session?.player?.uuid;
   return uuid ? children(uuid) : <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
 }

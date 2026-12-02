@@ -1,3 +1,4 @@
+import { alternateLanguages } from "./locale-selection.ts";
 import { gameCatalog } from "./games.ts";
 
 export type PageMetadata = { title: string; description: string; indexable?: boolean };
@@ -74,6 +75,9 @@ export function headMarkup(path: string, page: PageMetadata, origin?: string) {
       .map(([property, value]) => `<meta property="og:${property}" content="${escapeHtml(value)}">`),
   ];
   if (url && page.indexable) tags.push(`<link rel="canonical" href="${escapeHtml(url)}">`);
+  if (url && page.indexable) for (const { lang, href } of alternateLanguages(url)) {
+    tags.push(`<link rel="alternate" hreflang="${lang}" href="${escapeHtml(href)}">`);
+  }
   return tags.join("\n    ");
 }
 

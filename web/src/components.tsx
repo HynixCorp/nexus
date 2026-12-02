@@ -1,3 +1,4 @@
+import { useLanguage } from "./language";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Box, Check, CirclePause, Copy, Globe2, Sword, Users, PanelTop, TriangleAlert } from "lucide-react";
@@ -25,6 +26,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 export function CopyAddress({ address }: { address: string }) {
+  const { t } = useLanguage();
   const [status, setStatus] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   async function copy() {
@@ -40,10 +42,10 @@ export function CopyAddress({ address }: { address: string }) {
   return (
     <span className="address">
       <code>{address}</code>
-      <button className="icon-button" aria-label={status === "Copied" ? "Copied" : `Copy ${address}`} onClick={() => void copy()}>
+      <button className="icon-button" aria-label={status === "Copied" ? t("Copied") : t("Copy {address}", { address })} onClick={() => void copy()}>
         {status === "Copied" ? <Check size={16} /> : <Copy size={16} />}
       </button>
-      <span role="status" className={status.startsWith("Select") ? "copy-help" : "sr-only"}>{status}</span>
+      <span role="status" className={status.startsWith("Select") ? "copy-help" : "sr-only"}>{t(status)}</span>
     </span>
   );
 }
@@ -63,11 +65,13 @@ const phases: Record<number, [string, string]> = {
 
 export function PhaseBadge({ phase }: { phase: ServerPhase }) {
   const [label, style] = phases[phase] ?? ["Unknown", "sleeping"];
-  return <span className={`phase ${style}`}><span className="status-dot" />{label}</span>;
+  const { t } = useLanguage();
+  return <span className={`phase ${style}`}><span className="status-dot" />{t(label)}</span>;
 }
 
 export function PausedBadge() {
-  return <span className="phase paused"><CirclePause size={13} aria-hidden="true" />Paused</span>;
+  const { t } = useLanguage();
+  return <span className="phase paused"><CirclePause size={13} aria-hidden="true" />{t("Paused")}</span>;
 }
 
 /** The server's status: the plan pause wins over the phase, because a paused world cannot be woken. */
@@ -76,12 +80,14 @@ export function ServerStatus({ server }: { server: Server }) {
 }
 
 export function PlanPauseNote({ owner }: { owner: boolean }) {
+  const { t } = useLanguage();
   return owner
-    ? <Callout><strong>Paused: over your plan’s limit — upgrade or free a slot.</strong> Your world and its save are kept. <Link className="text-link" to="/plans">View plans</Link></Callout>
-    : <p className="paused-note"><CirclePause size={15} aria-hidden="true" /> Paused: over its owner’s plan limit.</p>;
+    ? <Callout><strong>{t("Paused: over your plan’s limit — upgrade or free a slot.")}</strong> {t("Your world and its save are kept.")} <Link className="text-link" to="/plans">{t("View plans")}</Link></Callout>
+    : <p className="paused-note"><CirclePause size={15} aria-hidden="true" /> {t("Paused: over its owner’s plan limit.")}</p>;
 }
 
 export function ServerCard({ server, children }: { server: Server; children?: ReactNode }) {
+  const { t } = useLanguage();
   const persistent = server.kind === ServerKind.PERSISTENT;
   const Icon = persistent ? Box : Sword;
   const hostname = server.hostnames.find((host) => host === `${server.slug}.${playDomain}`) ||
@@ -98,8 +104,8 @@ export function ServerCard({ server, children }: { server: Server; children?: Re
       </div>
       {server.description && <p className="server-description">{server.description}</p>}
       <div className="server-meta">
-        <span><Users size={16} />{server.onlinePlayers} / {server.maxPlayers} players</span>
-        {children && <span><Globe2 size={15} />{visibilityName(server.visibility)}</span>}
+        <span><Users size={16} />{server.onlinePlayers} / {server.maxPlayers} {t("players")}</span>
+        {children && <span><Globe2 size={15} />{t(visibilityName(server.visibility))}</span>}
       </div>
       <CopyAddress address={hostname} />
       {!children && isOverQuota(server.tags) && <PlanPauseNote owner={false} />}
@@ -121,6 +127,7 @@ export function visibilityName(visibility: Visibility) {
 export function ConfirmDialog({ label, title, children, onConfirm, disabled }: {
   label: string; title: string; children: ReactNode; onConfirm: () => void; disabled?: boolean;
 }) {
+  const { t } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   return <>
@@ -129,7 +136,7 @@ export function ConfirmDialog({ label, title, children, onConfirm, disabled }: {
       <h2 id={titleId}>{title}</h2>
       <div className="muted">{children}</div>
       <form method="dialog" className="actions">
-        <button className="button" autoFocus>Cancel</button>
+        <button className="button" autoFocus>{t("Cancel")}</button>
         <button className="button danger" onClick={onConfirm}>{label}</button>
       </form>
     </dialog>

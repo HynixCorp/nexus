@@ -1,3 +1,4 @@
+import { useLanguage } from "./language";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Box, Sword } from "lucide-react";
@@ -86,19 +87,20 @@ function OptionField({ option, value, change }: { option: TemplateOption; value:
 }
 
 export function CreateServer({ uuid }: { uuid: string }) {
+  const { t } = useLanguage();
   const query = useQuery(async (signal) => (await templates.listTemplates({ viewerUuid: uuid, playerCreatableOnly: true }, { signal })).templates, [uuid]);
   const [selection, setSelection] = useState<{ template: Template; defaults: Record<string, string> }>();
   const [selectionError, setSelectionError] = useState("");
   return <>
-    <Link className="back-link" to="/servers"><ArrowLeft size={16} /> My servers</Link>
-    <div className="page-heading"><div><h1>Create a server</h1><p>{selection ? "Name your server and set its rules." : "Choose the world or game you want to host."}</p></div></div>
-    <ol className="wizard-steps" aria-label="Setup steps">
-      <li aria-current={selection ? undefined : "step"}><span>1</span> Template</li>
-      <li aria-current={selection ? "step" : undefined}><span>2</span> Configuration</li>
+    <Link className="back-link" to="/servers"><ArrowLeft size={16} /> {t("My servers")}</Link>
+    <div className="page-heading"><div><h1>{t("Create a server")}</h1><p>{selection ? t("Name your server and set its rules.") : t("Choose the world or game you want to host.")}</p></div></div>
+    <ol className="wizard-steps" aria-label={t("Setup steps")}>
+      <li aria-current={selection ? undefined : "step"}><span>1</span> {t("Template")}</li>
+      <li aria-current={selection ? "step" : undefined}><span>2</span> {t("Configuration")}</li>
     </ol>
     <Notice>{selectionError || query.error}</Notice>
-    {query.loading && <p role="status">Loading templates…</p>}
-    {!selection && query.data?.length === 0 && <Empty title="No templates available on your plan"><Link className="button" to="/plans">View plans</Link></Empty>}
+    {query.loading && <p role="status">{t("Loading templates…")}</p>}
+    {!selection && query.data?.length === 0 && <Empty title={t("No templates available on your plan")}><Link className="button" to="/plans">{t("View plans")}</Link></Empty>}
     {selection ? <Configure key={selection.template.id} {...selection} uuid={uuid} changeTemplate={() => setSelection(undefined)} /> :
       <div className="card-grid">{query.data?.map((template) => {
         const Icon = template.kind === ServerKind.PERSISTENT ? Box : Sword;
@@ -107,11 +109,11 @@ export function CreateServer({ uuid }: { uuid: string }) {
             setSelection({ template, defaults: initialSettings(template) });
             setSelectionError("");
           } catch (error) {
-            setSelectionError(error instanceof Error ? error.message : "The template is invalid.");
+            setSelectionError(error instanceof Error ? error.message : t("The template is invalid."));
           }
         }}><span className="server-icon"><Icon size={22} /></span><strong>{template.displayName}</strong>
           <span className="muted">{template.description}</span>
-          <span className="template-footer">{template.defaultMaxPlayers} player slots <ArrowRight size={18} /></span>
+          <span className="template-footer">{template.defaultMaxPlayers} {t("player slots")} <ArrowRight size={18} /></span>
         </button>;
       })}</div>}
   </>;
@@ -120,6 +122,7 @@ export function CreateServer({ uuid }: { uuid: string }) {
 function Configure({ template, defaults, uuid, changeTemplate }: {
   template: Template; defaults: Record<string, string>; uuid: string; changeTemplate: () => void;
 }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const action = useAction();
   const [settings, setSettings] = useState(defaults);
@@ -131,7 +134,7 @@ function Configure({ template, defaults, uuid, changeTemplate }: {
   return <form className="card form-stack form-card" onSubmit={(event) => {
     event.preventDefault();
     void action.run(async () => {
-      if (!name.trim()) throw new Error("Enter a server name.");
+      if (!name.trim()) throw new Error(t("Enter a server name."));
       const answers = { ...settings };
       for (const option of template.options) {
         if (option.type === "int") {
@@ -146,22 +149,22 @@ function Configure({ template, defaults, uuid, changeTemplate }: {
       const { server } = await servers.createServer({
         actorUuid: uuid, templateId: template.id, displayName: name.trim(), description, slug, visibility, region: region.trim(), settings: answers,
       });
-      if (!server?.id) throw new Error("The server could not be created.");
+      if (!server?.id) throw new Error(t("The server could not be created."));
       navigate(`/servers/${encodeURIComponent(server.id)}`);
     });
   }}>
-    <div className="split-header"><div><h2>{template.displayName}</h2><p className="muted">{template.description}</p></div><button type="button" className="button" onClick={changeTemplate} disabled={action.busy}>Change template</button></div>
+    <div className="split-header"><div><h2>{template.displayName}</h2><p className="muted">{template.description}</p></div><button type="button" className="button" onClick={changeTemplate} disabled={action.busy}>{t("Change template")}</button></div>
     <div className="field-grid">
-      <label>Server name<input name="name" autoComplete="off" required maxLength={128} value={name} onChange={(event) => setName(event.target.value)} /></label>
-      <label>Visibility<select value={visibility} onChange={(event) => setVisibility(Number(event.target.value) as Visibility)}>{visibilityOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-      <label>Server slug <small>Optional · followed by .{playDomain}</small><input name="slug" autoComplete="off" pattern="[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?" maxLength={63} value={slug} onChange={(event) => setSlug(event.target.value.toLowerCase())} /></label>
-      <label>Preferred region <small>Optional</small><input name="region" autoComplete="off" maxLength={63} value={region} onChange={(event) => setRegion(event.target.value)} /></label>
+      <label>{t("Server name")}<input name="name" autoComplete="off" required maxLength={128} value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <label>{t("Visibility")}<select value={visibility} onChange={(event) => setVisibility(Number(event.target.value) as Visibility)}>{visibilityOptions.map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}</select></label>
+      <label>{t("Server slug")} <small>{t("Optional · followed by .")}{playDomain}</small><input name="slug" autoComplete="off" pattern="[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?" maxLength={63} value={slug} onChange={(event) => setSlug(event.target.value.toLowerCase())} /></label>
+      <label>{t("Preferred region")} <small>{t("Optional")}</small><input name="region" autoComplete="off" maxLength={63} value={region} onChange={(event) => setRegion(event.target.value)} /></label>
     </div>
-    <label>Description <small>Optional</small><textarea rows={3} value={description} maxLength={textLimit} onChange={(event) => setDescription(event.target.value)} /></label>
-    {template.options.length > 0 && <section className="form-stack rule-fields"><h3>Template options</h3>{template.options.map((option) =>
+    <label>{t("Description")} <small>{t("Optional")}</small><textarea rows={3} value={description} maxLength={textLimit} onChange={(event) => setDescription(event.target.value)} /></label>
+    {template.options.length > 0 && <section className="form-stack rule-fields"><h3>{t("Template options")}</h3>{template.options.map((option) =>
       <OptionField key={option.key} option={option} value={settings[option.key]} change={(value) => setSettings({ ...settings, [option.key]: value })} />
     )}</section>}
     <Notice>{action.error}</Notice>
-    <div className="actions"><button className="button primary" disabled={action.busy}>{action.busy ? "Creating…" : "Create server"} <ArrowRight size={16} /></button></div>
+    <div className="actions"><button className="button primary" disabled={action.busy}>{action.busy ? t("Creating…") : t("Create server")} <ArrowRight size={16} /></button></div>
   </form>;
 }

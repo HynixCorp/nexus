@@ -1,3 +1,4 @@
+import { useLanguage } from "./language";
 import { Link } from "react-router-dom";
 
 export const minecraftNotice = "Not an official Minecraft product, not approved by or associated with Mojang or Microsoft.";
@@ -9,7 +10,9 @@ function Contact() {
 }
 
 export function Legal({ page }: { page: "terms" | "refunds" | "privacy" }) {
-  return <article className="card legal-copy">
+  const { locale, t } = useLanguage();
+  return <article className="card legal-copy" lang="en">
+    {locale !== "en-US" && <p lang={locale}>{t("This policy is available in English.")}</p>}
     {page === "terms" && <>
       <h1>Terms of sale</h1>
       <p>{operator} provide the Nexus Minecraft Java network and its store. Store entitlements apply to the selected Nexus player account.</p>

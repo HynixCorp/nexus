@@ -1,4 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
+import type { Connect } from "vite";
+import { negotiateLanguage } from "./src/locale-selection";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
 import { gameCatalog } from "./src/games";
@@ -12,10 +14,21 @@ function introduction(path: string) {
   return `<main class="shell content static-intro"><h1>${escapeHtml(page.title)}</h1><p>${escapeHtml(page.description)}</p>${navigation}${games}</main>`;
 }
 
+const languageHeader: Connect.NextHandleFunction = (req, res, next) => {
+  if (req.headers.accept?.includes("text/html")) {
+    const locale = negotiateLanguage(req.headers["accept-language"] ?? "");
+    res.setHeader("Set-Cookie", `nexus_browser_locale=${locale}; Path=/; SameSite=Lax`);
+    res.setHeader("Vary", "Accept-Language");
+  }
+  next();
+};
+
 function staticPages(origin?: string): Plugin {
   const homeHead = headMarkup("/", pageMetadata("/"), origin);
   return {
     name: "nexus-static-pages",
+    configureServer(server) { server.middlewares.use(languageHeader); },
+    configurePreviewServer(server) { server.middlewares.use(languageHeader); },
     transformIndexHtml: {
       order: "post",
       handler: (html) => html.replace("<!-- nexus-page-head -->", homeHead),

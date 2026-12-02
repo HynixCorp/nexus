@@ -1,3 +1,5 @@
+import { useLanguage } from "./language";
+import { currentLanguage, translate } from "./i18n";
 import { useRef, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight, Badge, Box, Crown, Flame, Footprints, Gem, Gift, MoveUpRight, Palette, PawPrint, Smile, Snowflake, Sparkles, Ticket, Timer, Trophy, WandSparkles } from "lucide-react";
@@ -22,11 +24,12 @@ const sections = [
 ];
 
 export function StoreLayout() {
+  const { t } = useLanguage();
   const catalog = useQuery((signal) => economy.listCatalog({ includeUnavailable: true }, { signal }), []);
   return <>
-    <nav className="subnav" aria-label="Store navigation">
-      <NavLink to="/store" end>Store</NavLink>
-      {sections.map(({ path, title }) => <NavLink key={path} to={`/store/${path}`}>{title}</NavLink>)}
+    <nav className="subnav" aria-label={t("Store navigation")}>
+      <NavLink to="/store" end>{t("Store")}</NavLink>
+      {sections.map(({ path, title }) => <NavLink key={path} to={`/store/${path}`}>{t(title)}</NavLink>)}
     </nav>
     <Outlet context={catalog} />
   </>;
@@ -37,10 +40,11 @@ function useCatalog() {
 }
 
 function CatalogStatus() {
+  const { t } = useLanguage();
   const catalog = useCatalog();
   return <>
-    <Notice>{catalog.error && <>{catalog.error} <button className="text-link" onClick={catalog.reload}>Retry</button></>}</Notice>
-    {catalog.loading && <p role="status">Loading the store…</p>}
+    <Notice>{catalog.error && <>{catalog.error} <button className="text-link" onClick={catalog.reload}>{t("Retry")}</button></>}</Notice>
+    {catalog.loading && <p role="status">{t("Loading the store…")}</p>}
   </>;
 }
 
@@ -64,11 +68,13 @@ function ProductArt({ product }: { product: EconomyProduct }) {
 }
 
 function ProductPrices({ product }: { product: EconomyProduct }) {
+  const { t } = useLanguage();
   const prices = priceOptions(product.price);
-  return <p className="product-prices">{prices.map(({ label }) => label).join("  /  ") || "Price unavailable"}</p>;
+  return <p className="product-prices">{prices.map(({ label }) => label).join("  /  ") || t("Price unavailable")}</p>;
 }
 
 function ProductGrid({ products }: { products: EconomyProduct[] }) {
+  const { t } = useLanguage();
   return <div className="card-grid">{products.map((product) => <article key={product.id} className="card product-card">
     <ProductArt product={product} />
     <div className="product-copy">
@@ -76,9 +82,9 @@ function ProductGrid({ products }: { products: EconomyProduct[] }) {
       {product.kind === Kind.COSMETIC && <small className="muted">{[displayLabel(product.slot), rarityLabel(product)].filter(Boolean).join(" · ")}</small>}
       <p className="muted">{product.description}</p>
       <ProductPrices product={product} />
-      {product.availableUntil && <small className="muted">Ends {dateLabel(product.availableUntil)} UTC</small>}
-      {availability(product) === "upcoming" && <small className="muted">Arrives {dateLabel(product.availableFrom)} UTC</small>}
-      {availability(product) === "ended" && <small className="muted">Offer ended</small>}
+      {product.availableUntil && <small className="muted">{t("Ends")} {dateLabel(product.availableUntil)} UTC</small>}
+      {availability(product) === "upcoming" && <small className="muted">{t("Arrives")} {dateLabel(product.availableFrom)} UTC</small>}
+      {availability(product) === "ended" && <small className="muted">{t("Offer ended")}</small>}
     </div>
   </article>)}</div>;
 }
@@ -94,6 +100,7 @@ function consumeCheckoutReturn() {
 }
 
 export function StoreHome() {
+  const { t } = useLanguage();
   const [params] = useSearchParams();
   const [returned] = useState(consumeCheckoutReturn);
   const status = params.get("checkout") || (returned ? "canceled" : "");
@@ -104,15 +111,15 @@ export function StoreHome() {
   }
   return <>
     <section className="store-hero" style={{ backgroundImage: `linear-gradient(90deg, #0b231beF, #0b231b80), url(${valley})` }}>
-      <h1>Nexus Store</h1>
-      <p>Customize your wins, collect cosmetics and support the network.</p>
-      <div className="actions"><Link className="button primary" to="/store/ranks">Compare ranks <ArrowRight size={17} aria-hidden="true" /></Link>
-        <Link className="button hero-secondary" to="/store/cosmetics">Explore cosmetics</Link></div>
+      <h1>{t("Nexus Store")}</h1>
+      <p>{t("Customize your wins, collect cosmetics and support the network.")}</p>
+      <div className="actions"><Link className="button primary" to="/store/ranks">{t("Compare ranks")} <ArrowRight size={17} aria-hidden="true" /></Link>
+        <Link className="button hero-secondary" to="/store/cosmetics">{t("Explore cosmetics")}</Link></div>
     </section>
     <div className="store-categories">{sections.map(({ path, title, icon: Icon }) =>
-      <Link className="card" key={path} to={`/store/${path}`}><Icon size={22} aria-hidden="true" />{title}<ArrowRight size={16} aria-hidden="true" /></Link>)}</div>
+      <Link className="card" key={path} to={`/store/${path}`}><Icon size={22} aria-hidden="true" />{t(title)}<ArrowRight size={16} aria-hidden="true" /></Link>)}</div>
     <CatalogStatus />
-    {!!featured?.length && <section className="feature-section"><div className="page-heading"><h2>Featured offers</h2></div><ProductGrid products={featured} /></section>}
+    {!!featured?.length && <section className="feature-section"><div className="page-heading"><h2>{t("Featured offers")}</h2></div><ProductGrid products={featured} /></section>}
   </>;
 }
 
@@ -124,6 +131,7 @@ const headings = {
 } as const;
 
 export function StoreGroup({ group }: { group: keyof typeof headings }) {
+  const { t } = useLanguage();
   const catalog = useCatalog();
   const [slot, setSlot] = useState("");
   const kind = sections.find(({ path }) => path === group)?.kind;
@@ -132,40 +140,40 @@ export function StoreGroup({ group }: { group: keyof typeof headings }) {
   const slots = [...new Set(products?.map((product) => product.slot).filter(Boolean))].sort();
   const shown = products?.filter((product) => group !== "cosmetics" || !slot || slot === product.slot);
   return <>
-    <div className="page-heading"><div><h1>{headings[group][0]}</h1><p>{headings[group][1]}</p></div>
-      {group === "cosmetics" && slots.length > 0 && <label className="filter-label">Cosmetic slot
-        <select value={slot} onChange={(event) => setSlot(event.target.value)}>
-          <option value="">All slots</option>{slots.map((id) => <option value={id} key={id}>{displayLabel(id)}</option>)}
+    <div className="page-heading"><div><h1>{t(headings[group][0])}</h1><p>{t(headings[group][1])}</p></div>
+      {group === "cosmetics" && slots.length > 0 && <label className="filter-label">{t("Cosmetic slot")} <select value={slot} onChange={(event) => setSlot(event.target.value)}>
+          <option value="">{t("All slots")}</option>{slots.map((id) => <option value={id} key={id}>{displayLabel(id)}</option>)}
         </select></label>}
     </div>
     <CatalogStatus />
-    {shown?.length ? <ProductGrid products={shown} /> : shown && <Empty title="No offers here right now" />}
+    {shown?.length ? <ProductGrid products={shown} /> : shown && <Empty title={t("No offers here right now")} />}
   </>;
 }
 
 const perks: { label: string; value: (perk?: SupporterPerks) => string }[] = [
   { label: "Chat prefix · Cosmetic", value: (perk) => perk?.prefix?.replace(/<[^>]*>/g, "") || perk?.displayName || "—" },
   { label: "Chat color · Cosmetic", value: (perk) => perk?.chatColor ? displayLabel(perk.chatColor) : "—" },
-  { label: "Monthly gems · Cosmetic currency", value: (perk) => perk?.monthlyGems.toLocaleString() || "—" },
-  { label: "Queue priority", value: (perk) => perk?.queuePriority ? "Casual and ranked" : "—" },
+  { label: "Monthly gems · Cosmetic currency", value: (perk) => perk?.monthlyGems.toLocaleString(currentLanguage()) || "—" },
+  { label: "Queue priority", value: (perk) => perk?.queuePriority ? translate("Casual and ranked") : "—" },
   { label: "Private game slots added to your plan", value: (perk) => perk?.extraPrivateGameSlots ? `+${perk.extraPrivateGameSlots}` : "—" },
   { label: "Extra saved kit layouts · Convenience", value: (perk) => String(perk?.extraSavedKitLayouts ?? 0) },
 ];
 
 export function RankComparison() {
+  const { t } = useLanguage();
   const catalog = useCatalog();
   const ranks = catalog.data?.products.filter((product) => product.kind === Kind.SUPPORTER_RANK && availability(product) === "available");
   return <>
-    <div className="page-heading"><div><h1>Supporter ranks</h1><p>Compare cosmetic perks and conveniences for your time on Nexus.</p></div></div>
+    <div className="page-heading"><div><h1>{t("Supporter ranks")}</h1><p>{t("Compare cosmetic perks and conveniences for your time on Nexus.")}</p></div></div>
     <CatalogStatus />
-    {ranks?.some((rank) => rank.supporter?.queuePriority) && <p>Priority tickets move ahead in the same queue. Players who reach the wait limit join the priority group in arrival order. Ranked rating and party-size rules still apply.</p>}
-    {ranks?.length === 0 && <Empty title="Supporter ranks are currently unavailable" />}
-    {!!ranks?.length && <div className="card table-wrap" tabIndex={0} role="region" aria-label="Supporter rank comparison">
-      <table className="comparison"><caption className="sr-only">Supporter perks and prices</caption>
-        <thead><tr><th scope="col">Perk</th><th scope="col">Free</th>{ranks.map((rank) => <th scope="col" key={rank.id}><Link className="text-link" to={productPath(rank.id)}>{rank.displayName}</Link></th>)}</tr></thead>
+    {ranks?.some((rank) => rank.supporter?.queuePriority) && <p>{t("Priority tickets move ahead in the same queue. Players who reach the wait limit join the priority group in arrival order. Ranked rating and party-size rules still apply.")}</p>}
+    {ranks?.length === 0 && <Empty title={t("Supporter ranks are currently unavailable")} />}
+    {!!ranks?.length && <div className="card table-wrap" tabIndex={0} role="region" aria-label={t("Supporter rank comparison")}>
+      <table className="comparison"><caption className="sr-only">{t("Supporter perks and prices")}</caption>
+        <thead><tr><th scope="col">{t("Perk")}</th><th scope="col">{t("Free")}</th>{ranks.map((rank) => <th scope="col" key={rank.id}><Link className="text-link" to={productPath(rank.id)}>{rank.displayName}</Link></th>)}</tr></thead>
         <tbody>
-          <tr><th scope="row">Price</th><td>Free</td>{ranks.map((rank) => <td key={rank.id}><ProductPrices product={rank} /></td>)}</tr>
-          {perks.map(({ label, value }) => <tr key={label}><th scope="row">{label}</th><td>{value()}</td>{ranks.map((rank) => <td key={rank.id}>{value(rank.supporter)}</td>)}</tr>)}
+          <tr><th scope="row">{t("Price")}</th><td>{t("Free")}</td>{ranks.map((rank) => <td key={rank.id}><ProductPrices product={rank} /></td>)}</tr>
+          {perks.map(({ label, value }) => <tr key={label}><th scope="row">{t(label)}</th><td>{value()}</td>{ranks.map((rank) => <td key={rank.id}>{value(rank.supporter)}</td>)}</tr>)}
         </tbody>
       </table>
     </div>}
@@ -182,17 +190,18 @@ function Reward({ reward, itemName }: { reward?: ProgressionReward; itemName: (i
 }
 
 function PassTiers({ pass, claim }: { pass: BattlePassProgress; claim?: (tier: number, track: BattlePassTrack) => void }) {
+  const { t } = useLanguage();
   const catalog = useCatalog();
   const itemName = (id: string) => catalog.data?.products.find((product) => product.id === id)?.displayName ?? displayLabel(id);
-  return <div className="card table-wrap" tabIndex={0} role="region" aria-label="Battle pass rewards"><table>
-    <caption className="sr-only">Fixed rewards by tier</caption>
-    <thead><tr><th scope="col">Tier</th><th scope="col">Free track</th><th scope="col">Premium track</th></tr></thead>
+  return <div className="card table-wrap" tabIndex={0} role="region" aria-label={t("Battle pass rewards")}><table>
+    <caption className="sr-only">{t("Fixed rewards by tier")}</caption>
+    <thead><tr><th scope="col">{t("Tier")}</th><th scope="col">{t("Free track")}</th><th scope="col">{t("Premium track")}</th></tr></thead>
     <tbody>{pass.tiers.map((entry) => <tr key={entry.tier}>
-      <th scope="row">{entry.tier}<small className="muted detail-line">{entry.requiredXp.toLocaleString()} XP</small></th>
-      <td><Reward reward={entry.freeReward} itemName={itemName} />{entry.freeClaimed ? <small className="success detail-line">Claimed</small> :
-        entry.freeReward && claim && pass.xp >= entry.requiredXp && <button className="button detail-line" onClick={() => claim(entry.tier, BattlePassTrack.FREE)}>Claim free tier {entry.tier}</button>}</td>
-      <td><Reward reward={entry.premiumReward} itemName={itemName} />{entry.premiumClaimed ? <small className="success detail-line">Claimed</small> :
-        entry.premiumReward && claim && pass.premiumUnlocked && pass.xp >= entry.requiredXp && <button className="button detail-line" onClick={() => claim(entry.tier, BattlePassTrack.PREMIUM)}>Claim premium tier {entry.tier}</button>}</td>
+      <th scope="row">{entry.tier}<small className="muted detail-line">{entry.requiredXp.toLocaleString(currentLanguage())} XP</small></th>
+      <td><Reward reward={entry.freeReward} itemName={itemName} />{entry.freeClaimed ? <small className="success detail-line">{t("Claimed")}</small> :
+        entry.freeReward && claim && pass.xp >= entry.requiredXp && <button className="button detail-line" onClick={() => claim(entry.tier, BattlePassTrack.FREE)}>{t("Claim free tier")} {entry.tier}</button>}</td>
+      <td><Reward reward={entry.premiumReward} itemName={itemName} />{entry.premiumClaimed ? <small className="success detail-line">{t("Claimed")}</small> :
+        entry.premiumReward && claim && pass.premiumUnlocked && pass.xp >= entry.requiredXp && <button className="button detail-line" onClick={() => claim(entry.tier, BattlePassTrack.PREMIUM)}>{t("Claim premium tier")} {entry.tier}</button>}</td>
     </tr>)}</tbody>
   </table></div>;
 }
@@ -211,19 +220,20 @@ function usePass(season = seasonId, enabled = true) {
 }
 
 export function BattlePass() {
+  const { t } = useLanguage();
   const catalog = useCatalog();
   const pass = usePass();
   const { session } = useSession();
   const action = useAction();
   const product = catalog.data?.products.find((product) => product.kind === Kind.BATTLE_PASS && product.seasonId === seasonId && availability(product) === "available");
   return <>
-    <div className="page-heading"><div><h1>{pass.data?.season?.displayName || "Season 1"} Battle Pass</h1><p>Play to earn seasonal XP and unlock fixed rewards on the free and premium tracks.</p></div>
-      {product && !pass.data?.premiumUnlocked && <Link className="button primary" to={productPath(product.id)}>View premium pass <ArrowRight size={16} aria-hidden="true" /></Link>}</div>
+    <div className="page-heading"><div><h1>{pass.data?.season?.displayName || t("Season 1")} {t("Battle Pass")}</h1><p>{t("Play to earn seasonal XP and unlock fixed rewards on the free and premium tracks.")}</p></div>
+      {product && !pass.data?.premiumUnlocked && <Link className="button primary" to={productPath(product.id)}>{t("View premium pass")} <ArrowRight size={16} aria-hidden="true" /></Link>}</div>
     <CatalogStatus />
     <Notice>{action.error || pass.error}</Notice>
-    {session?.player ? <p className="checkout-message">{pass.data ? `${pass.data.xp.toLocaleString()} season XP · ${pass.data.premiumUnlocked ? "Premium unlocked" : "Free track"}` : "Your season progress will appear here."}</p>
-      : <p className="checkout-message"><Link className="text-link" to="/login" state={{ from: "/store/battle-pass" }}>Sign in</Link> to see your progress and claim rewards.{!pass.loading && !pass.data && !pass.error && " The server requires sign-in to preview this season’s tiers."}</p>}
-    {pass.loading && <p role="status">Loading pass rewards…</p>}
+    {session?.player ? <p className="checkout-message">{pass.data ? t("Season XP {xp} · {track}", { xp: pass.data.xp.toLocaleString(currentLanguage()), track: pass.data.premiumUnlocked ? t("Premium unlocked") : t("Free track") }) : t("Your season progress will appear here.")}</p>
+      : <p className="checkout-message"><Link className="text-link" to="/login" state={{ from: "/store/battle-pass" }}>{t("Sign in")}</Link> {t("to see your progress and claim rewards.")}{!pass.loading && !pass.data && !pass.error && <> {t("The server requires sign-in to preview this season’s tiers.")}</>}</p>}
+    {pass.loading && <p role="status">{t("Loading pass rewards…")}</p>}
     {pass.data && <PassTiers pass={pass.data} claim={session?.player && !action.busy ? (tier, track) => void action.run(async () => {
       await progression.claimBattlePassReward({ seasonId, tier, track });
       pass.reload();
@@ -232,6 +242,7 @@ export function BattlePass() {
 }
 
 function CheckoutForm({ product, playerUuid, stripeEnabled }: { product: EconomyProduct; playerUuid: string; stripeEnabled: boolean }) {
+  const { t } = useLanguage();
   const catalog = useCatalog();
   const wallet = useQuery(async (signal) => (await economy.getWallet({}, { signal })).wallet, [playerUuid]);
   const prices = priceOptions(product.price);
@@ -276,9 +287,9 @@ function CheckoutForm({ product, playerUuid, stripeEnabled }: { product: Economy
       if (input.referral) await economy.setCreatorCode(input.referral);
       if (input.method === "createEconomyCheckout") {
         const { checkoutUrl } = await economy.createEconomyCheckout(input.request);
-        if (!checkoutUrl) throw new Error("Checkout could not start.");
+        if (!checkoutUrl) throw new Error(translate("Checkout could not start."));
         const target = new URL(checkoutUrl, window.location.origin);
-        if (!(finishDemoCheckout && target.origin === window.location.origin) && target.protocol !== "https:") throw new Error("Checkout returned an invalid payment address.");
+        if (!(finishDemoCheckout && target.origin === window.location.origin) && target.protocol !== "https:") throw new Error(translate("Checkout returned an invalid payment address."));
         if (!finishDemoCheckout) {
           try { sessionStorage.setItem(stripeReturnKey, String(Date.now())); } catch { /* Stripe can return with an explicit status. */ }
         }
@@ -296,33 +307,35 @@ function CheckoutForm({ product, playerUuid, stripeEnabled }: { product: Economy
         }
       }
       clearAttempt();
-      setResult(input.method === "giftProduct" ? `Gift sent to ${recipientName}.` : "Purchase complete.");
+      setResult(input.method === "giftProduct" ? t("Gift sent to {name}.", { name: recipientName }) : translate("Purchase complete."));
       wallet.reload();
     });
   }
 
-  if (!enabled.length) return <p className="muted">Checkout is currently unavailable.</p>;
+  if (!enabled.length) return <p className="muted">{t("Checkout is currently unavailable.")}</p>;
   return <form className="card form-stack purchase-form" onSubmit={(event) => { event.preventDefault(); checkout(); }}>
-    <h2>Checkout</h2>
+    <h2>{t("Checkout")}</h2>
     <Notice>{action.error || wallet.error}</Notice>
-    {result ? <p className="checkout-message" role="status">{result} <Link className="text-link" to="/account/purchases">View purchase history</Link></p> : <>
-      <label>Payment method<select disabled={action.busy} value={method} onChange={(event) => {
+    {result ? <p className="checkout-message" role="status">{result} <Link className="text-link" to="/account/purchases">{t("View purchase history")}</Link></p> : <>
+      <label>{t("Payment method")}<select disabled={action.busy} value={method} onChange={(event) => {
         setSelected(event.target.value === "stripe" ? "stripe" : Number(event.target.value) as PaymentMethod);
       }}>{enabled.map(({ method, label }) => <option key={method} value={method}>{label}</option>)}</select></label>
-      <label><span>Creator code <span className="muted">(optional)</span></span><input disabled={action.busy || !wallet.data} value={code ?? wallet.data?.creatorCode ?? ""} onChange={(event) => setCode(event.target.value)} maxLength={64} autoCapitalize="none" spellCheck={false} /></label>
-      {canGift && <label><span>Gift to a Minecraft player <span className="muted">(optional)</span></span>
+      <label><span>{t("Creator code")} <span className="muted">{t("(optional)")}</span></span><input disabled={action.busy || !wallet.data} value={code ?? wallet.data?.creatorCode ?? ""} onChange={(event) => setCode(event.target.value)} maxLength={64} autoCapitalize="none" spellCheck={false} /></label>
+      {canGift && <label><span>{t("Gift to a Minecraft player")} <span className="muted">{t("(optional)")}</span></span>
         <input disabled={action.busy} value={recipient} onChange={(event) => setRecipient(event.target.value)} autoCapitalize="none" spellCheck={false} maxLength={16} pattern="[A-Za-z0-9_]{1,16}" />
       </label>}
-      {wallet.data && <p className="muted">Balance · {wallet.data.coins.toLocaleString()} coins · {wallet.data.gems.toLocaleString()} gems</p>}
-      <p className="muted">By continuing, you agree to the <Link className="text-link" to="/terms">terms of sale</Link>. See the <Link className="text-link" to="/refunds">refund policy</Link>.</p>
+      {wallet.data && <p className="muted">{t("Balance ·")} {wallet.data.coins.toLocaleString(currentLanguage())} {t("coins ·")} {wallet.data.gems.toLocaleString(currentLanguage())} {t("gems")}</p>}
+      <p className="muted">{t("By continuing, you agree to the")} <Link className="text-link" to="/terms">{t("terms of sale")}</Link>{t(". See the")} <Link className="text-link" to="/refunds">{t("refund policy")}</Link>.</p>
       <button className="button primary" disabled={action.busy || !wallet.data || !buttonPrice}>
-        {action.busy ? "Preparing checkout…" : method === "stripe" ? `Continue to Stripe · ${buttonPrice}` : `Confirm ${canGift && recipient.trim() ? "gift" : "purchase"} · ${buttonPrice}`}
+        {action.busy ? t("Preparing checkout…") : method === "stripe" ? t("Continue to Stripe · {price}", { price: buttonPrice ?? "" }) :
+          t(canGift && recipient.trim() ? "Confirm gift · {price}" : "Confirm purchase · {price}", { price: buttonPrice ?? "" })}
       </button>
     </>}
   </form>;
 }
 
 export function ProductDetail() {
+  const { t } = useLanguage();
   const { id } = useParams();
   const location = useLocation();
   const catalog = useCatalog();
@@ -334,7 +347,7 @@ export function ProductDetail() {
     title: product.displayName, description: product.description, indexable: state === "available",
   } : undefined);
 
-  if (!product) return <><CatalogStatus />{catalog.data && <Empty title="Product unavailable"><Link className="button" to="/store">Back to the store</Link></Empty>}</>;
+  if (!product) return <><CatalogStatus />{catalog.data && <Empty title={t("Product unavailable")}><Link className="button" to="/store">{t("Back to the store")}</Link></Empty>}</>;
   const productName = (id: string) => catalog.data?.products.find((entry) => entry.id === id)?.displayName ?? displayLabel(id);
   const isPass = product.kind === Kind.BATTLE_PASS;
   const passReady = !isPass || !!pass.data?.tiers.length;
@@ -345,34 +358,35 @@ export function ProductDetail() {
         <div className="product-copy">
           <h1>{product.displayName}</h1><p>{product.description}</p><ProductPrices product={product} />
           {product.kind === Kind.COSMETIC && <p className="muted">{[displayLabel(product.slot), rarityLabel(product), "Cosmetic"].filter(Boolean).join(" · ")}</p>}
-          {product.kind === Kind.GEM_PACK && <p>Includes {product.packGems.toLocaleString()} gems.</p>}
-          {!!product.itemIds.length && <><h2>Included cosmetics</h2><ul className="contents-list">{product.itemIds.map((item) => <li key={item}>{productName(item)}</li>)}</ul></>}
-          {product.supporter && <dl className="perk-list">{perks.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value(product.supporter)}</dd></div>)}</dl>}
-          {product.requirements?.supporterRankId && <p>Requires {displayLabel(product.requirements.supporterRankId)} rank.</p>}
-          {!!product.requirements?.ownedItemIds.length && <p>Requires {product.requirements.ownedItemIds.map(productName).join(", ")}.</p>}
-          {product.availableFrom && <p className="muted">Available from {dateLabel(product.availableFrom)} UTC</p>}
-          {product.availableUntil && <p className="muted">Available until {dateLabel(product.availableUntil)} UTC</p>}
-          {product.price?.monthlySubscription && <p>Renews monthly until canceled. Review the billing terms in Stripe before paying.</p>}
+          {product.kind === Kind.GEM_PACK && <p>{t("Includes")} {product.packGems.toLocaleString(currentLanguage())} {t("gems.")}</p>}
+          {!!product.itemIds.length && <><h2>{t("Included cosmetics")}</h2><ul className="contents-list">{product.itemIds.map((item) => <li key={item}>{productName(item)}</li>)}</ul></>}
+          {product.supporter && <dl className="perk-list">{perks.map(({ label, value }) => <div key={label}><dt>{t(label)}</dt><dd>{value(product.supporter)}</dd></div>)}</dl>}
+          {product.requirements?.supporterRankId && <p>{t("Requires")} {displayLabel(product.requirements.supporterRankId)} {t("rank.")}</p>}
+          {!!product.requirements?.ownedItemIds.length && <p>{t("Requires")} {product.requirements.ownedItemIds.map(productName).join(", ")}.</p>}
+          {product.availableFrom && <p className="muted">{t("Available from")} {dateLabel(product.availableFrom)} UTC</p>}
+          {product.availableUntil && <p className="muted">{t("Available until")} {dateLabel(product.availableUntil)} UTC</p>}
+          {product.price?.monthlySubscription && <p>{t("Renews monthly until canceled. Review the billing terms in Stripe before paying.")}</p>}
         </div>
       </article>
       {isPass && <section className="pass-product-tiers">
-        <div className="page-heading"><h2>Included premium reward track</h2></div>
+        <div className="page-heading"><h2>{t("Included premium reward track")}</h2></div>
         <Notice>{pass.error}</Notice>
-        {pass.loading && <p role="status">Loading pass rewards…</p>}
+        {pass.loading && <p role="status">{t("Loading pass rewards…")}</p>}
         {pass.data && <PassTiers pass={pass.data} />}
-        {!pass.loading && !pass.data && !pass.error && <p className="muted">Sign in to preview the available reward tiers.</p>}
+        {!pass.loading && !pass.data && !pass.error && <p className="muted">{t("Sign in to preview the available reward tiers.")}</p>}
       </section>}
       <div>
-        {state !== "available" ? <Empty title={state === "upcoming" ? "Coming soon" : "Offer ended"} /> :
-          !session?.player ? <div className="card purchase-form"><Link className="button primary" to="/login" state={{ from: location.pathname }}>Sign in to purchase</Link></div> :
+        {state !== "available" ? <Empty title={state === "upcoming" ? t("Coming soon") : t("Offer ended")} /> :
+          !session?.player ? <div className="card purchase-form"><Link className="button primary" to="/login" state={{ from: location.pathname }}>{t("Sign in to purchase")}</Link></div> :
           passReady ? <CheckoutForm key={product.id + session.player.uuid} product={product} playerUuid={session.player.uuid} stripeEnabled={!!catalog.data?.checkoutEnabled} /> :
-          <Empty title="Pass rewards are unavailable"><p>Checkout will be available once the reward details load.</p></Empty>}
+          <Empty title={t("Pass rewards are unavailable")}><p>{t("Checkout will be available once the reward details load.")}</p></Empty>}
       </div>
     </div>
   </>;
 }
 
 export function CheckoutStatus() {
+  const { t } = useLanguage();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const action = useAction();
@@ -392,12 +406,12 @@ export function CheckoutStatus() {
   }
 
   return <section className="card empty">
-    <h1>{demo ? "Demo checkout" : canceled ? "Checkout canceled" : completed ? "Checkout complete" : "Checkout status"}</h1>
+    <h1>{demo ? t("Demo checkout") : canceled ? t("Checkout canceled") : completed ? t("Checkout complete") : t("Checkout status")}</h1>
     <Notice>{action.error}</Notice>
-    <p role="status">{demo ? "Simulate the payment outcome to test the store. This checkout uses demo data." : canceled ? "You can return to the store and start a new checkout." : "Nexus adds your purchase to your account after payment confirmation. Check your purchase history to see its status."}</p>
+    <p role="status">{demo ? t("Simulate the payment outcome to test the store. This checkout uses demo data.") : canceled ? t("You can return to the store and start a new checkout.") : t("Nexus adds your purchase to your account after payment confirmation. Check your purchase history to see its status.")}</p>
     <div className="actions">{demo ? <>
-      <button className="button primary" disabled={action.busy} onClick={() => finishDemo(true)}>Complete demo payment</button>
-      <button className="button" disabled={action.busy} onClick={() => finishDemo(false)}>Cancel checkout</button>
-    </> : <><Link className="button primary" to="/account/purchases">Purchase history</Link><Link className="button" to="/store">Back to store</Link></>}</div>
+      <button className="button primary" disabled={action.busy} onClick={() => finishDemo(true)}>{t("Complete demo payment")}</button>
+      <button className="button" disabled={action.busy} onClick={() => finishDemo(false)}>{t("Cancel checkout")}</button>
+    </> : <><Link className="button primary" to="/account/purchases">{t("Purchase history")}</Link><Link className="button" to="/store">{t("Back to store")}</Link></>}</div>
   </section>;
 }

@@ -1,9 +1,10 @@
+import { currentLanguage, translate } from "./i18n.ts";
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { EconomyCurrency, type EconomyMoney, type EconomyPrice, type EconomyProduct } from "./gen/nexus/v1/economy_pb.ts";
 
 export const seasonId = "season-1";
 
-export function formatMoney({ currency, amountMinor }: Pick<EconomyMoney, "currency" | "amountMinor">, locale = "en-US") {
+export function formatMoney({ currency, amountMinor }: Pick<EconomyMoney, "currency" | "amountMinor">, locale: string = currentLanguage()) {
   const formatter = new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "code" });
   const decimals = formatter.resolvedOptions().maximumFractionDigits ?? 0;
   const scale = 10n ** BigInt(decimals);
@@ -17,7 +18,7 @@ export function formatMoney({ currency, amountMinor }: Pick<EconomyMoney, "curre
 
 export function virtualPrice(amount: bigint, currency: EconomyCurrency) {
   const unit = currency === EconomyCurrency.GEMS ? "gem" : "coin";
-  return `${amount.toLocaleString("en-US")} ${unit}${amount === 1n ? "" : "s"}`;
+  return `${amount.toLocaleString(currentLanguage())} ${translate(new Intl.PluralRules(currentLanguage()).select(Number(amount)) === "one" ? unit : unit + "s")}`;
 }
 
 export type PaymentMethod = "stripe" | EconomyCurrency.COINS | EconomyCurrency.GEMS;
@@ -26,7 +27,7 @@ export function priceOptions(price?: EconomyPrice): { method: PaymentMethod; lab
   if (!price) return [];
   const options: ReturnType<typeof priceOptions> = [];
   if (price.realMoney && /^[a-z]{3}$/i.test(price.realMoney.currency) && price.realMoney.amountMinor > 0n) {
-    options.push({ method: "stripe", label: formatMoney(price.realMoney) + (price.monthlySubscription ? " / month" : "") });
+    options.push({ method: "stripe", label: formatMoney(price.realMoney) + (price.monthlySubscription ? " / " + translate("month") : "") });
   }
   if (price.gems > 0n) options.push({ method: EconomyCurrency.GEMS, label: virtualPrice(price.gems, EconomyCurrency.GEMS) });
   if (price.coins > 0n) options.push({ method: EconomyCurrency.COINS, label: virtualPrice(price.coins, EconomyCurrency.COINS) });
@@ -40,7 +41,7 @@ export function availability(product: EconomyProduct, now = new Date()) {
 }
 
 export function dateLabel(date?: Timestamp) {
-  return date ? new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(timestampDate(date)) : "—";
+  return date ? new Intl.DateTimeFormat(currentLanguage(), { dateStyle: "medium", timeZone: "UTC" }).format(timestampDate(date)) : "—";
 }
 
 export function displayLabel(value: string) {
