@@ -469,6 +469,7 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 
 	// The revoker can distinguish a rotated password from its replacement.
 	cr := kubeServer(t, s, "game-b")
+	prior := connect(cr.Name)
 	priorURL := urls["game-b"]
 	cr.Annotations = map[string]string{tokenGeneration: "2"}
 	must(t, s.kube.Update(ctx, cr))
@@ -482,8 +483,9 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 	rejected("the previous credential", priorURL)
 	current := connect("game-b")
 	must(t, s.revokeNATSGrants(ctx, system))
-	eventually(t, ctx, "rotated grant revoked", func() bool { return !moderated.IsConnected() })
+	eventually(t, ctx, "rotated grant revoked", func() bool { return !prior.IsConnected() })
 	must(t, current.FlushWithContext(ctx))
+	must(t, moderated.FlushWithContext(ctx))
 
 	// Removing a Secret or server and hibernating a world revoke live grants.
 	must(t, s.kube.Delete(ctx, &core.Secret{ObjectMeta: metav1.ObjectMeta{Name: "nexus-nats-server-game-b", Namespace: "nexus"}}))
