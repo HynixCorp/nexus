@@ -1,0 +1,104 @@
+join ordered
+wait 25 chat Entered mine A
+pause 1
+dig 2 300 2
+wait 10 chat Mine resetting
+command prison sell
+wait 10 chat Sold ore for 500 credits
+actor 2
+dig 2 300 3
+command prison market list 1 10
+wait 10 chat Escrowed ore in listing #1
+actor 1
+command prison market buy 1
+wait 10 chat Received 1 ore from listing #1
+command prison rankup
+wait 8 chat Reached rank B
+pause 1
+command prison rankup
+wait 8 chat Reached rank C
+pause 1
+command prison rankup
+wait 8 chat Reached rank D
+command prison upgrade efficiency
+wait 8 chat Upgraded EFFICIENCY to level 1
+command prison cell buy
+wait 25 chat Entered mine Private
+command prison trial
+wait 25 chat Entered mine Trial
+command prison mine D
+wait 25 chat Entered mine D
+pause 1
+command prison rankup
+wait 8 chat Reached rank E
+pause 1
+command prison rankup
+wait 8 chat Reached rank F
+pause 1
+command prison rankup
+wait 8 chat Reached rank G
+pause 1
+command prison rankup
+wait 8 chat Reached rank H
+pause 1
+command prison rankup
+wait 8 chat Reached rank I
+pause 1
+command prison rankup
+wait 8 chat Reached rank J
+pause 1
+command prison rankup
+wait 8 chat Reached rank K
+pause 1
+command prison rankup
+wait 8 chat Reached rank L
+pause 1
+command prison rankup
+wait 8 chat Reached rank M
+pause 1
+command prison rankup
+wait 8 chat Reached rank N
+pause 1
+command prison rankup
+wait 8 chat Reached rank O
+pause 1
+command prison rankup
+wait 8 chat Reached rank P
+pause 1
+command prison rankup
+wait 8 chat Reached rank Q
+pause 1
+command prison rankup
+wait 8 chat Reached rank R
+pause 1
+command prison rankup
+wait 8 chat Reached rank S
+pause 1
+command prison rankup
+wait 8 chat Reached rank T
+pause 1
+command prison rankup
+wait 8 chat Reached rank U
+pause 1
+command prison rankup
+wait 8 chat Reached rank V
+pause 1
+command prison rankup
+wait 8 chat Reached rank W
+pause 1
+command prison rankup
+wait 8 chat Reached rank X
+pause 1
+command prison rankup
+wait 8 chat Reached rank Y
+pause 1
+command prison rankup
+wait 8 chat Reached rank Z
+pause 1
+command prison prestige confirm
+wait 8 chat Prestige 1 earned
+command prison status
+wait 8 chat Rank A .* Prestige 1 .* Balance 0 .* Backpack 0/128 .* Blocks 1
+actor 2
+command prison status
+wait 8 chat Rank A .* Prestige 0 .* Balance 10

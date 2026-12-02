@@ -1,0 +1,9 @@
+join ordered
+wait 25 chat Entered mine A
+command prison status
+wait 8 chat Rank A .* Prestige 1 .* Balance 0 .* Backpack 0/128 .* Blocks 1 .* Sessions 2
+actor 2
+command prison status
+wait 8 chat Rank A .* Prestige 0 .* Balance 10 .* Backpack 0/128 .* Blocks 1 .* Sessions 2
+command prison market buy 1
+wait 8 chat Listing unavailable
