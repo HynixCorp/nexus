@@ -33,11 +33,22 @@ func TestSourceOfferRedirect(t *testing.T) {
 }
 
 func TestChartSourceOfferConfiguresAllEntryPoints(t *testing.T) {
-	const source = "https://code.example/nexus/tree/built"
-	manifest := renderChart(t, "--set-string", "global.sourceUrl="+source)
-	raw, err := os.ReadFile(manifest)
-	must(t, err)
-	if count := bytes.Count(raw, []byte(`name: NEXUS_SOURCE_URL, value: "`+source+`"`)); count != 3 {
-		t.Fatalf("source offer URL found in %d deployments, want control plane, operator, and proxy", count)
+	const custom = "https://code.example/nexus/tree/built"
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"custom", []string{"--set-string", "global.sourceUrl=" + custom}, custom},
+		{"legacy values", []string{"--set-json", "global.sourceUrl=null"}, defaultSourceURL},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manifest := renderChart(t, tc.args...)
+			raw, err := os.ReadFile(manifest)
+			must(t, err)
+			if count := bytes.Count(raw, []byte(`name: NEXUS_SOURCE_URL, value: "`+tc.want+`"`)); count != 3 {
+				t.Fatalf("source offer URL found in %d deployments, want control plane, operator, and proxy", count)
+			}
+		})
 	}
 }

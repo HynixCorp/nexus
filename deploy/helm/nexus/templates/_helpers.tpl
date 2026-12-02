@@ -89,3 +89,7 @@ capabilities:
 {{- dig "officialServers" true $moderation -}}
 {{- end -}}
 {{- end -}}
+
+{{- define "nexus.sourceUrl" -}}
+{{- .Values.global.sourceUrl | default "https://github.com/HynixCorp/nexus" | replace "$" "$$" -}}
+{{- end -}}

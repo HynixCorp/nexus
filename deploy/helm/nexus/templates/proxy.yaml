@@ -70,7 +70,7 @@ spec:
           {{- end }}
           env:
             {{- include "nexus.natsEnv" (dict "root" . "role" "proxy") | nindent 12 }}
-            - {name: NEXUS_SOURCE_URL, value: {{ .Values.global.sourceUrl | replace "$" "$$" | quote }}}
+            - {name: NEXUS_SOURCE_URL, value: {{ include "nexus.sourceUrl" . | quote }}}
             - name: NEXUS_PROXY_ID
               valueFrom:
                 fieldRef: {fieldPath: metadata.name}
