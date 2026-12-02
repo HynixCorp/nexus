@@ -1,0 +1,57 @@
+join
+wait 20 sidebar NEXUS / LOBBY
+use 0
+wait 12 menu NEXUS / Play
+slot 28 BedWars
+slot 29 Duels
+slot 34 Arcade
+close
+command lobby store
+wait 12 menu NEXUS / Store
+slot 4 500 coins
+click 22
+wait 12 menu Cosmetic slots
+slot 10 Walk trail
+click 10
+wait 12 menu Store products
+slot 10 Spark Trail
+click 10
+wait 12 menu Product details
+slot 21 100 coins
+mark
+click 21
+wait 12 dialog Confirm purchase
+submit
+wait 12 chat Purchased Spark Trail
+use 4
+wait 12 menu Profile & stats
+slot 4 Level 2
+click 47
+wait 12 menu Quest board
+slot 10 Play a match
+close
+command lobby daily
+wait 12 menu Daily rewards
+mark
+click 49
+wait 12 chat Today's reward is claimed
+close
+command lobby store
+wait 12 menu NEXUS / Store
+slot 4 425 coins
+close
+command lobby parkour
+wait 12 chat Parkour started
+command lobby parkour leave
+use 0
+wait 12 menu NEXUS / Play
+click 29
+wait 12 menu Choose a mode
+slot 20 Duels · Casual
+slot 21 Duels · Ranked
+slot 21 Ranked
+mark
+click 21
+wait 12 any Queued for Duels.*Ranked
+command lobby leavequeue
+wait 12 chat You left the queue

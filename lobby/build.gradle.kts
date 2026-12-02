@@ -7,6 +7,7 @@ dependencies {
     compileOnly(project(":platform:client"))
     compileOnly(project(":platform:protocol"))
     testImplementation(project(":platform:paper-core"))
+    testImplementation(project(":platform:testing"))
 }
 
 tasks.shadowJar { archiveBaseName = "nexus-lobby" }
