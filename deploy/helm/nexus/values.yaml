@@ -273,11 +273,13 @@ serverTemplates:
       kind: CustomGame
       gameType: uhc
       icon: ENCHANTED_GOLDEN_APPLE
-      plugins: [nexus-core.jar, nexus-uhc.jar]
+      plugins: [nexus-core.jar, nexus-uhc.jar, nexus-cosmetics.jar]
       memoryMB: 3072
       maxPlayers: 32
       playerCreatable: true
       requiredPlan: plus
+      options:
+        - {key: game.mode, displayName: Mode, type: enum, defaultValue: solo, choices: [solo, modern, duos, teams-4, red-vs-blue]}
       lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
       placement: {priorityClassName: nexus-minigame}
   meetup:
@@ -290,6 +292,23 @@ serverTemplates:
       memoryMB: 1536
       maxPlayers: 24
       placement: {priorityClassName: nexus-minigame}
+  meetup-custom:
+    spec:
+      displayName: Custom UHC Meetup
+      kind: CustomGame
+      gameType: meetup
+      icon: IRON_SWORD
+      plugins: [nexus-core.jar, nexus-meetup.jar, nexus-cosmetics.jar]
+      memoryMB: 1536
+      maxPlayers: 24
+      playerCreatable: true
+      requiredPlan: plus
+      defaultVisibility: Private
+      defaultSettings: {game.mode: solo}
+      options:
+        - {key: game.mode, displayName: Mode, type: enum, defaultValue: solo, choices: [solo, modern, duos, teams-4]}
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
+      placement: {priorityClassName: nexus-minigame}
   hungergames:
     spec:
       displayName: Hunger Games
@@ -299,6 +318,23 @@ serverTemplates:
       plugins: [nexus-core.jar, nexus-hungergames.jar, nexus-cosmetics.jar]
       memoryMB: 2048
       maxPlayers: 24
+      placement: {priorityClassName: nexus-minigame}
+  hungergames-custom:
+    spec:
+      displayName: Custom Hunger Games
+      kind: CustomGame
+      gameType: hungergames
+      icon: BOW
+      plugins: [nexus-core.jar, nexus-hungergames.jar, nexus-cosmetics.jar]
+      memoryMB: 2048
+      maxPlayers: 24
+      playerCreatable: true
+      requiredPlan: plus
+      defaultVisibility: Private
+      defaultSettings: {game.mode: solo}
+      options:
+        - {key: game.mode, displayName: Mode, type: enum, defaultValue: solo, choices: [solo, modern, duos]}
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
       placement: {priorityClassName: nexus-minigame}
   skywars:
     spec:
@@ -310,6 +346,23 @@ serverTemplates:
       memoryMB: 1536
       maxPlayers: 24
       placement: {priorityClassName: nexus-minigame}
+  skywars-custom:
+    spec:
+      displayName: Custom SkyWars
+      kind: CustomGame
+      gameType: skywars
+      icon: FEATHER
+      plugins: [nexus-core.jar, nexus-skywars.jar, nexus-cosmetics.jar]
+      memoryMB: 1536
+      maxPlayers: 24
+      playerCreatable: true
+      requiredPlan: plus
+      defaultVisibility: Private
+      defaultSettings: {game.mode: solo}
+      options:
+        - {key: game.mode, displayName: Mode, type: enum, defaultValue: solo, choices: [solo, doubles, teams-4, insane, vault, elytra-start]}
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
+      placement: {priorityClassName: nexus-minigame}
   fightclub:
     spec:
       displayName: FightClub
@@ -319,6 +372,23 @@ serverTemplates:
       plugins: [nexus-core.jar, nexus-fightclub.jar, nexus-cosmetics.jar]
       memoryMB: 1024
       maxPlayers: 16
+      placement: {priorityClassName: nexus-minigame}
+  fightclub-custom:
+    spec:
+      displayName: Custom FightClub
+      kind: CustomGame
+      gameType: fightclub
+      icon: DIAMOND_SWORD
+      plugins: [nexus-core.jar, nexus-fightclub.jar, nexus-cosmetics.jar]
+      memoryMB: 1024
+      maxPlayers: 16
+      playerCreatable: true
+      requiredPlan: plus
+      defaultVisibility: Private
+      defaultSettings: {game.mode: solo}
+      options:
+        - {key: game.mode, displayName: Mode, type: enum, defaultValue: solo, choices: [solo, modern]}
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
       placement: {priorityClassName: nexus-minigame}
   bedwars:
     spec:
@@ -515,16 +585,30 @@ serverFleets:
     spec: {templateRef: lobby, minReplicas: 1, maxReplicas: 4, buffer: 1, softCapacity: 80}
   uhc-solo:
     spec: {templateRef: uhc, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+  uhc-modern:
+    spec: {templateRef: uhc, maxReplicas: 3, buffer: 0, settings: {game.mode: modern, teams.size: "1"}}
   meetup-solo:
     spec: {templateRef: meetup, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+  meetup-modern:
+    spec: {templateRef: meetup, maxReplicas: 3, buffer: 0, settings: {game.mode: modern, teams.size: "1"}}
   hungergames-solo:
     spec: {templateRef: hungergames, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+  hungergames-modern:
+    spec: {templateRef: hungergames, maxReplicas: 3, buffer: 0, settings: {game.mode: modern, teams.size: "1"}}
   skywars-solo:
     spec: {templateRef: skywars, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
   skywars-doubles:
     spec: {templateRef: skywars, maxReplicas: 3, buffer: 1, settings: {game.mode: doubles, teams.size: "2"}}
+  skywars-insane:
+    spec: {templateRef: skywars, maxReplicas: 3, buffer: 0, settings: {game.mode: insane, teams.size: "1"}}
+  skywars-vault:
+    spec: {templateRef: skywars, maxReplicas: 3, buffer: 0, settings: {game.mode: vault, teams.size: "1"}}
+  skywars-elytra-start:
+    spec: {templateRef: skywars, maxReplicas: 3, buffer: 0, settings: {game.mode: elytra-start, teams.size: "1"}}
   fightclub-solo:
     spec: {templateRef: fightclub, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+  fightclub-modern:
+    spec: {templateRef: fightclub, maxReplicas: 3, buffer: 0, settings: {game.mode: modern, teams.size: "1", fightclub.kit: modern}}
   bedwars-solo:
     spec: {templateRef: bedwars, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
   bedwars-doubles:
