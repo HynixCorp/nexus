@@ -33,6 +33,9 @@ serverFleets:
   buildbattle-solo: {enabled: false}
   buildbattle-teams: {enabled: false}
   murdermystery-classic: {enabled: false}
+  murdermystery-double-up: {enabled: false}
+  murdermystery-infection: {enabled: false}
+  murdermystery-assassins: {enabled: false}
   tntgames-tntrun: {enabled: false}
   tntgames-tnttag: {enabled: false}
   tntgames-bowspleef: {enabled: false}

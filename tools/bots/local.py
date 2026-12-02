@@ -36,6 +36,7 @@ SETTINGS = {
     "proxy": {},
     "fightclub": {"countdown-seconds": 5, "duel-seconds": 80, "preparation-seconds": 2},
     "skywars": {"countdown-seconds": 5, "spawn-islands.solo": 2, "arena.side-islands": 0, "arena.island-gap": 3, "seed": "17"},
+    "murdermystery": {"countdown-seconds": 4, "time-limit-seconds": 16},
     "hungergames": {"min-players": 2, "radius": 64, "pedestals": 2, "lobby-countdown": 5,
                     "pedestal-countdown": 3, "grace-seconds": 2, "recycle-seconds": 3, "seed": "17"},
     "meetup": {"min-players": 2, "countdown-seconds": 5, "freeze-seconds": 3, "border-radius": 32},
@@ -55,6 +56,7 @@ SETTINGS.update({
 })
 # Scenarios whose assertions need more than the default two clients.
 MIN_BOTS = {"spectators": 3, "survival-moderation": 3, "moderation": 3, "tntrun": 3}
+MIN_BOTS["murdermystery"] = 3
 # Scenarios played through Velocity with NexusProxy and a JetStream broker.
 PROXIED = ("proxy", "moderation")
 # Scenarios backed by the control plane's development mode (and therefore a JetStream broker).
@@ -366,6 +368,8 @@ def run(name, count, reports, built_plugins, fixture):
             overrides.update({"skywars.spawn-islands.solo": str(count), "skywars.min-players.solo": str(count)})
         if game == "tntgames":
             overrides.update({"game.mode": name, "game.min-players": str(count), "game.countdown-seconds": "3"})
+        if game == "murdermystery":
+            overrides.update({"game.mode": "classic", "murdermystery.min-players.classic": str(count)})
         fixture["settings"] = overrides
         env.update(NEXUS_GAME_TYPE=game, NEXUS_SETTINGS=json.dumps(overrides))
         if game == "survival" or name == "uhc-host":

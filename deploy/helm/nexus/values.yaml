@@ -346,6 +346,22 @@ serverTemplates:
       memoryMB: 1024
       maxPlayers: 16
       placement: {priorityClassName: nexus-minigame}
+  murdermystery-custom:
+    spec:
+      displayName: Custom Murder Mystery
+      kind: CustomGame
+      gameType: murdermystery
+      icon: IRON_SWORD
+      plugins: [nexus-core.jar, nexus-murdermystery.jar]
+      memoryMB: 1024
+      maxPlayers: 16
+      playerCreatable: true
+      requiredPlan: plus
+      defaultVisibility: Private
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
+      options:
+        - {key: game.mode, displayName: Mode, type: enum, defaultValue: classic, choices: [classic, double-up, infection, assassins]}
+      placement: {priorityClassName: nexus-minigame}
   tntgames:
     spec:
       displayName: TNT Games
@@ -420,6 +436,12 @@ serverFleets:
     spec: {templateRef: buildbattle, maxReplicas: 3, buffer: 1, settings: {game.mode: teams, teams.size: "2"}}
   murdermystery-classic:
     spec: {templateRef: murdermystery, maxReplicas: 3, buffer: 1, settings: {game.mode: classic, teams.size: "1"}}
+  murdermystery-double-up:
+    spec: {templateRef: murdermystery, maxReplicas: 3, buffer: 0, settings: {game.mode: double-up, teams.size: "1"}}
+  murdermystery-infection:
+    spec: {templateRef: murdermystery, maxReplicas: 3, buffer: 0, settings: {game.mode: infection, teams.size: "1"}}
+  murdermystery-assassins:
+    spec: {templateRef: murdermystery, maxReplicas: 3, buffer: 0, settings: {game.mode: assassins, teams.size: "1"}}
   tntgames-tntrun:
     spec: {templateRef: tntgames, maxReplicas: 3, buffer: 1, settings: {game.mode: tntrun, teams.size: "1"}}
   tntgames-tnttag:

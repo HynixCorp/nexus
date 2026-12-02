@@ -1,0 +1,9 @@
+join
+wait 120 title ^Match begins in [0-9]+s$
+wait 20 title ^(Murderer|Detective|Innocent)$
+actor 2
+wait 10 title ^(Murderer|Detective|Innocent)$
+actor 3
+wait 10 title ^(Murderer|Detective|Innocent)$
+wait 30 chat The innocents win!$
+shutdown 45
