@@ -296,6 +296,76 @@ serverTemplates:
       memoryMB: 1024
       maxPlayers: 16
       placement: {priorityClassName: nexus-minigame}
+  bedwars:
+    spec:
+      displayName: Bed Wars
+      kind: Minigame
+      gameType: bedwars
+      icon: RED_BED
+      plugins: [nexus-core.jar, nexus-bedwars.jar]
+      memoryMB: 2048
+      maxPlayers: 16
+      placement: {priorityClassName: nexus-minigame}
+  duels:
+    spec:
+      displayName: Duels
+      kind: Minigame
+      gameType: duels
+      icon: IRON_SWORD
+      plugins: [nexus-core.jar, nexus-duels.jar]
+      memoryMB: 2048
+      maxPlayers: 32
+      placement: {priorityClassName: nexus-minigame}
+  bridge:
+    spec:
+      displayName: The Bridge
+      kind: Minigame
+      gameType: bridge
+      icon: BLUE_TERRACOTTA
+      plugins: [nexus-core.jar, nexus-bridge.jar]
+      memoryMB: 1024
+      maxPlayers: 8
+      placement: {priorityClassName: nexus-minigame}
+  buildbattle:
+    spec:
+      displayName: Build Battle
+      kind: Minigame
+      gameType: buildbattle
+      icon: BRICKS
+      plugins: [nexus-core.jar, nexus-buildbattle.jar]
+      memoryMB: 1536
+      maxPlayers: 16
+      placement: {priorityClassName: nexus-minigame}
+  murdermystery:
+    spec:
+      displayName: Murder Mystery
+      kind: Minigame
+      gameType: murdermystery
+      icon: IRON_SWORD
+      plugins: [nexus-core.jar, nexus-murdermystery.jar]
+      memoryMB: 1024
+      maxPlayers: 16
+      placement: {priorityClassName: nexus-minigame}
+  tntgames:
+    spec:
+      displayName: TNT Games
+      kind: Minigame
+      gameType: tntgames
+      icon: TNT
+      plugins: [nexus-core.jar, nexus-tntgames.jar]
+      memoryMB: 1024
+      maxPlayers: 24
+      placement: {priorityClassName: nexus-minigame}
+  arcade:
+    spec:
+      displayName: Arcade
+      kind: Minigame
+      gameType: arcade
+      icon: JUKEBOX
+      plugins: [nexus-core.jar, nexus-arcade.jar]
+      memoryMB: 1536
+      maxPlayers: 24
+      placement: {priorityClassName: nexus-minigame}
   survival-vanilla:
     spec:
       displayName: Vanilla Survival
@@ -328,6 +398,38 @@ serverFleets:
     spec: {templateRef: skywars, maxReplicas: 3, buffer: 1, settings: {game.mode: doubles, teams.size: "2"}}
   fightclub-solo:
     spec: {templateRef: fightclub, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+  bedwars-solo:
+    spec: {templateRef: bedwars, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+  bedwars-doubles:
+    spec: {templateRef: bedwars, maxReplicas: 3, buffer: 1, settings: {game.mode: doubles, teams.size: "2"}}
+  bedwars-fours:
+    spec: {templateRef: bedwars, maxReplicas: 3, buffer: 1, settings: {game.mode: fours, teams.size: "4"}}
+  duels-casual:
+    spec: {templateRef: duels, maxReplicas: 3, buffer: 1, settings: {game.mode: casual, teams.size: "1"}}
+  duels-ranked:
+    spec: {templateRef: duels, maxReplicas: 3, buffer: 1, settings: {game.mode: ranked, teams.size: "1"}}
+  bridge-solo:
+    spec: {templateRef: bridge, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+  bridge-doubles:
+    spec: {templateRef: bridge, maxReplicas: 3, buffer: 1, settings: {game.mode: doubles, teams.size: "2"}}
+  bridge-fours:
+    spec: {templateRef: bridge, maxReplicas: 3, buffer: 1, settings: {game.mode: fours, teams.size: "4"}}
+  buildbattle-solo:
+    spec: {templateRef: buildbattle, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+  buildbattle-teams:
+    spec: {templateRef: buildbattle, maxReplicas: 3, buffer: 1, settings: {game.mode: teams, teams.size: "2"}}
+  murdermystery-classic:
+    spec: {templateRef: murdermystery, maxReplicas: 3, buffer: 1, settings: {game.mode: classic, teams.size: "1"}}
+  tntgames-tntrun:
+    spec: {templateRef: tntgames, maxReplicas: 3, buffer: 1, settings: {game.mode: tntrun, teams.size: "1"}}
+  tntgames-tnttag:
+    spec: {templateRef: tntgames, maxReplicas: 3, buffer: 1, settings: {game.mode: tnttag, teams.size: "1"}}
+  tntgames-bowspleef:
+    spec: {templateRef: tntgames, maxReplicas: 3, buffer: 1, settings: {game.mode: bowspleef, teams.size: "1"}}
+  tntgames-spleef:
+    spec: {templateRef: tntgames, maxReplicas: 3, buffer: 1, settings: {game.mode: spleef, teams.size: "1"}}
+  arcade-mixed:
+    spec: {templateRef: arcade, maxReplicas: 3, buffer: 1, settings: {game.mode: mixed, teams.size: "1"}}
 
 nodePools:
   dedicated:

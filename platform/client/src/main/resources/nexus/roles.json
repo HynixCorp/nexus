@@ -81,7 +81,7 @@
       "prefix": "<light_purple><bold>HOST</bold></light_purple> ",
       "inherits": [],
       "grants": [],
-      "permissions": ["nexus.uhc.host", "nexus.hungergames.host", "nexus.skywars.host"]
+      "permissions": ["nexus.uhc.host", "nexus.hungergames.host", "nexus.skywars.host", "nexus.bedwars.host", "nexus.duels.host", "nexus.bridge.host", "nexus.buildbattle.host", "nexus.murdermystery.host", "nexus.tntgames.host", "nexus.arcade.host"]
     },
     {
       "id": "builder",

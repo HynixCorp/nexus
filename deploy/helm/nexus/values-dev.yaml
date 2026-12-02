@@ -22,3 +22,19 @@ serverFleets:
   skywars-solo: {enabled: false}
   skywars-doubles: {enabled: false}
   fightclub-solo: {enabled: false}
+  bedwars-solo: {enabled: false}
+  bedwars-doubles: {enabled: false}
+  bedwars-fours: {enabled: false}
+  duels-casual: {enabled: false}
+  duels-ranked: {enabled: false}
+  bridge-solo: {enabled: false}
+  bridge-doubles: {enabled: false}
+  bridge-fours: {enabled: false}
+  buildbattle-solo: {enabled: false}
+  buildbattle-teams: {enabled: false}
+  murdermystery-classic: {enabled: false}
+  tntgames-tntrun: {enabled: false}
+  tntgames-tnttag: {enabled: false}
+  tntgames-bowspleef: {enabled: false}
+  tntgames-spleef: {enabled: false}
+  arcade-mixed: {enabled: false}

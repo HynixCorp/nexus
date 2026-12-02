@@ -23,7 +23,7 @@ COPY deploy/docker/paper-runtime/download.sh /download.sh
 COPY --chmod=0644 build/plugins/*.jar /artifacts/
 RUN install -d -m 0755 /out /out/plugins && sh /download.sh paper 26.3 "$PAPER_BUILD" /out/paper.jar \
     && chmod 0644 /out/paper.jar \
-    && for plugin in nexus-core nexus-lobby nexus-uhc nexus-meetup nexus-hungergames nexus-skywars nexus-fightclub nexus-survival; do \
+    && for plugin in nexus-core nexus-lobby nexus-uhc nexus-meetup nexus-hungergames nexus-skywars nexus-fightclub nexus-bedwars nexus-duels nexus-bridge nexus-buildbattle nexus-murdermystery nexus-tntgames nexus-arcade nexus-cosmetics nexus-survival; do \
          if [ -f "/artifacts/$plugin.jar" ]; then set -- "/artifacts/$plugin.jar"; \
          else set -- "/artifacts/$plugin"-*.jar; fi; \
          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "Expected one artifact for $plugin" >&2; exit 1; fi; \

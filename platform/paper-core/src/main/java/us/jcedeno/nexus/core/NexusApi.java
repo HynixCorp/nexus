@@ -46,6 +46,14 @@ public interface NexusApi {
     /** NATS events (publish/subscribe). Throws {@link IllegalStateException} in standalone mode. */
     us.jcedeno.nexus.client.NexusEvents events();
 
+    /**
+     * Cosmetic hooks for game moments (kills, victories, projectiles, cages). Returns
+     * {@link us.jcedeno.nexus.core.cosmetics.CosmeticHooks#NONE} when the cosmetics plugin is absent.
+     */
+    default us.jcedeno.nexus.core.cosmetics.CosmeticHooks cosmetics() {
+        return us.jcedeno.nexus.core.cosmetics.CosmeticHooks.get();
+    }
+
     /** True when running without a platform agent (local dev via runServer). */
     boolean standalone();
 

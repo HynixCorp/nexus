@@ -38,6 +38,14 @@ include(":games:meetup")
 include(":games:hungergames")
 include(":games:skywars")
 include(":games:fightclub")
+include(":games:bedwars")
+include(":games:duels")
+include(":games:bridge")
+include(":games:buildbattle")
+include(":games:murdermystery")
+include(":games:tntgames")
+include(":games:arcade")
+include(":features:cosmetics")  // "nexus-cosmetics" Paper plugin: equipped cosmetics and wardrobe
 
 // ---- Tooling -------------------------------------------------------------------
 include(":tools:bots")          // Headless client harness for end-to-end game tests

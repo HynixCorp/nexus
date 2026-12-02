@@ -48,7 +48,8 @@ class RoleCatalogTest {
         assertThat(owner).isEqualTo(admin);
         assertThat(catalog.role("media").orElseThrow().permissions()).isEmpty();
         assertThat(catalog.role("host").orElseThrow().permissions())
-            .containsExactlyInAnyOrder("nexus.uhc.host", "nexus.hungergames.host", "nexus.skywars.host");
+            .containsExactlyInAnyOrder("nexus.uhc.host", "nexus.hungergames.host", "nexus.skywars.host",
+                "nexus.arcade.host", "nexus.bedwars.host", "nexus.bridge.host", "nexus.buildbattle.host", "nexus.duels.host", "nexus.murdermystery.host", "nexus.tntgames.host");
         assertThat(catalog.role("host").orElseThrow().permissions()).doesNotContain("nexus.moderation.kick");
     }
 
@@ -56,7 +57,8 @@ class RoleCatalogTest {
         var catalog = RoleCatalog.defaults();
 
         assertThat(catalog.permissions(List.of("host", "builder", "unknown")))
-            .containsExactly("nexus.hungergames.host", "nexus.lobby.build", "nexus.skywars.host", "nexus.uhc.host");
+            .containsExactly(
+                "nexus.arcade.host", "nexus.bedwars.host", "nexus.bridge.host", "nexus.buildbattle.host", "nexus.duels.host", "nexus.hungergames.host", "nexus.lobby.build", "nexus.murdermystery.host", "nexus.skywars.host", "nexus.tntgames.host", "nexus.uhc.host");
         assertThat(catalog.permissions(List.of())).isEmpty();
         assertThat(catalog.display(List.of("host", "moderator", "media"))).map(RoleDefinition::id).contains("moderator");
         assertThat(catalog.display(List.of("host", "media"))).map(RoleDefinition::id).contains("media");
