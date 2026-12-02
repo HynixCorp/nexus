@@ -82,7 +82,7 @@ func TestPlayerRoles(t *testing.T) {
 		}
 	}
 
-	output, err = run(t, "players", "roles", "set", "-reason", "first owner", staffUUID, "owner,senior_moderator", "helper", "builder,media")
+	_, err = run(t, "players", "roles", "set", "-reason", "first owner", staffUUID, "owner,senior_moderator", "helper", "builder,media")
 	if err != nil {
 		t.Fatal(err)
 	}
