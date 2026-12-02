@@ -1,6 +1,13 @@
 package us.jcedeno.nexus.bedwars;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.google.protobuf.ListValue;
+import com.google.protobuf.Value;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -8,18 +15,25 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import org.bukkit.Material;
 import org.bukkit.GameMode;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
+import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockbukkit.mockbukkit.scheduler.ScheduledTask;
+import us.jcedeno.nexus.client.NexusRpcException;
+import us.jcedeno.nexus.core.identity.PaperPreferences;
 import us.jcedeno.nexus.game.GameBootstrap;
 import us.jcedeno.nexus.game.GameDefinition;
 import us.jcedeno.nexus.game.GameSettings;
+import us.jcedeno.nexus.proto.v1.ListPreferencesResponse;
+import us.jcedeno.nexus.proto.v1.PreferenceDocument;
 import us.jcedeno.nexus.proto.v1.ServerKind;
 import us.jcedeno.nexus.testing.FakeNexusApi;
 import us.jcedeno.nexus.testing.MatchDriver;
@@ -134,6 +148,43 @@ class BedWarsMatchTest {
         });
         quitter.reconnect();
         assertThat(quitter.getGameMode()).isEqualTo(GameMode.SPECTATOR);
+    }
+
+    @Test void quickBuyLoadsOrderedKnownOffersAndKeepsEditsAfterAConflict() {
+        setup(Map.of());
+        var preferences = mock(PaperPreferences.class);
+        var watch = mock(PaperPreferences.Watch.class);
+        var loaded = new AtomicReference<BiConsumer<Player, ListPreferencesResponse>>();
+        when(preferences.watch(eq(game.plugin), eq("bedwars.quickbuy"), any(), any())).thenAnswer(call -> {
+            loaded.set(call.getArgument(2));
+            return watch;
+        });
+        game.shops.bind(preferences);
+
+        var player = driver.join("Shopper");
+        assertThat(game.shops.quick(player)).startsWith("wool", "stone-sword");
+        loaded.get().accept(player, quickBuyState(3, "bow", "old-offer", "wool", "bow"));
+        assertThat(game.shops.quick(player)).containsExactly("bow", "wool");
+
+        var edited = quickBuyState(4, "bow", "wool", "iron-sword").getDocuments(0);
+        when(watch.save(player, 0, edited.getData())).thenReturn(CompletableFuture.completedFuture(edited));
+        assertThat(game.shops.toggleQuickBuy(player, "iron-sword").join()).isEqualTo(edited);
+
+        var conflict = new NexusRpcException("aborted", "changed");
+        var withoutBow = quickBuyState(5, "wool", "iron-sword").getDocuments(0);
+        when(watch.save(player, 0, withoutBow.getData())).thenReturn(CompletableFuture.failedFuture(conflict));
+        assertThat(game.shops.toggleQuickBuy(player, "bow")).isCompletedExceptionally();
+        loaded.get().accept(player, quickBuyState(6, "stone-sword"));
+
+        assertThat(game.shops.quick(player)).containsExactly("wool", "iron-sword");
+    }
+
+    private static ListPreferencesResponse quickBuyState(long version, String... offers) {
+        var data = ListValue.newBuilder();
+        for (String offer : offers) data.addValues(Value.newBuilder().setStringValue(offer));
+        return ListPreferencesResponse.newBuilder().setWritableSlots(1)
+            .addDocuments(PreferenceDocument.newBuilder().setSlot(0).setVersion(version).setData(data.build().toByteString()))
+            .build();
     }
 
     private void setup(Map<String, String> options) {

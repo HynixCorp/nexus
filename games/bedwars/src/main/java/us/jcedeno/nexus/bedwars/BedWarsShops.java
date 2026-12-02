@@ -4,27 +4,65 @@ import static net.kyori.adventure.text.minimessage.tag.resolver.Placeholder.comp
 import static us.jcedeno.nexus.bedwars.BedWarsMatch.number;
 import static us.jcedeno.nexus.bedwars.ShopCatalog.*;
 
+import com.google.protobuf.ByteString;
+import com.google.protobuf.InvalidProtocolBufferException;
+import com.google.protobuf.ListValue;
+import com.google.protobuf.Value;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import us.jcedeno.nexus.core.item.ItemBuilder;
 import us.jcedeno.nexus.core.gui.Menu;
 import us.jcedeno.nexus.core.gui.MenuView;
+import us.jcedeno.nexus.core.identity.PaperPreferences;
+import us.jcedeno.nexus.core.scheduler.Schedulers;
+import us.jcedeno.nexus.proto.v1.ListPreferencesResponse;
 
 /** Chest views and transactional handling for the item and team shops. */
 final class BedWarsShops {
     private final BedWarsMatch match;
     final ShopCatalog catalog;
+    private static final int MAX_QUICK_BUY = 45;
+
     private final Map<UUID, List<String>> quickBuy = new HashMap<>();
+    private final Set<UUID> edited = new HashSet<>();
+    private PaperPreferences.Watch watch;
 
     BedWarsShops(BedWarsMatch match, ShopCatalog catalog) {
         this.match = match;
         this.catalog = catalog;
+    }
+
+    void bind(PaperPreferences preferences) {
+        if (preferences != null) {
+            watch = preferences.watch(match.plugin, "bedwars.quickbuy", this::loaded, (player, failure) -> {});
+        }
+    }
+
+    private void loaded(Player player, ListPreferencesResponse state) {
+        var id = player.getUniqueId();
+        if (edited.contains(id)) return;
+        var saved = state.getDocumentsList().stream().filter(doc -> doc.getSlot() == 0).findFirst();
+        quickBuy.put(id, saved.map(doc -> decode(doc.getData())).orElse(catalog.quickBuy));
+    }
+
+    private List<String> decode(ByteString data) {
+        if (data.size() > 16 * 1024) return catalog.quickBuy;
+        try {
+            return ListValue.parseFrom(data).getValuesList().stream()
+                .filter(value -> value.hasStringValue()).map(Value::getStringValue)
+                .filter(id -> catalog.find(id) != null).distinct().limit(MAX_QUICK_BUY).toList();
+        } catch (InvalidProtocolBufferException malformed) {
+            return catalog.quickBuy;
+        }
     }
 
     void open(Player player, boolean upgrades) {
@@ -32,8 +70,34 @@ final class BedWarsShops {
         else openItems(player, null, false);
     }
 
-    private List<String> quick(Player player) {
-        return quickBuy.computeIfAbsent(player.getUniqueId(), ignored -> new ArrayList<>(catalog.quickBuy));
+    List<String> quick(Player player) {
+        return quickBuy.getOrDefault(player.getUniqueId(), catalog.quickBuy);
+    }
+
+    private boolean ready(Player player) {
+        return watch == null || watch.snapshot(player).isPresent();
+    }
+
+    CompletableFuture<?> toggleQuickBuy(Player player, String offerId) {
+        var selection = new ArrayList<>(quick(player));
+        if (!selection.remove(offerId)) {
+            if (selection.size() >= MAX_QUICK_BUY) return CompletableFuture.completedFuture(null);
+            selection.add(offerId);
+        }
+        var id = player.getUniqueId();
+        var updated = List.copyOf(selection);
+        edited.add(id);
+        quickBuy.put(id, updated);
+        if (watch == null) return CompletableFuture.completedFuture(null);
+        var encoded = ListValue.newBuilder();
+        selection.forEach(offer -> encoded.addValues(Value.newBuilder().setStringValue(offer)));
+        var receipt = watch.save(player, 0, encoded.build().toByteString());
+        Schedulers.onMain(match.plugin, receipt, (saved, failure) -> {
+            if (failure != null && player.isOnline() && quickBuy.get(id) == updated) {
+                match.tell(player, "shop.quick-unsaved");
+            }
+        });
+        return receipt;
     }
 
     private void openItems(Player player, Category category, boolean editing) {
@@ -47,7 +111,10 @@ final class BedWarsShops {
                     button(view, option.ordinal() + 1, materials.get(option.ordinal()), "shop." + key(option),
                         () -> openItems(player, option, editing));
                 button(view, 8, editing ? Material.LIME_DYE : Material.WRITABLE_BOOK, editing ? "shop.done" : "shop.edit",
-                    () -> openItems(player, category, !editing));
+                    () -> {
+                        if (!editing && !ready(player)) match.tell(player, "shop.quick-unavailable");
+                        else openItems(player, category, !editing);
+                    });
                 var selected = quick(player);
                 var offers = category == null ? selected.stream().map(catalog::find).toList() : catalog.category(category);
                 int slot = 9;
@@ -60,7 +127,8 @@ final class BedWarsShops {
                     view.set(slot++, icon, click -> {
                         if (!match.nearShop(player, team, false)) return;
                         if (editing) {
-                            if (!selected.remove(offer.id()) && selected.size() < 45) selected.add(offer.id());
+                            if (!ready(player)) match.tell(player, "shop.quick-unavailable");
+                            else toggleQuickBuy(player, offer.id());
                         } else {
                             var result = purchase(player, team, offer);
                             feedback(player, result, "item." + offer.id());

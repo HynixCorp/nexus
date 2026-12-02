@@ -31,6 +31,7 @@ final class DuelMatch {
     final Set<UUID> alive = new LinkedHashSet<>();
     final Set<UUID> viewers = new LinkedHashSet<>();
     final Map<UUID, Score> scores = new LinkedHashMap<>();
+    final Map<UUID, List<Integer>> hotbars = new HashMap<>();
     final Map<UUID, InventoryView.Snapshot> snapshots = new LinkedHashMap<>();
     final Map<UUID, UUID> projectiles = new HashMap<>();
     final Set<UUID> rangedProjectiles = new HashSet<>();

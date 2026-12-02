@@ -22,7 +22,11 @@ Official queues start with a full roster by default. Use `/team` to form a group
 - The kit includes a sword, bow, pickaxe, terracotta, golden apples and trimmed team armour. The bow gets one arrow, which regenerates four seconds after shooting. The golden apples restore health and provide absorption. Items and placed blocks refresh between points. A death refreshes the fallen player's kit.
 - The clock runs while cages are open. The score leader wins at regulation expiry. A tie starts overtime and resets the arena. The next goal wins in overtime. If overtime expires, total team kills break the tie. Equal kills produce a draw.
 - **Wind Bridge** adds wind charges. **Trident Rush** adds Riptide tridents, rain and shallow water channels. **Mace Finale** adds a mace for overtime. The sidebar shows goal dots, time and your kills. It shows your current progression rating when the ranked service supplies one for that queue.
-- Use `/bridge layout set 123456` in the lobby to assign six hotbar slots in this order: sword, bow, pickaxe, blocks, apples, mutator. Each digit must be different and between 1 and 9. `/bridge layout` shows the selection and `/bridge layout reset` restores defaults. The layout is stored in that server's Paper player data. A new ephemeral instance starts with its own player data.
+- Use `/bridge layout set 123456` in the lobby to assign six hotbar slots in this order: sword, bow, pickaxe, blocks, apples, mutator. Each digit must be different and between 1 and 9. `/bridge layout` shows the selection and `/bridge layout reset` restores defaults.
+
+## Layout persistence
+
+Managed servers load the player's `bridge.hotbar` preference and save lobby edits to the network. If the preference is empty and the server has a valid layout from older Paper player data, Bridge imports it once. Local edits remain active for the match if a save fails. In standalone play, edits stay in memory for the life of the server.
 
 ## Configuration
 

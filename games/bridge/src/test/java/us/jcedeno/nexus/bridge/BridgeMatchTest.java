@@ -189,7 +189,7 @@ class BridgeMatchTest {
                 Map.of(rules.mode(), "teams-" + rules.teamSize()),
                 session -> {
                     bridge = new BridgeMatch(session, core, rules,
-                        new BridgeArena(plugin, arena, rules.arena(), false), null);
+                        new BridgeArena(plugin, arena, rules.arena(), false), null, new BridgeKit(plugin, rules.kit()));
                     return bridge.waiting();
                 });
             match = new MatchDriver(paper.server(), game);

@@ -34,6 +34,7 @@ import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.core.scheduler.Schedulers;
 import us.jcedeno.nexus.game.GameSession;
 import us.jcedeno.nexus.game.participant.Participant;
 import us.jcedeno.nexus.game.phase.Phase;
@@ -91,6 +92,7 @@ final class BuildMatch {
     private List<Result> results = List.of();
     private boolean hostRequested;
     private boolean disposed;
+    private int historyRevision;
 
     BuildMatch(JavaPlugin plugin, GameSession session, NexusApi api, BuildSettings settings, List<ThemeDeck.Theme> themes) {
         this.plugin = plugin;
@@ -99,8 +101,9 @@ final class BuildMatch {
         this.settings = settings;
         this.board = new PlotBoard(plugin, settings.plot(), session.capacity());
         this.text = new BuildText(api);
-        this.history = new ThemeHistory(plugin);
-        this.officialThemes = new ThemeDeck(themes, settings.recent(), history.read());
+        this.history = ThemeHistory.open(plugin, api.standalone(), settings.recent());
+        this.officialThemes = new ThemeDeck(themes, settings.recent(), List.of());
+        applyHistory(history.load());
         this.themes = officialThemes;
         custom = api.context().kind() == ServerKind.SERVER_KIND_CUSTOM_GAME;
         if (custom) {
@@ -434,8 +437,18 @@ final class BuildMatch {
     }
 
     private void played(ThemeDeck.Theme selected) {
-        var recent = themes.played(selected);
-        if (themes == officialThemes) history.write(recent);
+        themes.played(selected);
+        if (themes == officialThemes) applyHistory(history.played(selected.key()));
+    }
+
+    private void applyHistory(java.util.concurrent.CompletableFuture<List<String>> request) {
+        int revision = ++historyRevision;
+        Schedulers.onMain(plugin, request, (recent, failure) -> {
+            if (disposed) return;
+            if (failure != null) plugin.getLogger().log(java.util.logging.Level.WARNING,
+                "Could not synchronize recently played Build Battle themes", failure);
+            else if (revision == historyRevision) officialThemes.replaceRecent(recent);
+        });
     }
 
     boolean guessMode() { return settings.mode() == BuildSettings.Mode.GUESS; }
@@ -628,6 +641,7 @@ final class BuildMatch {
 
     void dispose() {
         disposed = true;
+        history.close();
         round = null;
         labels.forEach(Display::remove);
         if (board.world() != null) {

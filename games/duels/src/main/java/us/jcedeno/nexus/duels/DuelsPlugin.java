@@ -12,6 +12,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.core.identity.PaperPreferences;
 import us.jcedeno.nexus.game.assignment.MatchAssignments;
 import us.jcedeno.nexus.game.world.VoidChunkGenerator;
 
@@ -39,7 +40,10 @@ public final class DuelsPlugin extends JavaPlugin {
         world.setGameRule(GameRules.ADVANCE_WEATHER, false);
         world.setGameRule(GameRules.IMMEDIATE_RESPAWN, true);
         world.setTime(6000);
-        game = new Duels(this, api, rules, world, lobby, Clock.systemUTC(), new HotbarLayouts.Memory());
+        var preferences = getServer().getServicesManager().load(PaperPreferences.class);
+        HotbarLayouts layouts = preferences == null ? new HotbarLayouts.Memory()
+            : new HotbarLayouts.Network(this, preferences, rules.kits().keySet());
+        game = new Duels(this, api, rules, world, lobby, Clock.systemUTC(), layouts);
         ratings = new DuelRatings(game, api.standalone());
         if (!api.standalone()) assignments = MatchAssignments.listen(this, api.context(), rules.mode(), game::arrive);
         getServer().getPluginManager().registerEvents(new DuelEvents(game), this);

@@ -74,6 +74,7 @@ final class Duels implements AutoCloseable {
 
     void quit(Player player) {
         UUID id = id(player);
+        layouts.quit(id);
         challenges.remove(id);
         challenges.values().removeIf(challenge -> challenge.sender().equals(id));
         waiting.values().removeIf(group -> !group.official() && group.party().contains(id));
@@ -370,7 +371,8 @@ final class Duels implements AutoCloseable {
         player.setGameMode(GameMode.SURVIVAL);
         var kit = match.kit;
         var inventory = player.getInventory();
-        inventory.setStorageContents(layouts.rearrange(id(player), kit.id(), kit.loadout()));
+        var hotbar = match.hotbars.computeIfAbsent(id(player), id -> layouts.order(id, kit.id()));
+        inventory.setStorageContents(HotbarLayouts.arrange(hotbar, kit.loadout()));
         if (!kit.armor().isEmpty()) inventory.setArmorContents(kit.armor().stream().map(ItemStack::of).toArray(ItemStack[]::new));
         if (!kit.offhand().isAir()) inventory.setItemInOffHand(ItemStack.of(kit.offhand()));
         if (match.mutator.charges() > 0) {

@@ -10,11 +10,15 @@ Protect your bed, bridge out for resources, and destroy enemy beds to cut off re
 
 Use `/team invite <player>` and `/team accept` before a match to play together. The match assigns the remaining players to teams. Use `/tc <message>` or prefix a message with `@` for team chat. `/shout <message>` sends a message across teams during Doubles and Fours.
 
+## Quick Buy persistence
+
+Managed servers store the ordered offer IDs in the player's `bedwars.quickbuy` preference, so pins follow the player across matches. Quick Buy keeps edits for the current match through respawns, reconnects and network save failures. Standalone servers keep Quick Buy edits in memory.
+
 ## Resources and shops
 
 - Bases produce iron and gold. Forge upgrades speed production and add an emerald source. Diamond and emerald island generators upgrade on the match clock. Their floating displays show the tier and time until the next drop.
 - Use the villagers at your base for the **Item Shop** and **Team Upgrades**, or use `/bedwars shop` and `/bedwars upgrades` from within reach. Iron, gold and emeralds buy blocks, weapons, tools, armour, potions and utilities. Diamonds buy team upgrades and traps. Every offer displays its price before purchase.
-- Select **Edit Quick Buy** and click offers to pin or unpin them. Pinned items appear in selection order and persist across respawns and reconnects within the same match.
+- Select **Edit Quick Buy** and click offers to pin or unpin them. Pinned items appear in selection order.
 - Armour and shears are permanent. Purchased pickaxes and axes return on respawn and step down one tier on death, to a minimum of tier one. Each respawn starts with a wooden sword. Team upgrades persist through deaths.
 - Traps fire in purchase order when enemies enter the base. Alarm exposes invisible players, It’s a Trap applies blindness and slowness, Counter-Offensive boosts nearby teammates, and Miner Fatigue slows the intruder's mining. Magic Milk lets a player enter without spending a queued trap.
 

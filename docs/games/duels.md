@@ -11,7 +11,7 @@ Duels runs up to 16 concurrent arenas on one 32-player Paper server. The `duels-
 | `/spectate <player>` | Follow a duel in its arena. Use `/spectate leave` to return. |
 | `/duel inventory <player>` | Inspect a fighter's final inventory, health and remaining potions from your recent duel. The results chat links to the same view. |
 | `/duel rematch` | Replay the kit and teams when every fighter agrees. The button appears after the celebration. |
-| `/kitlayout <kit>` | Swap hotbar slots in a preview and save the resulting order. One layout per player and kit is held for the lifetime of the process. |
+| `/kitlayout <kit>` | Swap hotbar items in a preview, then save the order or choose a saved layout. |
 | `/duel rating` | Show the current-season ranked Duels rating and division or placement status when available. |
 
 Only automatic matches formed from ranked network tickets affect rating. Ranked fleets use their fixed kit. Casual queue matches use a featured kit that rotates over a UTC calendar. Direct challenges take the requested kit and all rematches are casual. Friday matches outside the ranked queue use the configured gravity and knockback multipliers and wind charges.
@@ -36,6 +36,10 @@ Only automatic matches formed from ranked network tickets affect rating. Ranked 
 The best-of ends at a majority or after the last scheduled round. Equal timeouts may draw a round. At timeout, elimination kits compare survivors then total health and absorption. Sumo and Boxing compare hits. A tied final score is a draw. Teammates may heal each other, while direct friendly fire is disabled. Every new round restores the arena and refills the loadout.
 
 Each result shows landed hits, longest combo against a single opponent, potions used and ranged accuracy for arrows, tridents and wind charges. The inventory viewer holds a copy taken at elimination or when the final round ends. Only the match's fighters and its spectators can open that copy, and it expires by default after two minutes.
+
+## Layout persistence
+
+Managed servers store layouts per player and kit in `duels.kit.<kit>`. Everyone has one writable layout. Players with extra saved kit layouts from an active economy entitlement can browse and use those slots in the editor. Each server connection starts on the first slot. Saving selects that slot for subsequent duels on this connection. Layout changes remain usable on the current server if the save fails, and each duel keeps its starting order across rounds. Standalone servers keep one layout per player and kit in memory.
 
 ## Operation
 
@@ -66,4 +70,4 @@ Run `./gradlew :games:duels:build --console=plain` for the MockBukkit tests. The
 
 The managed eight-client fixture uses the actual `controlplane` and `agent` binaries, JetStream, Velocity and Paper. Build the two Go binaries into `tools/bots/build/bin` from `services/` with `go build -o ../tools/bots/build/bin/ ./cmd/controlplane ./cmd/agent`. Supply `nats-server` on PATH or in the same directory. On the dedicated test host with the shared E2E lock held, run `python3 tools/bots/duels_fixture.py`. The fixture checks simultaneous matches, actual melee, chat isolation, correct 1v1 and 2v2 winner rosters, final inventory, in-game rating and ingested stats. It writes logs and a report to `tools/bots/build/reports/e2e/duels-8/`.
 
-Persistent kit layouts and per-ticket seat-group capacity are candidates for shared platform APIs. Duels currently holds layouts in memory and waits for a same-size opponent on the selected backend.
+Per-ticket seat-group capacity is a candidate for a shared platform API. Duels waits for a same-size opponent on the selected backend.

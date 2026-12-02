@@ -215,14 +215,33 @@ class DuelsTest {
 
     @Test void layoutSavesAnIsolatedPermutationAndDoesNotAlterKitContents() {
         setup(1);
-        var player = UUID.randomUUID();
+        var player = paper.server().addPlayer("Editor");
         var stranger = UUID.randomUUID();
         var order = List.of(2, 1, 0, 3, 4, 5, 6, 7, 8);
         var classic = game.rules.kits().get("classic");
-        game.layouts.save(player, classic.id(), order);
-        assertThat(game.layouts.rearrange(player, classic.id(), classic.loadout())[0].getType()).isEqualTo(Material.BOW);
+        game.layouts.save(player, classic.id(), 0, order);
+        assertThat(game.layouts.rearrange(player.getUniqueId(), classic.id(), classic.loadout())[0].getType()).isEqualTo(Material.BOW);
         assertThat(game.layouts.rearrange(stranger, classic.id(), classic.loadout())[0].getType()).isEqualTo(Material.IRON_SWORD);
-        assertThat(game.layouts.order(player, "bow")).startsWith(0, 1, 2);
+        assertThat(game.layouts.order(player.getUniqueId(), "bow")).startsWith(0, 1, 2);
+    }
+
+    @Test void laterLayoutChangesDoNotRearrangeTheNextRoundOfAnActiveDuel() {
+        setup(1);
+        var player = paper.server().addPlayer("Layout");
+        var opponent = paper.server().addPlayer("Opponent");
+        game.layouts.save(player, "classic", 0, List.of(2, 1, 0, 3, 4, 5, 6, 7, 8));
+
+        duel(player, opponent, "classic", 3);
+        advance(45);
+        assertThat(player.getInventory().getItem(0).getType()).isEqualTo(Material.BOW);
+        game.eliminate(opponent, player.getUniqueId());
+        advance(1);
+        assertThat(game.match(player).phase).isEqualTo(DuelMatch.Phase.BETWEEN);
+
+        game.layouts.save(player, "classic", 0, HotbarLayouts.DEFAULT);
+        advance(45);
+        assertThat(game.match(player).phase).isEqualTo(DuelMatch.Phase.FIGHTING);
+        assertThat(player.getInventory().getItem(0).getType()).isEqualTo(Material.BOW);
     }
 
     @Test void casualSeasonsRotateAndFridayMutatorsExcludeRankedMatches() {

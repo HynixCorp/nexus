@@ -73,6 +73,8 @@ bedwars:
     utility: '<green>Utility'
     edit: '<yellow>Edit Quick Buy'
     done: '<green>Finish editing'
+    quick-unavailable: '<yellow>Your Quick Buy settings are unavailable. Try again once they load.'
+    quick-unsaved: '<yellow>This match will use your Quick Buy edits. The network save failed.'
     near: '<red>Move closer to the shopkeeper on your island.'
     price: '<gray>Cost </gray><white><price> <currency>'
     amount: '<gray>Items </gray><white><amount>'

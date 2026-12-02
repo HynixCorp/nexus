@@ -126,6 +126,7 @@ final class DuelCommands implements BasicCommand {
                 }
                 var kit = args.length == 1 ? game.rules.kits().get(args[0].toLowerCase(Locale.ROOT)) : null;
                 if (kit == null) game.text.tell(player, "layout-usage", "kits", String.join(", ", game.rules.kits().keySet()));
+                else if (game.layouts.writableSlots(player, kit.id()) == 0) game.text.tell(player, "layout-unavailable");
                 else player.openInventory(new LayoutEditor(game, player, kit).getInventory());
             }
 

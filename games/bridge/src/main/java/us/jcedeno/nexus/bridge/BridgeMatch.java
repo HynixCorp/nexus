@@ -23,6 +23,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.util.Vector;
 import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.core.scheduler.Schedulers;
 import us.jcedeno.nexus.game.GameMessages;
 import us.jcedeno.nexus.game.GameSession;
 import us.jcedeno.nexus.game.GameSettings;
@@ -58,14 +59,14 @@ final class BridgeMatch {
     private long cage;
     private long playTicks;
 
-    BridgeMatch(GameSession session, NexusApi api, BridgeSettings settings, BridgeArena arena, BridgeRatings ratings) {
+    BridgeMatch(GameSession session, NexusApi api, BridgeSettings settings, BridgeArena arena, BridgeRatings ratings, BridgeKit kit) {
         this.session = session;
         this.api = api;
         this.settings = settings;
         this.arena = arena;
         this.ratings = ratings;
         custom = api.context().kind() == ServerKind.SERVER_KIND_CUSTOM_GAME;
-        kit = new BridgeKit(session.plugin(), settings.kit());
+        this.kit = kit;
         messages = new GameMessages(session.plugin());
         events = new BridgeEvents(this);
         for (Side side : Side.values()) goals.put(side, 0);
@@ -402,8 +403,11 @@ final class BridgeMatch {
         }
         if (!pregame()) return tell(player, "bridge.layout.locked");
         if (!BridgeKit.validLayout(value)) return tell(player, "bridge.layout.invalid");
-        kit.layout(player, value);
-        return tell(player, "bridge.layout.saved");
+        if (!kit.loaded(player)) return tell(player, "bridge.layout.unavailable");
+        Schedulers.onMain(session.plugin(), kit.save(player, value), (saved, failure) -> {
+            if (player.isOnline()) tell(player, failure == null ? "bridge.layout.saved" : "bridge.layout.unsaved");
+        });
+        return 1;
     }
 
     private List<Component> sidebar(Player viewer) {

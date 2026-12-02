@@ -12,6 +12,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.client.progression.ProgressionClient;
 import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.core.identity.PaperPreferences;
 import us.jcedeno.nexus.game.GameBootstrap;
 import us.jcedeno.nexus.game.GameDefinition;
 import us.jcedeno.nexus.game.world.WorldReset;
@@ -38,8 +39,10 @@ public final class BridgePlugin extends JavaPlugin {
         arena = new BridgeArena(this, world, settings.arena(), settings.mutator() == BridgeSettings.Mutator.TRIDENT);
         var definition = new GameDefinition("bridge", "The Bridge", settings.minimum(), settings.capacity(), BridgeSettings.MODES);
         var modes = Map.of(settings.mode(), "teams-" + settings.teamSize());
+        var kit = new BridgeKit(this, settings.kit());
+        kit.bind(this, getServer().getServicesManager().load(PaperPreferences.class));
         GameBootstrap.start(this, definition, modes, game -> {
-            match = new BridgeMatch(game, api, settings, arena, ratings);
+            match = new BridgeMatch(game, api, settings, arena, ratings, kit);
             commands(match);
             return match.waiting();
         });

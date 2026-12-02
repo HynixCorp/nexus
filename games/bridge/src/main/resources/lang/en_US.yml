@@ -39,6 +39,8 @@ bridge:
   layout:
     current: '<gray>Hotbar slots <white><slots><gray> · sword, bow, pickaxe, blocks, apples, mutator.'
     saved: '<green>Hotbar layout saved.'
+    unavailable: '<yellow>Your saved layouts are unavailable. Try again once they load.'
+    unsaved: '<yellow>This match will use your new layout. The network save failed.'
     invalid: '<red>Enter six different digits from 1 to 9. Example <white>/bridge layout set 123456'
     locked: '<red>Change your hotbar layout in the lobby.'
   mutator:

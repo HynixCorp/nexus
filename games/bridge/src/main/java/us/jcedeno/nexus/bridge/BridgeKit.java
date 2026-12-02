@@ -1,6 +1,11 @@
 package us.jcedeno.nexus.bridge;
 
+import com.google.protobuf.ByteString;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
@@ -13,29 +18,72 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
+import us.jcedeno.nexus.core.identity.PaperPreferences;
+import us.jcedeno.nexus.proto.v1.ListPreferencesResponse;
 
 final class BridgeKit {
     static final String DEFAULT_LAYOUT = "123456";
     private static final int ARROW_SLOT = 9;
     private final BridgeSettings.Kit settings;
-    private final NamespacedKey layoutKey;
+    private final NamespacedKey legacyKey;
+    private final Map<UUID, String> layouts = new HashMap<>();
+    private final Map<UUID, String> savedLayouts = new HashMap<>();
+    private PaperPreferences.Watch watch;
 
     BridgeKit(Plugin plugin, BridgeSettings.Kit settings) {
         this.settings = settings;
-        layoutKey = new NamespacedKey(plugin, "hotbar");
+        legacyKey = new NamespacedKey(plugin, "hotbar");
     }
 
     static boolean validLayout(String value) {
         return value.matches("[1-9]{6}") && value.chars().distinct().count() == value.length();
     }
 
-    String layout(Player player) {
-        String saved = player.getPersistentDataContainer().getOrDefault(layoutKey, PersistentDataType.STRING, DEFAULT_LAYOUT);
-        return validLayout(saved) ? saved : DEFAULT_LAYOUT;
+    void bind(Plugin plugin, PaperPreferences preferences) {
+        if (preferences != null) {
+            watch = preferences.watch(plugin, "bridge.hotbar", this::loaded, (player, failure) -> {});
+        }
     }
 
-    void layout(Player player, String value) {
-        player.getPersistentDataContainer().set(layoutKey, PersistentDataType.STRING, value);
+    private void loaded(Player player, ListPreferencesResponse state) {
+        var id = player.getUniqueId();
+        var saved = state.getDocumentsList().stream().filter(doc -> doc.getSlot() == 0).findFirst();
+        savedLayouts.remove(id);
+        if (saved.isPresent()) {
+            String value = saved.orElseThrow().getData().toStringUtf8();
+            if (validLayout(value)) {
+                savedLayouts.put(id, value);
+                player.getPersistentDataContainer().remove(legacyKey);
+            }
+        } else {
+            String old = legacy(player);
+            if (old != null && !layouts.containsKey(id)) save(player, old);
+        }
+    }
+
+    boolean loaded(Player player) {
+        return watch == null || watch.snapshot(player).isPresent();
+    }
+
+    String layout(Player player) {
+        String current = layouts.get(player.getUniqueId());
+        if (current == null) current = watch == null ? legacy(player) : savedLayouts.get(player.getUniqueId());
+        return current == null ? DEFAULT_LAYOUT : current;
+    }
+
+    CompletableFuture<?> save(Player player, String value) {
+        layouts.put(player.getUniqueId(), value);
+        if (watch == null) return CompletableFuture.completedFuture(null);
+        return watch.save(player, 0, ByteString.copyFromUtf8(value)).thenAccept(saved -> {
+            if (player.isOnline()) player.getPersistentDataContainer().remove(legacyKey);
+        });
+    }
+
+    private String legacy(Player player) {
+        var data = player.getPersistentDataContainer();
+        String value = data.has(legacyKey, PersistentDataType.STRING)
+            ? data.get(legacyKey, PersistentDataType.STRING) : null;
+        return value != null && validLayout(value) ? value : null;
     }
 
     void apply(Player player, Side side, BridgeSettings.Mutator mutator, boolean overtime) {

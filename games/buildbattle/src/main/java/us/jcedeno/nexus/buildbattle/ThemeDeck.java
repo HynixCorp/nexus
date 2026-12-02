@@ -45,7 +45,8 @@ final class ThemeDeck {
     ThemeDeck(List<Theme> themes, int recentLimit, List<String> history) {
         this.themes = List.copyOf(themes);
         this.recentLimit = recentLimit;
-        this.recent = new ArrayList<>(history.stream().map(ThemeDeck::normalize).distinct().limit(recentLimit).toList());
+        this.recent = new ArrayList<>();
+        replaceRecent(history);
         if (themes.size() < 3 || themes.stream().map(Theme::key).distinct().count() != themes.size()) {
             throw new IllegalArgumentException("Provide at least three distinct themes");
         }
@@ -88,6 +89,11 @@ final class ThemeDeck {
         }
         return new WeightedPool<>(available.stream().map(theme -> new Entry<>(theme, theme.weight())).toList())
             .drawWithoutReplacement(count, random);
+    }
+
+    void replaceRecent(List<String> history) {
+        recent.clear();
+        recent.addAll(history.stream().map(ThemeDeck::normalize).distinct().limit(recentLimit).toList());
     }
 
     List<String> played(Theme theme) {

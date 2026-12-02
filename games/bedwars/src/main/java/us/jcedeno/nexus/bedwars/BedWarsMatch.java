@@ -31,6 +31,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.core.identity.PaperPreferences;
 import us.jcedeno.nexus.game.GameSession;
 import us.jcedeno.nexus.game.GameSettings;
 import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
@@ -80,6 +81,7 @@ final class BedWarsMatch {
         arena = new BedWarsArena(plugin, settings);
         gear = new BedWarsGear(plugin, catalog);
         shops = new BedWarsShops(this, catalog);
+        shops.bind(plugin.getServer().getServicesManager().load(PaperPreferences.class));
         supplies = new BedWarsSupplies(plugin, this);
         utility = new BedWarsUtility(this);
         session.teams().friendlyFire(false);

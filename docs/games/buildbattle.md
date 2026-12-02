@@ -54,7 +54,11 @@ Paper saves `config.yml` and `themes.yml` in `plugins/NexusBuildBattle`. Restart
 | `buildbattle.guess.*` | Round time, hint interval, points and maximum rounds |
 | `buildbattle.plot.*` | Plot dimensions, redstone/fluid/display caps and block writes per tick |
 
-Each theme defines a name, category, difficulty, weight and optional aliases. Recent selections are excluded while enough alternatives remain. The built-in deck's history is local to the server data volume, so it covers successive Guess the Build rounds and restarts that reuse that storage. Official fleet replacements on fresh volumes begin with an empty history.
+Each theme defines a name, category, difficulty, weight and optional aliases. Recent selections are excluded while enough alternatives remain.
+
+## Theme history persistence
+
+Build Battle shares the built-in deck's bounded history using `buildbattle.recent-themes`. Official servers share by fleet, or by template when no fleet is set. Custom servers share by owner and template. Servers merge a newly played theme into the latest history after a version conflict. Standalone servers use the existing local `recent-themes.txt` file. A host-supplied theme deck has its own in-memory history for that match.
 
 ## Match stats
 
