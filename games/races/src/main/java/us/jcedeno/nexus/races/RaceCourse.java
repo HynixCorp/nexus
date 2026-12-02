@@ -103,8 +103,8 @@ final class RaceCourse {
     boolean dropLanded(Location location, int gate) {
         // The basin surface is one source block deep, directly above its solid floor.
         return location.getBlockY() == DROP_BOTTOM + 1
-            && Math.abs(location.getX() - (gate * SHAFT_STRIDE + 0.5)) <= 4.69
-            && Math.abs(location.getZ() - 0.5) <= 4.69;
+            && Math.abs(location.getX() - (gate * SHAFT_STRIDE + 0.5)) <= 4.2
+            && Math.abs(location.getZ() - 0.5) <= 4.2;
     }
 
     boolean offFootCourse(Location location) {
@@ -174,7 +174,7 @@ final class RaceCourse {
             put(5, FLOOR + 1, z, Material.COPPER_BLOCK);
             put(6, FLOOR + 1, z, Material.STONE_BUTTON);
             if (trap.kind() == TrapKind.PISTON) {
-                put(-3, FLOOR, z, Material.PISTON);
+                put(-5, FLOOR, z, Material.PISTON);
             }
             if (trap.kind() == TrapKind.LAVA) {
                 fill(-2, 2, FLOOR - 1, z - 1, z + 1, Material.OBSIDIAN);

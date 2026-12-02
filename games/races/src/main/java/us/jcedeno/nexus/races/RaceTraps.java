@@ -52,7 +52,7 @@ final class RaceTraps {
         switch (trap.kind()) {
             case PISTON -> {
                 surface(trap, Material.AIR);
-                world.getBlockAt(-4, 80, trap.z()).setType(Material.REDSTONE_BLOCK);
+                world.getBlockAt(-6, 80, trap.z()).setType(Material.REDSTONE_BLOCK);
             }
             case LAVA -> surface(trap, Material.LAVA);
             case ARROWS -> {
@@ -125,13 +125,12 @@ final class RaceTraps {
     }
 
     private void restore(Trap trap) {
-        if (trap.kind() == TrapKind.PISTON) world.getBlockAt(-4, 80, trap.z()).setType(Material.AIR);
+        if (trap.kind() == TrapKind.PISTON) world.getBlockAt(-6, 80, trap.z()).setType(Material.AIR);
         if (trap.kind() == TrapKind.PISTON || trap.kind() == TrapKind.LAVA) surface(trap, floor(trap.kind()));
     }
 
     private void surface(Trap trap, Material material) {
-        int firstX = trap.kind() == TrapKind.PISTON && material == Material.AIR ? -1 : -2;
-        for (int x = firstX; x <= 2; x++) {
+        for (int x = -2; x <= 2; x++) {
             for (int z = trap.z() - 1; z <= trap.z() + 1; z++) {
                 world.getBlockAt(x, 80, z).setType(material, false);
             }
