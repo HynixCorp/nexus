@@ -260,6 +260,9 @@ func (s *Service) Enqueue(ctx context.Context, req *connect.Request[v1.EnqueueRe
 		return nil, err
 	}
 	key = resolved
+	if !fleet.bedrockAllowed && s.hasBedrockPlayer(roster) {
+		return nil, rpcError(connect.CodeFailedPrecondition, "this queue is open to Java Edition players only")
+	}
 	windows, err := s.seasonalModeWindows(ctx, s.now())
 	if err != nil {
 		return nil, err
@@ -358,9 +361,10 @@ func (s *Service) GetTicket(ctx context.Context, req *connect.Request[v1.GetTick
 }
 
 type fleetQueue struct {
-	fleet    *api.ServerFleet
-	key      queueKey
-	capacity int
+	fleet          *api.ServerFleet
+	key            queueKey
+	capacity       int
+	bedrockAllowed bool
 }
 
 func (s *Service) queues(ctx context.Context) ([]fleetQueue, error) {
@@ -391,7 +395,8 @@ func (s *Service) queues(ctx context.Context) ([]fleetQueue, error) {
 		}
 		result = append(result, fleetQueue{
 			fleet: fleet, key: queueKey{game: spec.GameType, mode: mode},
-			capacity: int(cmp.Or(spec.MaxPlayers, 20)),
+			capacity:       int(cmp.Or(spec.MaxPlayers, 20)),
+			bedrockAllowed: allowsBedrock(mode, spec.DefaultSettings, fleet.Spec.Settings),
 		})
 	}
 	slices.SortFunc(result, func(a, b fleetQueue) int { return cmp.Compare(a.fleet.Name, b.fleet.Name) })
@@ -576,10 +581,22 @@ func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
 		deadline time.Time
 	}
 	var deliveries []delivery
+	var waits []float64
+	var oldest time.Duration
 	now := s.now()
 	windows, err := s.seasonalModeWindows(ctx, now)
 	if err != nil {
 		return err
+	}
+	fleets, err := s.queues(ctx)
+	if err != nil {
+		return err
+	}
+	javaOnly := make(map[string]bool)
+	for _, fleet := range fleets {
+		if !fleet.bedrockAllowed {
+			javaOnly[fleet.key.fleet()] = true
+		}
 	}
 	ranked := s.rankedCandidates(ctx, live, now)
 	capacity := make(map[string][]LiveServer)
@@ -597,6 +614,11 @@ func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
 		now := s.now()
 		tickets := m.current(now, s.bus.PlayerServer)
 		order.sort(tickets, now)
+		for _, t := range tickets {
+			if t.assigned == nil {
+				oldest = max(oldest, now.Sub(t.enqueued))
+			}
+		}
 		budget := s.dispatchBudget(len(tickets))
 		queues := dispatchQueues(tickets, after)
 		for len(queues) > 0 && len(deliveries) < budget {
@@ -608,6 +630,10 @@ func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
 					}
 					ticket := queue.tickets[0]
 					queue.tickets = queue.tickets[1:]
+					if javaOnly[ticket.key.fleet()] && s.hasBedrockPlayer(ticket.players) {
+						m.discard(ticket)
+						continue
+					}
 					candidates := capacity[ticket.key.fleet()]
 					if ticket.assigned == nil {
 						if !modeOpen(windows, ticket.key) {
@@ -616,6 +642,7 @@ func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
 						}
 						candidates = ranked.filter(m, ticket, candidates, now)
 					}
+					fresh := ticket.assigned == nil
 					event := m.claim(ticket, candidates, now, s.bus.PlayerServer)
 					if event == nil {
 						continue
@@ -625,6 +652,9 @@ func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
 						continue
 					} else if err != nil {
 						return err
+					}
+					if fresh {
+						waits = append(waits, max(0, now.Sub(ticket.enqueued).Seconds()))
 					}
 					deliveries = append(deliveries, delivery{event, ticket.assigned.deadline})
 					after = queue.key
@@ -642,6 +672,10 @@ func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
 		return err
 	}
 	s.dispatchAfter = after
+	oldestWait.Set(oldest.Seconds())
+	for _, wait := range waits {
+		assignmentWait.Observe(wait)
+	}
 	var failures []error
 	for _, delivery := range deliveries {
 		if ctx.Err() != nil {

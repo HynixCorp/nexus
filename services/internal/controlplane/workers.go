@@ -64,6 +64,7 @@ func (s *Service) ReconcileCatalog(ctx context.Context) error {
 
 // Run starts the independent reconciliation loops and blocks until canceled.
 func (s *Service) Run(ctx context.Context) error {
+	defer oldestWait.Set(0)
 	group, ctx := errgroup.WithContext(ctx)
 	if s.hosting != nil {
 		group.Go(func() error { return s.poll(ctx, "world hosting", 2*time.Second, time.Minute, s.advanceHosting) })

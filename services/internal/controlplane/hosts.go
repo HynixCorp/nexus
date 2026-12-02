@@ -722,6 +722,9 @@ func (s *Service) verifyDomain(ctx context.Context, candidate record[hostnameRec
 		proven = err == nil && slices.Contains(txt, claim.Token) && s.aliasState(verify, host, claim.Target) == aliasMatches
 	}
 	if !proven {
+		if !claim.PlanBlocked {
+			domainProofFailures.WithLabelValues("claim").Inc()
+		}
 		// Back off so unproven claims cannot monopolize the worker.
 		return s.updateClaim(ctx, candidate, false, func(current *hostnameRecord) bool {
 			if current.LeaseUntil.IsZero() {
@@ -809,6 +812,9 @@ func (s *Service) revalidateDomain(ctx context.Context, candidate record[hostnam
 	verify, cancel := context.WithTimeout(ctx, domainLookupTimeout)
 	defer cancel()
 	state := s.aliasState(verify, host, candidate.value.Target)
+	if state == aliasDiffers {
+		domainProofFailures.WithLabelValues("revalidation").Inc()
+	}
 	demote := state == aliasDiffers && candidate.value.Failures+1 >= domainFailures
 	return s.updateClaim(ctx, candidate, demote, func(current *hostnameRecord) bool {
 		switch {
