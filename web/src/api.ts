@@ -8,6 +8,7 @@ import { PlayerService } from "./gen/nexus/v1/player_pb";
 import { ProgressionService } from "./gen/nexus/v1/progression_pb";
 import { ServerService, type ListServersRequest } from "./gen/nexus/v1/server_pb";
 import { SocialService } from "./gen/nexus/v1/social_pb";
+import { TournamentService } from "./gen/nexus/v1/tournaments_pb";
 import { TemplateService } from "./gen/nexus/v1/template_pb";
 import { mockMode } from "./config";
 
@@ -28,6 +29,7 @@ export const social = createClient(SocialService, transport);
 export const matchmaking = createClient(MatchmakingService, transport);
 export const players = createClient(PlayerService, transport);
 export const servers = createClient(ServerService, transport);
+export const tournaments = createClient(TournamentService, transport);
 export const templates = createClient(TemplateService, transport);
 
 export async function listAll(filters: Omit<Partial<ListServersRequest>, "page" | "$typeName" | "$unknown">, signal?: AbortSignal) {

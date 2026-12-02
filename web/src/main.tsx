@@ -20,7 +20,9 @@ import { ServerSettings } from "./settings";
 import { Staff } from "./staff";
 import { BattlePass, CheckoutStatus, ProductDetail, RankComparison, StoreGroup, StoreHome, StoreLayout } from "./store";
 import { canViewRevenue } from "./store-model";
+import { EventsCalendar, TournamentBracket, TournamentList } from "./tournaments";
 import "./styles.css";
+import "./tournaments.css";
 
 const Revenue = lazy(async () => ({ default: (await import("./revenue")).Revenue }));
 
@@ -71,6 +73,7 @@ function App() {
         <nav className="nav-links" aria-label="Main navigation">
           <NavLink to="/games">Games</NavLink><NavLink to="/browse">Servers</NavLink>
           <NavLink to="/leaderboards">Leaderboards</NavLink><NavLink to="/guilds">Guilds</NavLink><NavLink to="/store">Store</NavLink>
+          <NavLink to="/tournaments">Tournaments</NavLink>
           {canAdministerRoles(roles.data) && <NavLink to="/staff">Staff</NavLink>}
           {canViewRevenue(roles.data) && <NavLink to="/admin/revenue">Revenue</NavLink>}
         </nav>
@@ -112,6 +115,9 @@ function App() {
         <Route path="/games" element={<GamesCatalogue />} />
         <Route path="/players/:uuid" element={<PublicProfile />} />
         <Route path="/guilds/:id?" element={<Guilds />} />
+        <Route path="/tournaments" element={<TournamentList />} />
+        <Route path="/tournaments/:id" element={<TournamentBracket />} />
+        <Route path="/events" element={<EventsCalendar />} />
         <Route path="/plans" element={<Plans />} />
         <Route path="/store" element={<StoreLayout />}>
           <Route index element={<StoreHome />} />

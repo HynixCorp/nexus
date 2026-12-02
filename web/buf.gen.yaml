@@ -13,6 +13,7 @@ inputs:
       - ../proto/nexus/v1/server.proto
       - ../proto/nexus/v1/social.proto
       - ../proto/nexus/v1/template.proto
+      - ../proto/nexus/v1/tournaments.proto
 plugins:
   - local: protoc-gen-es
     out: src/gen

@@ -9,6 +9,8 @@ const publicPages: Record<string, PageMetadata> = {
   "/games": { title: "Minecraft games", description: "Explore the Nexus minigame lineup, from Ultra Hardcore and SkyWars to Build Battle and Arcade." },
   "/leaderboards": { title: "Game leaderboards", description: "See daily, weekly, monthly, seasonal and lifetime Minecraft game standings on Nexus." },
   "/guilds": { title: "Guilds", description: "Explore the Nexus guild standings and discover Minecraft communities on the network." },
+  "/tournaments": { title: "Tournaments", description: "Find Nexus cups, register your entry and follow tournament brackets." },
+  "/events": { title: "Events calendar", description: "See upcoming Nexus events, featured modes and community goals." },
   "/plans": { title: "Hosting plans", description: "Compare Nexus Minecraft Java hosting plans, server slots and custom domains." },
   "/store": { title: "Store", description: "Explore supporter ranks, fixed cosmetic bundles, gems and the Nexus Battle Pass." },
   "/store/ranks": { title: "Supporter ranks", description: "Compare Nexus supporter prices, cosmetic perks and hosting conveniences." },
@@ -37,6 +39,7 @@ export function pageMetadata(pathname: string): PageMetadata {
   const title = privateTitles[path] ?? (path.startsWith("/servers/") ? "Server settings"
     : path.startsWith("/store/product/") ? "Store product"
     : path.startsWith("/players/") ? "Player profile"
+    : path.startsWith("/tournaments/") ? "Tournament bracket"
     : path.startsWith("/guilds/") ? "Guild profile" : "Page unavailable");
   return { title, description: "Explore the Nexus Minecraft Java network.", indexable: false };
 }

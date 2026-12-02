@@ -1,0 +1,15 @@
+.cup-heading { margin-block: 1.5rem 1rem; }
+.cup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 1rem; }
+.cup-card { padding: 1.25rem; min-width: 0; }
+.cup-card h2, .cup-card h3 { margin-block: .5rem; }
+.cup-status { font-weight: 650; }
+.cup-actions { display: flex; gap: .75rem; margin-top: 1rem; }
+.cup-matches { list-style: none; margin: 0; padding: 0; }
+.cup-matches li { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid currentColor; }
+.cup-matches p { margin: .4rem 0 0; }
+.cup-matches code { overflow-wrap: anywhere; }
+.cup-match { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .6rem; }
+.cup-match span { overflow-wrap: anywhere; }
+.cup-match span:last-child { text-align: right; }
+.cup-goal { display: grid; gap: .35rem; }
+.cup-goal progress { width: 100%; }
