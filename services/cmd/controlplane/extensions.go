@@ -17,6 +17,7 @@ import (
 	cp "github.com/HynixCorp/nexus/services/internal/controlplane"
 	"github.com/HynixCorp/nexus/services/internal/economy"
 	"github.com/HynixCorp/nexus/services/internal/moderation"
+	"github.com/HynixCorp/nexus/services/internal/social"
 	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -29,6 +30,7 @@ type extensions struct {
 	service         *cp.Service
 	moderation      moderation.Store
 	economy         *economy.Service
+	social          *social.Service
 	auth            *webauth.Service
 	billing         *billing.Service
 	pruneChallenges func(context.Context, time.Time) error
@@ -136,6 +138,9 @@ func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced
 	if ext.economy != nil {
 		mux.Handle(ext.economy.Handler(key, service, log))
 	}
+	if ext.social != nil {
+		mux.Handle(ext.social.Handler(key))
+	}
 	if ext.auth == nil {
 		return mux
 	}
@@ -149,6 +154,9 @@ func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.
 	if ext.economy != nil {
 		group.Go(func() error { return ext.economy.RunMatchRewards(ctx, conn, log) })
 		group.Go(func() error { return ext.economy.RunMaintenance(ctx, bus, log) })
+	}
+	if ext.social != nil {
+		group.Go(func() error { return ext.social.Run(ctx, bus, conn) })
 	}
 	group.Go(func() error { return moderation.RunEvents(ctx, ext.moderation, bus, log) })
 	group.Go(func() error { return ext.service.RunSnapshotCleanup(ctx) })

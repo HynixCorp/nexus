@@ -57,6 +57,57 @@ auth:
 economy:
   config: {}
 
+social:
+  partySize: 8
+  supporterPartySizes: {lantern: 12, beacon: 16}
+  guildSize: 100
+  maxFriends: 200
+  inviteTTL: 5m
+  evidenceRetention: 336h
+  messageWindow: 10s
+  messageLimit: 6
+  requestLimit: 10
+  guildXPPerMatch: 10
+  guildXPPerWin: 5
+  guildXPPerLevel: 500
+  reservedWords: [admin, moderator, nexus, staff]
+  profanity: []
+
+growth:
+  enabled: true
+  config:
+    dailyCoins: [10, 15, 20, 25, 30, 40, 60]
+    voteSites: []
+    voteMaxAgeMinutes: 60
+    votePartyThreshold: 50
+    votePartyCoins: 25
+    voteReminder: "<gold>Vote for Nexus!</gold> <gray>Find the server-list links in the lobby’s Rewards menu.</gray>"
+    votePartyMessage: "<gold>Vote party!</gold> <gray>Voters in this round earned a coin bonus.</gray>"
+    referralGames: 10
+    referralCoins: 100
+    referralAccountDays: 7
+    referralRedeemDays: 2
+    referralExpiryDays: 30
+    referralMonthlyCap: 5
+    referralLifetimeCap: 30
+    referralDigestDays: 30
+  votifier:
+    enabled: false
+    port: 8192
+    serviceType: LoadBalancer
+    annotations: {}
+    # Secret key private.pem must contain an RSA-2048 private key for v1.
+    legacySecret: ""
+    # Each site names its token environment variable (tokenEnv).
+    # Example: {NEXUS_VOTE_EXAMPLE: {name: nexus-voter, key: example-token}}
+    tokens: {}
+  discord:
+    linking: false
+    webhookSecret: ""
+    botSecret: ""
+    guild: ""
+    roles: {}
+
 controlplane:
   replicas: 1
   image: nexus-controlplane

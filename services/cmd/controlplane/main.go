@@ -176,6 +176,9 @@ func start(ctx context.Context, cfg config, signingKey ed25519.PrivateKey, key e
 		return err
 	}
 	defer clear(extensions.webKey)
+	if err := extensions.configureSocial(init, pool, bus, log); err != nil {
+		return err
+	}
 	return serve(ctx, cfg, service, catalog, campaign, bus, conn, system, key, extensions, gate, log)
 }
 

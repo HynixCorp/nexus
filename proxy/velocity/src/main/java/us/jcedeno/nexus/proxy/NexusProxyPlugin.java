@@ -23,6 +23,8 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.slf4j.Logger;
 import us.jcedeno.nexus.client.*;
+import us.jcedeno.nexus.client.social.SocialClient;
+import us.jcedeno.nexus.proxy.social.ProxySocial;
 import us.jcedeno.nexus.proto.v1.*;
 import static us.jcedeno.nexus.client.NexusEvents.*;
 
@@ -52,6 +54,7 @@ public final class NexusProxyPlugin {
             .maximumSize(4096).expireAfterWrite(Duration.ofMillis(250)).buildAsync();
     private Metrics metrics;
     private ProxyModeration moderation;
+    private ProxySocial social;
     private ProxyRoles roles;
     private ScheduledTask maintenance;
     private long lastReconcile;
@@ -73,6 +76,8 @@ public final class NexusProxyPlugin {
             events = new NatsNexusEvents(BrokerOptions.parse(settings.nats()), this::resubscribed);
             var startup = startRouting(new PlayerLocations(proxy, settings, log));
             new ProxyCommands(this).register();
+            social = new ProxySocial(proxy, this, SocialClient.connect(settings.api(), settings.token()), events,
+                    (key, values) -> messages.get(key, values), (players, server) -> transfer(players, server, "", ""), log);
             if (settings.rolesEnabled()) {
                 roles = new ProxyRoles(this, api, startupCatalog());
                 roles.start();
@@ -527,6 +532,7 @@ public final class NexusProxyPlugin {
         if (locations != null) locations.close();
         if (registry != null) registry.close();
         if (moderation != null) moderation.close();
+        if (social != null) social.close();
         if (roles != null) roles.close();
         if (events != null) events.close();
         if (api != null) api.close();

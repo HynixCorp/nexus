@@ -134,6 +134,7 @@ spec:
             {{- $regions = append $regions (ternary (printf "%s=%s" $region $plan) $region (ne $plan "")) }}
             {{- end }}
             - {name: NEXUS_REGION_PLANS, value: {{ join "," $regions | quote }}}
+            - {name: NEXUS_SOCIAL_CONFIG, value: {{ $.Values.social | toJson | quote }}}
             {{- with $.Values.s3.snapshotCleanupSecret }}
             {{- range $key := list "ACCESS_KEY_ID" "SECRET_ACCESS_KEY" }}
             - name: NEXUS_SNAPSHOT_CLEANUP_{{ $key }}

@@ -52,7 +52,7 @@ authorization {
           "$JS.API.DIRECT.GET.KV_nexus_players.>", "$JS.API.STREAM.MSG.GET.KV_nexus_players", "$KV.nexus_players.*"
         ] },
         subscribe: { allow: ["nexus.player.assign", "nexus.player.message", "nexus.player.roles", "nexus.economy.wallet", "nexus.economy.loadout", "nexus.economy.entitlement", "nexus.broadcast",
-          "nexus.party.>", "nexus.server.lifecycle", "nexus.moderation.>", "_INBOX.>"] }
+          "nexus.party.>", "nexus.social.event", "nexus.server.lifecycle", "nexus.moderation.>", "_INBOX.>"] }
       }
     },
     {{- if not $perServer.enabled }}
