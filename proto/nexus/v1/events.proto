@@ -17,6 +17,7 @@ option java_package = "us.jcedeno.nexus.proto.v1";
 //   nexus.server.heartbeat.<id>       ServerHeartbeatEvent   (agent -> all, every 5s)
 //   nexus.player.assign               PlayerAssignmentEvent  (matchmaker/lobby -> proxies)
 //   nexus.player.message              PlayerMessageEvent     (any -> proxies)
+//   nexus.player.roles                PlayerRolesEvent       (control plane -> proxies, Paper)
 //   nexus.broadcast                   BroadcastEvent         (any -> proxies)
 //   nexus.party.<party_id>            PartyEvent             (control plane -> proxies)
 //   nexus.match.result                MatchResultEvent       (agent -> control plane, stats ingestion)
@@ -57,6 +58,17 @@ message PlayerAssignmentEvent {
 message PlayerMessageEvent {
   repeated string player_uuids = 1;
   string minimessage = 2;
+}
+
+// Published after SetPlayerRoles changes a player's roles. Proxies and Paper
+// servers re-read the roles of an online player with GetPlayerRoles and
+// reapply its permission bundle. A retried outbox event can arrive twice.
+message PlayerRolesEvent {
+  string event_id = 1;
+  string player_uuid = 2;
+  // The new roles, highest display priority first. Empty when every role was removed.
+  repeated string roles = 3;
+  google.protobuf.Timestamp changed_at = 4;
 }
 
 message BroadcastEvent {

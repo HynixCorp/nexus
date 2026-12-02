@@ -14,6 +14,8 @@ public interface NexusEvents extends AutoCloseable {
     String SUBJECT_SERVER_HEARTBEAT_PREFIX = "nexus.server.heartbeat.";
     String SUBJECT_PLAYER_ASSIGN = "nexus.player.assign";
     String SUBJECT_PLAYER_MESSAGE = "nexus.player.message";
+    /** PlayerRolesEvent after a player's network roles change. */
+    String SUBJECT_PLAYER_ROLES = "nexus.player.roles";
     String SUBJECT_BROADCAST = "nexus.broadcast";
     String SUBJECT_PARTY_PREFIX = "nexus.party.";
     String SUBJECT_MATCH_RESULT = "nexus.match.result";

@@ -236,6 +236,11 @@ func procedureAllowed(claims platform.Claims, procedure string, message any) boo
 	if claims.Role == "admin" {
 		return true
 	}
+	if procedure == nexusv1connect.PlayerServiceGetPlayerRolesProcedure {
+		// Roles are public display data. Every workload that applies role
+		// permission bundles may read them, including world-scoped credentials.
+		return claims.Role == "proxy" || claims.Role == "lobby" || claims.Role == "server"
+	}
 	if scopedPersistent(claims) {
 		switch procedure {
 		case nexusv1connect.ServerServiceGetServerProcedure, nexusv1connect.ServerServiceUpdateServerProcedure,

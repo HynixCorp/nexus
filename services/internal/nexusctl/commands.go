@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/platform/roles"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -31,9 +32,11 @@ func apiCommand(name string, opts *options, stderr io.Writer) (command, prepareO
 	case "players roles get":
 		return newCommand(name, " UUID", opts, stderr), getRoles
 	case "players roles set":
-		return newCommand(name, " UUID [ROLE ...]", opts, stderr), setRoles
+		return newCommand(name, " UUID [ROLE ...]\n\nReplaces the player's complete role set. Roles: "+roles.List()+".\n"+
+			"An operator token may grant any role, including owner. Staff ranks, highest first:\n"+
+			"owner > admin > senior_moderator > moderator > helper. media, host and builder carry no rank.", opts, stderr), setRoles
 	case "staff list":
-		return newCommand(name, "", opts, stderr), listStaff
+		return newCommand(name, "\n\nLists players with a role. -role filters by one of: "+roles.List()+".", opts, stderr), listStaff
 	default:
 		return command{}, nil
 	}
@@ -227,6 +230,9 @@ func setRoles(c command, args []string) (operation, error) {
 			if role = strings.TrimSpace(role); role == "" {
 				return nil, errors.New("role names must not be empty")
 			}
+			if !roles.Known(role) {
+				return nil, fmt.Errorf("unknown role %q; valid roles are %s", role, roles.List())
+			}
 			req.Roles = append(req.Roles, role)
 		}
 	}
@@ -234,7 +240,7 @@ func setRoles(c command, args []string) (operation, error) {
 	case *clear && len(req.Roles) > 0:
 		return nil, errors.New("-clear cannot be combined with roles")
 	case !*clear && len(req.Roles) == 0:
-		return nil, errors.New("name the complete role set (admin, moderator, host), or pass -clear to remove every role")
+		return nil, errors.New("name the complete role set (" + roles.List() + "), or pass -clear to remove every role")
 	}
 	return func(ctx context.Context, a api) (proto.Message, error) {
 		return response(a.player.SetPlayerRoles(ctx, connect.NewRequest(req)))
@@ -246,6 +252,9 @@ func listStaff(c command, args []string) (operation, error) {
 	c.flags.StringVar(&req.Role, "role", "", "only players holding this role")
 	if err := parse(c, args, 0); err != nil {
 		return nil, err
+	}
+	if req.Role != "" && !roles.Known(req.Role) {
+		return nil, fmt.Errorf("unknown role %q; valid roles are %s", req.Role, roles.List())
 	}
 	return func(ctx context.Context, a api) (proto.Message, error) {
 		return response(a.player.ListStaff(ctx, connect.NewRequest(req)))

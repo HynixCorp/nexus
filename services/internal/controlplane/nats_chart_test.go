@@ -204,6 +204,15 @@ func TestChartModerationSubjects(t *testing.T) {
 					t.Fatalf("%s with paperModeration=%v received %s: %v", role, enabled, subject, received)
 				}
 			}
+			// Role changes reach Paper either way, so permission bundles refresh.
+			roleChanges, err := conn.SubscribeSync(playerRolesSubject)
+			must(t, err)
+			must(t, conn.FlushWithContext(ctx))
+			must(t, control.Publish(playerRolesSubject, []byte("event")))
+			must(t, control.FlushWithContext(ctx))
+			if _, err := roleChanges.NextMsg(time.Second); err != nil {
+				t.Fatalf("%s with paperModeration=%v did not receive role changes: %v", role, enabled, err)
+			}
 			// Staff chat stays with the proxy either way.
 			staff, err := conn.SubscribeSync("nexus.moderation.staff-chat")
 			must(t, err)
@@ -215,6 +224,17 @@ func TestChartModerationSubjects(t *testing.T) {
 			}
 			conn.Close()
 		}
+		proxy, err := nats.Connect(broker.ClientURL(), nats.UserInfo("proxy", "test-proxy"))
+		must(t, err)
+		proxyRoles, err := proxy.SubscribeSync(playerRolesSubject)
+		must(t, err)
+		must(t, proxy.FlushWithContext(ctx))
+		must(t, control.Publish(playerRolesSubject, []byte("event")))
+		must(t, control.FlushWithContext(ctx))
+		if _, err := proxyRoles.NextMsg(time.Second); err != nil {
+			t.Fatalf("proxy did not receive role changes: %v", err)
+		}
+		proxy.Close()
 		control.Close()
 		cancel()
 	}

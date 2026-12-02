@@ -157,6 +157,12 @@ public final class HttpControlPlaneClient implements ControlPlaneClient {
     }
 
     @Override
+    public CompletableFuture<GetPlayerRolesResponse> getPlayerRoles(java.util.Collection<String> uuids) {
+        return transport.call("PlayerService", "GetPlayerRoles", GetPlayerRolesRequest.newBuilder().addAllUuids(uuids).build(),
+            GetPlayerRolesResponse.parser(), true);
+    }
+
+    @Override
     public void close() {
         transport.close();
     }

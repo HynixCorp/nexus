@@ -82,6 +82,14 @@ func TestPlayerRoles(t *testing.T) {
 		}
 	}
 
+	output, err = run(t, "players", "roles", "set", "-reason", "first owner", staffUUID, "owner,senior_moderator", "helper", "builder,media")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(players.set.Roles, []string{"owner", "senior_moderator", "helper", "builder", "media"}) {
+		t.Fatalf("new catalog roles were not sent: %v", players.set)
+	}
+
 	output, err = run(t, "players", "roles", "set", "-reason", "first administrator", staffUUID, "admin,moderator", "host")
 	if err != nil {
 		t.Fatal(err)
@@ -108,6 +116,8 @@ func TestPlayerRoles(t *testing.T) {
 		"-clear with roles":    {"players", "roles", "set", "-clear", staffUUID, "host"},
 		"missing player":       {"players", "roles", "set", "-clear"},
 		"empty role":           {"players", "roles", "set", staffUUID, "admin,,host"},
+		"unknown role":         {"players", "roles", "set", staffUUID, "admin,root"},
+		"capitalized role":     {"players", "roles", "set", staffUUID, "Helper"},
 		"get without player":   {"players", "roles", "get"},
 		"unknown subcommand":   {"players", "roles"},
 	} {

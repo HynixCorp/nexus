@@ -347,6 +347,25 @@ public final class FakeControlPlaneClient implements ControlPlaneClient {
     }
 
     @Override
+    public CompletableFuture<GetPlayerRolesResponse> getPlayerRoles(java.util.Collection<String> uuids) {
+        return call(() -> {
+            var response = GetPlayerRolesResponse.newBuilder();
+            new LinkedHashSet<>(uuids).forEach(uuid -> response.addPlayers(PlayerRoles.newBuilder().setUuid(uuid)
+                .addAllRoles(profiles.containsKey(uuid) ? profiles.get(uuid).getRolesList() : List.of())));
+            return response.build();
+        });
+    }
+
+    /** Replaces a player's network roles, as SetPlayerRoles would, for development fixtures and tests. */
+    public CompletableFuture<PlayerProfile> setRoles(String uuid, List<String> roles) {
+        return call(() -> {
+            PlayerProfile updated = profile(uuid).toBuilder().clearRoles().addAllRoles(roles).build();
+            profiles.put(uuid, updated);
+            return updated;
+        });
+    }
+
+    @Override
     public synchronized void close() {
         closed = true;
         lifecycle.shutdownNow();

@@ -51,7 +51,7 @@ authorization {
           "$JS.API.DIRECT.GET.KV_nexus_servers.>", "$JS.API.STREAM.MSG.GET.KV_nexus_servers",
           "$JS.API.DIRECT.GET.KV_nexus_players.>", "$JS.API.STREAM.MSG.GET.KV_nexus_players", "$KV.nexus_players.*"
         ] },
-        subscribe: { allow: ["nexus.player.assign", "nexus.player.message", "nexus.broadcast",
+        subscribe: { allow: ["nexus.player.assign", "nexus.player.message", "nexus.player.roles", "nexus.broadcast",
           "nexus.party.>", "nexus.server.lifecycle", "nexus.moderation.>", "_INBOX.>"] }
       }
     },
@@ -60,7 +60,8 @@ authorization {
       permissions: {
         publish: { allow: ["nexus.server.heartbeat.*", "nexus.match.result", "nexus.match.result.*",
           "$JS.API.STREAM.INFO.KV_nexus_servers", "$KV.nexus_servers.*"] },
-        subscribe: { allow: ["_INBOX.>"{{ if .Values.auth.paperModeration }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
+        # Role changes carry public display data; Paper refreshes permission bundles from them.
+        subscribe: { allow: ["_INBOX.>", "nexus.player.roles"{{ if .Values.auth.paperModeration }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
       }
     },
     { user: lobby, password: $NATS_LOBBY_PASSWORD,
@@ -73,7 +74,7 @@ authorization {
           "$JS.API.DIRECT.GET.KV_nexus_servers.>", "$JS.API.STREAM.MSG.GET.KV_nexus_servers",
           "$JS.API.DIRECT.GET.KV_nexus_players.>", "$JS.API.STREAM.MSG.GET.KV_nexus_players"
         ] },
-        subscribe: { allow: ["nexus.server.heartbeat.*", "nexus.server.lifecycle", "nexus.player.assign", "_INBOX.>"{{ if .Values.auth.paperModeration }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
+        subscribe: { allow: ["nexus.server.heartbeat.*", "nexus.server.lifecycle", "nexus.player.assign", "nexus.player.roles", "_INBOX.>"{{ if .Values.auth.paperModeration }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
       }
     }
     {{- end }}

@@ -60,6 +60,9 @@ const (
 	PlayerServiceSetPlayerRolesProcedure = "/nexus.v1.PlayerService/SetPlayerRoles"
 	// PlayerServiceListStaffProcedure is the fully-qualified name of the PlayerService's ListStaff RPC.
 	PlayerServiceListStaffProcedure = "/nexus.v1.PlayerService/ListStaff"
+	// PlayerServiceGetPlayerRolesProcedure is the fully-qualified name of the PlayerService's
+	// GetPlayerRoles RPC.
+	PlayerServiceGetPlayerRolesProcedure = "/nexus.v1.PlayerService/GetPlayerRoles"
 )
 
 // PlayerServiceClient is a client for the nexus.v1.PlayerService service.
@@ -74,6 +77,7 @@ type PlayerServiceClient interface {
 	LeaveParty(context.Context, *connect.Request[v1.LeavePartyRequest]) (*connect.Response[v1.LeavePartyResponse], error)
 	SetPlayerRoles(context.Context, *connect.Request[v1.SetPlayerRolesRequest]) (*connect.Response[v1.SetPlayerRolesResponse], error)
 	ListStaff(context.Context, *connect.Request[v1.ListStaffRequest]) (*connect.Response[v1.ListStaffResponse], error)
+	GetPlayerRoles(context.Context, *connect.Request[v1.GetPlayerRolesRequest]) (*connect.Response[v1.GetPlayerRolesResponse], error)
 }
 
 // NewPlayerServiceClient constructs a client for the nexus.v1.PlayerService service. By default, it
@@ -147,6 +151,12 @@ func NewPlayerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(playerServiceMethods.ByName("ListStaff")),
 			connect.WithClientOptions(opts...),
 		),
+		getPlayerRoles: connect.NewClient[v1.GetPlayerRolesRequest, v1.GetPlayerRolesResponse](
+			httpClient,
+			baseURL+PlayerServiceGetPlayerRolesProcedure,
+			connect.WithSchema(playerServiceMethods.ByName("GetPlayerRoles")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -162,6 +172,7 @@ type playerServiceClient struct {
 	leaveParty        *connect.Client[v1.LeavePartyRequest, v1.LeavePartyResponse]
 	setPlayerRoles    *connect.Client[v1.SetPlayerRolesRequest, v1.SetPlayerRolesResponse]
 	listStaff         *connect.Client[v1.ListStaffRequest, v1.ListStaffResponse]
+	getPlayerRoles    *connect.Client[v1.GetPlayerRolesRequest, v1.GetPlayerRolesResponse]
 }
 
 // GetProfile calls nexus.v1.PlayerService.GetProfile.
@@ -214,6 +225,11 @@ func (c *playerServiceClient) ListStaff(ctx context.Context, req *connect.Reques
 	return c.listStaff.CallUnary(ctx, req)
 }
 
+// GetPlayerRoles calls nexus.v1.PlayerService.GetPlayerRoles.
+func (c *playerServiceClient) GetPlayerRoles(ctx context.Context, req *connect.Request[v1.GetPlayerRolesRequest]) (*connect.Response[v1.GetPlayerRolesResponse], error) {
+	return c.getPlayerRoles.CallUnary(ctx, req)
+}
+
 // PlayerServiceHandler is an implementation of the nexus.v1.PlayerService service.
 type PlayerServiceHandler interface {
 	GetProfile(context.Context, *connect.Request[v1.GetProfileRequest]) (*connect.Response[v1.GetProfileResponse], error)
@@ -226,6 +242,7 @@ type PlayerServiceHandler interface {
 	LeaveParty(context.Context, *connect.Request[v1.LeavePartyRequest]) (*connect.Response[v1.LeavePartyResponse], error)
 	SetPlayerRoles(context.Context, *connect.Request[v1.SetPlayerRolesRequest]) (*connect.Response[v1.SetPlayerRolesResponse], error)
 	ListStaff(context.Context, *connect.Request[v1.ListStaffRequest]) (*connect.Response[v1.ListStaffResponse], error)
+	GetPlayerRoles(context.Context, *connect.Request[v1.GetPlayerRolesRequest]) (*connect.Response[v1.GetPlayerRolesResponse], error)
 }
 
 // NewPlayerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -295,6 +312,12 @@ func NewPlayerServiceHandler(svc PlayerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(playerServiceMethods.ByName("ListStaff")),
 		connect.WithHandlerOptions(opts...),
 	)
+	playerServiceGetPlayerRolesHandler := connect.NewUnaryHandler(
+		PlayerServiceGetPlayerRolesProcedure,
+		svc.GetPlayerRoles,
+		connect.WithSchema(playerServiceMethods.ByName("GetPlayerRoles")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/nexus.v1.PlayerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PlayerServiceGetProfileProcedure:
@@ -317,6 +340,8 @@ func NewPlayerServiceHandler(svc PlayerServiceHandler, opts ...connect.HandlerOp
 			playerServiceSetPlayerRolesHandler.ServeHTTP(w, r)
 		case PlayerServiceListStaffProcedure:
 			playerServiceListStaffHandler.ServeHTTP(w, r)
+		case PlayerServiceGetPlayerRolesProcedure:
+			playerServiceGetPlayerRolesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -364,4 +389,8 @@ func (UnimplementedPlayerServiceHandler) SetPlayerRoles(context.Context, *connec
 
 func (UnimplementedPlayerServiceHandler) ListStaff(context.Context, *connect.Request[v1.ListStaffRequest]) (*connect.Response[v1.ListStaffResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.PlayerService.ListStaff is not implemented"))
+}
+
+func (UnimplementedPlayerServiceHandler) GetPlayerRoles(context.Context, *connect.Request[v1.GetPlayerRolesRequest]) (*connect.Response[v1.GetPlayerRolesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.PlayerService.GetPlayerRoles is not implemented"))
 }

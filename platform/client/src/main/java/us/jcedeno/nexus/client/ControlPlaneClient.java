@@ -39,6 +39,12 @@ public interface ControlPlaneClient extends AutoCloseable {
     CompletableFuture<Party> acceptPartyInvite(AcceptPartyInviteRequest request);
     CompletableFuture<Void> leaveParty(String playerUuid);
 
+    /**
+     * Reads the network roles of up to 200 players. The response has one entry per distinct UUID, in request
+     * order, with an empty role list for a player without roles or a profile.
+     */
+    CompletableFuture<GetPlayerRolesResponse> getPlayerRoles(java.util.Collection<String> uuids);
+
     @Override
     void close();
 }

@@ -176,7 +176,7 @@ func TestRoleAdministrationAuthorization(t *testing.T) {
 		{name: "lobby", ctx: lobby(t), player: target, roles: []string{"host"}, want: connect.CodePermissionDenied},
 		{name: "proxy", ctx: asRole(t.Context(), "proxy", "proxy:edge"), player: target, roles: []string{"host"}, want: connect.CodePermissionDenied},
 		{name: "anonymous", ctx: asRole(t.Context(), "anonymous", ""), player: target, roles: []string{"host"}, want: connect.CodePermissionDenied},
-		{name: "unknown role", ctx: admin(t), player: target, roles: []string{"owner"}, want: connect.CodeInvalidArgument},
+		{name: "unknown role", ctx: admin(t), player: target, roles: []string{"superuser"}, want: connect.CodeInvalidArgument},
 		{name: "role names are exact", ctx: admin(t), player: target, roles: []string{"Admin"}, want: connect.CodeInvalidArgument},
 		{name: "invalid player", ctx: admin(t), player: "nobody", roles: []string{"host"}, want: connect.CodeInvalidArgument},
 	} {
@@ -211,7 +211,7 @@ func TestRoleAdministrationAuthorization(t *testing.T) {
 			t.Fatalf("%s listed staff: %v", name, err)
 		}
 	}
-	_, err = s.ListStaff(admin(t), connect.NewRequest(&v1.ListStaffRequest{Role: "owner"}))
+	_, err = s.ListStaff(admin(t), connect.NewRequest(&v1.ListStaffRequest{Role: "superuser"}))
 	code(t, err, connect.CodeInvalidArgument)
 }
 

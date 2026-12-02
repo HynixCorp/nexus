@@ -312,13 +312,14 @@ func validNATSSecret(cr *api.MinecraftServer, secret *core.Secret) bool {
 
 // workloadPermissions limits a pod's agent and Paper connections to its own
 // server. Replies arrive only under the login's own inbox prefix, so one
-// server cannot read another server's request replies.
+// server cannot read another server's request replies. Every workload may
+// follow network role changes, which carry only public display data.
 func workloadPermissions(permissions *jwt.Permissions, id string, kind api.ServerKind, moderation bool) {
 	permissions.Pub.Allow.Add(
 		"nexus.server.heartbeat."+id, matchSubject+"."+id,
 		"$JS.API.STREAM.INFO.KV_"+serverBucket, "$KV."+serverBucket+"."+id,
 	)
-	permissions.Sub.Allow.Add(workload.NATSInboxPrefix(id) + ".>")
+	permissions.Sub.Allow.Add(workload.NATSInboxPrefix(id)+".>", playerRolesSubject)
 	if kind == api.KindLobby {
 		// Lobbies watch the server directory and read player locations.
 		permissions.Pub.Allow.Add(

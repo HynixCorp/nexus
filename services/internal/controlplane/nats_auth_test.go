@@ -332,6 +332,15 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 	deniedSubscribe(game, assignmentSubject)
 	deniedSubscribe(game, punishmentSubject)
 	deniedSubscribe(game, "nexus.server.heartbeat.*")
+	// Role changes reach every workload so Paper can refresh permission bundles.
+	roleChanges, err := game.SubscribeSync(playerRolesSubject)
+	must(t, err)
+	must(t, game.FlushWithContext(ctx))
+	must(t, bus.Publish(ctx, playerRolesSubject, []byte("roles")))
+	if _, err := roleChanges.NextMsgWithContext(ctx); err != nil {
+		t.Fatalf("role change did not reach a workload: %v", err)
+	}
+	deniedPublish(game, playerRolesSubject)
 
 	// Results are stored under the server's own subject, and the payload must agree with it.
 	proxy := asRole(ctx, "proxy", "proxy:*")

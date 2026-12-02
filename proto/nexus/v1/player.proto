@@ -12,7 +12,10 @@ message PlayerProfile {
   string uuid = 1;
   string name = 2;
   string plan = 3; // "free" | "plus" | "pro"
-  repeated string roles = 4; // "admin", "moderator", "host", ...
+  // Network roles, highest display priority first. Staff: "owner", "admin",
+  // "senior_moderator", "moderator", "helper". Others: "media", "host",
+  // "builder". The catalog is platform/client/src/main/resources/nexus/roles.json.
+  repeated string roles = 4;
   string locale = 5;
   google.protobuf.Timestamp first_seen = 6;
   google.protobuf.Timestamp last_seen = 7;
@@ -48,12 +51,15 @@ message LeavePartyRequest { string player_uuid = 1; }
 message LeavePartyResponse {}
 
 // Replaces the network roles on a player's profile. The caller is an operator
-// credential (`admin:<name>`) or a signed-in player whose profile has the
-// "admin" role. Only an operator credential may grant or remove "admin", or
-// change a player who currently holds it.
+// credential (`admin:<name>`), which may set any roles, or a signed-in player
+// whose roles grant the change: "owner" grants "admin" and everything below it,
+// "admin" grants every role below "admin", "senior_moderator" grants "helper".
+// A player may only add or remove roles they can grant, never change their own
+// roles, and never change a player whose staff rank equals or exceeds theirs.
 message SetPlayerRolesRequest {
   string uuid = 1;
-  // The complete new role set: "admin", "moderator", "host". Empty removes every role.
+  // The complete new role set, from the roles listed on PlayerProfile.roles.
+  // Empty removes every role.
   repeated string roles = 2;
   // Optional note kept in the audit log. Never published.
   string reason = 3;
@@ -64,7 +70,7 @@ message StaffMember {
   string uuid = 1;
   // Last known Minecraft name. Empty until the player first joins.
   string name = 2;
-  // Highest role first: "admin", "moderator", then the remaining roles.
+  // Highest display priority first: staff by rank, then the remaining roles.
   repeated string roles = 3;
   google.protobuf.Timestamp last_seen = 4;
   // When and by whom the roles were last changed. `updated_by` is the signed
@@ -73,12 +79,25 @@ message StaffMember {
   string updated_by = 6;
 }
 
-// Lists every player holding at least one role. Same callers as SetPlayerRoles.
+// Lists every player holding at least one role. The caller is an operator
+// credential or a player who may grant at least one role.
 message ListStaffRequest {
   // Optional: only players holding this role.
   string role = 1;
 }
 message ListStaffResponse { repeated StaffMember staff = 1; }
+
+// Reads the network roles of up to 200 players. Proxies, lobbies and server
+// workloads (including world-scoped credentials) use it to apply role
+// permission bundles; roles are public display data.
+message GetPlayerRolesRequest { repeated string uuids = 1; }
+message PlayerRoles {
+  string uuid = 1;
+  // Known roles, highest display priority first. Empty for a player without roles or a profile.
+  repeated string roles = 2;
+}
+// One entry per distinct requested UUID, in request order.
+message GetPlayerRolesResponse { repeated PlayerRoles players = 1; }
 
 service PlayerService {
   rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
@@ -91,4 +110,5 @@ service PlayerService {
   rpc LeaveParty(LeavePartyRequest) returns (LeavePartyResponse);
   rpc SetPlayerRoles(SetPlayerRolesRequest) returns (SetPlayerRolesResponse);
   rpc ListStaff(ListStaffRequest) returns (ListStaffResponse);
+  rpc GetPlayerRoles(GetPlayerRolesRequest) returns (GetPlayerRolesResponse);
 }
