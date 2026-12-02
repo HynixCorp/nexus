@@ -342,7 +342,7 @@ serverTemplates:
       kind: Minigame
       gameType: murdermystery
       icon: IRON_SWORD
-      plugins: [nexus-core.jar, nexus-murdermystery.jar]
+      plugins: [nexus-core.jar, nexus-murdermystery.jar, nexus-cosmetics.jar]
       memoryMB: 1024
       maxPlayers: 16
       placement: {priorityClassName: nexus-minigame}
@@ -352,7 +352,7 @@ serverTemplates:
       kind: CustomGame
       gameType: murdermystery
       icon: IRON_SWORD
-      plugins: [nexus-core.jar, nexus-murdermystery.jar]
+      plugins: [nexus-core.jar, nexus-murdermystery.jar, nexus-cosmetics.jar]
       memoryMB: 1024
       maxPlayers: 16
       playerCreatable: true
