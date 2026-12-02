@@ -1,6 +1,7 @@
 package us.jcedeno.nexus.uhc.scenario.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mock;
@@ -12,6 +13,14 @@ import java.util.Random;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.TrialSpawner;
+import org.bukkit.block.Vault;
+import org.bukkit.entity.EntityType;
+import org.bukkit.loot.LootTable;
+import org.bukkit.loot.LootTables;
+import org.bukkit.spawner.TrialSpawnerConfiguration;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.inventory.ItemStack;
@@ -59,18 +68,36 @@ class ModernScenariosTest {
         int x = 2 + random.nextInt(3);
         int z = 2 + random.nextInt(3);
         world.getBlockAt(x + 2, 70, z + 2).setType(Material.GRASS_BLOCK);
-        var center = new Location(world, 0.5, 71, 0.5);
+        int roomY = 70 - 18 + 1;
+        var spawner = mock(TrialSpawner.class);
+        var normal = mock(TrialSpawnerConfiguration.class);
+        when(spawner.getNormalConfiguration()).thenReturn(normal);
+        when(spawner.getOminousConfiguration()).thenReturn(mock(TrialSpawnerConfiguration.class));
+        var vault = mock(Vault.class);
+        var seededWorld = mock(World.class, delegatesTo(world));
+        var spawnerBlock = mock(Block.class, delegatesTo(world.getBlockAt(x + 4, roomY, z + 4)));
+        var vaultBlock = mock(Block.class, delegatesTo(world.getBlockAt(x + 6, roomY, z + 6)));
+        org.mockito.Mockito.doReturn(spawner).when(spawnerBlock).getState();
+        org.mockito.Mockito.doReturn(vault).when(vaultBlock).getState();
+        org.mockito.Mockito.doReturn(spawnerBlock).when(seededWorld).getBlockAt(x + 4, roomY, z + 4);
+        org.mockito.Mockito.doReturn(vaultBlock).when(seededWorld).getBlockAt(x + 6, roomY, z + 6);
+        var center = new Location(seededWorld, 0.5, 71, 0.5);
         var rule = new TrialRun();
         var ladder = Material.LADDER.createBlockData();
+        var rewards = mock(LootTable.class);
         // MockBukkit has no directional ladder state. Real Paper uses the east-facing state.
         try (var bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
             bukkit.when(() -> Bukkit.createBlockData(Material.LADDER, "[facing=east]")).thenReturn(ladder);
+            bukkit.when(() -> Bukkit.getLootTable(LootTables.TRIAL_CHAMBER_KEY.getKey())).thenReturn(rewards);
+            bukkit.when(() -> Bukkit.getLootTable(LootTables.TRIAL_CHAMBERS_REWARD.getKey())).thenReturn(rewards);
             assertThat(rule.prepare(center)).isFalse();
             for (int i = 0; i < 5; i++) assertThat(rule.prepare(center)).isFalse();
             assertThat(rule.prepare(center)).isTrue();
         }
-        assertThat(world.getBlockAt(x + 4, 53, z + 4).getType()).isEqualTo(Material.TRIAL_SPAWNER);
-        assertThat(world.getBlockAt(x + 6, 53, z + 6).getType()).isEqualTo(Material.VAULT);
+        assertThat(world.getBlockAt(x + 4, roomY, z + 4).getType()).isEqualTo(Material.TRIAL_SPAWNER);
+        assertThat(world.getBlockAt(x + 6, roomY, z + 6).getType()).isEqualTo(Material.VAULT);
+        verify(normal).setSpawnedType(EntityType.BREEZE);
+        verify(vault).setKeyItem(ItemStack.of(Material.TRIAL_KEY));
         assertThat(world.getBlockAt(x + 2, 70, z + 2).getType()).isEqualTo(Material.LADDER);
     }
 
