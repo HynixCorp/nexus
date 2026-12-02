@@ -22,6 +22,7 @@ type progressionExtension struct {
 	*progression.Service
 	eligible        progression.MatchEligibility
 	gameServerReads bool
+	matchArchive    *pgxpool.Pool
 }
 
 type progressionEconomy struct {
@@ -64,7 +65,12 @@ func (ext *extensions) configureProgression(ctx context.Context, pool *pgxpool.P
 	if err != nil {
 		return err
 	}
-	ext.progression = &progressionExtension{service, officialProgressionMatch(catalog, cfgCP.Namespace), cfgCP.GameServerReads}
+	ext.progression = &progressionExtension{
+		Service:         service,
+		eligible:        officialProgressionMatch(catalog, cfgCP.Namespace),
+		gameServerReads: cfgCP.GameServerReads,
+		matchArchive:    pool,
+	}
 	r := cfg.Ranked
 	ext.service.UseRankedMatchmaking(ext.progression.QueueRatings, cp.RankedWindow{
 		Initial: r.WindowInitial, Step: r.WindowStep, Maximum: r.WindowMaximum,

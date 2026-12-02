@@ -174,6 +174,9 @@ func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.
 	if ext.progression != nil {
 		group.Go(func() error { return ext.progression.RunMatches(ctx, conn, ext.progression.eligible, log) })
 		group.Go(func() error { return ext.progression.RunOutbox(ctx, bus, log) })
+		if archive := ext.progression.matchArchive; archive != nil {
+			group.Go(func() error { return ext.progression.RunArchiveBackfill(ctx, archive, log) })
+		}
 		group.Go(func() error {
 			return ext.progression.RunRatingDecay(ctx, func(err error) {
 				log.WarnContext(ctx, "progression rating decay will retry", "error", err)
