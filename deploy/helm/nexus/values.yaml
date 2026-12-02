@@ -342,6 +342,44 @@ serverTemplates:
       memoryMB: 1024
       maxPlayers: 8
       placement: {priorityClassName: nexus-minigame}
+  bridge-1v1:
+    spec:
+      displayName: The Bridge 1v1
+      kind: Minigame
+      gameType: bridge
+      icon: BLUE_TERRACOTTA
+      plugins: [nexus-core.jar, nexus-bridge.jar, nexus-cosmetics.jar]
+      memoryMB: 1024
+      maxPlayers: 2
+      placement: {priorityClassName: nexus-minigame}
+  bridge-2v2:
+    spec:
+      displayName: The Bridge 2v2
+      kind: Minigame
+      gameType: bridge
+      icon: BLUE_TERRACOTTA
+      plugins: [nexus-core.jar, nexus-bridge.jar, nexus-cosmetics.jar]
+      memoryMB: 1024
+      maxPlayers: 4
+      defaultSettings: {game.mode: doubles}
+      placement: {priorityClassName: nexus-minigame}
+  bridge-custom:
+    spec:
+      displayName: Custom The Bridge
+      kind: CustomGame
+      gameType: bridge
+      icon: RED_TERRACOTTA
+      plugins: [nexus-core.jar, nexus-bridge.jar, nexus-cosmetics.jar]
+      memoryMB: 1024
+      maxPlayers: 8
+      playerCreatable: true
+      requiredPlan: plus
+      options:
+        - {key: game.mode, displayName: Team size, type: enum, defaultValue: solo, choices: [solo, doubles, fours]}
+        - {key: bridge.mutator, displayName: Mutator, type: enum, defaultValue: rotation, choices: [rotation, none, wind, trident, mace]}
+        - {key: bridge.goals-to-win, displayName: Goals to win, type: int, defaultValue: "5", min: 1, max: 10}
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
+      placement: {priorityClassName: nexus-minigame}
   buildbattle:
     spec:
       displayName: Build Battle
@@ -441,11 +479,17 @@ serverFleets:
   duels-ranked:
     spec: {templateRef: duels, maxReplicas: 3, buffer: 1, settings: {game.mode: ranked, teams.size: "1"}}
   bridge-solo:
-    spec: {templateRef: bridge, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
+    spec: {templateRef: bridge-1v1, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
   bridge-doubles:
-    spec: {templateRef: bridge, maxReplicas: 3, buffer: 1, settings: {game.mode: doubles, teams.size: "2"}}
+    spec: {templateRef: bridge-2v2, maxReplicas: 3, buffer: 1, settings: {game.mode: doubles, teams.size: "2"}}
   bridge-fours:
     spec: {templateRef: bridge, maxReplicas: 3, buffer: 1, settings: {game.mode: fours, teams.size: "4"}}
+  bridge-solo-ranked:
+    spec: {templateRef: bridge-1v1, maxReplicas: 3, buffer: 0, settings: {game.mode: solo-ranked, teams.size: "1", bridge.mutator: none}}
+  bridge-doubles-ranked:
+    spec: {templateRef: bridge-2v2, maxReplicas: 3, buffer: 0, settings: {game.mode: doubles-ranked, teams.size: "2", bridge.mutator: none}}
+  bridge-fours-ranked:
+    spec: {templateRef: bridge, maxReplicas: 3, buffer: 0, settings: {game.mode: fours-ranked, teams.size: "4", bridge.mutator: none}}
   buildbattle-solo:
     spec: {templateRef: buildbattle, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
   buildbattle-teams:
@@ -536,26 +580,3 @@ monitoring:
   labels: {}
   # Provision the dashboard through a Grafana sidecar in this release namespace.
   dashboard: true
-  bridge-custom:
-    spec:
-      displayName: Custom The Bridge
-      kind: CustomGame
-      gameType: bridge
-      icon: RED_TERRACOTTA
-      plugins: [nexus-core.jar, nexus-bridge.jar, nexus-cosmetics.jar]
-      memoryMB: 1024
-      maxPlayers: 8
-      playerCreatable: true
-      requiredPlan: plus
-      options:
-        - {key: game.mode, displayName: Team size, type: enum, defaultValue: solo, choices: [solo, doubles, fours]}
-        - {key: bridge.mutator, displayName: Mutator, type: enum, defaultValue: rotation, choices: [rotation, none, wind, trident, mace]}
-        - {key: bridge.goals-to-win, displayName: Goals to win, type: int, defaultValue: "5", min: 1, max: 10}
-      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
-      placement: {priorityClassName: nexus-minigame}
-  bridge-solo-ranked:
-    spec: {templateRef: bridge, maxReplicas: 3, buffer: 0, settings: {game.mode: solo-ranked, teams.size: "1", bridge.mutator: none}}
-  bridge-doubles-ranked:
-    spec: {templateRef: bridge, maxReplicas: 3, buffer: 0, settings: {game.mode: doubles-ranked, teams.size: "2", bridge.mutator: none}}
-  bridge-fours-ranked:
-    spec: {templateRef: bridge, maxReplicas: 3, buffer: 0, settings: {game.mode: fours-ranked, teams.size: "4", bridge.mutator: none}}

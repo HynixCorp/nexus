@@ -37,6 +37,7 @@ SETTINGS = {
     "bedwars": bedwars_fixture.SETTINGS,
     "lobby": {},
     "proxy": {},
+    "bridge": {"goals-to-win": 2, "cage-seconds": 2, "mutator": "none"},
     "fightclub": {"countdown-seconds": 5, "duel-seconds": 80, "preparation-seconds": 2},
     "skywars": {"countdown-seconds": 5, "spawn-islands.solo": 2, "arena.side-islands": 0, "arena.island-gap": 3, "seed": "17"},
     "murdermystery": {"countdown-seconds": 4, "time-limit-seconds": 16},
@@ -591,4 +592,3 @@ if __name__ == "__main__":
                 result["fixtureSeconds"] = round(time.monotonic() - started, 1)
                 result["fixture"] = fixture
                 report.write_text(json.dumps(result, indent=2) + "\n")
-    "bridge": {"goals-to-win": 2, "cage-seconds": 2, "mutator": "none"},
