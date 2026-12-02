@@ -36,6 +36,7 @@ type leaderboardCache struct {
 type cachedBoard struct {
 	scores   []score
 	revision int64
+	streaks  int64
 	expires  time.Time
 }
 

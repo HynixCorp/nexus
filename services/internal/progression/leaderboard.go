@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"maps"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -103,10 +104,18 @@ func (s *Service) top(tx transaction, b board, at time.Time) ([]score, error) {
 	if err != nil {
 		return nil, err
 	}
+	stat, _, _ := strings.Cut(b.Key, ":")
+	var streaks int64
+	if b.Metric == statMetric && isStreak(stat) {
+		streaks, _, err = load[int64](tx, "revision", "", streakRevision)
+		if err != nil {
+			return nil, err
+		}
+	}
 	s.cache.mu.Lock()
 	saved, exists := s.cache.entries[b]
 	s.cache.mu.Unlock()
-	if exists && saved.revision == revision && at.Before(saved.expires) {
+	if exists && saved.revision == revision && saved.streaks == streaks && at.Before(saved.expires) {
 		return saved.scores, nil
 	}
 	result, err := tx.top(b, maxTop)
@@ -119,7 +128,7 @@ func (s *Service) top(tx transaction, b board, at time.Time) ([]score, error) {
 		maps.DeleteFunc(s.cache.entries, func(_ board, v cachedBoard) bool { return !at.Before(v.expires) })
 	}
 	if len(s.cache.entries) < 512 {
-		s.cache.entries[b] = cachedBoard{result, revision, at.Add(boardCacheTTL)}
+		s.cache.entries[b] = cachedBoard{scores: result, revision: revision, streaks: streaks, expires: at.Add(boardCacheTTL)}
 	}
 	return result, nil
 }

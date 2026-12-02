@@ -44,7 +44,7 @@ The rating window starts at 100 and increases by 50 every 15 seconds to a maximu
 
 Placed ratings above 1200 decay toward the baseline by 30 per complete inactive week after a 14-day grace period. Current profile and matchmaking reads compute effective ratings immediately. An hourly job refreshes the active season and all-time rating boards. Calendar rating boards use each player's latest placed result in that period. All-time rating uses the latest placed rating across seasons.
 
-Level leaderboards rank by XP earned during the requested period and present the corresponding level on the configured curve. For all time, this is the network level. Equal XP or scores break by UUID. Top queries use an indexed materialized score table and a short cache. Privacy and resets invalidate cached visibility immediately. The optional caller rank counts visible players ahead using the same tie-break.
+Level leaderboards rank by XP earned during the requested period and present the corresponding level on the configured curve. For all time, this is the network level. Equal XP or scores break by UUID. Top queries use an indexed materialized score table and a short cache. Privacy changes, resets and streak corrections invalidate affected cache entries immediately. The optional caller rank counts visible players ahead using the same tie-break.
 
 ## Configuration and administration
 

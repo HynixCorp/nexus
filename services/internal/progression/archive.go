@@ -145,7 +145,7 @@ func (s *Service) seedArchivedStreaks(ctx context.Context, event *v1.MatchResult
 				return err
 			}
 		}
-		if err := tx.changeScores(scores); err != nil {
+		if err := changeMatchScores(tx, scores); err != nil {
 			return err
 		}
 		return save(tx, "match", "", m.ID, matchReceiptVersion)

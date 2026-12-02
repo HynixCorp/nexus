@@ -81,7 +81,6 @@ func TestWinstreaksRepairLateResults(t *testing.T) {
 		require.Zero(t, casual.CurrentWinstreak)
 		require.Equal(t, int64(2), casual.BestWinstreak)
 
-		*now = now.Add(boardCacheTTL)
 		for _, period := range []v1.ProgressionPeriod{daily, weekly, monthly, seasonal, allTime} {
 			boardValue(period, "", bestStreak, 4)
 			boardValue(period, "ranked", currentStreak, 3)

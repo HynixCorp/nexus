@@ -2,6 +2,7 @@ package progression
 
 import (
 	"cmp"
+	"slices"
 	"strconv"
 	"time"
 
@@ -9,8 +10,9 @@ import (
 )
 
 const (
-	currentStreak = "current_winstreak"
-	bestStreak    = "best_winstreak"
+	currentStreak  = "current_winstreak"
+	bestStreak     = "best_winstreak"
+	streakRevision = "winstreaks"
 )
 
 type streakOutcome struct {
@@ -112,4 +114,20 @@ func streakBounds(b board, active season, at time.Time) (time.Time, time.Time) {
 		_, end := calendar(b.Period, at)
 		return start, end
 	}
+}
+
+// Updating the version in the same transaction as the score correction keeps
+// cached streak boards consistent with profiles and personal rank, across replicas.
+func changeMatchScores(tx transaction, scores []scoreChange) error {
+	if err := tx.changeScores(scores); err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(scores, func(c scoreChange) bool { return c.Set && c.Board.Metric == statMetric }) {
+		return nil
+	}
+	revision, _, err := load[int64](tx, "revision", "", streakRevision)
+	if err != nil {
+		return err
+	}
+	return save(tx, "revision", "", streakRevision, revision+1)
 }
