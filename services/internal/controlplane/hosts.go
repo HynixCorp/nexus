@@ -204,8 +204,7 @@ func (s *Service) ResolveHost(ctx context.Context, req *connect.Request[v1.Resol
 				return nil
 			}
 			// A login or ping only wakes a world its owner's current plan covers.
-			if paused, err = s.overQuota(tx, &record); err != nil || paused {
-				projectOverQuota(record.Server, paused)
+			if paused, err = s.overQuota(ctx, tx, &record); err != nil || paused {
 				return err
 			}
 			staged = true
@@ -786,7 +785,7 @@ func (s *Service) promoteClaim(ctx context.Context, candidate record[hostnameRec
 			invalidate = append(invalidate, server.Id)
 		}
 		// The plan may have changed since the claim was made.
-		result, err := s.reconcileEntitlements(tx, record.Server.OwnerUuid)
+		result, err := s.reconcileEntitlements(ctx, tx, record.Server.OwnerUuid)
 		invalidate = append(invalidate, result.changed...)
 		return err
 	})

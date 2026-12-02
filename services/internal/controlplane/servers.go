@@ -68,7 +68,7 @@ func (s *Service) CreateServer(ctx context.Context, req *connect.Request[v1.Crea
 	err = s.store.Write(ctx, func(tx transaction) error {
 		templateRegion := spec.Placement.Region
 		if !administrator {
-			if err := checkCreateQuota(tx, owner, t, spec.Persistence.Mode); err != nil {
+			if err := s.checkCreateQuota(ctx, tx, owner, t, spec.Persistence.Mode); err != nil {
 				return err
 			}
 			if err := s.checkRegion(tx, owner, msg.Region, templateRegion); err != nil {
@@ -147,7 +147,7 @@ func (s *Service) CreateServer(ctx context.Context, req *connect.Request[v1.Crea
 	return connect.NewResponse(&v1.CreateServerResponse{Server: response}), nil
 }
 
-func checkCreateQuota(tx transaction, owner string, t *v1.Template, persistence api.PersistenceMode) error {
+func (s *Service) checkCreateQuota(ctx context.Context, tx transaction, owner string, t *v1.Template, persistence api.PersistenceMode) error {
 	_, plan, err := playerPlan(tx, owner)
 	if err != nil {
 		return err
@@ -162,11 +162,25 @@ func checkCreateQuota(tx transaction, owner string, t *v1.Template, persistence 
 	if t.DefaultResources.MemoryMb > plan.MaxMemoryMB {
 		return rpcError(connect.CodeResourceExhausted, "server exceeds the plan memory limit")
 	}
-	count, err := ownedCount(tx, owner)
+	owned, err := scan[serverRecord](tx, servers, owner)
 	if err != nil {
 		return err
 	}
-	if count >= plan.MaxOwned {
+	slots := hostingSlots{general: int64(plan.MaxOwned)}
+	if privateGame(t.Kind) || slices.ContainsFunc(owned, func(item record[serverRecord]) bool {
+		return privateGame(item.value.Server.Kind) && chargesSlot(item.value)
+	}) {
+		slots.private, err = s.extraPrivateSlots(ctx, tx, owner)
+		if err != nil {
+			return err
+		}
+	}
+	for _, item := range owned {
+		if chargesSlot(item.value) {
+			slots.use(item.value.Server.Kind)
+		}
+	}
+	if !slots.available(t.Kind) {
 		// A deleted server keeps its slot until its runtime is confirmed gone.
 		return rpcError(connect.CodeResourceExhausted,
 			"plan server limit reached (a deleted server counts until it has finished shutting down)")
@@ -559,7 +573,7 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 				if guestWakeLimited(record, now, s.config.PingCooldown) {
 					return rpcError(connect.CodeResourceExhausted, "guest wakes are rate limited for this server")
 				}
-				if over, err := s.overQuota(tx, &record); err != nil || over {
+				if over, err := s.overQuota(ctx, tx, &record); err != nil || over {
 					if over {
 						denied = rpcError(connect.CodeFailedPrecondition, "server is unavailable to wake")
 					}
@@ -582,7 +596,7 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 		if start && identity(ctx).Role != "admin" {
 			// Every start is checked against the owner's current plan, including
 			// one that would cancel a pending hibernation.
-			if over, err := s.overQuota(tx, &record); err != nil || over {
+			if over, err := s.overQuota(ctx, tx, &record); err != nil || over {
 				if over {
 					denied = errOverQuota()
 				}

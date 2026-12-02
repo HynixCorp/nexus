@@ -32,6 +32,7 @@ type Config struct {
 	DefaultBootTime time.Duration
 	TicketTimeout   time.Duration
 	ReservationTTL  time.Duration
+	PriorityMaxWait time.Duration
 }
 
 // DefaultConfig returns the baseline control-plane settings.
@@ -39,7 +40,7 @@ func DefaultConfig() Config {
 	return Config{
 		Namespace: "nexus", PlayDomain: "play.example.test",
 		PingCooldown: time.Minute, DefaultBootTime: 30 * time.Second,
-		TicketTimeout: 5 * time.Minute, ReservationTTL: 15 * time.Second,
+		TicketTimeout: 5 * time.Minute, ReservationTTL: 15 * time.Second, PriorityMaxWait: time.Minute,
 	}
 }
 
@@ -69,6 +70,7 @@ type Service struct {
 	purgeSnapshots SnapshotPurgeFunc
 	operationLocks [64]chan struct{}
 	ranked         *rankedMatchmaking
+	supporters     *supporterAccess
 	// unboundWorkloadTokens is set only by the Kubernetes-free development mode.
 	unboundWorkloadTokens bool
 	socialPartyCommand    socialPartyCommand
@@ -83,6 +85,9 @@ func NewService(config Config, store Store, kube client.Client, bus EventBus, lo
 	if config.Namespace == "" || config.PingCooldown <= 0 || config.DefaultBootTime < time.Second ||
 		config.DefaultBootTime > 30*time.Minute || config.TicketTimeout < time.Second || config.ReservationTTL <= 0 {
 		return nil, errors.New("namespace and positive control-plane durations are required (boot time 1s to 30m)")
+	}
+	if config.PriorityMaxWait < 0 {
+		return nil, errors.New("queue priority maximum wait must be non-negative")
 	}
 	if log == nil {
 		log = slog.Default()

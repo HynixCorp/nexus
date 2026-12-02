@@ -310,12 +310,12 @@ func TestDequeueAndTicketTimeout(t *testing.T) {
 	s.now = func() time.Time { return now }
 	var second string
 	must(t, s.store.WriteMatches(t.Context(), func(tx transaction) error {
-		first, _, err := enqueueMatchTicket(tx, key, []*v1.PlayerRef{{Uuid: ownerID}, {Uuid: friendID}}, now, time.Minute)
+		first, _, err := enqueueMatchTicket(tx, key, []*v1.PlayerRef{{Uuid: ownerID}, {Uuid: friendID}}, now, time.Minute, queueOrdering{})
 		if err != nil {
 			return err
 		}
 		var pos int32
-		second, pos, err = enqueueMatchTicket(tx, key, []*v1.PlayerRef{{Uuid: otherID}}, now, time.Minute)
+		second, pos, err = enqueueMatchTicket(tx, key, []*v1.PlayerRef{{Uuid: otherID}}, now, time.Minute, queueOrdering{})
 		if err == nil && (pos != 2 || first == second) {
 			t.Error("tickets have invalid IDs or priority")
 		}

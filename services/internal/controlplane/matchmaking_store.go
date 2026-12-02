@@ -18,7 +18,7 @@ type storedTicket struct {
 	Game, Mode, Region string
 	Players            []*v1.PlayerRef
 	Order              int64
-	Expires            time.Time
+	Enqueued, Expires  time.Time
 	Assignment         *storedAssignment
 }
 
@@ -78,7 +78,7 @@ func (s *Service) loadMatches(tx transaction) (*matchmaker, error) {
 		row := item.value
 		t := &ticket{
 			id: item.id, order: row.Order, key: queueKey{row.Game, row.Mode, row.Region},
-			players: row.Players, expires: row.Expires,
+			players: row.Players, enqueued: row.Enqueued, expires: row.Expires,
 		}
 		if assigned := row.Assignment; assigned != nil {
 			t.assigned = &ticketAssignment{
@@ -138,7 +138,7 @@ func (m *matchmaker) save(tx transaction) error {
 			continue
 		}
 		row := storedTicket{
-			Game: t.key.game, Mode: t.key.mode, Region: t.key.region, Order: t.order, Players: t.players, Expires: t.expires,
+			Game: t.key.game, Mode: t.key.mode, Region: t.key.region, Order: t.order, Players: t.players, Enqueued: t.enqueued, Expires: t.expires,
 		}
 		if a := t.assigned; a != nil {
 			row.Assignment = &storedAssignment{Event: a.event, Deadline: a.deadline, NextPublish: a.nextPublish, Backoff: a.backoff}
@@ -186,7 +186,7 @@ func dequeueMatchTicket(tx transaction, player string, now time.Time) (bool, err
 	return true, tx.removeMatchTicket(active.id)
 }
 
-func enqueueMatchTicket(tx transaction, key queueKey, players []*v1.PlayerRef, now time.Time, lifetime time.Duration) (string, int32, error) {
+func enqueueMatchTicket(tx transaction, key queueKey, players []*v1.PlayerRef, now time.Time, lifetime time.Duration, priorities queueOrdering) (string, int32, error) {
 	for _, player := range players {
 		current, err := matchTicketFor(tx, player.Uuid)
 		if err != nil {
@@ -207,7 +207,7 @@ func enqueueMatchTicket(tx transaction, key queueKey, players []*v1.PlayerRef, n
 		if !same {
 			return "", 0, rpcError(connect.CodeAlreadyExists, "a player already has an active ticket")
 		}
-		position, err := matchPosition(tx, t, now)
+		position, err := matchPosition(tx, t, now, priorities)
 		return current.id, position, err
 	}
 	count, err := tx.matchTicketCount()
@@ -221,20 +221,24 @@ func enqueueMatchTicket(tx transaction, key queueKey, players []*v1.PlayerRef, n
 	if err != nil {
 		return "", 0, err
 	}
-	t := storedTicket{Game: key.game, Mode: key.mode, Region: key.region, Order: order, Players: players, Expires: now.Add(lifetime)}
+	t := storedTicket{Game: key.game, Mode: key.mode, Region: key.region, Order: order, Players: players, Enqueued: now, Expires: now.Add(lifetime)}
 	id := uuid.NewString()
 	if err := tx.insertMatchTicket(id, t); err != nil {
 		return "", 0, err
 	}
-	position, err := matchPosition(tx, t, now)
+	position, err := matchPosition(tx, t, now, priorities)
 	return id, position, err
 }
 
-func matchPosition(tx transaction, ticket storedTicket, now time.Time) (int32, error) {
+func matchPosition(tx transaction, ticket storedTicket, now time.Time, priorities queueOrdering) (int32, error) {
 	if ticket.Assignment != nil {
 		return 0, nil
 	}
 	key := queueKey{ticket.Game, ticket.Mode, ticket.Region}
+	if len(priorities.priorityUntil) > 0 {
+		queue, err := scan[storedTicket](tx, matchTickets, key.storeKey())
+		return priorities.position(ticket, queue, now), err
+	}
 	before, err := tx.waitingBefore(key.storeKey(), ticket.Order, now)
 	return before + 1, err
 }

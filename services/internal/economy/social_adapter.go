@@ -1,6 +1,28 @@
 package economy
 
-import "context"
+import (
+	"context"
+	"time"
+
+	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+)
+
+// ActiveSupporters returns the effective supporter entitlement (if any) for
+// each requested player at the supplied time. Callers pass canonical UUIDs.
+func (s *Service) ActiveSupporters(ctx context.Context, players []string, at time.Time) (map[string]*v1.EconomyEntitlements, error) {
+	accounts, err := s.store.readSupporters(ctx, players)
+	if err != nil {
+		return nil, err
+	}
+	results := make(map[string]*v1.EconomyEntitlements)
+	for id, a := range accounts {
+		entitlement := s.entitlements(id, a, at)
+		if entitlement.Supporter != nil {
+			results[id] = entitlement
+		}
+	}
+	return results, nil
+}
 
 // ActiveSupporterRank reads the currently effective supporter tier for an
 // in-process service. An empty rank means no active entitlement.

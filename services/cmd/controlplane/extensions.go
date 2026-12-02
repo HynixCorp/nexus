@@ -70,6 +70,9 @@ func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Se
 	if err != nil {
 		return ext, err
 	}
+	if ext.economy != nil {
+		service.UseSupporterEntitlements(ext.economy.ActiveSupporters)
+	}
 	if pool == nil {
 		ext.preferences = preferences.NewMemoryStore()
 	} else if ext.preferences, err = preferences.NewPostgresStore(ctx, pool); err != nil {

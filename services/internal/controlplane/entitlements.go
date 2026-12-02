@@ -3,6 +3,7 @@ package controlplane
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -31,11 +32,11 @@ func (s *Service) WriteBillingPlan(ctx context.Context, tx pgx.Tx, id, plan stri
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", metadataWriteLock); err != nil {
 		return err
 	}
-	return s.applyPlan(postgresTx{ctx: ctx, tx: tx}, id, plan)
+	return s.applyPlan(ctx, postgresTx{ctx: ctx, tx: tx}, id, plan)
 }
 
 // applyPlan stores the player's plan and reconciles their entitlements.
-func (s *Service) applyPlan(tx transaction, id, plan string) error {
+func (s *Service) applyPlan(ctx context.Context, tx transaction, id, plan string) error {
 	if _, err := namedPlan(tx, plan); err != nil {
 		return err
 	}
@@ -50,7 +51,7 @@ func (s *Service) applyPlan(tx transaction, id, plan string) error {
 	if err := put(tx, players, id, plan, profile); err != nil {
 		return err
 	}
-	_, err = s.reconcileEntitlements(tx, id)
+	_, err = s.reconcileEntitlements(ctx, tx, id)
 	return err
 }
 
@@ -71,10 +72,10 @@ type entitlements struct {
 // paused and takes no slot away from the player's own servers. A server beyond
 // the slot count, the plan's memory limit, its template's plan or its region's
 // plan is marked over quota and asked to stop: a persistent world hibernates
-// with its snapshot, an ephemeral game terminates. Nothing is deleted, and the
-// mark clears as soon as the plan covers the server again. Custom domains
-// beyond the plan's limit stay reserved but stop routing.
-func (s *Service) reconcileEntitlements(tx transaction, owner string) (entitlements, error) {
+// with its snapshot and an ephemeral game terminates. The server record is
+// retained. The mark clears when the allowance again covers a server that can
+// still be started. Excess custom domains stay reserved with routing disabled.
+func (s *Service) reconcileEntitlements(ctx context.Context, tx transaction, owner string) (entitlements, error) {
 	result := entitlements{over: make(map[string]bool)}
 	if owner == "" {
 		return result, nil
@@ -93,11 +94,21 @@ func (s *Service) reconcileEntitlements(tx transaction, owner string) (entitleme
 			cmp.Compare(a.id, b.id))
 	})
 	changed := make(map[string]bool)
-	var slots int32
+	slots := hostingSlots{general: int64(plan.MaxOwned)}
+	if slices.ContainsFunc(owned, func(item record[serverRecord]) bool {
+		return privateGame(item.value.Server.Kind) && chargesSlot(item.value)
+	}) {
+		slots.private, err = s.extraPrivateSlots(ctx, tx, owner)
+		if err != nil {
+			return result, err
+		}
+	}
 	for _, item := range owned {
 		record := item.value
 		if !chargesSlot(record) {
-			if record.OverQuota && !record.Deleting {
+			// A retired quota-stopped game keeps its pause marker and data.
+			// It has no running instance and releases its slot.
+			if record.OverQuota && !record.Deleting && !(privateGame(record.Server.Kind) && enforced(record)) {
 				record.OverQuota = false
 				if err := saveServer(tx, record); err != nil {
 					return result, err
@@ -107,7 +118,7 @@ func (s *Service) reconcileEntitlements(tx transaction, owner string) (entitleme
 		}
 		if record.Deleting {
 			// Its runtime is not confirmed gone, so it still holds the slot.
-			slots++
+			slots.use(record.Server.Kind)
 			continue
 		}
 		over, err := s.exceedsPlan(tx, record, plan, slots)
@@ -115,7 +126,7 @@ func (s *Service) reconcileEntitlements(tx transaction, owner string) (entitleme
 			return result, err
 		}
 		if !over {
-			slots++
+			slots.use(record.Server.Kind)
 		}
 		result.over[item.id] = over
 		if over == record.OverQuota {
@@ -177,9 +188,27 @@ func enforced(record serverRecord) bool {
 	return record.Managed && !record.PlanExempt
 }
 
-func (s *Service) exceedsPlan(tx transaction, record serverRecord, plan planRecord, used int32) (bool, error) {
+type hostingSlots struct {
+	general, private int64
+}
+
+func privateGame(kind v1.ServerKind) bool { return kind == v1.ServerKind_SERVER_KIND_CUSTOM_GAME }
+
+func (s hostingSlots) available(kind v1.ServerKind) bool {
+	return s.general > 0 || privateGame(kind) && s.private > 0
+}
+
+func (s *hostingSlots) use(kind v1.ServerKind) {
+	if privateGame(kind) && s.private > 0 {
+		s.private--
+	} else {
+		s.general--
+	}
+}
+
+func (s *Service) exceedsPlan(tx transaction, record serverRecord, plan planRecord, slots hostingSlots) (bool, error) {
 	server := record.Server
-	if used >= plan.MaxOwned || server.GetResources().GetMemoryMb() > plan.MaxMemoryMB ||
+	if !slots.available(server.Kind) || server.GetResources().GetMemoryMb() > plan.MaxMemoryMB ||
 		server.Kind == v1.ServerKind_SERVER_KIND_PERSISTENT && !plan.Persistent {
 		return true, nil
 	}
@@ -272,17 +301,55 @@ func boolOrder(a, b bool) int {
 
 // overQuota reconciles the owner's plan and reports whether it excludes this
 // server. Every wake path calls it inside its write transaction.
-func (s *Service) overQuota(tx transaction, record *serverRecord) (bool, error) {
+func (s *Service) overQuota(ctx context.Context, tx transaction, record *serverRecord) (bool, error) {
 	owner := record.Server.OwnerUuid
 	if owner == "" {
 		return false, nil
 	}
-	result, err := s.reconcileEntitlements(tx, owner)
+	result, err := s.reconcileEntitlements(ctx, tx, owner)
 	if err != nil {
 		return false, err
 	}
 	record.OverQuota = result.over[record.Server.Id]
+	projectOverQuota(record.Server, record.OverQuota)
 	return record.OverQuota, nil
+}
+
+// reconcilePrivateGameSlots applies supporter expiry and revocation to running
+// games even when the owner makes no new requests.
+func (s *Service) reconcilePrivateGameSlots(ctx context.Context) error {
+	owners := make(map[string]bool)
+	if err := s.store.Read(ctx, func(tx transaction) error {
+		rows, err := scan[serverRecord](tx, servers, "")
+		for _, row := range rows {
+			if server := row.value.Server; server.GetOwnerUuid() != "" && privateGame(server.Kind) && chargesSlot(row.value) {
+				owners[server.OwnerUuid] = true
+			}
+		}
+		return err
+	}); err != nil {
+		return err
+	}
+	var failures []error
+	for owner := range owners {
+		var result entitlements
+		err := s.store.Write(ctx, func(tx transaction) error {
+			var err error
+			result, err = s.reconcileEntitlements(ctx, tx, owner)
+			return err
+		})
+		if err != nil {
+			if ctx.Err() != nil {
+				return errors.Join(append(failures, ctx.Err())...)
+			}
+			failures = append(failures, err)
+			continue
+		}
+		for _, id := range result.changed {
+			s.hostCache.invalidate(id)
+		}
+	}
+	return errors.Join(failures...)
 }
 
 // UsePlacementCatalog sets the regions players may request and the minimum

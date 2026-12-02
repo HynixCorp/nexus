@@ -68,6 +68,30 @@ func (s *PostgresStore) read(ctx context.Context, player string) (*account, erro
 	return scanAccount(s.pool.QueryRow(ctx, `SELECT state, coins, gems FROM economy_accounts WHERE player_uuid=$1`, player))
 }
 
+func (s *PostgresStore) readSupporters(ctx context.Context, players []string) (map[string]*account, error) {
+	query := s.pool.Query
+	if tx, ok := ctx.Value(billingTxKey{}).(pgx.Tx); ok {
+		query = tx.Query
+	}
+	rows, err := query(ctx, `SELECT player_uuid::text, state->'Entitlements'
+		FROM economy_accounts WHERE player_uuid=ANY($1::text[]::uuid[])
+		AND state->'Entitlements' <> '{}'::jsonb`, players)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	accounts := make(map[string]*account)
+	for rows.Next() {
+		var id string
+		a := new(account)
+		if err := rows.Scan(&id, &a.Entitlements); err != nil {
+			return nil, err
+		}
+		accounts[id] = a
+	}
+	return accounts, rows.Err()
+}
+
 type billingTxKey struct{}
 
 // WithBillingTransaction joins wallet reconciliation to an already-locked

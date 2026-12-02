@@ -67,7 +67,7 @@ func TestJetStreamBucketsHeartbeatAndMatchAggregation(t *testing.T) {
 	var queued string
 	must(t, s.store.WriteMatches(ctx, func(tx transaction) error {
 		var err error
-		queued, _, err = enqueueMatchTicket(tx, key, []*v1.PlayerRef{{Uuid: ownerID}}, now, s.config.TicketTimeout)
+		queued, _, err = enqueueMatchTicket(tx, key, []*v1.PlayerRef{{Uuid: ownerID}}, now, s.config.TicketTimeout, queueOrdering{})
 		return err
 	}))
 	must(t, s.assignTickets(ctx, []LiveServer{instance})) // No proxy subscriber yet.

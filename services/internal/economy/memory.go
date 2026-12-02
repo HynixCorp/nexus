@@ -175,6 +175,18 @@ func (s *MemoryStore) read(_ context.Context, player string) (*account, error) {
 	return cloneAccount(s.accounts[player]), nil
 }
 
+func (s *MemoryStore) readSupporters(_ context.Context, players []string) (map[string]*account, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	accounts := make(map[string]*account)
+	for _, id := range players {
+		if a := s.accounts[id]; a != nil && len(a.Entitlements) > 0 {
+			accounts[id] = &account{Entitlements: maps.Clone(a.Entitlements)}
+		}
+	}
+	return accounts, nil
+}
+
 func (s *MemoryStore) history(_ context.Context, player, before string, limit int) ([]*v1.EconomyPurchase, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

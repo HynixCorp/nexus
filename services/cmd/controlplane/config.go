@@ -91,6 +91,7 @@ func parseConfig(args []string) (config, error) {
 		{env: "NEXUS_PING_COOLDOWN", name: "ping-cooldown", description: "minimum delay between ping wakes", target: &cfg.PingCooldown},
 		{env: "NEXUS_DEFAULT_BOOT_TIME", name: "default-boot-time", description: "initial boot ETA", target: &cfg.DefaultBootTime},
 		{env: "NEXUS_TICKET_TIMEOUT", name: "ticket-timeout", description: "matchmaking ticket lifetime", target: &cfg.TicketTimeout},
+		{env: "NEXUS_QUEUE_PRIORITY_MAX_WAIT", name: "queue-priority-max-wait", description: "maximum head start for priority tickets", target: &cfg.PriorityMaxWait},
 		{env: "NEXUS_RESERVATION_TTL", name: "reservation-ttl", description: "reserved slot lifetime", target: &cfg.ReservationTTL},
 		{env: "NEXUS_WORKLOAD_TOKEN_TTL", name: "workload-token-ttl", description: "lifetime of issued workload tokens, renewed at half-life", target: &cfg.workloadTokenTTL},
 	}

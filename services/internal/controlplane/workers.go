@@ -85,6 +85,11 @@ func (s *Service) Run(ctx context.Context) error {
 	group.Go(func() error {
 		return s.poll(ctx, "domain verification", 30*time.Second, time.Minute, s.verifyDomains)
 	})
+	if s.supporters != nil {
+		group.Go(func() error {
+			return s.poll(ctx, "supporter server quotas", time.Minute, 30*time.Second, s.reconcilePrivateGameSlots)
+		})
+	}
 	group.Go(func() error {
 		return s.poll(ctx, "invitation expiration", time.Minute, 10*time.Second, s.expireInvites)
 	})

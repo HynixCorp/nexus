@@ -66,7 +66,7 @@ func setPlan(t *testing.T, s *Service, player, plan string) {
 	t.Helper()
 	database, ok := s.store.(*postgresStore)
 	if !ok {
-		must(t, s.store.Write(t.Context(), func(tx transaction) error { return s.applyPlan(tx, player, plan) }))
+		must(t, s.store.Write(t.Context(), func(tx transaction) error { return s.applyPlan(t.Context(), tx, player, plan) }))
 		return
 	}
 	accounts, err := billing.NewPostgresStore(t.Context(), database.pool, s.WriteBillingPlan)

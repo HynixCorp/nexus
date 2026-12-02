@@ -20,7 +20,9 @@ The chart enables `auth.gameServerReads` by default. Minigame and CustomGame pod
 
 The economy reward consumer uses the shared match result stream and credits a configured participation reward plus a win bonus. It deduplicates by server and result ID, counts each participant once and uses the result timestamp's UTC day for the account-wide daily cap. Match rewards have a configurable minimum duration. Virtual purchases, gifts and reward grants commit their wallet changes, ownership and invalidation events together. A gift accepts a recipient's Minecraft UUID and charges the giver.
 
-The catalog includes Lantern and Beacon monthly and lifetime supporter ranks, the `season-1` premium pass and three fixed gem packs. Tier perks are available through `GetEntitlements`. Lifetime ranks grant stipends on UTC calendar months. A paid renewal can grant the month's stipend at the tier's rate. When tiers overlap the wallet receives at most the largest eligible stipend for that month.
+The catalog includes Lantern and Beacon monthly and lifetime supporter ranks, the `season-1` premium pass and three fixed gem packs. Tier perks are available through `GetEntitlements`. Beacon gives the party queue priority in casual and ranked play. Lantern adds one CustomGame slot to the hosting plan and Beacon adds two. The control plane uses the active tier for both rules. [Queue order and hosting limits](controlplane.md)
+
+Lifetime ranks grant stipends on UTC calendar months. A paid renewal can grant the month's stipend at the tier's rate. When tiers overlap the wallet receives at most the largest eligible stipend for that month.
 
 ### Stripe and referrals
 

@@ -318,7 +318,7 @@ func (s *Service) markRetired(ctx context.Context, id string) error {
 		if err := saveServer(tx, record); err != nil {
 			return err
 		}
-		result, err := s.reconcileEntitlements(tx, record.Server.OwnerUuid)
+		result, err := s.reconcileEntitlements(ctx, tx, record.Server.OwnerUuid)
 		changed = result.changed
 		return err
 	})
@@ -400,7 +400,7 @@ func (s *Service) finalizeServerRemoval(ctx context.Context, id, uid string, cle
 		}
 		deleted = true
 		// A freed slot or domain may bring another of the owner's servers back within the plan.
-		result, err := s.reconcileEntitlements(tx, record.Server.OwnerUuid)
+		result, err := s.reconcileEntitlements(ctx, tx, record.Server.OwnerUuid)
 		changed = result.changed
 		return err
 	})
@@ -546,7 +546,7 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 		}
 		if chargesSlot(record) != charged {
 			// A confirmed retirement releases the slot, which may cover a paused server.
-			result, err := s.reconcileEntitlements(tx, server.OwnerUuid)
+			result, err := s.reconcileEntitlements(ctx, tx, server.OwnerUuid)
 			if err != nil {
 				return err
 			}

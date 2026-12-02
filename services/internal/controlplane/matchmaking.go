@@ -33,6 +33,7 @@ type ticket struct {
 	dirty    bool
 	key      queueKey
 	players  []*v1.PlayerRef
+	enqueued time.Time
 	expires  time.Time
 	assigned *ticketAssignment
 }
@@ -266,6 +267,10 @@ func (s *Service) Enqueue(ctx context.Context, req *connect.Request[v1.EnqueueRe
 	estimate := s.config.DefaultBootTime
 	var ticketID string
 	var position int32
+	order, err := s.readQueueOrdering(ctx, key.storeKey(), roster, s.now())
+	if err != nil {
+		return nil, err
+	}
 	err = s.store.WriteMatches(ctx, func(tx transaction) error {
 		if err := validateRoster(tx, roster); err != nil {
 			if errors.Is(err, errRosterChanged) {
@@ -275,7 +280,7 @@ func (s *Service) Enqueue(ctx context.Context, req *connect.Request[v1.EnqueueRe
 		}
 		now := s.now()
 		var err error
-		ticketID, position, err = enqueueMatchTicket(tx, key, roster, now, s.config.TicketTimeout)
+		ticketID, position, err = enqueueMatchTicket(tx, key, roster, now, s.config.TicketTimeout, order)
 		if err != nil {
 			return err
 		}
@@ -318,17 +323,29 @@ func (s *Service) GetTicket(ctx context.Context, req *connect.Request[v1.GetTick
 		return nil, err
 	}
 	response := &v1.GetTicketResponse{}
+	now := s.now()
+	var current storedTicket
+	var queue []record[storedTicket]
 	if err := s.store.Read(ctx, func(tx transaction) error {
-		now := s.now()
 		active, err := matchTicketFor(tx, id)
 		if err != nil || active.id == "" || !active.value.alive(now) {
 			return err
 		}
-		response.TicketId, response.GameType, response.Mode = active.id, active.value.Game, active.value.Mode
-		response.Position, err = matchPosition(tx, active.value, now)
+		current = active.value
+		response.TicketId, response.GameType, response.Mode = active.id, current.Game, current.Mode
+		if s.supporters == nil || s.config.PriorityMaxWait == 0 || current.Assignment != nil {
+			response.Position, err = matchPosition(tx, current, now, queueOrdering{})
+		} else {
+			key := queueKey{current.Game, current.Mode, current.Region}
+			queue, err = scan[storedTicket](tx, matchTickets, key.storeKey())
+		}
 		return err
 	}); err != nil {
 		return nil, err
+	}
+	if queue != nil {
+		order := s.queuePriorities(ctx, queuePlayers(queue, nil, now), now)
+		response.Position = order.position(current, queue, now)
 	}
 	return connect.NewResponse(response), nil
 }
@@ -502,10 +519,17 @@ func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
 		deadline time.Time
 	}
 	var deliveries []delivery
-	ranked := s.rankedCandidates(ctx, live, s.now())
-	err := s.writeMatches(ctx, func(tx transaction, m *matchmaker) error {
+	now := s.now()
+	ranked := s.rankedCandidates(ctx, live, now)
+	order, err := s.readQueueOrdering(ctx, "", nil, now)
+	if err != nil {
+		return err
+	}
+	err = s.writeMatches(ctx, func(tx transaction, m *matchmaker) error {
 		now := s.now()
-		for _, ticket := range m.current(now, s.bus.PlayerServer) {
+		tickets := m.current(now, s.bus.PlayerServer)
+		order.sort(tickets, now)
+		for _, ticket := range tickets {
 			if len(deliveries) == 64 || ctx.Err() != nil {
 				break
 			}

@@ -99,6 +99,7 @@ type transaction interface {
 type Store interface {
 	transact(context.Context, []string, func(transaction) error) error
 	read(context.Context, string) (*account, error)
+	readSupporters(context.Context, []string) (map[string]*account, error)
 	history(context.Context, string, string, int) ([]*v1.EconomyPurchase, error)
 	payouts(context.Context, time.Time, time.Time, string) ([]*v1.CreatorPayout, error)
 	events(context.Context) ([]event, error)
