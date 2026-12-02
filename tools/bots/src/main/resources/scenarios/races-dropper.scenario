@@ -7,8 +7,9 @@ fixture dropper-first-water
 wait 6 chat Checkpoint 1/2
 fixture dropper-first-finish
 wait 6 chat #1 NexusBot01 finished in
+wait 6 chat New personal best
 command race best
-wait 6 chat Your personal best|New personal best
+wait 6 chat Your personal best on this course
 actor 2
 fixture dropper-second-water
 wait 6 chat Checkpoint 1/2

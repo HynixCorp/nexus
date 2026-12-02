@@ -548,7 +548,7 @@ final class RaceMatch {
         future.whenComplete((value, failure) -> {
             if (failure != null) plugin.getLogger().log(Level.WARNING, "Could not access Races personal best for " + player.getUniqueId(), failure);
             if (plugin.isEnabled()) plugin.getServer().getScheduler().runTask(plugin, () -> {
-                if (!player.isConnected()) return;
+                if (plugin.getServer().getPlayer(player.getUniqueId()) != player) return;
                 if (failure != null) tell(player, "races.best-unavailable");
                 else reply.accept(value);
             });
