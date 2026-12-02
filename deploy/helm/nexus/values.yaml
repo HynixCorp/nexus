@@ -305,7 +305,7 @@ serverTemplates:
       kind: Minigame
       gameType: uhc
       icon: GOLDEN_APPLE
-      plugins: [nexus-core.jar, nexus-uhc.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-uhc.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 3072
       maxPlayers: 48
       placement: {priorityClassName: nexus-minigame}
@@ -330,7 +330,7 @@ serverTemplates:
       kind: Minigame
       gameType: meetup
       icon: IRON_SWORD
-      plugins: [nexus-core.jar, nexus-meetup.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-meetup.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 1536
       maxPlayers: 24
       placement: {priorityClassName: nexus-minigame}
@@ -357,7 +357,7 @@ serverTemplates:
       kind: Minigame
       gameType: hungergames
       icon: BOW
-      plugins: [nexus-core.jar, nexus-hungergames.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-hungergames.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 2048
       maxPlayers: 24
       placement: {priorityClassName: nexus-minigame}
@@ -384,7 +384,7 @@ serverTemplates:
       kind: Minigame
       gameType: skywars
       icon: FEATHER
-      plugins: [nexus-core.jar, nexus-skywars.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-skywars.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 1536
       maxPlayers: 24
       placement: {priorityClassName: nexus-minigame}
@@ -411,7 +411,7 @@ serverTemplates:
       kind: Minigame
       gameType: fightclub
       icon: DIAMOND_SWORD
-      plugins: [nexus-core.jar, nexus-fightclub.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-fightclub.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 1024
       maxPlayers: 16
       placement: {priorityClassName: nexus-minigame}
@@ -438,7 +438,7 @@ serverTemplates:
       kind: Minigame
       gameType: bedwars
       icon: RED_BED
-      plugins: [nexus-core.jar, nexus-bedwars.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-bedwars.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 2048
       maxPlayers: 16
       placement: {priorityClassName: nexus-minigame}
@@ -464,7 +464,7 @@ serverTemplates:
       kind: Minigame
       gameType: duels
       icon: IRON_SWORD
-      plugins: [nexus-core.jar, nexus-duels.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-duels.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 2048
       maxPlayers: 32
       defaultSettings: {duels.arenas: "16"}
@@ -475,7 +475,7 @@ serverTemplates:
       kind: Minigame
       gameType: bridge
       icon: BLUE_TERRACOTTA
-      plugins: [nexus-core.jar, nexus-bridge.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-bridge.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 1024
       maxPlayers: 8
       placement: {priorityClassName: nexus-minigame}
@@ -485,7 +485,7 @@ serverTemplates:
       kind: Minigame
       gameType: bridge
       icon: BLUE_TERRACOTTA
-      plugins: [nexus-core.jar, nexus-bridge.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-bridge.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 1024
       maxPlayers: 2
       placement: {priorityClassName: nexus-minigame}
@@ -495,7 +495,7 @@ serverTemplates:
       kind: Minigame
       gameType: bridge
       icon: BLUE_TERRACOTTA
-      plugins: [nexus-core.jar, nexus-bridge.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-bridge.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 1024
       maxPlayers: 4
       defaultSettings: {game.mode: doubles}
@@ -523,7 +523,7 @@ serverTemplates:
       kind: Minigame
       gameType: buildbattle
       icon: BRICKS
-      plugins: [nexus-core.jar, nexus-buildbattle.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-buildbattle.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 1536
       maxPlayers: 16
       placement: {priorityClassName: nexus-minigame}
@@ -549,7 +549,7 @@ serverTemplates:
       kind: Minigame
       gameType: murdermystery
       icon: IRON_SWORD
-      plugins: [nexus-core.jar, nexus-murdermystery.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-murdermystery.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 1024
       maxPlayers: 16
       placement: {priorityClassName: nexus-minigame}
@@ -575,7 +575,7 @@ serverTemplates:
       kind: Minigame
       gameType: tntgames
       icon: TNT
-      plugins: [nexus-core.jar, nexus-tntgames.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-tntgames.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 1024
       maxPlayers: 24
       placement: {priorityClassName: nexus-minigame}
@@ -585,7 +585,7 @@ serverTemplates:
       kind: Minigame
       gameType: arcade
       icon: JUKEBOX
-      plugins: [nexus-core.jar, nexus-arcade.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-arcade.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 1536
       maxPlayers: 24
       placement: {priorityClassName: nexus-minigame}
@@ -613,7 +613,7 @@ serverTemplates:
       kind: Persistent
       gameType: skyblock
       icon: GRASS_BLOCK
-      plugins: [nexus-core.jar, nexus-skyblock.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-skyblock.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 3072
       maxPlayers: 100
       persistence: {mode: Snapshot, retainSnapshots: 10}
@@ -625,7 +625,7 @@ serverTemplates:
       kind: Persistent
       gameType: prison
       icon: IRON_PICKAXE
-      plugins: [nexus-core.jar, nexus-prison.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-prison.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 3072
       maxPlayers: 100
       persistence: {mode: Snapshot, retainSnapshots: 10}
@@ -637,7 +637,7 @@ serverTemplates:
       kind: Persistent
       gameType: lifesteal
       icon: RED_DYE
-      plugins: [nexus-core.jar, nexus-lifesteal.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-lifesteal.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 3072
       maxPlayers: 80
       options:
@@ -654,7 +654,7 @@ serverTemplates:
       kind: Minigame
       gameType: kitpvp
       icon: DIAMOND_SWORD
-      plugins: [nexus-core.jar, nexus-kitpvp.jar, nexus-cosmetics.jar]
+      plugins: [nexus-core.jar, nexus-kitpvp.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 2048
       maxPlayers: 60
       defaultSettings: {"game.mode": "ffa"}
