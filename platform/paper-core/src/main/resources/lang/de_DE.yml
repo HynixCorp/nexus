@@ -1,0 +1,45 @@
+nexus:
+  draining: "<prefix><error>Dieser Server wird heruntergefahren. Versuche es auf einem anderen.</error>"
+  command:
+    info: "<prefix><primary><name></primary> <gray>(<id>, <game>, <region>) · <mode></gray>"
+    standalone: "Eigenständig"
+    connected: "Verwaltet"
+    status: "<prefix><primary><state></primary> <gray>· Spieler <online>/<max> · Freie Plätze <slots> · Wird heruntergefahren <draining></gray>"
+    reload: "<prefix><success>Übersetzungen neu geladen.</success>"
+    reload-failed: "<prefix><error>Die Übersetzungen konnten nicht neu geladen werden.</error>"
+    roles-reloaded: "<prefix><success>Rollen neu geladen und allen Spielern auf dem Server zugewiesen.</success>"
+    roles-reload-failed: "<prefix><error>Konnte nicht nachladen roles.json:</error> <gray><reason></gray>"
+    roles-off: "<prefix><gray>Die Netzwerkrollen sind auf diesem Server deaktiviert.</gray>"
+    description: "Informationen zum Nexus-Server anzeigen"
+  menu:
+    previous: "<primary>Vorherige Seite</primary>"
+    next: "<primary>Nächste Seite</primary>"
+    page: "<gray>Seite <number></gray>"
+    loading: "<accent>Wird geladen …</accent>"
+    empty: "<gray>Keine Einträge vorhanden.</gray>"
+    failed: "<error>Die Seite konnte nicht geladen werden. Klicke, um es erneut zu versuchen.</error>"
+    confirm: "<success>Bestätigen</success>"
+    cancel: "<error>Abbrechen</error>"
+moderation:
+  muted: "<prefix><error>Du wurdest im Chat stummgeschaltet.</error> <gray>Grund:</gray> <reason>"
+  loading: "<prefix><gray>Deine Chatberechtigungen werden geprüft. Versuche es gleich noch einmal.</gray>"
+  unavailable: "<prefix><error>Chat-Moderation ist nicht verfügbar. Versuchen Sie es gleich noch einmal.</error>"
+  report:
+    description: "Einen Spieler dem Moderationsteam melden"
+    self: "<prefix><error>Du kannst dich nicht selbst melden.</error>"
+    reason: "<prefix><error>Gib einen Grund für die Meldung an (maximal 1024 Byte).</error>"
+    menu: "<player> melden"
+    sent: "<prefix><success>Meldung gesendet.</success> <gray><id></gray>"
+    failed: "<prefix><error>Deine Meldung konnte nicht gesendet werden. Versuche es gleich noch einmal.</error>"
+    cooldown: "<prefix><error>Bitte warten Sie, bevor Sie einen weiteren Bericht senden. Die Mitarbeiter haben bereits Ihre aktuellen Berichte.</error>"
+    duplicate: "<prefix><error>Du hast diesen Spieler schon vor kurzem darüber informiert.</error>"
+    notice: "<prefix><accent><category> berichtet über <server>.</accent> <gray>/reports show <id></gray>"
+    categories:
+      cheating: "<accent>Cheating</accent>"
+      chat: "<accent>Chatmissbrauch</accent>"
+      griefing: "<accent>Griefing</accent>"
+      other: "<accent>Sonstiges</accent>"
+roles:
+  display-name: "<role><name>"
+identity:
+  guild-tag: " <dark_gray>[<tag>]</dark_gray>"

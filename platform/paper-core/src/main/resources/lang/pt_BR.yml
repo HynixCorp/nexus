@@ -1,0 +1,45 @@
+nexus:
+  draining: "<prefix><error>Este servidor está encerrando. Tente entrar em outro.</error>"
+  command:
+    info: "<prefix><primary><name></primary> <gray>(<id>, <game>, <region>) · <mode></gray>"
+    standalone: "Independente"
+    connected: "Gerenciado"
+    status: "<prefix><primary><state></primary> <gray>· Jogadores <online>/<max> · Vagas livres <slots> · Encerrando <draining></gray>"
+    reload: "<prefix><success>Traduções recarregadas.</success>"
+    reload-failed: "<prefix><error>Não foi possível recarregar as traduções.</error>"
+    roles-reloaded: "<prefix><success>Cargos recarregados e aplicados aos jogadores online.</success>"
+    roles-reload-failed: "<prefix><error> Não foi possível recarregar. roles.json:</error> <gray><reason></gray>"
+    roles-off: "<prefix><gray>As permissões de cargos da rede estão desativadas neste servidor.</gray>"
+    description: "Mostrar informações do servidor Nexus"
+  menu:
+    previous: "<primary>Página anterior</primary>"
+    next: "<primary>Próxima página</primary>"
+    page: "<gray>Página <number></gray>"
+    loading: "<accent>Carregando…</accent>"
+    empty: "<gray>Nada para mostrar.</gray>"
+    failed: "<error>Não foi possível carregar esta página. Clique para tentar de novo.</error>"
+    confirm: "<success>Confirmar</success>"
+    cancel: "<error>Cancelar</error>"
+moderation:
+  muted: "<prefix><error>Você está silenciado no chat.</error> <gray>Motivo:</gray> <reason>"
+  loading: "<prefix><gray>Verificando suas permissões de chat. Tente de novo em instantes.</gray>"
+  unavailable: "<prefix><error>A moderação de bate-papo não está disponível.</error>"
+  report:
+    description: "Denunciar um jogador à moderação"
+    self: "<prefix><error>Você não pode denunciar a si mesmo.</error>"
+    reason: "<prefix><error>Descreva o motivo da denúncia (até 1024 bytes).</error>"
+    menu: "Denunciar <player>"
+    sent: "<prefix><success>Denúncia enviada.</success> <gray><id></gray>"
+    failed: "<prefix><error>Não foi possível enviar a denúncia. Tente novamente em instantes.</error>"
+    cooldown: "<prefix><error>Por favor, espere antes de enviar outro relatório.</error>"
+    duplicate: "<prefix><error> Você já denunciou esse jogador por isso recentemente.</error>"
+    notice: "<prefix><accent>Novo relatório do <category> sobre <server>.</accent> <gray>/reports show <id></gray>"
+    categories:
+      cheating: "<accent>Trapaça</accent>"
+      chat: "<accent>Abuso no chat</accent>"
+      griefing: "<accent>Griefing</accent>"
+      other: "<accent>Outro motivo</accent>"
+roles:
+  display-name: "<role><name>"
+identity:
+  guild-tag: " <dark_gray>[<tag>]</dark_gray>"

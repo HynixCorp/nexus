@@ -2,7 +2,7 @@ lifesteal:
   loading: "<red>El libro de la temporada no está disponible. Reconecte en breve."
   exile: "<red>Estás eliminado hasta que otro jugador te revive."
   heart: "<red>Corazón Cristal"
-  revive-item: "<aqua>Revival Totem"
+  revive-item: "<aqua>Tótem de resurrección"
   gain: "<green>Ahora tienes corazones de <n>."
   loss: "<red>Tienes los corazones de <n> que quedan."
   eliminated: "<red><name> ha sido eliminado."

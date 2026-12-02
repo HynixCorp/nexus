@@ -2,7 +2,7 @@ lifesteal:
   loading: "<red>Das Saison-Ledger ist nicht verfügbar."
   exile: "<red>Du wirst eliminiert, bis ein anderer Spieler dich wiederbelebt."
   heart: "<red>Herzkristall"
-  revive-item: "<aqua>Revival Totem"
+  revive-item: "<aqua>Wiederbelebungstotem"
   gain: "<green>Sie haben jetzt <n> Herzen."
   loss: "<red>Sie haben <n> Herzen übrig."
   eliminated: "<red><name> wurde eliminiert."

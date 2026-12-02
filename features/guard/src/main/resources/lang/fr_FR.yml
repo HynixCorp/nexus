@@ -1,0 +1,3 @@
+guard:
+  alert: "<dark_gray>[<gold> Garde</gold>]</dark_gray> <primary><player></primary> <gray><details>"
+  kick: "<prefix><error> Votre connexion a produit des mesures de gameplay inhabituelles répétées. Le personnel a été informé."

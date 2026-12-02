@@ -1,0 +1,3 @@
+guard:
+  alert: "<dark_gray>[<gold> Guarda.</gold>]</dark_gray> <primary><player></primary> <gray><details>"
+  kick: "<prefix><error> Sua conexão produziu repetidas medidas de jogo incomuns."

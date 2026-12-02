@@ -1,0 +1,3 @@
+guard:
+  alert: "<dark_gray>[<gold>Wache</gold>]</dark_gray> <primary><player></primary> <gray><details>"
+  kick: "<prefix><error>Ihre Verbindung hat wiederholt ungewöhnliche Gameplay-Messungen hervorgebracht."

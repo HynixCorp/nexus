@@ -2,7 +2,7 @@ lifesteal:
   loading: "<red>Le registre de la saison n'est pas disponible. Reconnectez-vous bientôt."
   exile: "<red> Vous êtes éliminé jusqu'à ce qu'un autre joueur vous ressuscite."
   heart: "<red> Cristal cardiaque"
-  revive-item: "<aqua>Revivez le totem"
+  revive-item: "<aqua>Totem de résurrection"
   gain: "<green> Vous avez maintenant <n> coeurs."
   loss: "<red>Tu as encore le cœur d'<n>."
   eliminated: "<red><name> a été éliminé."
