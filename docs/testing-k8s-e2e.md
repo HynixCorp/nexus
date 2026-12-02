@@ -22,7 +22,7 @@ The harness builds the repository's arm64 control-plane, operator, Paper, Veloci
 
 The harness waits for the host's one-minute load to reach 14 or lower before building images or creating the cluster. It checks for at least 12 GiB of free host disk before each disk-heavy step. The image import streams directly into the single k3s node. Leave headroom above the floor for cold builds and unpacked images. Runs 4 and 5 used up to 8 GiB of additional host disk with the tools-node import.
 
-Reserve 4.25 GiB of available Docker VM memory. The single k3s node container has a 3.25 GiB cap. Its control plane includes two replicas to answer per-server broker logins. Velocity's heap is 160 MiB. The lobby, FightClub, Duels and host-world containers use 896 MiB each. SkyBlock uses 1024 MiB. The suite runs one Paper server at a time except for the queued FightClub match and the cup arena provision, when a lobby shares the node. These caps are fixture values. The image build uses a private 2500 MiB BuildKit instance and stops it before starting k3s.
+Reserve 4.25 GiB of available Docker VM memory. The single k3s node container has a 3.25 GiB cap. Its control plane includes two replicas to answer per-server broker logins. Velocity's heap is 160 MiB. The lobby, FightClub, Duels and host-world containers use 896 MiB each. SkyBlock uses 1024 MiB. The suite runs one Paper server at a time except for the queued FightClub match and the cup arena provision, when a lobby shares the node. These caps are fixture values. The image build uses a private 2500 MiB BuildKit instance and deletes its cache after the image tags are loaded.
 
 The wrapper deletes the owned k3d cluster, its tagged Nexus images, the dedicated BuildKit instance and its cache, and the local fixture credentials. Run logs, harness and bot reports, MinIO receipts, Kubernetes traces and diagnostics stay under ignored `tests/e2e/run/`.
 
@@ -30,6 +30,7 @@ The wrapper deletes the owned k3d cluster, its tagged Nexus images, the dedicate
 
 | Scenario | Assertions |
 | --- | --- |
+| Helm endpoint hook | Run `helm test nexus` from inside the cluster's release context. The probe pod checks the control-plane readiness and operator and proxy metrics endpoints. |
 | A Platform and fleets | CRDs established, control plane and operator ready, and the server and player JetStream KV buckets present. Each of the lobby and FightClub fleets reaches one Ready, joinable replica. |
 | B Survival boot and host route | Create a public world via `nexusctl`, update its MOTD, write a marker to `/data` and check the dedicated hostname using ResolveHost and a Minecraft status ping through Velocity. |
 | C Idle retirement | Let the 120-second idle timer fire. Watch Hibernating and Hibernated, compare the final receipt's retiring pod UID and retirement ID, hash and size, and check `RetirementConfirmed=True` for the current generation with the pod gone. |
@@ -71,6 +72,56 @@ Fewer than 12 GiB available. Stopping before a disk-heavy step.
 ```
 
 All cluster scenarios remain pending. Teardown removed the fixture state. The k3d cluster list and the Docker image list for Nexus E2E tags were empty. The complete output is in `tests/e2e/run/run7-suite.log`.
+
+## Run 8 · 2026-12-02
+
+The run started at `e96ed9e9`. All five arm64 images built and k3d created the node. During the build, inspection found that the Paper Dockerfile's ignore file excluded the platform packages named by its `COPY` instruction. Commit `6571d4e9` corrected the build context before Paper started its build. The agent stage and full Paper image then built from the repository Dockerfile.
+
+Editing `up.sh` while the process was still reading it interrupted the install. Verbatim output:
+
+```text
+/Users/jcedeno/.t3/scratch/2026-12-01-can-you-start-a-project-40eeeff2/tests/e2e/up.sh: line 172: unexpected EOF while looking for matching `"'
+Run up.sh before run.sh.
+```
+
+All cluster scenarios remain pending for run 8. Teardown deleted the cluster and five image tags. The dedicated builder had already been removed to reclaim its cache before import. The complete output is in `tests/e2e/run/run8-suite.log`.
+
+## Run 9 · 2026-12-02
+
+The five images built at `fd90950d` and imported into k3s v1.35.10 on the 3.25 GiB node. Helm installed the release with per-server NATS and hosted storage credentials. The base chart gave the initial lobby a 2 GiB cap and `-Xmx1536m` through explicit resource requests and limits. Commit `c44c6d13` set both fixture values to 896 MiB. A pre-scenario Helm upgrade applied them, and the replacement lobby logged `-Xmx640m`.
+
+| Scenario | Outcome |
+| --- | --- |
+| Helm endpoint hook | Passed in 4 seconds. |
+| A | Passed. Verified both KV buckets and one Ready replica of each fleet. |
+| B | Passed. `srv-zwe32d1115hy4k6btc24vbpz3m` reached Ready in 23 seconds and served the MOTD at `e2e-survival-73efc4f4.play.localhost`. |
+| C | Harness failed after observing Hibernated at 129 seconds. MinIO returned both the archive and its matching metadata sidecar from `mc stat`. The archive contained 166,541 bytes, the independent SHA-256 matched `latest.json` and the CR, and the API recorded `RetirementConfirmed=True` for generation 2. |
+| D | Passed. Velocity's status ping woke the world, and a new pod restored the marker and MOTD in 15 seconds. |
+| H | Harness failed before issuing any hosting RPC. The owner UUID fell out of scope after creation. |
+| D2 | Passed. The world disappeared, the cleanup worker marked it done and MinIO listed no remaining versions. |
+| E | Passed. The lobby backfilled in 24 seconds. |
+| F | Passed on the first connection. The bot saw the sidebar and a managed lobby identity through the unmodified Velocity entrypoint. |
+| I | The second client hit Velocity's login throttle before the match. |
+| J | Passed. Cup `e2e-debdf9fa` provisioned `cup-e2e-debdf9fa-1-1-1` with both entrants, then retired it after the no-show deadline. |
+| K | Both deployments rolled and the original lobby pod survived. Velocity closed the live connection about 7 seconds into the witness pause. A report-parser error prevented the reconnect assertion. |
+| G | Passed in 198 seconds. Declarative realm `srv-t8cs3xgeqqp711wwgqps1vf7eg` committed a 726,315-byte periodic archive while its bot was connected. The session populated the SkyBlock progression board and produced one 7-coin journal entry. The realm recovered its marker in a new pod, and the bot rejoined as Island #1's owner. |
+
+Failure excerpts from `run9-scenarios.log`:
+
+```text
+FAIL C idle hibernation, final receipt and pod removal (126s)
+/Users/jcedeno/.t3/scratch/2026-12-01-can-you-start-a-project-40eeeff2/tests/e2e/hosting.sh: line 7: actor: unbound variable
+FAIL H install catalog plugin and restore a pinned world backup (0s)
+NexusBot02 disconnected: You are logging in too fast, try again later.
+FAIL I fleet match reaches progression and pays each wallet once (28s)
+jq: error (at /Users/jcedeno/.t3/scratch/2026-12-01-can-you-start-a-project-40eeeff2/tests/e2e/run/upgrade-bot.json:37): Cannot iterate over null (null)
+NexusBot01 disconnected: Proxy shutting down.
+FAIL K Helm image tag upgrade and client continuity (25s)
+```
+
+Commit `7e4f20a7` fixed archive selection and owner scope and spaced the same-IP logins by five seconds. Commit `bf59e8d7` corrected the bot report parser and let the next scenario proceed after the last pod disappears and any retained fleet resource confirms retirement.
+
+The single cluster was deleted before the next replay. The existing image tags were retained for that replay.
 
 ## Results · 2026-12-01
 
