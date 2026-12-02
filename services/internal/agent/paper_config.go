@@ -73,6 +73,11 @@ func renderPaper(data *os.Root, cfg Config) error {
 			{"chunks.max-auto-save-chunks-per-tick", profile.chunkSaves, !persistent},
 		}},
 	} {
+		if cfg.Hosting && config.file == "config/paper-world-defaults.yml" {
+			config.settings = append(config.settings,
+				yamlSetting{"command-blocks.force-follow-perm-level", true, true},
+				yamlSetting{"command-blocks.permissions-level", 0, true})
+		}
 		before, err := readConfigFile(data, config.file)
 		if err != nil {
 			return err
@@ -117,7 +122,7 @@ func renderProperties(data *os.Root, cfg Config, profile paperProfile, managed, 
 		{"view-distance", strconv.Itoa(profile.view), !persistent},
 		{"simulation-distance", strconv.Itoa(profile.simulation), !persistent},
 		{"spawn-protection", "0", false},
-		{"enable-rcon", "false", false},
+		{"enable-rcon", "false", cfg.Hosting},
 		// Paper generates white-list=true with an empty whitelist, which refuses every proxied player.
 		// Ephemeral managed servers never whitelist; persistent worlds default to off but keep the owner's
 		// choice (the survival plugin toggles it at runtime and Paper persists it here).
@@ -128,6 +133,11 @@ func renderProperties(data *os.Root, cfg Config, profile paperProfile, managed, 
 			if _, _, err := props.Set(entry.key, entry.value); err != nil {
 				return err
 			}
+		}
+	}
+	if cfg.Hosting {
+		if _, _, err := props.Set("management-server-enabled", "false"); err != nil {
+			return err
 		}
 	}
 	var output bytes.Buffer
@@ -240,6 +250,9 @@ func installPlugins(data *os.Root, cfg Config) error {
 	}
 	wanted := make(map[string]string, len(cfg.Plugins))
 	for _, plugin := range cfg.Plugins {
+		if ownerManagedJar(plugin) {
+			return fmt.Errorf("packaged plugin %s uses the owner-managed jar namespace", plugin)
+		}
 		source, err := filepath.Abs(filepath.Join(cfg.PluginDir, plugin))
 		if err != nil {
 			return err
@@ -259,7 +272,7 @@ func installPlugins(data *os.Root, cfg Config) error {
 	}
 	for _, entry := range plugins {
 		name := entry.Name()
-		if _, keep := wanted[name]; !keep && firstPartyJar(name) && !entry.IsDir() {
+		if _, keep := wanted[name]; !keep && (firstPartyJar(name) || !cfg.Hosting && ownerManagedJar(name)) && !entry.IsDir() {
 			if err := data.Remove(path.Join("plugins", name)); err != nil {
 				return err
 			}

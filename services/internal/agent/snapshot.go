@@ -31,11 +31,12 @@ type receipt struct {
 }
 type snapshotManifest struct {
 	receipt
-	Uninitialized bool      `json:"uninitialized,omitempty"`
-	Key           string    `json:"key"`
-	Size          int64     `json:"size"`
-	SHA256        string    `json:"sha256"`
-	CreatedAt     time.Time `json:"created_at"`
+	HostingOperation string    `json:"hosting_operation,omitempty"`
+	Uninitialized    bool      `json:"uninitialized,omitempty"`
+	Key              string    `json:"key"`
+	Size             int64     `json:"size"`
+	SHA256           string    `json:"sha256"`
+	CreatedAt        time.Time `json:"created_at"`
 }
 
 func (m snapshotManifest) ref() api.SnapshotRef {
@@ -46,6 +47,7 @@ type snapshots struct {
 	store          objectStore
 	bucket, prefix string
 	retain         int
+	recordHistory  bool
 }
 
 func (s snapshots) latest(ctx context.Context) (snapshotManifest, error) {
@@ -120,7 +122,11 @@ func (s snapshots) save(ctx context.Context, data *os.Root, now time.Time) (snap
 }
 
 func (s snapshots) saveWithReceipt(ctx context.Context, data *os.Root, now time.Time, proof receipt) (snapshotManifest, error) {
-	manifest := snapshotManifest{Uninitialized: proof.Kind == "restore-unchanged", receipt: proof, CreatedAt: now.UTC()}
+	return s.saveWithActivation(ctx, data, now, proof, "")
+}
+
+func (s snapshots) saveWithActivation(ctx context.Context, data *os.Root, now time.Time, proof receipt, jobID string) (snapshotManifest, error) {
+	manifest := snapshotManifest{Uninitialized: proof.Kind == "restore-unchanged", receipt: proof, CreatedAt: now.UTC(), HostingOperation: jobID}
 	manifest.Key = s.prefix + "/snapshots/" + manifest.CreatedAt.Format(time.RFC3339Nano) + snapshotSuffix
 	hash := sha256.New()
 	input, output := io.Pipe()
@@ -138,6 +144,15 @@ func (s snapshots) saveWithReceipt(ctx context.Context, data *os.Root, now time.
 	}
 	manifest.Size = counter.size
 	manifest.SHA256 = hex.EncodeToString(hash.Sum(nil))
+	if s.recordHistory {
+		body, err := json.Marshal(manifest)
+		if err != nil {
+			return snapshotManifest{}, err
+		}
+		if err := s.store.put(ctx, s.bucket, manifest.Key+".json", body); err != nil {
+			return snapshotManifest{}, fmt.Errorf("publish snapshot integrity metadata: %w", err)
+		}
+	}
 	return s.publish(ctx, manifest)
 }
 
@@ -295,17 +310,37 @@ func (s snapshots) prune(ctx context.Context, keep string) error {
 	if err != nil {
 		return err
 	}
+	markers, err := s.store.list(ctx, s.bucket, s.prefix+"/points/")
+	if err != nil {
+		// A storage outage must not allow pruning pinned archives.
+		return err
+	}
+	pinned, err := s.pinnedSnapshots(ctx, markers)
+	if err != nil {
+		return err
+	}
+	known := make(map[string]bool, len(keys))
+	for _, key := range keys {
+		known[key] = true
+	}
 	type datedKey struct {
 		key string
 		at  time.Time
 	}
 	var snapshots []datedKey
 	for _, key := range keys {
-		if key == keep {
+		if key == keep || pinned[key] {
 			continue
 		}
 		if at, err := s.snapshotTime(key); err == nil {
 			snapshots = append(snapshots, datedKey{key, at})
+		} else if archive, sidecar := strings.CutSuffix(key, ".json"); sidecar && !known[archive] {
+			// A crash can leave a sidecar for an archive deleted by an earlier prune.
+			if _, err := s.snapshotTime(archive); err == nil {
+				if err := s.store.delete(ctx, s.bucket, key); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	sort.Slice(snapshots, func(i, j int) bool {
@@ -313,7 +348,11 @@ func (s snapshots) prune(ctx context.Context, keep string) error {
 	})
 	var deletionErr error
 	for _, entry := range snapshots[min(max(s.retain-1, 0), len(snapshots)):] {
-		deletionErr = errors.Join(deletionErr, s.store.delete(ctx, s.bucket, entry.key))
+		err := s.store.delete(ctx, s.bucket, entry.key)
+		if err == nil && known[entry.key+".json"] {
+			err = s.store.delete(ctx, s.bucket, entry.key+".json")
+		}
+		deletionErr = errors.Join(deletionErr, err)
 	}
 	return deletionErr
 }

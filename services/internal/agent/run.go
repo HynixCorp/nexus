@@ -14,6 +14,7 @@ import (
 	"time"
 
 	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	pb "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"golang.org/x/sys/unix"
@@ -33,6 +34,7 @@ type runtime struct {
 	lastBackup map[string]string
 	saveID     atomic.Pointer[string]
 	templates  objectStore
+	hosting    *hostingBootClient
 }
 
 // Run prepares the world, supervises Paper and performs a graceful shutdown when ctx is canceled.
@@ -107,6 +109,7 @@ func Run(ctx context.Context, cfg Config, cmd []string, forward <-chan os.Signal
 		return err
 	}
 	r.store = store
+	r.hosting = newHostingBoot(cfg, service)
 	if r.saveID.Load() != nil {
 		return r.retireBeforeStart()
 	}
@@ -159,11 +162,27 @@ func Run(ctx context.Context, cfg Config, cmd []string, forward <-chan os.Signal
 		return fmt.Errorf("start Paper: %w", err)
 	}
 	defer service.active.Store(false)
+	if r.hosting != nil {
+		closeConsole, err := serveWorldConsole(runCtx, cfg, service, paper)
+		if err != nil {
+			logger.Warn("hosted console subscription failed", "error", err)
+		} else {
+			defer closeConsole()
+		}
+	}
 	return r.supervise(runCtx, paper, forward)
 }
 
 func (r *runtime) prepare(ctx context.Context) error {
-	restored := false
+	restored, activated := false, false
+	var hosting *pb.GetHostingBootResponse
+	if r.hosting != nil {
+		var err error
+		hosting, err = r.hosting.settings(ctx)
+		if err != nil {
+			return err
+		}
+	}
 	if r.cfg.Snapshot {
 		info, err := r.data.Lstat(initialized)
 		switch {
@@ -183,7 +202,16 @@ func (r *runtime) prepare(ctx context.Context) error {
 		if !restored {
 			start := time.Now()
 			manifest, err := r.store.latest(ctx)
+			if (err == nil || errors.Is(err, errObjectMissing) && !r.cfg.RequireSnapshot) && hosting.GetActivation() != nil {
+				var activationErr error
+				activated, activationErr = r.prepareHostedActivation(ctx, hosting.GetActivation(), manifest)
+				if activationErr != nil {
+					return activationErr
+				}
+			}
 			switch {
+			case activated:
+				restored = true
 			case errors.Is(err, errObjectMissing):
 				if r.cfg.RequireSnapshot {
 					return fmt.Errorf("existing world has no snapshot manifest: %w", err)
@@ -211,6 +239,20 @@ func (r *runtime) prepare(ctx context.Context) error {
 	}
 	if err := renderPaper(r.data, r.cfg); err != nil {
 		return err
+	}
+	if r.hosting != nil {
+		active, failures, err := installHostedPlugins(ctx, r.data, hosting.GetPlugins())
+		if err != nil {
+			return err
+		}
+		r.hosting.report.Plugins, r.hosting.report.PluginErrors = active, failures
+		if activated {
+			_, err := r.store.saveWithActivation(ctx, r.data, time.Now(), receipt{Kind: "periodic", PodUID: r.cfg.PodUID}, r.hosting.report.JobId)
+			if err != nil {
+				return err
+			}
+		}
+		return r.hosting.commit(ctx)
 	}
 	return nil
 }
@@ -519,7 +561,7 @@ func configureSnapshots(ctx context.Context, cfg Config) (snapshots, error) {
 		return snapshots{}, fmt.Errorf("snapshot mode requires NEXUS_S3_BUCKET and NEXUS_SERVER_ID or NEXUS_SNAPSHOT_PREFIX")
 	}
 
-	s := snapshots{bucket: cfg.S3Bucket, prefix: cfg.SnapshotPrefix, retain: cfg.RetainSnapshots}
+	s := snapshots{bucket: cfg.S3Bucket, prefix: cfg.SnapshotPrefix, retain: cfg.RetainSnapshots, recordHistory: cfg.Hosting}
 	if cfg.Snapshot {
 		store, err := newS3Store(ctx, cfg)
 		if err != nil {

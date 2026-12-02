@@ -33,7 +33,7 @@ type javaProcess struct {
 	waitErr error
 }
 
-func startPaper(cfg Config, args []string, relayActive bool) (paperProcess, error) {
+func startPaper(cfg Config, args []string, relayActive bool) (*javaProcess, error) {
 	args = javaArguments(cfg, args)
 	child := exec.Command(args[0], args[1:]...)
 	child.Dir = cfg.DataDir
@@ -46,6 +46,9 @@ func startPaper(cfg Config, args []string, relayActive bool) (paperProcess, erro
 	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	child.WaitDelay = 2 * time.Second
 	process := &javaProcess{cmd: child, exited: make(chan struct{}), console: &paperConsole{saved: make(chan struct{}, 1)}}
+	if cfg.Hosting {
+		process.console.hosting = newWorldConsole()
+	}
 	child.Stdout, child.Stderr = process.console, os.Stderr
 	stdin, writer, err := os.Pipe()
 	if err != nil {
@@ -151,9 +154,11 @@ func (p *javaProcess) signal(signal os.Signal) error {
 }
 
 type paperConsole struct {
-	mu    sync.Mutex
-	line  []byte
-	saved chan struct{}
+	mu        sync.Mutex
+	line      []byte
+	saved     chan struct{}
+	hosting   *worldConsole
+	oversized bool
 }
 
 func (c *paperConsole) Write(chunk []byte) (int, error) {
@@ -163,8 +168,9 @@ func (c *paperConsole) Write(chunk []byte) (int, error) {
 	for len(chunk) > 0 {
 		line, rest, newline := bytes.Cut(chunk, []byte{'\n'})
 		if len(c.line)+len(line) > 8<<10 {
+			c.oversized = true
 			c.line = nil
-		} else {
+		} else if !c.oversized {
 			c.line = append(c.line, line...)
 		}
 		if newline {
@@ -176,7 +182,15 @@ func (c *paperConsole) Write(chunk []byte) (int, error) {
 				default:
 				}
 			}
+			if c.hosting != nil {
+				if c.oversized {
+					c.hosting.append("[redacted]")
+				} else {
+					c.hosting.append(string(c.line))
+				}
+			}
 			c.line = c.line[:0]
+			c.oversized = false
 		}
 		chunk = rest
 	}

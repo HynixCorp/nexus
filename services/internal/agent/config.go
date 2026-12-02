@@ -32,6 +32,7 @@ type Config struct {
 	VelocitySecret, ControlToken                 string
 	MemoryMB, RetainSnapshots                    int
 	Snapshot                                     bool
+	Hosting                                      bool
 	SnapshotPrefix                               string
 	BackupInterval, Grace                        time.Duration
 	Plugins                                      []string
@@ -63,7 +64,7 @@ func (c Config) LocalIdentity() *pb.ServerIdentity {
 }
 
 func readConfig(env func(string) string) (Config, error) {
-	cfg := Config{RequireSnapshot: env("NEXUS_REQUIRE_SNAPSHOT") == "true",
+	cfg := Config{RequireSnapshot: env("NEXUS_REQUIRE_SNAPSHOT") == "true", Hosting: env("NEXUS_HOSTING") == "true",
 		Identity: &pb.ServerIdentity{
 			ServerId: env("NEXUS_SERVER_ID"), GameType: env("NEXUS_GAME_TYPE"), TemplateId: env("NEXUS_TEMPLATE"),
 			Region: env("NEXUS_REGION"), Fleet: env("NEXUS_FLEET"), OwnerUuid: env("NEXUS_OWNER_UUID"),
