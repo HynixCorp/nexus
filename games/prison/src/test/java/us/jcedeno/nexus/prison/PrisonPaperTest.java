@@ -1,0 +1,59 @@
+package us.jcedeno.nexus.prison;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import org.bukkit.Material;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.mockbukkit.mockbukkit.MockBukkit;
+import us.jcedeno.nexus.proto.v1.ServerKind;
+import us.jcedeno.nexus.testing.FakeNexusApi;
+import us.jcedeno.nexus.testing.PaperExtension;
+
+class PrisonPaperTest {
+    @RegisterExtension final PaperExtension paper = new PaperExtension();
+
+    @Test void authoritativeBreakCreditsOnceAndResetEvacuatesBeforeRebuilding() throws Exception {
+        paper.server().addSimpleWorld("world");
+        paper.enable(harness -> FakeNexusApi.install(harness, new FakeNexusApi.Context("prison",
+            ServerKind.SERVER_KIND_PERSISTENT, 10, Optional.empty(), Map.of(
+                "prison.mine.width", "3", "prison.mine.depth", "1", "prison.mine.depletion-percent", "10",
+                "prison.mine.blocks-per-tick", "1", "prison.mine.top-y", "90")), true));
+        var plugin = MockBukkit.loadSimple(PrisonPlugin.class);
+        await(() -> plugin.realm != null);
+        var p = paper.server().addPlayer("Rowan");
+        await(() -> plugin.mines.current(p.getUniqueId()) != null);
+        var shaft = plugin.mines.current(p.getUniqueId());
+        assertThat(shaft.cycle.locked()).isFalse();
+        var m = plugin.realm.players.get(p.getUniqueId());
+        var block = shaft.landing().clone().add(1, -1, 0).getBlock();
+        assertThat(block.getType().isAir()).isFalse();
+        new BlockBreakEvent(block, p).callEvent();
+        new BlockBreakEvent(block, p).callEvent();
+        assertThat(m.blocksMined).isOne();
+        assertThat(m.bag).isOne();
+        assertThat(block.getType()).isEqualTo(Material.AIR);
+        p.teleport(block.getLocation());
+        paper.server().getScheduler().performOneTick();
+        assertThat(shaft.cycle.locked()).isTrue();
+        assertThat(p.getLocation().toVector()).isEqualTo(shaft.landing().toVector());
+        new BlockBreakEvent(block, p).callEvent();
+        assertThat(m.blocksMined).isOne();
+        await(() -> !shaft.cycle.locked());
+        assertThat(block.getType().isAir()).isFalse();
+    }
+
+    private void await(BooleanSupplier condition) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            paper.server().getScheduler().performOneTick();
+            Thread.sleep(2);
+        }
+        assertThat(condition.getAsBoolean()).isTrue();
+    }
+}

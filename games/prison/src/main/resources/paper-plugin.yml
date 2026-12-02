@@ -1,0 +1,11 @@
+name: NexusPrison
+version: '${version}'
+main: us.jcedeno.nexus.prison.PrisonPlugin
+api-version: '26.3'
+description: Persistent ranked mines and player ore exchange
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
