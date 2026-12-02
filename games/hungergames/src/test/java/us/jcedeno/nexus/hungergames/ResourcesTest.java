@@ -27,6 +27,18 @@ class ResourcesTest {
         assertThat(lang.getString("hg.phase.ending")).isNotBlank();
     }
 
+    @Test void theModernLootSetAddsSupplySitesAndOptionalFinaleGear() throws Exception {
+        var config = read("/config.yml");
+        assertThat(Rules.load(config, Map.of(), 24).modern()).isNull();
+        var rules = Rules.load(config, Map.of("game.mode", "modern"), 24);
+        assertThat(rules.modern().finaleMace()).isTrue();
+        assertThat(new ArenaPlan(rules).supplySites).hasSize(rules.modern().dropCount());
+        var yaml = read("/loot-modern.yml");
+        assertThat(yaml.getMapList("center.items")).extracting(row -> String.valueOf(row.get("material")))
+            .contains("crossbow", "wind_charge");
+        assertThat(yaml.getMapList("feast.items")).anySatisfy(row -> assertThat(row.get("trim")).isNotNull());
+    }
+
     @Test void everyDefaultParcelIsPurchasableAndEveryLootTierHasItems() throws Exception {
         var yaml = read("/loot.yml");
         int cap = read("/config.yml").getInt("hungergames.sponsor.point-cap");

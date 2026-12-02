@@ -1,5 +1,13 @@
 package us.jcedeno.nexus.hungergames;
 
+import us.jcedeno.nexus.game.participant.Participant;
+import us.jcedeno.nexus.core.NexusApi;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import org.bukkit.*;
 import org.bukkit.block.Chest;
 import org.bukkit.entity.Player;
@@ -7,6 +15,7 @@ import org.bukkit.event.*;
 import org.bukkit.event.block.*;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.Inventory;
 import us.jcedeno.nexus.game.GameSession.EliminationCause;
@@ -15,6 +24,7 @@ import us.jcedeno.nexus.game.loot.RefillOnOpen;
 
 final class MatchEvents implements Listener {
     private final Match match;
+    private final Map<UUID, Set<ArenaPlan.Block>> looted = new HashMap<>();
     private final RefillOnOpen<ArenaPlan.Block> chests = new RefillOnOpen<>();
 
     MatchEvents(Match match) { this.match = match; }
@@ -37,7 +47,10 @@ final class MatchEvents implements Listener {
         });
     }
 
-    @EventHandler public void quit(PlayerQuitEvent e) { match.api.sidebars().hide(e.getPlayer()); }
+    @EventHandler public void quit(PlayerQuitEvent e) {
+        match.parties.leave(e.getPlayer().getUniqueId());
+        match.api.sidebars().hide(e.getPlayer());
+    }
 
     @EventHandler(ignoreCancelled = true)
     public void move(PlayerMoveEvent e) {
@@ -64,7 +77,7 @@ final class MatchEvents implements Listener {
                 e.getDamageSource().getCausingEntity() instanceof Player)) e.setCancelled(true);
     }
 
-    @EventHandler public void death(PlayerDeathEvent e) {
+    @EventHandler(ignoreCancelled = true) public void death(PlayerDeathEvent e) {
         Player p = e.getPlayer();
         if (!match.running() || !match.alive(p)) return;
         e.deathMessage(null);
@@ -115,8 +128,9 @@ final class MatchEvents implements Listener {
             return;
         }
         var pos = new ArenaPlan.Block(loc.getBlockX(), loc.getBlockY(), loc.getBlockZ());
-        var tier = match.arena.plan.tier(pos);
-        if (tier == null || (tier == ArenaPlan.Tier.FEAST && !match.feastOpen)) {
+        boolean supply = match.drops.landed(pos);
+        var tier = supply ? ArenaPlan.Tier.FEAST : match.arena.plan.tier(pos);
+        if (tier == null || (tier == ArenaPlan.Tier.FEAST && !supply && !match.feastOpen)) {
             e.setCancelled(true);
             return;
         }
@@ -129,9 +143,59 @@ final class MatchEvents implements Listener {
         match.session.stat(p.getUniqueId(), "chests_opened", 1);
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void lootChest(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player) || !match.playing() || !match.alive(player)
+                || event.getClickedInventory() != event.getView().getTopInventory()
+                || !(event.getClickedInventory().getHolder(false) instanceof Chest)
+                || event.getCurrentItem() == null || event.getCurrentItem().isEmpty()) return;
+        switch (event.getAction()) {
+            case PICKUP_ALL, PICKUP_HALF, PICKUP_ONE, PICKUP_SOME, MOVE_TO_OTHER_INVENTORY, HOTBAR_SWAP -> {
+                var location = event.getClickedInventory().getLocation();
+                if (location == null || location.getWorld() != match.arena.world) return;
+                var position = new ArenaPlan.Block(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+                if (match.arena.plan.tier(position) == null && !match.drops.landed(position)) return;
+                if (looted.computeIfAbsent(player.getUniqueId(), ignored -> new HashSet<>()).add(position)) {
+                    match.session.stat(player.getUniqueId(), "chests_looted", 1);
+                }
+            }
+            default -> { }
+        }
+    }
+
     void closeChestViews() {
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (p.getOpenInventory().getTopInventory().getHolder(false) instanceof Chest) p.closeInventory();
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void projectileCosmetic(ProjectileLaunchEvent event) {
+        if (event.getEntity().getShooter() instanceof Player player && match.playing() && match.alive(player)) {
+            NexusApi.get().cosmetics().projectile(player, event.getEntity());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void eliminationCosmetic(ParticipantEliminatedEvent event) {
+        if (event.session() != match.session || event.cause() == EliminationCause.DISQUALIFIED
+                || event.cause() == EliminationCause.DISCONNECTED) return;
+        event.participant().player().ifPresent(victim -> {
+            var at = victim.getLocation();
+            var cosmetics = NexusApi.get().cosmetics();
+            cosmetics.death(victim, at);
+            event.killer().flatMap(Participant::player)
+                .ifPresent(killer -> cosmetics.kill(killer, victim, at, true));
+        });
+    }
+
+    @EventHandler
+    public void victoryCosmetic(GameEndEvent event) {
+        if (event.session() != match.session || event.winners().isEmpty()) return;
+        var online = event.winners().stream().flatMap(winner -> winner.player().stream()).toList();
+        if (!online.isEmpty()) {
+            var duration = Duration.ofSeconds(match.rules.recycle());
+            NexusApi.get().cosmetics().victory(online, duration);
         }
     }
 }

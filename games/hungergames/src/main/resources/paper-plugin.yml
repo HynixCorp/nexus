@@ -9,3 +9,7 @@ dependencies:
       load: BEFORE
       required: true
       join-classpath: true
+permissions:
+  nexus.hungergames.host:
+    description: Start and cancel hosted Hunger Games matches
+    default: op

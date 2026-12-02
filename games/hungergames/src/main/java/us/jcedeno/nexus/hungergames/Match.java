@@ -16,6 +16,7 @@ import org.bukkit.inventory.meta.CompassMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.game.GameSession;
+import us.jcedeno.nexus.game.assignment.MatchAssignments.Arrival;
 import us.jcedeno.nexus.game.participant.Participant;
 import us.jcedeno.nexus.game.phase.Phase;
 import us.jcedeno.nexus.game.team.Team;
@@ -41,9 +42,12 @@ final class Match {
     final MatchClock clock;
     final MatchEvents events;
     final Sponsors sponsors;
+    final SupplyDrops drops;
+    final QueuedParties parties = new QueuedParties();
     final Map<UUID, Integer> seats = new HashMap<>();
     private final Set<UUID> relocate = new HashSet<>();
     private final Set<UUID> equipped = new HashSet<>();
+    private final Set<UUID> finaleKits = new HashSet<>();
     private Location lobby;
     Stage stage;
     boolean ready;
@@ -56,13 +60,14 @@ final class Match {
         this.api = api;
         this.rules = rules;
         this.loot = loot;
-        if (!Set.of("solo", "duos").contains(session.mode())) throw new IllegalArgumentException("Expected game.mode solo or duos");
+        if (!Set.of("solo", "duos", "modern").contains(session.mode())) throw new IllegalArgumentException("Unsupported Hunger Games game.mode: " + session.mode());
         if (rules.minimum() <= session.teams().teamSize())
             throw new IllegalArgumentException("min-players must allow at least two competing teams");
         arena = new Arena(rules);
         clock = new MatchClock(rules.refill());
         lobby = Bukkit.getWorlds().getFirst().getSpawnLocation();
         sponsors = new Sponsors(this);
+        drops = new SupplyDrops(this);
         events = new MatchEvents(this);
     }
 
@@ -76,6 +81,10 @@ final class Match {
     }
 
     private void go(Stage next) { session.transition(phase(next)); }
+
+    void assigned(Arrival arrival) {
+        if (stage == Stage.WAITING || stage == Stage.COUNTDOWN) parties.arrive(arrival);
+    }
 
     boolean running() { return session.state() == GameState.GAME_STATE_IN_GAME; }
     boolean playing() { return running() && stage != Stage.PEDESTALS; }
@@ -100,8 +109,17 @@ final class Match {
                 announce(rules.explosive() ? "pedestals-explode" : "pedestals", tag("time", rules.freeze()));
             }
             case GRACE -> announce("grace", tag("time", rules.grace()));
-            case HUNT -> announce("hunt");
+            case HUNT -> {
+                if (rules.modern() != null) {
+                    var border = arena.world.getWorldBorder();
+                    border.setDamageBuffer(0);
+                    border.changeSize(arena.plan.ring * 2 + 8, 20L * rules.modern().huntShrinkSeconds());
+                    announce("hunt-border", tag("time", rules.modern().huntShrinkSeconds()));
+                }
+                announce("hunt");
+            }
             case DEATHMATCH -> {
+                drops.close();
                 double diameter = 2 * arena.plan.ring + 8;
                 var border = arena.world.getWorldBorder();
                 border.setSize(diameter);
@@ -146,6 +164,16 @@ final class Match {
         if (stage == Stage.DEATHMATCH && !arena.world.getWorldBorder().isInside(destination))
             destination = arena.world.getSpawnLocation();
         if (p.teleport(destination)) {
+            if (stage == Stage.DEATHMATCH && rules.modern() != null && rules.modern().finaleMace()
+                    && finaleKits.add(p.getUniqueId())) {
+                var mace = ItemStack.of(Material.MACE);
+                var previous = p.getInventory().getItem(0);
+                p.getInventory().setItem(0, mace);
+                if (previous != null && !previous.isEmpty()) {
+                    p.getInventory().addItem(previous).values().forEach(item ->
+                        arena.world.dropItemNaturally(p.getLocation(), item));
+                }
+            }
             relocate.remove(p.getUniqueId());
             p.setFallDistance(0);
         }
@@ -178,6 +206,7 @@ final class Match {
                 Bukkit.getOnlinePlayers().forEach(p -> p.teleport(lobby));
             }
         }
+        if (stage == Stage.HUNT) drops.tick(ticks);
         if (ticks % 20 != 0) return;
         int seconds = Math.toIntExact(ticks / 20);
         switch (stage) {
@@ -188,7 +217,10 @@ final class Match {
                 if (!enough()) {
                     announce("cancelled");
                     go(Stage.WAITING);
-                } else if (seconds >= rules.countdown()) go(Stage.PEDESTALS);
+                } else if (seconds >= rules.countdown()) {
+                    parties.assign(session.teams(), session.alive().stream().map(Participant::uuid).toList());
+                    go(Stage.PEDESTALS);
+                }
                 else countdown(rules.countdown() - seconds);
             }
             case PEDESTALS -> {
@@ -253,10 +285,18 @@ final class Match {
     }
 
     private void finish(List<Participant> winners) {
+        var winningIds = winners.stream().map(Participant::uuid).collect(java.util.stream.Collectors.toSet());
+        for (UUID player : seats.keySet()) {
+            session.stat(player, "games_played", 1);
+            if (!winningIds.isEmpty() && !winningIds.contains(player)) session.stat(player, "losses", 1);
+        }
         session.end(winners);
     }
 
-    void recycle() { session.recycle(Duration.ofSeconds(rules.recycle())); }
+    void recycle() {
+        drops.close();
+        session.recycle(Duration.ofSeconds(rules.recycle()));
+    }
 
     private void track(Player viewer) {
         // Only a held compass is visible. Avoid scanning every inventory and creating item meta each tick.

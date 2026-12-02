@@ -22,6 +22,7 @@ final class Arena extends ChunkGenerator {
         batch = rules.batch();
         arrivalChunks.add(new Position(0, 0));
         for (var p : plan.seats) arrivalChunks.add(new Position(p.x() >> 4, p.z() >> 4));
+        for (var p : plan.supplySites) arrivalChunks.add(new Position(p.x() >> 4, p.z() >> 4));
         int n = Math.ceilDiv(plan.radius, 16);
         for (int x = -n; x <= n; x++) for (int z = -n; z <= n; z++) {
             if (Math.hypot(x * 16 + 8, z * 16 + 8) <= plan.radius + 12) pending.add(new Position(x, z));

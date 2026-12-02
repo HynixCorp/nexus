@@ -17,6 +17,7 @@ final class ArenaPlan {
     static final int FLOOR = 68;
     static final int GALLERY = FLOOR + 26;
     final List<Point> seats;
+    final List<Point> supplySites;
     final Point feast;
     final int radius;
     final int ring;
@@ -30,6 +31,7 @@ final class ArenaPlan {
         radius = rules.radius();
         ring = Math.max(16, rules.seats() / 2);
         seats = ring(rules.seats(), ring);
+        supplySites = rules.modern() == null ? List.of() : ring(rules.modern().dropCount(), ring - 4);
         var random = new Random(seed);
         double offset = random.nextDouble(Math.TAU);
         for (int i = 0; i < rules.houses(); i++) {

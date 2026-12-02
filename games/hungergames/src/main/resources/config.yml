@@ -23,6 +23,12 @@ hungergames:
   final-diameter: 5
   final-seconds: 60
   recycle-seconds: 15
+  modern:
+    hunt-shrink-seconds: 300
+    supply-interval-seconds: 45
+    supply-count: 4
+    supply-height: 20
+    finale-mace: true
   sponsor:
     earn-interval: 10
     points-per-interval: 1

@@ -1,6 +1,6 @@
 # Hunger Games
 
-One Paper instance hosts one solo or duos match. Official games start once the arena is ready and the lobby has enough online entrants. On a custom game, the server owner or a player with `nexus.hungergames.host` uses `/hg start` or `/hg cancel`. Falling below the minimum cancels a lobby countdown. The roster locks when players move to their pedestals.
+One Paper instance hosts a solo, duos, or modern solo match. Matchmaking parties that fit the duos team size are seated together. Official games start once the arena is ready and the lobby has enough online entrants. On a custom game, the server owner or a player with `nexus.hungergames.host` uses `/hg start` or `/hg cancel`. Falling below the minimum cancels a lobby countdown. The roster locks when players move to their pedestals.
 
 ## Playing a match
 
@@ -56,8 +56,35 @@ Server settings override the plugin's `config.yml` at startup. Entries in the ta
 
 Edit `plugins/NexusHungerGames/loot.yml` to change the three weighted tables and the sponsor menu. Each table has an inclusive roll-count range and weighted entries with optional stack and enchantment-level ranges. Each parcel has a fixed material, amount and price. Restart the match instance to apply edits.
 
-## Results
+## Modern mode
 
-The shared session credits kills, deaths and wins. The game adds `chests_opened`, `sponsors` (gifts sent) and `sponsors_received`. Players who enter only to spectate have no participant row in the shared match result. Their gifts still count for the recipient.
+Choose `modern` when creating a **Custom Hunger Games** match or enqueue for `hungergames-modern`. Set `hungergames.loot-set=modern` to use the package with another team mode. It uses `loot-modern.yml` for wind charges, breeze rods, enchanted crossbows, and trimmed armor. The hunt border shrinks toward the cornucopia. Display-entity parachutes carry feast-tier chests to announced coordinates. Deathmatch grants a mace to each remaining tribute.
+
+| Setting | Default |
+| --- | --- |
+| `hungergames.modern.hunt-shrink-seconds` | 300 |
+| `hungergames.modern.supply-interval-seconds` | 45 |
+| `hungergames.modern.supply-count` | 4 |
+| `hungergames.modern.supply-height` | 20 |
+| `hungergames.modern.finale-mace` | true |
+
+## Stats
+
+| Key | Delta |
+| --- | --- |
+| `games_played` | One for each entrant when a started match finishes, including a draw. |
+| `wins` | One for each member of the winning side. |
+| `losses` | One for each entrant outside the winning side in a decided match. |
+| `kills` | Eliminations credited to the most recent eligible attacker. |
+| `deaths` | Entrant eliminations, including forfeits. |
+| `assists` | Eliminations credited to other recent eligible attackers. |
+| `damage_dealt` | Whole Minecraft health points dealt in eligible combat. |
+| `chests_opened` | Successful chest opens, including repeat opens. |
+| `chests_looted` | Distinct arena chests from which the contender takes items. |
+| `sponsors` | Sponsor parcels sent by participants who are now spectating. |
+| `sponsors_received` | Sponsor parcels received by a contender. |
+
+Spectator-only joins do not generate participant rows. Their sponsor gifts still count for the recipient.
+
 
 The simulated match test exercises arena readiness, the lobby countdown, pedestal release, elimination, the winner report, and the recycle request. Arena preparation, weighted loot and refill-on-open use the shared game framework.

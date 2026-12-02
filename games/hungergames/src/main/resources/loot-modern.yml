@@ -1,0 +1,40 @@
+# Each roll selects a weighted entry independently. Amounts and enchantment levels are inclusive.
+outer:
+  rolls: [2, 4]
+  items:
+    - {material: baked_potato, weight: 12, amount: [1, 4]}
+    - {material: leather_chestplate, weight: 5}
+    - {material: leather_boots, weight: 6}
+    - {material: breeze_rod, weight: 4}
+    - {material: wind_charge, weight: 5, amount: [2, 5]}
+    - {material: wooden_sword, weight: 6}
+    - {material: stone_axe, weight: 3}
+    - {material: arrow, weight: 7, amount: [2, 5]}
+    - {material: bow, weight: 2}
+center:
+  rolls: [3, 5]
+  items:
+    - {material: cooked_beef, weight: 10, amount: [2, 4]}
+    - {material: chainmail_chestplate, weight: 6, trim: {material: copper, pattern: bolt}}
+    - {material: crossbow, weight: 4, enchant: quick_charge, levels: [1, 2]}
+    - {material: wind_charge, weight: 6, amount: [3, 8]}
+    - {material: iron_boots, weight: 5}
+    - {material: stone_sword, weight: 7, enchant: sharpness, levels: [0, 1]}
+    - {material: bow, weight: 3, enchant: power, levels: [0, 1]}
+    - {material: arrow, weight: 5, amount: [3, 8]}
+    - {material: golden_apple, weight: 1}
+feast:
+  rolls: [4, 6]
+  items:
+    - {material: diamond_sword, weight: 4, enchant: sharpness, levels: [1, 2]}
+    - {material: diamond_chestplate, weight: 3, enchant: protection, levels: [1, 2], trim: {material: amethyst, pattern: flow}}
+    - {material: crossbow, weight: 4, enchant: multishot, levels: [1, 1]}
+    - {material: wind_charge, weight: 6, amount: [5, 10]}
+    - {material: bow, weight: 4, enchant: power, levels: [1, 3]}
+    - {material: arrow, weight: 5, amount: [6, 12]}
+    - {material: golden_apple, weight: 5, amount: [1, 3]}
+# Spectators may purchase only these fixed parcels.
+sponsors:
+  - {material: bread, amount: 2, price: 3}
+  - {material: arrow, amount: 4, price: 5}
+  - {material: cooked_beef, amount: 3, price: 6}

@@ -1,4 +1,6 @@
 hg:
+  hunt-border: "<gold>The border is closing toward the cornucopia over <time> seconds.</gold>"
+  supply-drop: "<aqua>Supply drop descending at <x>, <z>.</aqua>"
   title: '<gold><bold>Hunger Games'
   preparing: '<gray>Generating the arena…'
   await-host: '<yellow>Waiting for the host'
