@@ -398,6 +398,22 @@ serverTemplates:
       memoryMB: 1536
       maxPlayers: 16
       placement: {priorityClassName: nexus-minigame}
+  buildbattle-custom:
+    spec:
+      displayName: Custom Build Battle
+      kind: CustomGame
+      gameType: buildbattle
+      icon: LIGHT_BLUE_TERRACOTTA
+      plugins: [nexus-core.jar, nexus-buildbattle.jar, nexus-cosmetics.jar]
+      memoryMB: 1536
+      maxPlayers: 16
+      playerCreatable: true
+      requiredPlan: plus
+      defaultSettings: {game.mode: solo}
+      options:
+        - {key: game.mode, displayName: Mode, type: enum, defaultValue: solo, choices: [solo, teams, pro, guess-the-build]}
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
+      placement: {priorityClassName: nexus-minigame}
   murdermystery:
     spec:
       displayName: Murder Mystery
@@ -502,6 +518,10 @@ serverFleets:
     spec: {templateRef: buildbattle, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
   buildbattle-teams:
     spec: {templateRef: buildbattle, maxReplicas: 3, buffer: 1, settings: {game.mode: teams, teams.size: "2"}}
+  buildbattle-pro:
+    spec: {templateRef: buildbattle, maxReplicas: 3, buffer: 1, settings: {game.mode: pro, teams.size: "1"}}
+  buildbattle-guess-the-build:
+    spec: {templateRef: buildbattle, maxReplicas: 3, buffer: 1, settings: {game.mode: guess-the-build, teams.size: "1"}}
   murdermystery-classic:
     spec: {templateRef: murdermystery, maxReplicas: 3, buffer: 1, settings: {game.mode: classic, teams.size: "1"}}
   murdermystery-double-up:

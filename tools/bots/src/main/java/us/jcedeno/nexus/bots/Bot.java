@@ -390,6 +390,25 @@ final class Bot extends SessionAdapter implements AutoCloseable {
      * Uses the nearest chest once it is within reach. Until then, drops to the ground (an opened SkyWars cage leaves
      * the client hovering, since it has no gravity) and walks towards it. Returns whether the chest was used.
      */
+    synchronized boolean canPlaceOnFloor(int dx, int dz) {
+        var target = position.toInt().add(dx, 0, dz);
+        return terrain.block(target) == 0 && terrain.block(target.add(0, -1, 0)) > 0;
+    }
+
+    synchronized Vector3i placeOnFloor(int slot, int dx, int dz) {
+        if (slot < 0 || slot > 8 || Math.abs(dx) + Math.abs(dz) != 1)
+            throw new IllegalArgumentException("Expected a hotbar slot and an adjacent floor tile");
+        var target = position.toInt().add(dx, 0, dz);
+        send(new ServerboundSetCarriedItemPacket(slot));
+        send(new ServerboundUseItemOnPacket(target.add(0, -1, 0), Direction.UP, Hand.MAIN_HAND,
+            .5f, 1, .5f, false, false, ++sequence));
+        return target;
+    }
+
+    synchronized boolean hasBlock(Vector3i cell) {
+        return terrain.block(cell) > 0;
+    }
+
     synchronized boolean openChest() {
         if (!ready) return false;
         var chest = terrain.chest(position, 8);

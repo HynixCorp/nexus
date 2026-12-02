@@ -32,6 +32,8 @@ serverFleets:
   bridge-fours: {enabled: false}
   buildbattle-solo: {enabled: false}
   buildbattle-teams: {enabled: false}
+  buildbattle-pro: {enabled: false}
+  buildbattle-guess-the-build: {enabled: false}
   murdermystery-classic: {enabled: false}
   murdermystery-double-up: {enabled: false}
   murdermystery-infection: {enabled: false}

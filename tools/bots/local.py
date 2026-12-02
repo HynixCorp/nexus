@@ -36,6 +36,7 @@ RUNTIMES = {
 SETTINGS = {
     "bedwars": bedwars_fixture.SETTINGS,
     "lobby": {},
+    "buildbattle": {"ballot-seconds": 5, "build-seconds": 10, "review-seconds": 5, "podium-seconds": 2},
     "proxy": {},
     "bridge": {"goals-to-win": 2, "cage-seconds": 2, "mutator": "none"},
     "fightclub": {"countdown-seconds": 5, "duel-seconds": 80, "preparation-seconds": 2},
@@ -369,6 +370,8 @@ def run(name, count, reports, built_plugins, fixture):
             overrides[f"{game}.min-players"] = str(count)
         if game == "hungergames":
             overrides["hungergames.pedestals"] = str(count)
+        if game == "buildbattle":
+            overrides.update({"game.min-players": str(count), "game.countdown-seconds": "3"})
         if game == "skywars":
             overrides.update({"skywars.spawn-islands.solo": str(count), "skywars.min-players.solo": str(count)})
         if game == "tntgames":

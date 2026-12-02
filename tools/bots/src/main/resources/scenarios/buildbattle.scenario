@@ -1,0 +1,27 @@
+join
+wait 60 chat Vote for a theme
+command buildbattle theme 1
+wait 10 chat Theme vote recorded
+wait 15 chat Build time! Theme
+look -90 57
+place-floor 0 1 0
+actor 2
+wait 15 chat Build time! Theme
+look -90 57
+place-floor 0 1 0
+actor 1
+wait 20 chat Reviewing plot 1 of 2
+use 0
+actor 2
+use 5
+actor 1
+wait 15 chat Reviewing plot 2 of 2
+use 0
+actor 2
+use 5
+actor 1
+wait 15 chat #1 NexusBot01 · 6 points
+wait 10 chat #2 NexusBot02 · 1 points
+wait 10 chat Winning build by NexusBot01
+wait 10 chat Build Battle winner: NexusBot01!
+shutdown 45

@@ -218,6 +218,24 @@ public final class Main {
                     }
                     return "Both islands supplied stone through chest inventories";
                 }
+                case "place-floor" -> {
+                    var offsets = arg.split(" +");
+                    int slot = Integer.parseInt(offsets[0]);
+                    int dx = Integer.parseInt(offsets[1]);
+                    int dz = Integer.parseInt(offsets[2]);
+                    try {
+                        await(5, () -> witness.canPlaceOnFloor(dx, dz), true);
+                    } catch (IllegalStateException failure) {
+                        throw new IllegalStateException("Adjacent floor tile did not load", failure);
+                    }
+                    var placed = witness.placeOnFloor(slot, dx, dz);
+                    try {
+                        await(5, () -> witness.hasBlock(placed), true);
+                    } catch (IllegalStateException failure) {
+                        throw new IllegalStateException("No placement confirmed at " + placed, failure);
+                    }
+                    return witness.name + " placed a block at " + placed;
+                }
                 case "chest" -> {
                     System.out.println("E2E equipment setup");
                     await(10, witness::openChest, true);
