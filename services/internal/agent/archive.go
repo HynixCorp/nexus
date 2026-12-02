@@ -77,7 +77,7 @@ func writeExtracted(root *os.Root, name string, mode fs.FileMode, body io.Reader
 	}
 }
 
-func extractTar(input io.Reader, root *os.Root) error {
+func extractTar(input io.Reader, root *os.Root, skip func(string) bool) error {
 	reader := &io.LimitedReader{R: input, N: maxExpandedBytes + (2 << 30)}
 	tr := tar.NewReader(reader)
 	var budget archiveBudget
@@ -94,6 +94,15 @@ func extractTar(input io.Reader, root *os.Root) error {
 		}
 		if err := budget.add(header.Size); err != nil {
 			return err
+		}
+		if skip != nil {
+			name, err := archivePath(header.Name)
+			if err != nil {
+				return err
+			}
+			if skip(name) {
+				continue
+			}
 		}
 		if err := writeExtracted(root, header.Name, header.FileInfo().Mode(), tr, header.Size); err != nil {
 			return err
@@ -126,7 +135,7 @@ func extractZstd(input io.Reader, root *os.Root) error {
 		return err
 	}
 	defer reader.Close()
-	return extractTar(reader, root)
+	return extractTar(reader, root, excludedPluginPath)
 }
 
 func extractGzip(input io.Reader, root *os.Root) error {
@@ -135,7 +144,17 @@ func extractGzip(input io.Reader, root *os.Root) error {
 		return err
 	}
 	defer reader.Close()
-	return extractTar(reader, root)
+	return extractTar(reader, root, nil)
+}
+
+func excludedPluginPath(name string) bool {
+	top, rest, subpath := strings.Cut(name, "/")
+	if !subpath || !strings.EqualFold(top, "plugins") {
+		return false
+	}
+	dir, _, _ := strings.Cut(rest, "/")
+	return strings.EqualFold(dir, "update") || strings.EqualFold(dir, ".paper-remapped") ||
+		strings.EqualFold(path.Ext(name), ".jar")
 }
 
 func extractZip(ctx context.Context, input io.Reader, root *os.Root) error {

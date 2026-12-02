@@ -3,3 +3,5 @@ spawn-limits:
   monsters: 50
 ticks-per:
   autosave: 4500
+settings:
+  update-folder: update

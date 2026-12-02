@@ -303,7 +303,7 @@ func archiveHeader(info fs.FileInfo, name string) (*tar.Header, error) {
 
 func excludedFromSnapshot(name string) bool {
 	base := path.Base(name)
-	if base == "session.lock" || strings.HasPrefix(base, internalPrefix) || name == "plugins/.paper-remapped" {
+	if base == "session.lock" || strings.HasPrefix(base, internalPrefix) || excludedPluginPath(name) {
 		return true
 	}
 	top, _, _ := strings.Cut(name, "/")
@@ -311,7 +311,7 @@ func excludedFromSnapshot(name string) bool {
 	case "logs", "cache", "crash-reports", "libraries", "versions":
 		return true
 	}
-	return path.Dir(name) == "plugins" && strings.EqualFold(path.Ext(name), ".jar")
+	return false
 }
 
 func (s snapshots) prune(ctx context.Context, keep string) error {

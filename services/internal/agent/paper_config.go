@@ -78,6 +78,9 @@ func renderPaper(data *os.Root, cfg Config) error {
 				yamlSetting{"command-blocks.force-follow-perm-level", true, true},
 				yamlSetting{"command-blocks.permissions-level", 0, true})
 		}
+		if cfg.Hosting && config.file == "bukkit.yml" {
+			config.settings = append(config.settings, yamlSetting{"settings.update-folder", "update", true})
+		}
 		before, err := readConfigFile(data, config.file)
 		if err != nil {
 			return err
@@ -136,8 +139,10 @@ func renderProperties(data *os.Root, cfg Config, profile paperProfile, managed, 
 		}
 	}
 	if cfg.Hosting {
-		if _, _, err := props.Set("management-server-enabled", "false"); err != nil {
-			return err
+		for _, key := range []string{"management-server-enabled", "log-ips"} {
+			if _, _, err := props.Set(key, "false"); err != nil {
+				return err
+			}
 		}
 	}
 	var output bytes.Buffer
@@ -248,23 +253,9 @@ func installPlugins(data *os.Root, cfg Config) error {
 	if err := makeDataDirs(data, "plugins"); err != nil {
 		return err
 	}
-	wanted := make(map[string]string, len(cfg.Plugins))
-	for _, plugin := range cfg.Plugins {
-		if ownerManagedJar(plugin) {
-			return fmt.Errorf("packaged plugin %s uses the owner-managed jar namespace", plugin)
-		}
-		source, err := filepath.Abs(filepath.Join(cfg.PluginDir, plugin))
-		if err != nil {
-			return err
-		}
-		info, err := os.Stat(source)
-		if err != nil {
-			return fmt.Errorf("read packaged plugin %s: %w", plugin, err)
-		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("packaged plugin %s must be a regular file", plugin)
-		}
-		wanted[plugin] = source
+	wanted, err := packagedPlugins(cfg)
+	if err != nil {
+		return err
 	}
 	plugins, err := fs.ReadDir(data.FS(), "plugins")
 	if err != nil {
@@ -272,13 +263,39 @@ func installPlugins(data *os.Root, cfg Config) error {
 	}
 	for _, entry := range plugins {
 		name := entry.Name()
-		if _, keep := wanted[name]; !keep && (firstPartyJar(name) || !cfg.Hosting && ownerManagedJar(name)) && !entry.IsDir() {
+		if _, keep := wanted[name]; !keep && (firstPartyJar(name) || ownerManagedJar(name)) && !entry.IsDir() {
 			if err := data.Remove(path.Join("plugins", name)); err != nil {
 				return err
 			}
 		}
 	}
-	for _, name := range cfg.Plugins {
+	return linkPackagedPlugins(data, cfg.Plugins, wanted)
+}
+
+func packagedPlugins(cfg Config) (map[string]string, error) {
+	wanted := make(map[string]string, len(cfg.Plugins))
+	for _, plugin := range cfg.Plugins {
+		if ownerManagedJar(plugin) {
+			return nil, fmt.Errorf("packaged plugin %s uses the owner-managed jar namespace", plugin)
+		}
+		source, err := filepath.Abs(filepath.Join(cfg.PluginDir, plugin))
+		if err != nil {
+			return nil, err
+		}
+		info, err := os.Stat(source)
+		if err != nil {
+			return nil, fmt.Errorf("read packaged plugin %s: %w", plugin, err)
+		}
+		if !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("packaged plugin %s must be a regular file", plugin)
+		}
+		wanted[plugin] = source
+	}
+	return wanted, nil
+}
+
+func linkPackagedPlugins(data *os.Root, names []string, wanted map[string]string) error {
+	for _, name := range names {
 		dest := path.Join("plugins", name)
 		if current, err := data.Readlink(dest); err == nil && current == wanted[name] {
 			continue

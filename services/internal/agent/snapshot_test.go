@@ -110,7 +110,8 @@ var testInstant = time.Date(2026, 11, 2, 16, 0, 0, 0, time.UTC)
 func TestSnapshotRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	source, target := testRoot(t), testRoot(t)
-	excluded := []string{"world/session.lock", "plugins/game.jar", "plugins/.paper-remapped/game.jar", "logs/latest.log",
+	excluded := []string{"world/session.lock", "plugins/game.jar", "plugins/.paper-remapped/game.jar", "plugins/update/metadata.yml",
+		"plugins/game/nested.JAR", "logs/latest.log",
 		"cache/server.jar", "libraries/distribution.jar", "crash-reports/crash.txt", "versions/paper.jar", initialized}
 	for _, name := range excluded {
 		testWrite(t, source, name, "runtime cache")
@@ -130,6 +131,15 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	if err != nil || got != want || !validSHA(got.SHA256) || got.Size != int64(len(memory.files["worlds/"+got.Key])) {
 		t.Fatalf("latest = %+v, %v, want %+v", got, err, want)
 	}
+	archive := testRoot(t)
+	decoder, err := zstd.NewReader(bytes.NewReader(memory.files["worlds/"+got.Key]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer decoder.Close()
+	if err := extractTar(decoder, archive, nil); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.restore(ctx, target, got); err != nil {
 		t.Fatal(err)
 	}
@@ -137,6 +147,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	assertFile(t, target, "plugins/game/state.yml", "score: 12\n")
 	assertFile(t, target, paperGlobal, "proxies:\n  velocity:\n    secret: \"\"\nother: keep\n")
 	for _, name := range append(excluded, "world-link") {
+		assertMissing(t, archive, name)
 		assertMissing(t, target, name)
 	}
 
@@ -231,7 +242,7 @@ func TestUnsafeTarEntriesNeverReachData(t *testing.T) {
 			root := testRoot(t)
 			body := tarBytes(t, tc.entry)
 			if err := stageArchive(ctx, root, ".", func(stage *os.Root) error {
-				return extractTar(bytes.NewReader(body), stage)
+				return extractTar(bytes.NewReader(body), stage, nil)
 			}); err == nil {
 				t.Fatal("accepted unsafe tar entry")
 			}
@@ -246,7 +257,7 @@ func TestUnsafeTarEntriesNeverReachData(t *testing.T) {
 		}
 		body := tarBytes(t, tar.Header{Name: "world/escaped", Typeflag: tar.TypeReg})
 		if err := stageArchive(ctx, root, ".", func(stage *os.Root) error {
-			return extractTar(bytes.NewReader(body), stage)
+			return extractTar(bytes.NewReader(body), stage, nil)
 		}); err == nil {
 			t.Fatal("accepted symlink staging destination")
 		}

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
@@ -47,11 +48,15 @@ func newWorldConsole() *worldConsole {
 }
 
 var (
-	secretKeyName = regexp.MustCompile(`(?i)(secret|password|token|credential|access[_-]?key|api[_-]?key|private[_-]?key|webhook)`)
-	secretField   = regexp.MustCompile(`(?i)(secret|password|token|credential|access[_-]?key|api[_-]?key|private[_-]?key|authorization|webhook|bearer)`)
-	privateValue  = regexp.MustCompile(`(?i)(https?://|nats://|eyJ[a-z0-9_-]{7,}\.|AKIA[A-Z0-9]{16}|ASIA[A-Z0-9]{16}|-----BEGIN)`)
-	ansiSequence  = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
-	consoleSafe   = regexp.MustCompile(`^(list|say [ -~]{1,120}|time (query (daytime|gametime|day)|set (day|night|noon|midnight|[0-9]{1,5}))|weather (clear|rain|thunder)|difficulty( (peaceful|easy|normal|hard))?)$`)
+	secretKeyName  = regexp.MustCompile(`(?i)(secret|password|token|credential|access[_-]?key|api[_-]?key|private[_-]?key|webhook)`)
+	secretField    = regexp.MustCompile(`(?i)(secret|password|token|credential|access[_-]?key|api[_-]?key|private[_-]?key|authorization|webhook|bearer)`)
+	privateValue   = regexp.MustCompile(`(?i)(https?://|nats://|eyJ[a-z0-9_-]{7,}\.|AKIA[A-Z0-9]{16}|ASIA[A-Z0-9]{16}|-----BEGIN)`)
+	ansiSequence   = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
+	paperLogPrefix = regexp.MustCompile(`^\[[^\]]+\]:\s*`)
+	privateChat    = regexp.MustCompile(`(?i)^(\[[^\]]+\] )*(system chat: )?(\* \S|(?:\S+ whispers?|you whisper) to [^:]+:|(?:-> )?\[[^\]]+\] <[^>]+>)`)
+	ipv4Literal    = regexp.MustCompile(`\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b`)
+	ipv6Candidate  = regexp.MustCompile(`[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*`)
+	consoleSafe    = regexp.MustCompile(`^(list|say [ -~]{1,120}|time (query (daytime|gametime|day)|set (day|night|noon|midnight|[0-9]{1,5}))|weather (clear|rain|thunder)|difficulty( (peaceful|easy|normal|hard))?)$`)
 )
 
 func (c *worldConsole) redact(line string) string {
@@ -70,7 +75,22 @@ func (c *worldConsole) redact(line string) string {
 			return "[redacted]"
 		}
 	}
-	return line
+	if strings.Contains(line, " issued server command:") || privateChat.MatchString(paperLogPrefix.ReplaceAllString(line, "")) {
+		return "[redacted]"
+	}
+	line = ipv6Candidate.ReplaceAllStringFunc(line, func(candidate string) string {
+		address := strings.TrimRight(candidate, ".")
+		if ip, err := netip.ParseAddr(address); err == nil && ip.Is6() {
+			return "[redacted IP]" + candidate[len(address):]
+		}
+		// A log label or punctuation may touch the address, as in ip:2001:db8::1.
+		unwrapped := strings.TrimSuffix(strings.TrimPrefix(address, ":"), ":")
+		if ip, err := netip.ParseAddr(unwrapped); err == nil && ip.Is6() {
+			return strings.Replace(candidate, unwrapped, "[redacted IP]", 1)
+		}
+		return candidate
+	})
+	return ipv4Literal.ReplaceAllString(line, "[redacted IP]")
 }
 
 func (c *worldConsole) append(line string) {

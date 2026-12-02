@@ -1,2 +1,5 @@
 chunks:
   max-auto-save-chunks-per-tick: 33
+command-blocks:
+  force-follow-perm-level: true
+  permissions-level: 0

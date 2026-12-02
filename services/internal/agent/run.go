@@ -174,6 +174,9 @@ func Run(ctx context.Context, cfg Config, cmd []string, forward <-chan os.Signal
 }
 
 func (r *runtime) prepare(ctx context.Context) error {
+	if r.cfg.Hosting && r.hosting == nil {
+		return errors.New("hosting requires a managed snapshot runtime")
+	}
 	restored, activated := false, false
 	var hosting *pb.GetHostingBootResponse
 	if r.hosting != nil {
@@ -234,14 +237,11 @@ func (r *runtime) prepare(ctx context.Context) error {
 	if err := applyTemplates(ctx, r.data, r.templates, mount, r.cfg.Templates, restored); err != nil {
 		return err
 	}
-	if err := installPlugins(r.data, r.cfg); err != nil {
-		return err
-	}
 	if err := renderPaper(r.data, r.cfg); err != nil {
 		return err
 	}
 	if r.hosting != nil {
-		active, failures, err := installHostedPlugins(ctx, r.data, hosting.GetPlugins())
+		active, failures, err := installHostedPlugins(ctx, r.data, r.cfg, hosting.GetPlugins(), r.log)
 		if err != nil {
 			return err
 		}
@@ -254,7 +254,7 @@ func (r *runtime) prepare(ctx context.Context) error {
 		}
 		return r.hosting.commit(ctx)
 	}
-	return nil
+	return installPlugins(r.data, r.cfg)
 }
 
 type backupResult struct {

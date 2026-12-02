@@ -19,9 +19,9 @@ func TestRenderPaperGolden(t *testing.T) {
 	}{
 		{"lobby", pb.ServerKind_SERVER_KIND_LOBBY, nil},
 		{"persistent", pb.ServerKind_SERVER_KIND_PERSISTENT, map[string]string{
-			"server.properties":               "# World settings\nlevel-name=the-woods\nmotd=Your ${custom} world\nview-distance=16\nmax-players=120\nonline-mode=true\n",
+			"server.properties":               "# World settings\nlevel-name=the-woods\nmotd=Your ${custom} world\nview-distance=16\nmax-players=120\nonline-mode=true\nlog-ips=true\n",
 			paperGlobal:                       "# Local config\nproxies:\n  velocity:\n    enabled: false\n    secret: stale-secret\nchunk-loading-basic:\n  player-max-chunk-generate-rate: 33\nmessages:\n  kick:\n    authentication-servers-down: Friendly error\n",
-			"bukkit.yml":                      "spawn-limits:\n  animals: 22\nticks-per:\n  autosave: 4500\n",
+			"bukkit.yml":                      "spawn-limits:\n  animals: 22\nticks-per:\n  autosave: 4500\nsettings:\n  update-folder: CustomUpdate\n",
 			"spigot.yml":                      "settings:\n  bungeecord: true\nworld-settings:\n  default:\n    mob-spawn-range: 7\n  the-woods:\n    verbose: false\n",
 			"config/paper-world-defaults.yml": "chunks:\n  max-auto-save-chunks-per-tick: 33\n",
 		}},
@@ -33,7 +33,7 @@ func TestRenderPaperGolden(t *testing.T) {
 			}
 			cfg := Config{Identity: &pb.ServerIdentity{
 				ServerId: "test", Kind: tc.kind, MaxPlayers: 32, DisplayName: "Nexus 💤\nLobby",
-			}, VelocitySecret: "012345"}
+			}, VelocitySecret: "012345", Hosting: tc.name == "persistent"}
 			for range 2 {
 				if err := renderPaper(dir, cfg); err != nil {
 					t.Fatal(err)
