@@ -1,0 +1,15 @@
+name: NexusBridge
+version: '${version}'
+main: us.jcedeno.nexus.bridge.BridgePlugin
+api-version: '26.3'
+description: The Bridge team goal race
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  nexus.bridge.host:
+    description: Manage a custom Bridge lobby alongside its owner
+    default: op

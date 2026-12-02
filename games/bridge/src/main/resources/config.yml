@@ -1,0 +1,48 @@
+game:
+  countdown-seconds: 5
+  disconnect-grace-seconds: 20
+  kill-credit-seconds: 8
+  recycle-seconds: 10
+bridge:
+  goals-to-win: 5
+  cage-seconds: 3
+  match-seconds: 480
+  overtime-seconds: 90
+  arrow-cooldown-seconds: 4
+  arena:
+    floor-y: 72
+    island-distance: 20
+    island-half-length: 6
+    island-half-width: 6
+    island-depth: 3
+    mid-half-length: 3
+    mid-half-width: 4
+    lane-half-width: 1
+    spawn-offset: 2
+    goal-offset: 4
+    goal-radius: 1
+    goal-depth: 4
+    cage-height: 3
+    cage-half-length: 1
+    cage-half-width: 2
+    build-half-width: 4
+    build-height: 6
+    void-depth: 15
+    blocks-per-tick: 768
+  kit:
+    blocks: 128
+    apples: 6
+    wind-charges: 4
+    riptide-level: 2
+    sword: iron_sword
+    bow: bow
+    pickaxe: diamond_pickaxe
+    armour: [leather_boots, leather_leggings, leather_chestplate, leather_helmet]
+    trim-pattern: bolt
+    trim-red: redstone
+    trim-blue: lapis
+  mutator: rotation
+  rotation:
+    # UTC calendar days since 1970-01-01; the selection is fixed for the match.
+    days-per-entry: 1
+    entries: [none, wind, trident, mace]

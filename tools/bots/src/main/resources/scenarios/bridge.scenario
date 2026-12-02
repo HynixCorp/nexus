@@ -1,0 +1,39 @@
+# Red starts at x -17.5. Use the north/south lane edge to pass Blue's cage and enter the goal.
+join 500
+wait 120 subtitle Cages open in [0-9]+s
+wait 10 chat The cages are open!
+move 5 0 0.8
+pause 1
+move 7 0 0
+pause 1
+move 7 0 0
+pause 1
+move 7 0 0
+pause 1
+move 7 0 0
+pause 1
+move 6 0 0
+pause 1
+move 2 0 0
+pause 1
+move 0 -2 0
+wait 8 chat Red · NexusBot01 scored!
+wait 10 chat The cages are open!
+move 5 0 0.8
+pause 1
+move 7 0 0
+pause 1
+move 7 0 0
+pause 1
+move 7 0 0
+pause 1
+move 7 0 0
+pause 1
+move 6 0 0
+pause 1
+move 2 0 0
+pause 1
+move 0 -2 0
+wait 8 chat Red · NexusBot01 scored!
+wait 8 chat Victory for NexusBot01!
+shutdown 45
