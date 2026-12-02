@@ -1,0 +1,22 @@
+{{- define "nexus.hostingPolicy" -}}
+{{- $config := .Values.hosting | default dict -}}
+{{- $defaults := .Files.Get "hosting/default.yaml" | fromYaml -}}
+{{- mergeOverwrite $defaults ($config.policy | default dict) | toYaml -}}
+{{- end -}}
+{{- $config := .Values.hosting | default dict -}}
+{{- if $config.enabled -}}
+{{- if not .Values.nats.perServer.enabled }}
+{{- fail "hosting.enabled requires nats.perServer.enabled" }}
+{{- end }}
+{{- if not (or .Values.minio.enabled (eq .Values.s3.snapshotIssuer "minio") (eq .Values.s3.snapshotIssuer "b2")) }}
+{{- fail "hosting.enabled requires a per-world MinIO or B2 snapshot issuer" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nexus.fullname" . }}-hosting
+  namespace: {{ .Release.Namespace }}
+data:
+  policy.yaml: |
+    {{- include "nexus.hostingPolicy" . | nindent 4 }}
+{{- end }}

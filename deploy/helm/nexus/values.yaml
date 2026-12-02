@@ -51,6 +51,12 @@ auth:
     # Example: {app.kubernetes.io/name: nexus-dashboard}
     trustedProxyPodSelector: {}
 
+# Hosted-world plugin policy, live console and backup management.
+hosting:
+  enabled: false
+  publicS3Endpoint: ""
+  policy: {}
+
 # Overrides for the bundled economy catalog. To extend or replace the product
 # list, supply economy.config.products. Stripe Price IDs and referral codes
 # are installation-specific and empty by default.

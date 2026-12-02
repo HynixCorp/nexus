@@ -1,0 +1,30 @@
+plans:
+  free: {pluginSlots: 0, restorePoints: 1, uploadMiB: 0, console: false}
+  plus: {pluginSlots: 3, restorePoints: 5, uploadMiB: 128, console: true}
+  pro: {pluginSlots: 8, restorePoints: 15, uploadMiB: 512, console: true}
+supporters:
+  lantern: {pluginSlots: 1, restorePoints: 1, uploadMiB: 64, console: false}
+  beacon: {pluginSlots: 2, restorePoints: 3, uploadMiB: 128, console: true}
+console:
+  allow: [list, say, time, weather, difficulty]
+  deny: [op, deop, execute, function, reload, stop, datapack, debug, plugin]
+  commandsPerMinute: 8
+plugins:
+  - id: patpat
+    name: PatPat
+    minimumPlan: free
+    compatibility: Paper 26.3. Players use the matching PatPat client mod for animations.
+    templates: [survival-vanilla]
+    releases:
+      - version: "1.2.5"
+        url: https://cdn.modrinth.com/data/dw7LChq9/versions/5GCMlK4e/patpat-plugin-1.2.5.jar
+        sha256: f7597f5a923e31998a1504bbd90dad7188b6879189fdb26e3c906a8a644faf83
+  - id: minimotd
+    name: MiniMOTD
+    minimumPlan: plus
+    compatibility: Paper 26.3. Formats direct Paper status pings. Nexus serves its own MOTD through Velocity.
+    templates: [survival-vanilla]
+    releases:
+      - version: "2.2.5"
+        url: https://cdn.modrinth.com/data/16vhQOQN/versions/Ch5nDFAs/minimotd-paper-2.2.5.jar
+        sha256: a1f5bff3abf4c9c90bd4417ce26612e621c83a1564f3fc7aa39848996cbea6c6

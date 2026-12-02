@@ -5,6 +5,7 @@
 {{- $resource := printf "%s-%s" (include "nexus.fullname" $) $name }}
 {{- $health := ternary 8080 8081 (eq $name "controlplane") }}
 {{- $metrics := ternary 8080 9090 (eq $name "operator") }}
+{{- $hosting := $.Values.hosting | default dict }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -28,6 +29,9 @@ spec:
       {{- if eq $name "controlplane" }}
       annotations:
         checksum/economy: {{ include "nexus.economyConfig" $ | sha256sum }}
+        {{- if $hosting.enabled }}
+        checksum/hosting: {{ include "nexus.hostingPolicy" $ | sha256sum }}
+        {{- end }}
         {{- with $config.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -86,6 +90,10 @@ spec:
             - {name: NEXUS_PAPER_MODERATION, value: {{ $.Values.auth.paperModeration | quote }}}
             - {name: NEXUS_GAME_SERVER_READS, value: {{ $.Values.auth.gameServerReads | quote }}}
             - {name: NEXUS_ECONOMY_CONFIG, value: /var/run/nexus/economy/catalog.yaml}
+            {{- if $hosting.enabled }}
+            - {name: NEXUS_HOSTING_CONFIG, value: /var/run/nexus/hosting/policy.yaml}
+            - {name: NEXUS_HOSTING_PUBLIC_S3, value: {{ $hosting.publicS3Endpoint | default "" | quote }}}
+            {{- end }}
             {{- with $.Values.officialServers }}
             - {name: NEXUS_OFFICIAL_SERVERS, value: {{ mustToJson . | replace "$" "$$" | quote }}}
             {{- end }}
@@ -178,6 +186,7 @@ spec:
             {{- end }}
             {{- end }}
             {{- else if eq $name "operator" }}
+            - {name: NEXUS_HOSTING, value: {{ $hosting.enabled | default false | quote }}}
             - {name: NEXUS_NATS_PER_SERVER, value: {{ $.Values.nats.perServer.enabled | quote }}}
             - {name: NEXUS_PAPER_MODERATION, value: {{ $.Values.auth.paperModeration | quote }}}
             {{- if not $.Values.nats.perServer.enabled }}
@@ -207,6 +216,9 @@ spec:
           {{- if eq $name "controlplane" }}
           volumeMounts:
             - {name: economy, mountPath: /var/run/nexus/economy, readOnly: true}
+            {{- if $hosting.enabled }}
+            - {name: hosting, mountPath: /var/run/nexus/hosting, readOnly: true}
+            {{- end }}
             - {name: signing, mountPath: /var/run/nexus/signing, readOnly: true}
             {{- if and $.Values.growth.enabled $.Values.growth.votifier.enabled $.Values.growth.votifier.legacySecret }}
             - {name: votifier, mountPath: /var/run/nexus/votifier, readOnly: true}
@@ -235,6 +247,11 @@ spec:
         - name: economy
           configMap:
             name: {{ include "nexus.fullname" $ }}-economy
+        {{- if $hosting.enabled }}
+        - name: hosting
+          configMap:
+            name: {{ include "nexus.fullname" $ }}-hosting
+        {{- end }}
         {{- if and $.Values.growth.enabled $.Values.growth.votifier.enabled $.Values.growth.votifier.legacySecret }}
         - name: votifier
           secret:

@@ -29,6 +29,8 @@ const inputHash = domain + "server-input-hash"
 
 // PodConfig supplies cluster-specific defaults for runtime pods.
 type PodConfig struct {
+	// Hosting enables owner tools on control-plane-managed player worlds.
+	Hosting bool `json:",omitempty"`
 	// PerServerNATS mounts each server's own broker Secret instead of a role Secret.
 	// PaperModeration marks Paper workloads that enforce moderation and hold a token.
 	PerServerNATS, PaperModeration                                                                  bool
@@ -58,11 +60,17 @@ func liveHash(p *core.Pod) string {
 func serverHash(s *api.MinecraftServer, c PodConfig) string {
 	spec := s.Spec
 	spec.Lifecycle.DesiredState = ""
+	c.Hosting = c.Hosting && usesHostingRuntime(s)
 	return digest(struct {
 		Spec   api.MinecraftServerSpec
 		Config PodConfig
 	}{spec, c})
 }
+func usesHostingRuntime(s *api.MinecraftServer) bool {
+	return s.Spec.Kind == api.KindPersistent && s.Spec.OwnerUUID != "" &&
+		s.Annotations[domain+"controlplane-managed"] == "true" && s.Annotations[domain+"official-realm"] == ""
+}
+
 func agentName(id string) string { return "nexus-agent-" + id }
 
 func labels(s api.MinecraftServerSpec) map[string]string {
@@ -135,6 +143,9 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 	if c.PerServerNATS {
 		natsSecret, natsKey = workload.NATSSecretPrefix+s.ServerID, workload.NATSURLKey
 	}
+	if c.Hosting {
+		vals["NEXUS_HOSTING"] = "true"
+	}
 	if workload.ModerationEnabled(c.PaperModeration, s.Kind) {
 		vals["NEXUS_MODERATION_ENABLED"] = "true"
 	}
@@ -178,7 +189,7 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 	env = append(env, core.EnvVar{Name: "NEXUS_TERMINATION_GRACE_PERIOD_SECONDS", Value: grace})
 	slices.SortFunc(env, func(a, b core.EnvVar) int { return strings.Compare(a.Name, b.Name) })
 	// Preserve the declaration order of custom variables for Kubernetes $(VAR) expansion.
-	reserved := map[string]bool{"NEXUS_REQUIRE_SNAPSHOT": true, "NEXUS_TOKEN": true, workload.TokenFileVariable: true, "NEXUS_MODERATION_ENABLED": true, "AWS_ACCESS_KEY_ID": true, "AWS_SECRET_ACCESS_KEY": true, "NEXUS_TEMPLATE_AWS_ACCESS_KEY_ID": true, "NEXUS_TEMPLATE_AWS_SECRET_ACCESS_KEY": true}
+	reserved := map[string]bool{"NEXUS_REQUIRE_SNAPSHOT": true, "NEXUS_HOSTING": true, "NEXUS_TOKEN": true, workload.TokenFileVariable: true, "NEXUS_MODERATION_ENABLED": true, "AWS_ACCESS_KEY_ID": true, "AWS_SECRET_ACCESS_KEY": true, "NEXUS_TEMPLATE_AWS_ACCESS_KEY_ID": true, "NEXUS_TEMPLATE_AWS_SECRET_ACCESS_KEY": true}
 	for _, v := range env {
 		reserved[v.Name] = true
 	}
@@ -207,6 +218,7 @@ func mountsToken(s api.MinecraftServerSpec, c PodConfig) bool {
 }
 
 func buildPod(server *api.MinecraftServer, t *api.ServerTemplate, c PodConfig) (*core.Pod, error) {
+	c.Hosting = c.Hosting && usesHostingRuntime(server)
 	if err := validateTemplate(t); err != nil {
 		return nil, err
 	}
