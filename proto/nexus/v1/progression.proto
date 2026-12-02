@@ -1,0 +1,244 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "google/protobuf/timestamp.proto";
+import "nexus/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+// Public profiles and leaderboards support anonymous reads. For personal
+// operations browser sessions derive the actor; trusted lobby and proxy
+// callers supply their player's UUID. Administrative methods require admin.
+service ProgressionService {
+  rpc GetProgressionProfile(GetProgressionProfileRequest) returns (GetProgressionProfileResponse);
+  rpc SetProgressionPrivacy(SetProgressionPrivacyRequest) returns (SetProgressionPrivacyResponse);
+  rpc GetProgressionLeaderboard(GetProgressionLeaderboardRequest) returns (GetProgressionLeaderboardResponse);
+  rpc GetQuests(GetQuestsRequest) returns (GetQuestsResponse);
+  rpc RerollQuest(RerollQuestRequest) returns (RerollQuestResponse);
+  rpc ClaimQuest(ClaimQuestRequest) returns (ClaimQuestResponse);
+  rpc GetBattlePass(GetBattlePassRequest) returns (GetBattlePassResponse);
+  rpc ClaimBattlePassReward(ClaimBattlePassRewardRequest) returns (ClaimBattlePassRewardResponse);
+  rpc StartProgressionSeason(StartProgressionSeasonRequest) returns (StartProgressionSeasonResponse);
+  rpc EndProgressionSeason(EndProgressionSeasonRequest) returns (EndProgressionSeasonResponse);
+  rpc GrantProgressionXp(GrantProgressionXpRequest) returns (GrantProgressionXpResponse);
+  rpc ResetProgression(ResetProgressionRequest) returns (ResetProgressionResponse);
+}
+
+message ProgressionReward {
+  int64 coins = 1;
+  int64 gems = 2;
+  repeated string item_ids = 3;
+}
+
+message ProgressionLevel {
+  int32 level = 1;
+  int64 total_xp = 2;
+  int64 level_xp = 3;
+  // XP needed for the current level step, or zero at the level cap.
+  int64 next_level_xp = 4;
+}
+
+message ProgressionSeason {
+  string id = 1;
+  string display_name = 2;
+  google.protobuf.Timestamp starts_at = 3;
+  google.protobuf.Timestamp ends_at = 4;
+}
+
+message ProgressionGameStats {
+  string game_type = 1;
+  map<string, int64> lifetime = 2;
+  map<string, int64> season = 3;
+}
+
+message ProgressionAchievement {
+  string id = 1;
+  string display_name = 2;
+  int32 tier = 3;
+}
+
+message ProgressionRank {
+  string game_type = 1;
+  string mode = 2;
+  string season_id = 3;
+  int32 rating = 4;
+  int32 matches = 5;
+  int32 placement_matches = 6;
+  // Empty during placement.
+  string division = 7;
+}
+
+message ProgressionProfile {
+  PlayerRef player = 1;
+  ProgressionLevel level = 2;
+  repeated ProgressionGameStats games = 3;
+  repeated ProgressionAchievement achievements = 4;
+  repeated ProgressionRank ranks = 5;
+  bool private = 6;
+  string season_id = 7;
+}
+
+message GetProgressionProfileRequest {
+  string player_uuid = 1;
+  // Optional actor for trusted lobby/proxy reads of their own private profile.
+  string actor_uuid = 2;
+}
+message GetProgressionProfileResponse { ProgressionProfile profile = 1; }
+
+message SetProgressionPrivacyRequest {
+  string actor_uuid = 1;
+  bool private = 2;
+}
+message SetProgressionPrivacyResponse {}
+
+enum ProgressionPeriod {
+  PROGRESSION_PERIOD_UNSPECIFIED = 0;
+  PROGRESSION_PERIOD_DAILY = 1;
+  PROGRESSION_PERIOD_WEEKLY = 2;
+  PROGRESSION_PERIOD_MONTHLY = 3;
+  PROGRESSION_PERIOD_SEASON = 4;
+  PROGRESSION_PERIOD_ALL_TIME = 5;
+}
+
+enum ProgressionMetric {
+  PROGRESSION_METRIC_UNSPECIFIED = 0;
+  PROGRESSION_METRIC_STAT = 1;
+  PROGRESSION_METRIC_LEVEL = 2;
+  PROGRESSION_METRIC_RATING = 3;
+}
+
+message GetProgressionLeaderboardRequest {
+  ProgressionPeriod period = 1;
+  ProgressionMetric metric = 2;
+  // Required for STAT and RATING. LEVEL is network-wide.
+  string game_type = 3;
+  string stat_key = 4;
+  // Required for RATING.
+  string mode = 5;
+  // Optional for SEASON. Defaults to the active season.
+  string season_id = 6;
+  int32 limit = 7;
+  // If authenticated, include the caller's rank even outside the top entries.
+  // Browser callers can omit their UUID.
+  string actor_uuid = 8;
+}
+
+message ProgressionLeaderboardEntry {
+  PlayerRef player = 1;
+  int64 rank = 2;
+  int64 value = 3;
+}
+message GetProgressionLeaderboardResponse {
+  repeated ProgressionLeaderboardEntry entries = 1;
+  ProgressionLeaderboardEntry my_rank = 2;
+}
+
+message ProgressionQuest {
+  // Opaque assignment ID. Use it for claim and reroll, including on retry.
+  string id = 1;
+  string definition_id = 2;
+  string display_name = 3;
+  ProgressionPeriod period = 4;
+  string game_type = 5;
+  string mode = 6;
+  string stat_key = 7;
+  int64 progress = 8;
+  int64 target = 9;
+  google.protobuf.Timestamp expires_at = 10;
+  ProgressionReward reward = 11;
+  bool claimed = 12;
+  bool can_reroll = 13;
+}
+
+message GetQuestsRequest {
+  string actor_uuid = 1;
+  // Empty returns all current assignments. A game also includes network quests.
+  string game_type = 2;
+}
+message GetQuestsResponse { repeated ProgressionQuest quests = 1; }
+message RerollQuestRequest {
+  string actor_uuid = 1;
+  string quest_id = 2;
+}
+message RerollQuestResponse { ProgressionQuest quest = 1; }
+message ClaimQuestRequest {
+  string actor_uuid = 1;
+  string quest_id = 2;
+}
+message ClaimQuestResponse { ProgressionQuest quest = 1; }
+
+enum BattlePassTrack {
+  BATTLE_PASS_TRACK_UNSPECIFIED = 0;
+  BATTLE_PASS_TRACK_FREE = 1;
+  BATTLE_PASS_TRACK_PREMIUM = 2;
+}
+
+message BattlePassTier {
+  int32 tier = 1;
+  int64 required_xp = 2;
+  ProgressionReward free_reward = 3;
+  ProgressionReward premium_reward = 4;
+  bool free_claimed = 5;
+  bool premium_claimed = 6;
+}
+message BattlePassProgress {
+  ProgressionSeason season = 1;
+  int64 xp = 2;
+  bool premium_unlocked = 3;
+  repeated BattlePassTier tiers = 4;
+}
+message GetBattlePassRequest {
+  string actor_uuid = 1;
+  // Empty selects the active season.
+  string season_id = 2;
+}
+message GetBattlePassResponse { BattlePassProgress progress = 1; }
+message ClaimBattlePassRewardRequest {
+  string actor_uuid = 1;
+  string season_id = 2;
+  int32 tier = 3;
+  BattlePassTrack track = 4;
+}
+message ClaimBattlePassRewardResponse { BattlePassTier tier = 1; }
+
+message StartProgressionSeasonRequest { ProgressionSeason season = 1; }
+message StartProgressionSeasonResponse { ProgressionSeason season = 1; }
+message EndProgressionSeasonRequest { string season_id = 1; }
+message EndProgressionSeasonResponse { ProgressionSeason season = 1; }
+message GrantProgressionXpRequest {
+  string player_uuid = 1;
+  int64 xp = 2;
+  string reason = 3;
+  string idempotency_key = 4;
+}
+message GrantProgressionXpResponse { ProgressionLevel level = 1; }
+message ResetProgressionRequest {
+  string player_uuid = 1;
+  string reason = 2;
+  string idempotency_key = 3;
+}
+message ResetProgressionResponse {}
+
+enum ProgressionEventKind {
+  PROGRESSION_EVENT_KIND_UNSPECIFIED = 0;
+  PROGRESSION_EVENT_KIND_LEVEL_UP = 1;
+  PROGRESSION_EVENT_KIND_QUEST_COMPLETED = 2;
+  PROGRESSION_EVENT_KIND_ACHIEVEMENT_UNLOCKED = 3;
+  PROGRESSION_EVENT_KIND_BATTLE_PASS_TIER_REACHED = 4;
+}
+
+// Binary protobuf on nexus.progression.level, nexus.progression.quest,
+// nexus.progression.achievement or nexus.progression.pass.
+message ProgressionEvent {
+  string id = 1;
+  ProgressionEventKind kind = 2;
+  string player_uuid = 3;
+  google.protobuf.Timestamp at = 4;
+  ProgressionLevel level = 5;
+  ProgressionQuest quest = 6;
+  ProgressionAchievement achievement = 7;
+  string season_id = 8;
+  int32 battle_pass_tier = 9;
+}
