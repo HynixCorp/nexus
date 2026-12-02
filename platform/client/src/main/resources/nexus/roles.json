@@ -17,7 +17,7 @@
       "prefix": "<red><bold>ADMIN</bold></red> ",
       "inherits": ["senior_moderator", "host", "builder"],
       "grants": ["senior_moderator", "moderator", "helper", "host", "builder", "media"],
-      "permissions": ["nexus.proxy.admin", "nexus.lobby.admin", "nexus.status", "nexus.reload"]
+      "permissions": ["nexus.proxy.admin", "nexus.proxy.alert", "nexus.proxy.send", "nexus.lobby.admin", "nexus.status", "nexus.reload"]
     },
     {
       "id": "senior_moderator",
@@ -44,6 +44,7 @@
         "nexus.moderation.history",
         "nexus.moderation.alts",
         "nexus.moderation.reports.resolve",
+        "nexus.proxy.find",
         "nexus.uhc.moderate"
       ]
     },

@@ -193,7 +193,7 @@ func BrowserClaims(ctx context.Context, req connect.AnyRequest) (claims platform
 	case *v1.GetStatsRequest:
 		msg.Uuid = player
 	case *v1.SetPlayerRolesRequest, *v1.ListStaffRequest:
-		// The control plane authorizes these against the session's own admin role.
+		// The control plane authorizes these against the session's own roles and the role grant matrix.
 	default:
 		return claims, true, denied
 	}

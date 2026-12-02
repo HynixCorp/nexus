@@ -41,10 +41,10 @@ class RoleCatalogTest {
 
         assertThat(helper).containsExactlyInAnyOrderElementsOf(HELPER_NODES);
         assertThat(helper).doesNotContainAnyElementsOf(BAN_NODES);
-        assertThat(moderator).containsAll(HELPER_NODES).containsAll(BAN_NODES).contains("nexus.uhc.moderate");
+        assertThat(moderator).containsAll(HELPER_NODES).containsAll(BAN_NODES).contains("nexus.uhc.moderate", "nexus.proxy.find");
         assertThat(senior).isEqualTo(moderator);
         assertThat(admin).containsAll(moderator)
-            .contains("nexus.uhc.host", "nexus.lobby.build", "nexus.lobby.admin", "nexus.proxy.admin");
+            .contains("nexus.uhc.host", "nexus.lobby.build", "nexus.lobby.admin", "nexus.proxy.admin", "nexus.proxy.alert", "nexus.proxy.send");
         assertThat(owner).isEqualTo(admin);
         assertThat(catalog.role("media").orElseThrow().permissions()).isEmpty();
         assertThat(catalog.role("host").orElseThrow().permissions())
