@@ -6,8 +6,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Material;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockbukkit.mockbukkit.MockBukkit;
@@ -43,7 +47,17 @@ class PrisonPaperTest {
         assertThat(m.bag).isEqualTo(1 + m.fortune);
         assertThat(block.getType()).isEqualTo(Material.AIR);
         p.teleport(block.getLocation());
+        var deny = new AtomicBoolean(true);
+        paper.server().getPluginManager().registerEvents(new Listener() {
+            @EventHandler public void evacuate(PlayerTeleportEvent e) {
+                if (e.getPlayer() == p && deny.get()) e.setCancelled(true);
+            }
+        }, plugin);
         paper.server().getScheduler().performOneTick();
+        assertThat(shaft.cycle.cursor()).isZero();
+        assertThat(p.getLocation().getBlock()).isEqualTo(block);
+        deny.set(false);
+        await(() -> p.getLocation().toVector().equals(shaft.landing().toVector()));
         assertThat(shaft.cycle.locked()).isTrue();
         assertThat(p.getLocation().toVector()).isEqualTo(shaft.landing().toVector());
         new BlockBreakEvent(block, p).callEvent();

@@ -47,6 +47,7 @@ final class Mines {
         final Set<UUID> occupants = new HashSet<>();
         final Chunk chunk;
         long emptySince, nextBreeze;
+        boolean awaitingEvacuation;
         Breeze breeze;
 
         Shaft(int id, Chunk chunk) {
@@ -134,10 +135,8 @@ final class Mines {
                 landing.clone().subtract(0, 1, 0).getBlock().setType(Material.DEEPSLATE_BRICKS, false);
                 landing.getBlock().setType(Material.AIR, false);
                 landing.clone().add(0, 1, 0).getBlock().setType(Material.AIR, false);
-                for (Player pHere : world.getPlayers())
-                    if (shaft.onDeck(pHere.getLocation())) pHere.teleport(landing);
                 shafts.put(id, shaft);
-                building.add(shaft);
+                queueWhenSafe(shaft, false);
             });
         });
     }
@@ -161,12 +160,32 @@ final class Mines {
         plugin.tell(p, "arrived", "mine", s.id == TRIAL ? "Trial" : s.id > TRIAL ? "Private" : Rules.letter(s.id));
     }
 
+    private void queueWhenSafe(Shaft shaft, boolean notify) {
+        shaft.awaitingEvacuation = false;
+        for (Player player : world.getPlayers()) {
+            var location = player.getLocation();
+            if (!shaft.onDeck(location) || !shaft.overPit(location.getBlockX(), location.getBlockZ())) continue;
+            player.teleport(shaft.landing());
+            var after = player.getLocation();
+            // Another listener may cancel or redirect the evacuation. Keep the shaft locked until it is clear.
+            if (shaft.onDeck(after) && shaft.overPit(after.getBlockX(), after.getBlockZ()))
+                shaft.awaitingEvacuation = true;
+        }
+        if (notify) for (UUID id : shaft.occupants) {
+            var p = Bukkit.getPlayer(id);
+            if (p != null) plugin.tell(p, "reset");
+        }
+        if (!shaft.awaitingEvacuation) building.add(shaft);
+    }
+
     void advance() {
         tick++;
         var iterator = shafts.values().iterator();
         while (iterator.hasNext()) {
             var s = iterator.next();
-            if (s == null || s.cycle.locked()) continue;
+            if (s == null) continue;
+            if (s.awaitingEvacuation && tick % 20 == 0) queueWhenSafe(s, false);
+            if (s.cycle.locked()) continue;
             if (s.occupants.isEmpty()) {
                 if (tick - s.emptySince > rules.interval()) {
                     world.removePluginChunkTicket(s.chunk.getX(), s.chunk.getZ(), plugin);
@@ -176,14 +195,7 @@ final class Mines {
                 continue;
             }
             if (s.cycle.beginIfDue(tick)) {
-                for (UUID id : s.occupants) {
-                    var player = Bukkit.getPlayer(id);
-                    if (player != null) {
-                        player.teleport(s.landing());
-                        plugin.tell(player, "reset");
-                    }
-                }
-                building.add(s);
+                queueWhenSafe(s, true);
             } else if (s.id == TRIAL && s.breeze != null && s.breeze.isValid() && tick % 20 == 0 &&
                 (!s.onDeck(s.breeze.getLocation()) || s.breeze.getY() > rules.top() + 6)) {
                 s.breeze.teleport(s.landing().add(s.span / 2, 1, s.span / 2));
