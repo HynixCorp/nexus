@@ -21,9 +21,23 @@ A disconnect during play forfeits the entrantâ€™s place. When time expires, the 
 
 Build and run the rules tests with `./gradlew :games:fightclub:build --console=plain`. The deployable jar is `games/fightclub/build/libs/nexus-fightclub-<version>-all.jar`. For local play, use `NEXUS_GAME_TYPE=fightclub ./gradlew :games:fightclub:runServer` and join with two Minecraft 26.3 clients.
 
-Official servers begin the countdown when the rings are ready and the minimum number of entrants is online. On a custom server, the owner, an operator or the console runs `/fightclub start`. During the countdown the same hosts can use `/fightclub cancel`. Dropping below the minimum cancels either countdown. To exercise host controls locally, add `NEXUS_SERVER_KIND=CUSTOM_GAME` and `NEXUS_OWNER_UUID=<player UUID>` to the environment.
+Official servers begin the countdown when the rings are ready and the minimum number of entrants is online. On a custom server, the owner, a player with `nexus.fightclub.host` or the console runs `/fightclub start`. During the countdown the same hosts can use `/fightclub cancel`. Dropping below the minimum cancels either countdown. To exercise host controls locally, add `NEXUS_SERVER_KIND=CUSTOM_GAME` and `NEXUS_OWNER_UUID=<player UUID>` to the environment.
 
-The result records one `wins` delta for the champion and one `rounds_won` delta per decided duel. The shared session records `kills` and cumulative `damage_dealt` from legal hits. Timed decisions and walkovers carry no kill credit. The session publishes the result and recycles through the standard ending phase.
+The **Custom FightClub** template offers both tournament modes. `game.mode=modern` selects the modern kit. Both fighters use the same round gear. The bundled rotation starts with axes and shields, then switches to maces and wind charges. Winners carry armor and advancement rewards into the next round. Edit `round-gear` in `kits-modern.yml` to change the rotation.
+
+## Stats
+
+| Key | Delta |
+| --- | --- |
+| `games_played` | One for each entrant when a started match finishes, including a draw. |
+| `wins` | One for each member of the winning side. |
+| `losses` | One for each entrant outside the winning side in a decided match. |
+| `kills` | Eliminations credited to the most recent eligible attacker. |
+| `deaths` | Entrant eliminations, including forfeits. |
+| `assists` | Eliminations credited to other recent eligible attackers. |
+| `damage_dealt` | Whole Minecraft health points dealt in eligible combat. |
+| `rounds_won` | One per decided duel, including timed decisions and walkovers. Byes earn no duel win. |
+
 
 ## Settings
 
@@ -31,7 +45,7 @@ Flat server settings in `NEXUS_SETTINGS` override the nested keys in the pluginâ
 
 | Key | Default | Meaning |
 |---|---:|---|
-| `game.mode` | `solo` | Individual elimination tournament |
+| `game.mode` | `solo` | Individual elimination tournament with `solo` or `modern` round gear |
 | `fightclub.min-players` | 2 | Online entrants required to start |
 | `fightclub.max-players` | 24 | Draw capacity, configurable up to 64 and capped by the server and `game.max-players` |
 | `fightclub.countdown-seconds` | 15 | Time to enter before the roster closes |

@@ -24,21 +24,25 @@ public final class FightClubPlugin extends JavaPlugin {
 
     @Override public void onEnable() {
         saveDefaultConfig();
-        var kitFile = new File(getDataFolder(), "kits.yml");
-        if (!kitFile.exists()) saveResource("kits.yml", false);
         core = NexusApi.get();
         core.messages().registerBundle(this);
         var cfg = new GameSettings(core.context().settings(), getConfig());
-        if (!"solo".equals(cfg.string("game.mode", "solo"))) throw new IllegalArgumentException("FightClub requires game.mode=solo");
+        var modes = List.of("solo", "modern");
+        String mode = cfg.string("game.mode", "solo");
+        if (!modes.contains(mode)) throw new IllegalArgumentException("Unsupported FightClub game.mode: " + mode);
+        String defaultKit = mode.equals("modern") ? "modern" : "classic";
         int max = cfg.integer("fightclub.max-players", 24, 2, 64);
         max = cfg.integer("game.max-players", max, 1, max);
         if (core.context().maxPlayers() > 0) max = Math.min(core.context().maxPlayers(), max);
         if (max < 2) throw new IllegalArgumentException("FightClub needs at least two participant slots");
         int min = cfg.integer("fightclub.min-players", 2, 2, max);
-        var kits = YamlConfiguration.loadConfiguration(kitFile);
-        var equipment = new Equipment(kits, cfg.string("fightclub.kit", "classic"));
+        String kit = cfg.string("fightclub.kit", defaultKit);
+        String resource = kit.equals("modern") ? "kits-modern.yml" : "kits.yml";
+        var kitFile = new File(getDataFolder(), resource);
+        if (!kitFile.isFile()) saveResource(resource, false);
+        var equipment = new Equipment(YamlConfiguration.loadConfiguration(kitFile), kit);
         rings = new DuelRings(this, max, cfg.integer("fightclub.build-blocks-per-tick", 512, 32, 8192));
-        var definition = new GameDefinition("fightclub", "FightClub", min, max, List.of("solo"));
+        var definition = new GameDefinition("fightclub", "FightClub", min, max, modes);
         GameBootstrap.start(this, definition, session -> {
             match = new ClubMatch(session, core, rings, equipment, cfg);
             getServer().getPluginManager().registerEvents(new ClubEvents(match), this);
@@ -65,7 +69,7 @@ public final class FightClubPlugin extends JavaPlugin {
     private boolean mayHost(CommandSender sender) {
         return core.context().kind() == ServerKind.SERVER_KIND_CUSTOM_GAME &&
             (sender instanceof ConsoleCommandSender || sender instanceof Player player &&
-                (player.isOp() || core.context().ownerUuid().filter(player.getUniqueId().toString()::equalsIgnoreCase).isPresent()));
+                (player.hasPermission("nexus.fightclub.host") || core.context().ownerUuid().filter(player.getUniqueId().toString()::equalsIgnoreCase).isPresent()));
     }
 
     @Override public void onDisable() {

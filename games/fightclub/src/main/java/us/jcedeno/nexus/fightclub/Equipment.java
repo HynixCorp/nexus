@@ -11,6 +11,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.potion.PotionType;
@@ -19,14 +20,23 @@ import us.jcedeno.nexus.game.kit.KitRegistry;
 
 /** Validated starter armour, supplies and repeatable advancement bundles for a single kit. */
 final class Equipment {
+    private static final NamespacedKey ROUND_GEAR = new NamespacedKey("nexus-fightclub", "round_gear");
+
+    private record RoundGear(ItemStack mainHand, ItemStack offHand) {}
     private record Reward(int levels, List<ItemStack> items) {}
     private final Kit starter;
+    private final List<RoundGear> roundGear;
     private final List<ItemStack> finalPotions;
     private final List<Reward> rewards;
 
     Equipment(ConfigurationSection root, String id) {
         starter = new KitRegistry(root).get(id).orElseThrow(() -> new IllegalArgumentException("Unknown kit " + id));
         var kit = requireSection(root, id);
+        roundGear = kit.getMapList("round-gear").stream().map(row -> {
+            var main = roundItem(Objects.requireNonNull(row.get("main-hand")).toString());
+            var off = row.get("off-hand");
+            return new RoundGear(main, off == null ? ItemStack.empty() : roundItem(off.toString()));
+        }).toList();
         finalPotions = potions(kit, "final-potions", Material.POTION);
         var rounds = requireSection(kit, "rewards");
         var result = new ArrayList<Reward>();
@@ -65,6 +75,32 @@ final class Equipment {
             items.add(stack);
         }
         return List.copyOf(items);
+    }
+
+    private static ItemStack roundItem(String entry) {
+        var item = loadItems(List.of(entry)).getFirst();
+        item.editPersistentDataContainer(data -> data.set(ROUND_GEAR, PersistentDataType.BYTE, (byte) 1));
+        return item;
+    }
+
+    void equipRound(Player player, int round) {
+        if (roundGear.isEmpty()) return;
+        var gear = roundGear.get((round - 1) % roundGear.size());
+        var inventory = player.getInventory();
+        var contents = inventory.getContents();
+        for (int slot = 0; slot < contents.length; slot++) {
+            var item = contents[slot];
+            if (item != null && !item.isEmpty() && item.getPersistentDataContainer().has(ROUND_GEAR)) inventory.clear(slot);
+        }
+        var displaced = inventory.getItem(0);
+        var offHand = inventory.getItemInOffHand();
+        inventory.setItem(0, gear.mainHand().clone());
+        inventory.setItemInOffHand(gear.offHand().clone());
+        inventory.setHeldItemSlot(0);
+        for (var item : new ItemStack[]{displaced, offHand}) {
+            if (item != null && !item.isEmpty()) inventory.addItem(item).values().forEach(overflow ->
+                player.getWorld().dropItem(player.getLocation(), overflow));
+        }
     }
 
     void equipFinalist(Player player) {

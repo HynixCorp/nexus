@@ -11,4 +11,4 @@ fightclub:
   duel-seconds: 90
   sudden-death-seconds: 15
   build-blocks-per-tick: 512
-  kit: classic
+  # kit: classic  # Optional override. Defaults to the kit selected by game.mode.

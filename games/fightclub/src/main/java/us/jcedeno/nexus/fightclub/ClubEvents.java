@@ -1,5 +1,10 @@
 package us.jcedeno.nexus.fightclub;
 
+import us.jcedeno.nexus.game.GameSettings;
+import us.jcedeno.nexus.game.participant.Participant;
+import us.jcedeno.nexus.game.event.GameEndEvent;
+import us.jcedeno.nexus.core.NexusApi;
+import java.time.Duration;
 import com.destroystokyo.paper.event.block.AnvilDamagedEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -162,5 +167,35 @@ final class ClubEvents implements Listener {
         boolean anvil = block == Material.ANVIL || block == Material.CHIPPED_ANVIL || block == Material.DAMAGED_ANVIL;
         if (anvil && (bout(e.getPlayer()) != null || match.bracket == null ||
             !match.bracket.contains(e.getPlayer().getUniqueId()))) e.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void projectileCosmetic(ProjectileLaunchEvent event) {
+        if (event.getEntity().getShooter() instanceof Player player && bout(player) != null) {
+            NexusApi.get().cosmetics().projectile(player, event.getEntity());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void eliminationCosmetic(ParticipantEliminatedEvent event) {
+        if (event.session() != match.session || event.cause() == EliminationCause.DISQUALIFIED
+                || event.cause() == EliminationCause.DISCONNECTED) return;
+        event.participant().player().ifPresent(victim -> {
+            var at = victim.getLocation();
+            var cosmetics = NexusApi.get().cosmetics();
+            cosmetics.death(victim, at);
+            event.killer().flatMap(Participant::player)
+                .ifPresent(killer -> cosmetics.kill(killer, victim, at, true));
+        });
+    }
+
+    @EventHandler
+    public void victoryCosmetic(GameEndEvent event) {
+        if (event.session() != match.session || event.winners().isEmpty()) return;
+        var online = event.winners().stream().flatMap(winner -> winner.player().stream()).toList();
+        if (!online.isEmpty()) {
+            var duration = Duration.ofSeconds(GameSettings.of(match.session).integer("game.recycle-seconds", 15, 0, 3600));
+            NexusApi.get().cosmetics().victory(online, duration);
+        }
     }
 }

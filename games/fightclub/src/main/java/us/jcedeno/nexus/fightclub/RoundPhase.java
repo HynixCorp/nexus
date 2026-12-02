@@ -23,6 +23,7 @@ final class RoundPhase implements Phase {
     // Resolve after the framework's MONITOR damage accounting and before the next clock decision.
     private final Map<KnockoutTournament.Bout, UUID> firstHits = new HashMap<>();
     private Stage stage;
+    private List<Participant> entrants;
     private long deadline;
 
     RoundPhase(ClubMatch match) { this.match = match; }
@@ -30,7 +31,7 @@ final class RoundPhase implements Phase {
     public GameState gameState() { return GameState.GAME_STATE_IN_GAME; }
 
     public void onEnter() {
-        var entrants = match.entrants();
+        entrants = match.entrants();
         match.bracket = new KnockoutTournament(entrants.stream().map(Participant::uuid).toList(), new Random());
         for (var p : match.session.alive()) {
             if (p.state() == Participant.State.DISCONNECTED) disqualify(p.uuid());
@@ -48,7 +49,7 @@ final class RoundPhase implements Phase {
         if (game.remaining() <= 1) {
             var winners = game.survivors().stream().flatMap(id -> match.session.participant(id).stream()).toList();
             if (!winners.isEmpty()) match.broadcastTitle("champion", Sound.UI_TOAST_CHALLENGE_COMPLETE, tag("player", winners.getFirst().name()));
-            match.session.end(winners);
+            finish(winners);
             return;
         }
         if (stage != Stage.PREPARATION && game.roundComplete()) {
@@ -64,6 +65,17 @@ final class RoundPhase implements Phase {
             }
         }
         if (ticks % 20 == 0) updateClock(ticks);
+    }
+
+    private void finish(List<Participant> winners) {
+        var winningIds = winners.stream().map(Participant::uuid).collect(java.util.stream.Collectors.toSet());
+        for (var participant : entrants) {
+            match.session.stat(participant.uuid(), "games_played", 1);
+            if (!winningIds.isEmpty() && !winningIds.contains(participant.uuid())) {
+                match.session.stat(participant.uuid(), "losses", 1);
+            }
+        }
+        match.session.end(winners);
     }
 
     private void draw(long ticks) {
@@ -91,6 +103,7 @@ final class RoundPhase implements Phase {
         }
         p.closeInventory();
         ClubMatch.resetFighter(p);
+        match.equipment.equipRound(p, match.bracket.round());
         if (match.bracket.remaining() == 2) match.equipment.equipFinalist(p);
         p.teleport(match.rings.corner(bout.ring(), left));
         p.sendMessage(match.text(p, "opponent", tag("player", match.name(bout.opponent(id)))));

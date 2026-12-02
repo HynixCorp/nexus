@@ -9,3 +9,7 @@ dependencies:
       load: BEFORE
       required: true
       join-classpath: true
+permissions:
+  nexus.fightclub.host:
+    description: Start and cancel hosted FightClub matches
+    default: op

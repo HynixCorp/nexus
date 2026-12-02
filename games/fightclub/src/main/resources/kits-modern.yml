@@ -1,0 +1,21 @@
+modern:
+  armor:
+    feet: {material: IRON_BOOTS}
+    legs: {material: IRON_LEGGINGS}
+    chest: {material: IRON_CHESTPLATE}
+    head: {material: IRON_HELMET}
+  items:
+    1: {material: COOKED_BEEF, amount: 16}
+  round-gear:
+    - {main-hand: IRON_AXE, off-hand: SHIELD}
+    - {main-hand: MACE, off-hand: WIND_CHARGE 6}
+  final-potions: [SWIFTNESS, STRONG_LEAPING, HEALING]
+  rewards:
+    1:
+      levels: 6
+      items: [GOLDEN_APPLE]
+      books: [protection 1]
+    2:
+      levels: 9
+      items: [GOLDEN_APPLE 2]
+      books: [protection 2]
