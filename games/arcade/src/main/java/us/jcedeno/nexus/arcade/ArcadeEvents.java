@@ -65,6 +65,16 @@ final class ArcadeEvents implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void interactEntity(PlayerInteractEntityEvent event) {
+        event.setCancelled(true);
+        var game = match.playing();
+        if (event.getHand() == EquipmentSlot.HAND && game != null && game.playing(event.getPlayer())) {
+            match.activity(event.getPlayer());
+            game.useOnEntity(event.getPlayer());
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void damage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player victim)) {
@@ -109,7 +119,6 @@ final class ArcadeEvents implements Listener {
     @EventHandler public void swap(PlayerSwapHandItemsEvent event) { event.setCancelled(true); }
     @EventHandler public void place(BlockPlaceEvent event) { event.setCancelled(true); }
     @EventHandler public void breakBlock(BlockBreakEvent event) { event.setCancelled(true); }
-    @EventHandler public void interactEntity(PlayerInteractEntityEvent event) { event.setCancelled(true); }
     @EventHandler public void click(InventoryClickEvent event) { event.setCancelled(true); }
     @EventHandler public void drag(InventoryDragEvent event) { event.setCancelled(true); }
     @EventHandler public void open(InventoryOpenEvent event) { event.setCancelled(true); }

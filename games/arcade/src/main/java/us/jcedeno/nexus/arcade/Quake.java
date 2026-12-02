@@ -69,14 +69,28 @@ final class Quake extends RespawningGame {
     }
 
     @Override void use(Player player, PlayerInteractEvent event) {
-        if (event.getItem() == null) {
-            return;
+        if (event.getAction().isRightClick()) {
+            useOnEntity(player);
+        } else if (event.getAction().isLeftClick()) {
+            fireIfEquipped(player);
         }
-        Material type = event.getItem().getType();
-        if (type == Material.IRON_HOE && (event.getAction().isRightClick() || event.getAction().isLeftClick())) {
-            fire(player);
-        } else if (type == Material.WIND_CHARGE && event.getAction().isRightClick()) {
+    }
+
+    @Override void useOnEntity(Player player) {
+        if (player.getInventory().getItemInMainHand().getType() == Material.WIND_CHARGE) {
             dash(player);
+        } else {
+            fireIfEquipped(player);
+        }
+    }
+
+    @Override void hit(Player attacker, Player victim) {
+        fireIfEquipped(attacker);
+    }
+
+    private void fireIfEquipped(Player player) {
+        if (player.getInventory().getItemInMainHand().getType() == Material.IRON_HOE) {
+            fire(player);
         }
     }
 

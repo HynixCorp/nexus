@@ -51,6 +51,7 @@ abstract class Microgame {
     abstract void checkOutcome();
 
     void use(Player player, PlayerInteractEvent event) {}
+    void useOnEntity(Player player) {}
     void hit(Player attacker, Player victim) {}
     void projectile(Projectile projectile, Player victim) {}
     void move(PlayerMoveEvent event) {}

@@ -90,8 +90,14 @@ final class Paintball extends RespawningGame {
     }
 
     @Override void use(Player player, PlayerInteractEvent event) {
+        if (event.getAction().isRightClick()) {
+            useOnEntity(player);
+        }
+    }
+
+    @Override void useOnEntity(Player player) {
         UUID id = player.getUniqueId();
-        if (!event.getAction().isRightClick() || event.getItem() == null || event.getItem().getType() != Material.SNOWBALL
+        if (player.getInventory().getItemInMainHand().getType() != Material.SNOWBALL
             || nextShot.getOrDefault(id, 0L) > tick) {
             return;
         }
