@@ -4,9 +4,12 @@ import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
+import java.net.URI;
 import java.util.*;
 import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 import us.jcedeno.nexus.client.NexusRpcException;
 import us.jcedeno.nexus.proto.v1.*;
 import static us.jcedeno.nexus.client.NexusEvents.*;
@@ -19,9 +22,35 @@ final class ProxyCommands {
 
     void register() {
         register("hub", "", "lobby");
+        String sourceUrl = sourceUrl(System.getenv("NEXUS_SOURCE_URL"));
+        var manager = plugin.proxy.getCommandManager();
+        var meta = manager.metaBuilder("source").plugin(plugin).build();
+        manager.register(meta, (SimpleCommand) invocation -> {
+            var source = invocation.source();
+            source.sendMessage(sourceMessage(plugin.messages.forSource(source), sourceUrl));
+        });
         for (String cmd : List.of("play", "leavequeue", "join", "party")) register(cmd, "");
         for (String cmd : List.of("find", "send", "alert")) register(cmd, "nexus.proxy." + cmd);
         register("nexusproxy", "nexus.proxy.admin");
+    }
+
+    static Component sourceMessage(Messages messages, String url) {
+        return messages.get("source", "url", url).clickEvent(ClickEvent.openUrl(url));
+    }
+
+    static String sourceUrl(String configured) {
+        if (configured != null) {
+            try {
+                var uri = URI.create(configured.strip());
+                if (uri.getHost() != null && uri.getUserInfo() == null
+                        && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))) {
+                    return uri.toASCIIString();
+                }
+            } catch (IllegalArgumentException invalid) {
+                // Keep the offer available if a deployment supplies a malformed URL.
+            }
+        }
+        return "https://github.com/HynixCorp/nexus";
     }
 
     private void register(String command, String permission, String... aliases) {

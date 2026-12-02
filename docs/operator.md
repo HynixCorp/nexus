@@ -48,6 +48,7 @@ Command-line flags override environment defaults. The Helm chart supplies its na
 | `--lobby-nats-secret` | `NEXUS_LOBBY_NATS_SECRET` | Use the game-pod NATS setting |
 | `--nats-secret-key` | `NEXUS_NATS_SECRET_KEY` | `NEXUS_NATS_URL` |
 | | `NEXUS_NATS_PER_SERVER` | `false`. Mount each server's own `nexus-nats-server-<serverID>` Secret instead of a role Secret |
+| | `NEXUS_SOURCE_URL` | Source offer URL passed to Paper. Helm sets it from `global.sourceUrl`. |
 | | `NEXUS_MODERATION_OFFICIAL_SERVERS` | `true`. Enable Paper moderation on network-operated lobbies, Minigame fleets and official realms |
 | `--credential-wait` | `NEXUS_CREDENTIAL_WAIT` | `60s` |
 | `--snapshot-writer-secret` | `NEXUS_SNAPSHOT_WRITER_SECRET` | `nexus-snapshot-{serverID}` |

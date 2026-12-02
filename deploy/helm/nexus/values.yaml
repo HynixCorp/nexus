@@ -5,6 +5,8 @@ global:
   imagePullPolicy: IfNotPresent
   imagePullSecrets: []
   playDomain: play.localhost
+  # Corresponding source for the deployed version. Use a fork or commit URL when needed.
+  sourceUrl: https://github.com/HynixCorp/nexus
 
 auth:
   moderation:

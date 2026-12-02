@@ -1,6 +1,8 @@
 nexus:
   draining: "<prefix><error>Ce serveur ferme. Essaie un autre serveur.</error>"
   command:
+    source: "<gold>Code source</gold> <aqua><underlined><url></underlined></aqua>"
+    source-description: "Afficher le lien vers le code source de Nexus"
     info: "<prefix><primary><name></primary> <gray>(<id>, <game>, <region>) · <mode></gray>"
     standalone: "Autonome"
     connected: "Géré par Nexus"

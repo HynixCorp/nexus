@@ -11,6 +11,7 @@ import { CreateServer } from "./create";
 import { canAdministerRoles } from "./hosting";
 import { useAction, useQuery } from "./hooks";
 import { Legal, minecraftNotice } from "./legal";
+import { sourceOfferHref } from "./source-offer";
 import { Login, MicrosoftCallback } from "./login";
 import { MyServers } from "./owned";
 import { usePageMetadata } from "./page-meta";
@@ -150,7 +151,8 @@ export function App() {
     </main>
     <footer className="page-footer"><div className="shell">
       <div className="footer-row"><Link className="wordmark" to="/"><Box size={20} aria-hidden="true" />NEXUS</Link>
-        <nav aria-label={t("Legal")}><Link to="/terms">{t("Terms of sale")}</Link><Link to="/refunds">{t("Refund policy")}</Link><Link to="/privacy">{t("Privacy notice")}</Link><Link to="/plans">{t("Hosting plans")}</Link></nav>
+        <nav aria-label={t("Legal")}><Link to="/terms">{t("Terms of sale")}</Link><Link to="/refunds">{t("Refund policy")}</Link><Link to="/privacy">{t("Privacy notice")}</Link><Link to="/plans">{t("Hosting plans")}</Link>
+          <a href={sourceOfferHref(import.meta.env.VITE_NEXUS_SOURCE_URL, import.meta.env.DEV)}>{t("Source code")}</a></nav>
         {mockMode && <span>{t("Local demo")}</span>}</div>
       <p>{minecraftNotice}</p>
     </div></footer>

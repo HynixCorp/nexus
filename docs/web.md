@@ -154,6 +154,10 @@ server {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   }
 
+  location = /source {
+    proxy_pass http://nexus-controlplane:8080;
+  }
+
   location = /webhooks/stripe {
     proxy_pass http://nexus-controlplane:8080;
   }
@@ -175,6 +179,8 @@ server {
   }
 }
 ```
+
+The footer's **Source code** link follows `GET /source` to the `global.sourceUrl` configured by Helm. If the dashboard is served without the control-plane redirect, build with `VITE_NEXUS_SOURCE_URL` set to the corresponding repository or revision URL.
 
 Keep the Origin and Cookie headers, body and Connect response headers intact. Avoid recording callback query strings in ingress access logs. Rate-limit sign-in and checkout requests at the ingress by client IP to supplement the auth challenge limits. The same static routes can be mounted on the control plane with a file server and an `index.html` fallback if the Helm deployment serves both from a single container.
 

@@ -36,6 +36,7 @@ type config struct {
 
 func parseConfig(args []string) (config, error) {
 	cfg := config{Config: cp.DefaultConfig(), workloadTokenTTL: cp.DefaultWorkloadTokenTTL}
+	cfg.SourceURL = os.Getenv("NEXUS_SOURCE_URL")
 	kube := true
 	if value := os.Getenv("NEXUS_KUBE"); value != "" {
 		enabled, err := strconv.ParseBool(value)

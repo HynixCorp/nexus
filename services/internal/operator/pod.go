@@ -35,6 +35,7 @@ type PodConfig struct {
 	PerServerNATS bool
 	// DisableOfficialModeration turns off Paper moderation on network-operated workloads.
 	DisableOfficialModeration                                                                       bool
+	SourceURL                                                                                       string
 	CredentialWait                                                                                  time.Duration
 	LobbyNATSSecret, SnapshotWriterSecret, TemplateReaderSecret                                     string
 	Secret, ControlPlaneURL, NATSURL, NATSSecret, NATSKey, S3Endpoint, S3Bucket, S3Region, DataSize string
@@ -111,6 +112,7 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, m
 	flags := append(slices.Clone(t.Spec.JVMFlags), fmt.Sprintf("-Xmx%dm", HeapMB(limitMi)))
 	vals := map[string]string{
 		"JAVA_TOOL_OPTIONS":             strings.Join(flags, " "),
+		"NEXUS_SOURCE_URL":              c.SourceURL,
 		"NEXUS_SERVER_ID":               s.ServerID,
 		"NEXUS_SERVER_KIND":             kind,
 		"NEXUS_GAME_TYPE":               s.GameType,

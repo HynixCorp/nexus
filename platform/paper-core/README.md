@@ -116,6 +116,8 @@ LobbySettings settings = YamlConfigs.load(
 
 `/nexus info` shows identity and runtime mode. `/nexus status debug` shows the game state, capacity, slots, and drain flag. `/nexus reload lang` reloads registered bundles from disk, and `/nexus reload roles` rereads the role override. Status and reload require `nexus.status` and `nexus.reload`, respectively; the `admin` role grants both.
 
+`/source` gives players and console operators the source link configured by `NEXUS_SOURCE_URL` (Helm `global.sourceUrl`). Standalone servers default to the upstream Nexus repository.
+
 ## Network roles
 
 NexusCore applies each player's [network role](../../docs/roles.md) permission bundle and shows their role prefix. `PaperRoles` (`us.jcedeno.nexus.core.roles`) starts on a managed server with a control-plane credential. Lobbies and player-owned worlds have role lookup scope by default. Minigame, CustomGame and official realm workloads use `auth.gameServerReads`. Elsewhere it logs that role permissions are off.

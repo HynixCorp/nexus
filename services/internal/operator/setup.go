@@ -42,6 +42,9 @@ func Setup(mgr ctrl.Manager, pods PodConfig, workers int) error {
 			pods.DisableOfficialModeration = !enabled
 		}
 	}
+	if configured, set := os.LookupEnv("NEXUS_SOURCE_URL"); set {
+		pods.SourceURL = configured
+	}
 	opts := controller.Options{MaxConcurrentReconciles: workers}
 	events := mgr.GetEventRecorder("nexus-operator")
 	reader, err := agent.ManifestReader(context.Background(), pods.S3Endpoint, pods.S3Region)

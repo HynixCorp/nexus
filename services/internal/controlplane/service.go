@@ -31,6 +31,7 @@ type Config struct {
 	OfficialModeration   bool
 	GameServerReads      bool
 	PlayDomain           string
+	SourceURL            string
 	PingCooldown         time.Duration
 	DefaultBootTime      time.Duration
 	TicketTimeout        time.Duration
@@ -101,6 +102,11 @@ func NewService(config Config, store Store, kube client.Client, bus EventBus, lo
 		config.DefaultBootTime > 30*time.Minute || config.TicketTimeout < time.Second || config.ReservationTTL <= 0 {
 		return nil, errors.New("namespace and positive control-plane durations are required (boot time 1s to 30m)")
 	}
+	var err error
+	config.SourceURL, err = sourceURL(config.SourceURL)
+	if err != nil {
+		return nil, err
+	}
 	if config.PriorityMaxWait < 0 {
 		return nil, errors.New("queue priority maximum wait must be non-negative")
 	}
@@ -148,6 +154,7 @@ func (s *Service) Handler(publicKey ed25519.PublicKey, synced func() bool) http.
 	mux.Handle(nexusv1connect.NewTemplateServiceHandler(s, options))
 	mux.Handle(nexusv1connect.NewPlayerServiceHandler(s, options))
 	mux.Handle(nexusv1connect.NewMatchmakingServiceHandler(s, options))
+	mux.HandleFunc("GET /source", s.sourceOffer)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("ok\n"))
 	})

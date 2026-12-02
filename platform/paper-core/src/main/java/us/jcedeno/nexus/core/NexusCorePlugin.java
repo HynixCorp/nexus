@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.ServicePriority;
@@ -148,7 +149,17 @@ public final class NexusCorePlugin extends JavaPlugin {
     }
 
     private void registerCommands() {
+        String sourceUrl = sourceUrl(environment.get("NEXUS_SOURCE_URL"));
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
+            var source = Commands.literal("source").executes(context -> {
+                var sender = context.getSource().getSender();
+                sender.sendMessage(api.messages.translate(sender, "nexus.command.source", unparsed("url", sourceUrl))
+                    .clickEvent(ClickEvent.openUrl(sourceUrl)));
+                return 1;
+            }).build();
+            event.registrar().register(source, PlainTextComponentSerializer.plainText()
+                .serialize(api.messages.translate(getServer().getConsoleSender(), "nexus.command.source-description")));
+
             var info = Commands.literal("info").executes(context -> info(context.getSource().getSender()));
             var status = Commands.literal("status").requires(CommandSupport.permission("nexus.status"))
                 .executes(context -> status(context.getSource().getSender()))
@@ -162,6 +173,21 @@ public final class NexusCorePlugin extends JavaPlugin {
                 .serialize(api.messages.translate(getServer().getConsoleSender(), "nexus.command.description"));
             event.registrar().register(root, description);
         });
+    }
+
+    static String sourceUrl(String configured) {
+        if (configured != null) {
+            try {
+                var uri = URI.create(configured.strip());
+                if (uri.getHost() != null && uri.getUserInfo() == null
+                        && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))) {
+                    return uri.toASCIIString();
+                }
+            } catch (IllegalArgumentException invalid) {
+                // Keep the offer available if a deployment supplies a malformed URL.
+            }
+        }
+        return "https://github.com/HynixCorp/nexus";
     }
 
     private int info(CommandSender sender) {

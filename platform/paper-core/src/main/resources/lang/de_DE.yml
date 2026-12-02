@@ -1,6 +1,8 @@
 nexus:
   draining: "<prefix><error>Dieser Server wird heruntergefahren. Versuche es auf einem anderen.</error>"
   command:
+    source: "<gold>Quellcode</gold> <aqua><underlined><url></underlined></aqua>"
+    source-description: "Link zum Nexus-Quellcode anzeigen"
     info: "<prefix><primary><name></primary> <gray>(<id>, <game>, <region>) · <mode></gray>"
     standalone: "Eigenständig"
     connected: "Verwaltet"

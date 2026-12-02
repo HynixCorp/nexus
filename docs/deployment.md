@@ -151,6 +151,8 @@ On a cold install the control plane starts before its broker is reachable. It an
 
 Check `/readyz` and run `nexusctl templates list` and `nexusctl servers list` with a short-lived admin token. Join the base hostname and a warm minigame through Velocity. For a test persistent world, verify first boot, hibernation with a snapshot, and wake through its dedicated hostname. Keep the API internal and access it through port-forwarding or an authenticated management endpoint.
 
+Set `global.sourceUrl` to the source for the deployed Nexus build. It defaults to the upstream repository. Set it to a fork or a commit-specific URL for customized deployments. The chart passes it to Paper, Velocity and the control plane. Players can run `/source` in-game or use the dashboard footer. [Dashboard configuration](web.md)
+
 For the dashboard, set `auth.web.origin` to its exact HTTPS origin and create `nexus-web-jwt/private-key.pem` with a separate signing key. Pass Microsoft or Stripe credentials via `controlplane.env` Secret references. Route the dashboard's Connect and Stripe webhook paths to the control-plane Service. [Dashboard setup](web.md)
 
 ## Upgrade notes

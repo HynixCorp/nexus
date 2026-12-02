@@ -105,3 +105,5 @@ social-guild-member: "<white><name> <gray>· <role>"
 social-guild-rank: "<gray>#<rank> <gold>[<tag>] <name> <gray>· Nivel <level> · <xp> XP"
 social-guild-change: "<gold>[Gremio] <white><name> <gray>· <action>"
 social-guild-chat: "<gold>[<tag>] <name><gray>: <white><message>"
+
+source: '<gold>Código fuente</gold> <aqua><underlined><url></underlined></aqua>'

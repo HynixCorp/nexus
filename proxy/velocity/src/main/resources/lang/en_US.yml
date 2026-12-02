@@ -112,3 +112,5 @@ bedrock-java-only: "<red>This server is open to Java Edition players only.</red>
 bedrock-party-title: "<aqua>Party invitation</aqua>"
 bedrock-party-accept: "<green>Accept</green>"
 bedrock-party-dismiss: "<gray>Dismiss</gray>"
+
+source: '<gold>Source code</gold> <aqua><underlined><url></underlined></aqua>'
