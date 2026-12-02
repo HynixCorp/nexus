@@ -35,9 +35,8 @@ final class Life {
 
     void clearHook() {
         anchor = null;
-        if (hook != null) {
-            hook.remove();
-            hook = null;
-        }
+        // The vanilla hook can expire while the player switches items. Keep a new cast's owner link intact.
+        if (hook != null && hook.isValid()) hook.remove();
+        hook = null;
     }
 }

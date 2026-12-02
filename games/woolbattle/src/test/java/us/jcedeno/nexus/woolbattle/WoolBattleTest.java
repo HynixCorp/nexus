@@ -176,12 +176,14 @@ class WoolBattleTest {
         var hook = mock(FishHook.class);
         when(hook.getShooter()).thenReturn(player);
         when(hook.getWorld()).thenReturn(world);
+        when(hook.isValid()).thenReturn(true);
         var anchor = player.getLocation().getBlock().getRelative(3, 0, 0);
         anchor.setType(Material.STONE);
         assertThat(new PlayerFishEvent(player, null, hook, EquipmentSlot.HAND, PlayerFishEvent.State.FISHING).callEvent()).isTrue();
         assertThat(new ProjectileHitEvent(hook, null, anchor, BlockFace.UP).callEvent()).isTrue();
         assertThat(new PlayerFishEvent(player, null, hook, EquipmentSlot.HAND, PlayerFishEvent.State.REEL_IN).callEvent()).isFalse();
         assertThat(player.getVelocity().getX()).isPositive();
+        verify(hook).remove();
         var recast = new PlayerFishEvent(player, null, hook, EquipmentSlot.HAND, PlayerFishEvent.State.FISHING);
         assertThat(recast.callEvent()).isFalse();
         driver.tick(20);
