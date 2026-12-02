@@ -1230,7 +1230,7 @@ type ChangeSocialPartyRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	ActorUuid string                 `protobuf:"bytes,1,opt,name=actor_uuid,json=actorUuid,proto3" json:"actor_uuid,omitempty"`
 	Action    SocialPartyAction      `protobuf:"varint,2,opt,name=action,proto3,enum=nexus.v1.SocialPartyAction" json:"action,omitempty"`
-	// Minecraft UUID/name for invite, kick or promote. Party ID for accept or deny.
+	// Minecraft UUID/name for invite, kick or promote. Party ID or leader name for accept or deny.
 	Target        string `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`
 	Text          string `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2171,7 +2171,9 @@ type SocialEvent struct {
 	EvidenceRef    string                 `protobuf:"bytes,8,opt,name=evidence_ref,json=evidenceRef,proto3" json:"evidence_ref,omitempty"`
 	CreatedAt      *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// Present on private messages. Identifies the original recipient for echoes.
-	Peer          *PlayerRef `protobuf:"bytes,10,opt,name=peer,proto3" json:"peer,omitempty"`
+	Peer *PlayerRef `protobuf:"bytes,10,opt,name=peer,proto3" json:"peer,omitempty"`
+	// Display tag for guild chat.
+	GuildTag      string `protobuf:"bytes,11,opt,name=guild_tag,json=guildTag,proto3" json:"guild_tag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2274,6 +2276,13 @@ func (x *SocialEvent) GetPeer() *PlayerRef {
 		return x.Peer
 	}
 	return nil
+}
+
+func (x *SocialEvent) GetGuildTag() string {
+	if x != nil {
+		return x.GuildTag
+	}
+	return ""
 }
 
 type GetSocialEvidenceRequest struct {
@@ -2491,7 +2500,7 @@ const file_nexus_v1_social_proto_rawDesc = "" +
 	"\bguild_id\x18\x02 \x01(\tR\aguildId\x12\x10\n" +
 	"\x03tag\x18\x03 \x01(\tR\x03tag\">\n" +
 	"\x14GetGuildTagsResponse\x12&\n" +
-	"\x04tags\x18\x01 \x03(\v2\x12.nexus.v1.GuildTagR\x04tags\"\xf3\x02\n" +
+	"\x04tags\x18\x01 \x03(\v2\x12.nexus.v1.GuildTagR\x04tags\"\x90\x03\n" +
 	"\vSocialEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12-\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x19.nexus.v1.SocialEventKindR\x04kind\x12)\n" +
@@ -2504,7 +2513,8 @@ const file_nexus_v1_social_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12'\n" +
 	"\x04peer\x18\n" +
-	" \x01(\v2\x13.nexus.v1.PlayerRefR\x04peer\"=\n" +
+	" \x01(\v2\x13.nexus.v1.PlayerRefR\x04peer\x12\x1b\n" +
+	"\tguild_tag\x18\v \x01(\tR\bguildTag\"=\n" +
 	"\x18GetSocialEvidenceRequest\x12!\n" +
 	"\fevidence_ref\x18\x01 \x01(\tR\vevidenceRef\"L\n" +
 	"\x19GetSocialEvidenceResponse\x12/\n" +

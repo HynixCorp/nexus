@@ -115,7 +115,7 @@ enum SocialPartyAction {
 message ChangeSocialPartyRequest {
   string actor_uuid = 1;
   SocialPartyAction action = 2;
-  // Minecraft UUID/name for invite, kick or promote. Party ID for accept or deny.
+  // Minecraft UUID/name for invite, kick or promote. Party ID or leader name for accept or deny.
   string target = 3;
   string text = 4;
 }
@@ -243,6 +243,8 @@ message SocialEvent {
   google.protobuf.Timestamp created_at = 9;
   // Present on private messages. Identifies the original recipient for echoes.
   PlayerRef peer = 10;
+  // Display tag for guild chat.
+  string guild_tag = 11;
 }
 
 message GetSocialEvidenceRequest { string evidence_ref = 1; }
