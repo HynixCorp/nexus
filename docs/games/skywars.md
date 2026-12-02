@@ -25,6 +25,7 @@ Set server overrides through `NEXUS_SETTINGS`. The plugin saves `config.yml`, `l
 | `game.max-players` | Island count × team size, capped by server capacity. Optional lower cap. |
 | `game.disconnect-grace-seconds`, `game.kill-credit-seconds`, `game.recycle-seconds` | 30, 10, 15 |
 | `skywars.loot-mode` | `normal` or `insane` |
+| `skywars.vault` | Enabled in Vault mode. Set it to `true` to add vaults to another mode. |
 | `skywars.seed` | `random` or a signed 64-bit integer. Quote fixed seeds in JSON overrides to preserve precision. |
 | `skywars.spawn-islands.{solo,doubles,teams-4}` | 12, 8, 6 |
 | `skywars.min-players.{solo,doubles,teams-4}` | 2 per mode |

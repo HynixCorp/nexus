@@ -79,7 +79,7 @@ record SkyWarsSettings(Mode mode, LootMode lootMode, long seed, int minimum, int
         return new SkyWarsSettings(mode, lootMode, seed, minimum, capacity,
             config.integer("skywars.countdown-seconds", 1, 120), arena, suddenDeath, timeline,
             config.decimal("skywars.projectiles.knockback", 0, 2),
-            config.decimal("skywars.projectiles.lift", 0, 1), queue.equals("vault"),
+            config.decimal("skywars.projectiles.lift", 0, 1), config.flag("skywars.vault", queue.equals("vault")),
             elytra ? config.integer("skywars.elytra-start.cage-rise", 8, Math.min(64, 305 - arena.height())) : 0,
             elytra ? config.integer("skywars.elytra-start.rockets", 1, 64) : 0);
     }
@@ -91,6 +91,15 @@ record SkyWarsSettings(Mode mode, LootMode lootMode, long seed, int minimum, int
                 throw new IllegalArgumentException("Missing SkyWars setting " + key);
             }
             return value.strip();
+        }
+
+        boolean flag(String key, boolean fallback) {
+            String value = overrides.getOrDefault(key, yaml.getString(key, Boolean.toString(fallback)));
+            return switch (value.strip().toLowerCase(Locale.ROOT)) {
+                case "true" -> true;
+                case "false" -> false;
+                default -> throw new IllegalArgumentException(key + " must be true or false");
+            };
         }
 
         int integer(String key, int min, int max) {

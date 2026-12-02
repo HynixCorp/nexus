@@ -51,6 +51,9 @@ class SkyWarsResourcesTest {
         assertThat(insane.lootMode()).isEqualTo(LootMode.INSANE);
         var vault = SkyWarsSettings.load(config, Map.of("game.mode", "vault"), 12);
         assertThat(vault.vaults()).isTrue();
+        var vaultDoubles = SkyWarsSettings.load(config, Map.of("game.mode", "doubles", "skywars.vault", "true"), 12);
+        assertThat(vaultDoubles.mode()).isEqualTo(Mode.DOUBLES);
+        assertThat(vaultDoubles.vaults()).isTrue();
         var elytra = SkyWarsSettings.load(config, Map.of("game.mode", "elytra-start"), 12);
         assertThat(elytra.mode()).isEqualTo(Mode.SOLO);
         assertThat(elytra.rockets()).isPositive();

@@ -5,6 +5,7 @@ game:
   recycle-seconds: 15
 skywars:
   loot-mode: normal
+  # vault: true  # Enable vaults in other modes. Defaults to true in Vault mode.
   elytra-start:
     cage-rise: 20
     rockets: 6
