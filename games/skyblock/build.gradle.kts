@@ -3,6 +3,8 @@ plugins {
 }
 
 dependencies {
+    compileOnly(libs.gson)
+    testImplementation(libs.gson)
     testImplementation(project(":platform:testing"))
 }
 

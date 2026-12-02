@@ -1,0 +1,73 @@
+# Grid, height and world name are fixed at the first boot of a realm.
+world: skyblock
+grid-spacing: 192
+grid-columns: 256
+surface-y: 80
+reset-cooldown-hours: 72
+invite-minutes: 10
+warps-per-island: 8
+entity-limit: 64
+hopper-limit: 24
+crafter-limit: 16
+min-tps: 17.0
+scan-chunks-per-cycle: 2
+points-per-level: 10
+block-values:
+  COBBLESTONE: 1
+  BASALT: 1
+  COPPER_BLOCK: 8
+  COPPER_BULB: 10
+  WAXED_COPPER_BULB: 10
+  CRAFTER: 12
+  HOPPER: 6
+  IRON_BLOCK: 12
+  GOLD_BLOCK: 20
+  DIAMOND_BLOCK: 40
+starter-items:
+  COBBLESTONE: 16
+  OAK_SAPLING: 4
+  STONE_PICKAXE: 1
+  CARROT: 8
+  WATER_BUCKET: 1
+  LAVA_BUCKET: 1
+  WHEAT_SEEDS: 4
+starters:
+  spring: {months: [3, 4, 5], biome: cherry_grove, radius: 4, top: GRASS_BLOCK, fill: DIRT, base: STONE}
+  summer: {months: [6, 7, 8], biome: meadow, radius: 5, top: GRASS_BLOCK, fill: DIRT, base: STONE}
+  autumn: {months: [9, 10, 11], biome: forest, radius: 4, top: PODZOL, fill: DIRT, base: GRANITE}
+  winter: {months: [12, 1, 2], biome: snowy_taiga, radius: 4, top: GRASS_BLOCK, fill: DIRT, base: ANDESITE}
+upgrades:
+  size:
+    - {value: 16}
+    - {value: 24, level: 2, price: 100}
+    - {value: 40, level: 5, price: 450}
+  members:
+    - {value: 2}
+    - {value: 4, level: 2, price: 100}
+    - {value: 8, level: 5, price: 350}
+  generator:
+    - {value: 40}
+    - {value: 25, level: 2, price: 80}
+    - {value: 12, level: 4, price: 300}
+# The cobble pad is always available. Basalt unlocks at tier two.
+basalt-tier: 2
+challenges:
+  foundations: {level: 1, placed: 10, coins: 40, items: {IRON_INGOT: 4}}
+  redstone: {level: 2, block: CRAFTER, count: 1, coins: 100, items: {COPPER_BULB: 2}}
+  automation: {level: 4, block: HOPPER, count: 4, coins: 180, items: {WIND_CHARGE: 8}}
+level-rewards:
+  coast: {level: 3, items: {COAST_ARMOR_TRIM_SMITHING_TEMPLATE: 1}}
+  bolt: {level: 6, items: {BOLT_ARMOR_TRIM_SMITHING_TEMPLATE: 1}}
+shop-sell: {COBBLESTONE: 1, BASALT: 2, CARROT: 2, WHEAT: 3, OAK_LOG: 3}
+shop-buy: {IRON_INGOT: 12, REDSTONE: 5, COPPER_INGOT: 5, GOLD_INGOT: 18, DIAMOND: 60, ICE: 8, OAK_SAPLING: 5, BONE_MEAL: 4, BUCKET: 30, WATER_BUCKET: 35, LAVA_BUCKET: 55}
+market:
+  max-price: 1000000
+  listings-per-player: 8
+  log-entries: 10000
+trials:
+  period-minutes: 60
+  open-minutes: 15
+  level: 2
+  breezes: 2
+  coins: 75
+  items: {WIND_CHARGE: 12, BREEZE_ROD: 2, FLOW_ARMOR_TRIM_SMITHING_TEMPLATE: 1}

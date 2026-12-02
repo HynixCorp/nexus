@@ -1,0 +1,11 @@
+name: NexusSkyBlock
+version: '${version}'
+main: us.jcedeno.nexus.skyblock.SkyBlockPlugin
+api-version: '26.3'
+description: Persistent multi-island SkyBlock realm
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
