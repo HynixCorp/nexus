@@ -166,16 +166,7 @@ func layoutNamespace(namespace string) bool {
 }
 
 func gameNamespace(game, namespace string) bool {
-	switch game {
-	case "bridge":
-		return namespace == "bridge.hotbar"
-	case "duels":
-		return strings.HasPrefix(namespace, "duels.kit.")
-	case "bedwars":
-		return namespace == "bedwars.quickbuy"
-	default:
-		return false
-	}
+	return game != "" && strings.HasPrefix(namespace, game+".")
 }
 
 func (s *service) ListPreferences(ctx context.Context, _ *connect.Request[v1.ListPreferencesRequest]) (*connect.Response[v1.ListPreferencesResponse], error) {

@@ -17,7 +17,7 @@ A version conflict returns `aborted`. Read the latest value before resolving the
 ### Access
 
 - Web sessions use the same-origin cookie. Omit `player_uuid` to select the account from the session.
-- An issued Lobby token can access a player's namespace while the proxy reports that player on the lobby. With `auth.gameServerReads`, issued Minigame and CustomGame tokens can access their matching layout namespace and `cosmetics.visibility` for players on that workload. The control plane verifies the MinecraftServer incarnation and token generation.
+- An issued Lobby token can access a player's namespace while the proxy reports that player on the lobby. With `auth.gameServerReads`, issued Minigame and CustomGame tokens can access player namespaces that begin with their exact game ID followed by a dot, such as `kitpvp.kit.classic`. They can also access `cosmetics.visibility`. The control plane verifies the MinecraftServer incarnation, token generation and the player's current proxy location.
 - Build Battle uses `server_group = true`, `namespace = buildbattle.recent-themes` and an empty player UUID. Official servers share history by fleet, falling back to their template when there is no fleet. Custom games share history by owner and template. This scope has one slot and is available only to the corresponding Build Battle workload.
 - The agent relay signs managed Paper calls with the current credential. The API uses the same `auth.gameServerReads` flag as game role and entitlement reads. [Workload tokens](deployment.md#workload-tokens)
 
@@ -46,6 +46,7 @@ Build Battle should use the client directly for its group scope. After a version
 | --- | --- |
 | `bridge.hotbar` | `/bridge layout` shows the active save slot. In the lobby, use `/bridge layout slot <number>` to choose a writable layout for the current connection. `/bridge layout set <digits>` and `/bridge layout reset` save to the selected slot. Bridge validates each layout and falls back to slot 1 if the selected slot becomes unavailable. |
 | `duels.kit.<kit>` | `games/duels/src/main/java/us/jcedeno/nexus/duels/HotbarLayouts.java` adds the preference-backed implementation, and `DuelsPlugin.java` injects it. `LayoutEditor.java` can report async save results and show the writable slots. |
+| `kitpvp.kit.<kit>` | `/kitpvp layout <kit> <order>` saves one hotbar permutation in slot 0. `reset` restores the default order. KitPvP applies the saved layout the next time the kit is equipped. |
 | `bedwars.quickbuy` | `games/bedwars/src/main/java/us/jcedeno/nexus/bedwars/BedWarsShops.java` loads and writes the ordered offer IDs. `BedWarsMatch.java` owns the shop instance and can bind the watch to its lifecycle. |
 | `buildbattle.recent-themes` | `games/buildbattle/src/main/java/us/jcedeno/nexus/buildbattle/ThemeHistory.java` implements the group read and merge, and `BuildMatch.java` supplies the result to the theme deck when the async read completes. |
 | `cosmetics.visibility` | `features/cosmetics/src/main/java/us/jcedeno/nexus/cosmetics/CosmeticsPlugin.java` moves the hide-others flag from player data to the watch and keeps the standalone fallback. |

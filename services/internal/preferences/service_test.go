@@ -73,6 +73,8 @@ func (knownWorkloads) GameReadWorkload(_ context.Context, claims platform.Claims
 		return "buildbattle", "fleet:doubles", true
 	case "server:bridge":
 		return "bridge", "fleet:bridge", true
+	case "server:kitpvp":
+		return "kitpvp", "fleet:kitpvp", true
 	case "server:lobby":
 		return "", "", true
 	}
@@ -138,6 +140,7 @@ func TestPreferenceRPCContracts(t *testing.T) {
 			return func(h http.Header) { h.Set("Authorization", token) }
 		}
 		bridge := gameAuth("server", "server:bridge", "current")
+		kitpvp := gameAuth("server", "server:kitpvp", "current")
 		lobby := gameAuth("lobby", "server:lobby", "current")
 		ctx := t.Context()
 		own := &v1.PreferenceScope{PlayerUuid: here, Namespace: "bridge.hotbar"}
@@ -150,6 +153,12 @@ func TestPreferenceRPCContracts(t *testing.T) {
 			{"off-server player", &v1.PreferenceScope{PlayerUuid: away, Namespace: "bridge.hotbar"}, bridge, connect.CodePermissionDenied},
 			{"off-server lobby", &v1.PreferenceScope{PlayerUuid: away, Namespace: "bridge.hotbar"}, lobby, connect.CodePermissionDenied},
 			{"wrong game", &v1.PreferenceScope{PlayerUuid: here, Namespace: "bedwars.quickbuy"}, bridge, connect.CodePermissionDenied},
+			{"another game's kit", &v1.PreferenceScope{PlayerUuid: here, Namespace: "kitpvp.kit.classic"}, bridge, connect.CodePermissionDenied},
+			{"off-server kit", &v1.PreferenceScope{PlayerUuid: away, Namespace: "kitpvp.kit.classic"}, kitpvp, connect.CodePermissionDenied},
+			{"similar prefix", &v1.PreferenceScope{PlayerUuid: here, Namespace: "kitpvp-other.kit.classic"}, kitpvp, connect.CodePermissionDenied},
+			{"another game's layout", &v1.PreferenceScope{PlayerUuid: here, Namespace: "duels.kit.classic"}, kitpvp, connect.CodePermissionDenied},
+			{"group namespace through player scope", &v1.PreferenceScope{PlayerUuid: here, Namespace: "buildbattle.recent-themes"},
+				gameAuth("server", "server:build-a", "current"), connect.CodePermissionDenied},
 			{"stale workload", own, gameAuth("server", "server:bridge", "revoked"), connect.CodePermissionDenied},
 			{"unbound workload", own, gameAuth("server", "server:bridge", ""), connect.CodePermissionDenied},
 			{"other browser player", &v1.PreferenceScope{PlayerUuid: away, Namespace: "bridge.hotbar"}, browserAuth, connect.CodePermissionDenied},
@@ -190,6 +199,14 @@ func TestPreferenceRPCContracts(t *testing.T) {
 		_, err = put(&v1.PutPreferenceRequest{})
 		require.Equal(t, connect.CodeAborted, connect.CodeOf(err))
 		extra.Store(3)
+		kit := &v1.PreferenceScope{PlayerUuid: here, Namespace: "kitpvp.kit.classic"}
+		_, err = client.PutPreference(ctx, request(&v1.PutPreferenceRequest{Scope: kit, Data: []byte("102345678")}, kitpvp))
+		require.NoError(t, err)
+		kitLayout, err := client.ListPreferences(ctx, request(&v1.ListPreferencesRequest{Scope: kit}, kitpvp))
+		require.NoError(t, err)
+		require.EqualValues(t, 1, kitLayout.Msg.WritableSlots)
+		require.Len(t, kitLayout.Msg.Documents, 1)
+		require.Equal(t, "102345678", string(kitLayout.Msg.Documents[0].Data))
 		_, err = put(&v1.PutPreferenceRequest{Slot: 3, Data: []byte("extra")})
 		require.NoError(t, err)
 		extra.Store(0)
