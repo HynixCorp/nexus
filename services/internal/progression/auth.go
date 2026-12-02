@@ -21,11 +21,13 @@ type callerKey struct{}
 
 type caller struct {
 	role, player, subject string
+	bound                 bool
 }
 
 // WorkloadGuard verifies bound service tokens and the proxy's fresh player location.
 type WorkloadGuard interface {
 	CurrentWorkload(context.Context, platform.Claims) bool
+	GameReadWorkload(context.Context, platform.Claims) (game, group string, allowed bool)
 	PlayerOnWorkload(platform.Claims, string) bool
 }
 
@@ -91,7 +93,7 @@ func (s *Service) caller(ctx context.Context, req connect.AnyRequest, key ed2551
 	if err != nil || (claims.ServerUID != "" && (guard == nil || !guard.CurrentWorkload(ctx, claims))) {
 		return caller{}, rpcError(connect.CodeUnauthenticated, "invalid progression service credential")
 	}
-	who := caller{role: claims.Role, subject: claims.Subject}
+	who := caller{role: claims.Role, subject: claims.Subject, bound: claims.ServerUID != ""}
 	if msg, ok := req.Any().(*v1.RecordParkourTimeRequest); ok && claims.Role == "lobby" && claims.ServerUID != "" {
 		id, err := playerID(msg.GetPlayer().GetUuid())
 		if err != nil {
@@ -101,6 +103,16 @@ func (s *Service) caller(ctx context.Context, req connect.AnyRequest, key ed2551
 			who.player = id
 		}
 	}
+	if msg, ok := req.Any().(interface{ GetActorUuid() string }); ok && claims.Role == "lobby" && who.bound && msg.GetActorUuid() != "" {
+		id, err := playerID(msg.GetActorUuid())
+		if err != nil {
+			return caller{}, err
+		}
+		if !guard.PlayerOnWorkload(claims, id) {
+			return caller{}, rpcError(connect.CodePermissionDenied, "player is not on this lobby")
+		}
+		who.player = id
+	}
 	if msg, ok := req.Any().(*v1.GetProgressionProfileRequest); ok && gameServerReads && claims.Role == "server" &&
 		claims.ServerUID != "" && msg.ActorUuid != "" {
 		target, err := playerID(msg.PlayerUuid)
@@ -108,7 +120,8 @@ func (s *Service) caller(ctx context.Context, req connect.AnyRequest, key ed2551
 			return caller{}, err
 		}
 		supplied, err := playerID(msg.ActorUuid)
-		if err == nil && supplied == target && guard.PlayerOnWorkload(claims, target) {
+		_, _, allowed := guard.GameReadWorkload(ctx, claims)
+		if allowed && err == nil && supplied == target && guard.PlayerOnWorkload(claims, target) {
 			who.player = target
 		}
 	}
@@ -137,9 +150,14 @@ func optionalActor(ctx context.Context, raw string) (string, error) {
 		}
 		return playerID(who.player)
 	case "lobby", "proxy":
-		if raw != "" {
-			return playerID(raw)
+		if raw == "" {
+			return "", nil
 		}
+		id, err := playerID(raw)
+		if err == nil && who.role == "lobby" && who.bound && id != who.player {
+			return "", rpcError(connect.CodePermissionDenied, "player is not on this lobby")
+		}
+		return id, err
 	default:
 		// Public reads ignore any actor supplied without a trusted identity.
 	}

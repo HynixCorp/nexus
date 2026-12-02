@@ -32,6 +32,7 @@ type Dependencies struct {
 	ReferralRisk  func(ctx context.Context, referrer, referee string, since time.Time) (observed, shared bool, err error)
 	RedeemLink    func(ctx context.Context, code, peer string, headers http.Header) (string, error)
 	ValidateLobby func(context.Context, platform.Claims) bool
+	PlayerOnLobby func(platform.Claims, string) bool
 	Publish       func(context.Context, string, []byte) error
 	Online        func(string) bool
 	GameType      func(string) string
@@ -102,7 +103,14 @@ func (s *Service) Handler(key ed25519.PublicKey) (string, http.Handler) {
 					if claims.ServerUID != "" && (s.deps.ValidateLobby == nil || !s.deps.ValidateLobby(ctx, claims)) {
 						return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("workload credential is inactive"))
 					}
-					player = req.Any().(interface{ GetPlayerUuid() string }).GetPlayerUuid()
+					player = playerID(req.Any().(interface{ GetPlayerUuid() string }).GetPlayerUuid())
+					if player == "" {
+						return nil, connect.NewError(connect.CodeInvalidArgument, errInvalid)
+					}
+					if claims.Role == "lobby" && claims.ServerUID != "" &&
+						(s.deps.PlayerOnLobby == nil || !s.deps.PlayerOnLobby(claims, player)) {
+						return nil, connect.NewError(connect.CodePermissionDenied, errIneligible)
+					}
 				}
 				player = playerID(player)
 				if player == "" {

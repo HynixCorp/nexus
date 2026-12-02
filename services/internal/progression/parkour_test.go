@@ -111,13 +111,13 @@ func TestRecordParkourTimeRequiresCurrentLobbyAndPlayer(t *testing.T) {
 		guard      testGuard
 		want       connect.Code
 	}{
-		{name: "current lobby for present player", role: "lobby", bound: true, guard: testGuard{true, alice}},
-		{name: "different player", role: "lobby", bound: true, guard: testGuard{true, bob}, want: connect.CodePermissionDenied},
-		{name: "stale lobby", role: "lobby", bound: true, guard: testGuard{false, alice}, want: connect.CodeUnauthenticated},
-		{name: "unbound legacy lobby", role: "lobby", guard: testGuard{true, alice}, want: connect.CodePermissionDenied},
-		{name: "game workload", role: "server", bound: true, guard: testGuard{true, alice}, want: connect.CodePermissionDenied},
-		{name: "proxy", role: "proxy", guard: testGuard{true, alice}, want: connect.CodePermissionDenied},
-		{name: "anonymous", guard: testGuard{true, alice}, want: connect.CodePermissionDenied},
+		{name: "current lobby for present player", role: "lobby", bound: true, guard: testGuard{current: true, present: alice}},
+		{name: "different player", role: "lobby", bound: true, guard: testGuard{current: true, present: bob}, want: connect.CodePermissionDenied},
+		{name: "stale lobby", role: "lobby", bound: true, guard: testGuard{current: false, present: alice}, want: connect.CodeUnauthenticated},
+		{name: "unbound legacy lobby", role: "lobby", guard: testGuard{current: true, present: alice}, want: connect.CodePermissionDenied},
+		{name: "game workload", role: "server", bound: true, guard: testGuard{current: true, present: alice}, want: connect.CodePermissionDenied},
+		{name: "proxy", role: "proxy", guard: testGuard{current: true, present: alice}, want: connect.CodePermissionDenied},
+		{name: "anonymous", guard: testGuard{current: true, present: alice}, want: connect.CodePermissionDenied},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, handler := s.Handler(public, tc.guard, true, nil)

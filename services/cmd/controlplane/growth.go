@@ -48,7 +48,8 @@ func (ext *extensions) configureGrowth(ctx context.Context, pool *pgxpool.Pool, 
 	directory := cp.SocialDirectory{Service: ext.service, Bus: bus}
 	deps := growth.Dependencies{
 		Granter: ext.economy, ValidateLobby: ext.service.IsCurrentWebLinkIssuer, Publish: bus.Publish,
-		Online: func(player string) bool { return bus.PlayerServer(player) != "" },
+		PlayerOnLobby: ext.service.PlayerOnWorkload,
+		Online:        func(player string) bool { return bus.PlayerServer(player) != "" },
 		ResolveName: func(ctx context.Context, name string) (string, error) {
 			player, err := directory.Lookup(ctx, name)
 			return player.GetUuid(), err
