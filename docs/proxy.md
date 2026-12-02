@@ -46,10 +46,12 @@ On first launch, the plugin installs `plugins/nexus-proxy/config.yml` and `plugi
 | `ping-cache-seconds`, `login-cache-seconds` | 5, 2 | Per-host status cache and per-player READY authorization cache |
 | `wake-timeout-seconds`, `wake-estimate-seconds` | 120, 30 | Maximum wait and fallback ETA when ResolveHost omits one |
 | `metrics-bind`, `metrics-port` | `0.0.0.0`, 9090 | Prometheus listener. Port 0 disables it. |
+| `roles-enabled` | `true` | Grant each player's [network role](roles.md) permission bundle. Restart to change. |
+| `roles-refresh-seconds` | 60 | Interval, from 5 to 3600 seconds, at which every online player's roles are re-read |
 
 The control plane verifies the proxy ID on TouchProfile. Give each replica a token matching its configured ID. A single token with a fixed proxy subject cannot cover multiple pod names.
 
-`/nexusproxy reload` rereads routing settings, timing, caches and MiniMessage translations. Restart Velocity to change service connections, proxy identity or the metrics listener. An invalid or restart-only change leaves the previous configuration active.
+`/nexusproxy reload` rereads routing settings, timing, caches, MiniMessage translations and the `roles.json` role override. Restart Velocity to change service connections, proxy identity or the metrics listener. An invalid or restart-only change leaves the previous configuration active.
 
 ## Routing and recovery
 
@@ -67,6 +69,18 @@ The proxy resolves assignment and warp server IDs through GetServer. Each local 
 
 Login touches the player profile and claims `nexus_players`. Each backend switch schedules an immediate KV write so the matchmaker can confirm arrival. Periodic refreshes keep the entry alive. Proxies order sessions by login timestamp and use the session ID as a tie-breaker, so proxy clocks should be synchronized. Each write compares the observed KV revision. Disconnect writes a conditional KV delete marker that retains the ownership token until expiry. Existing records without session fields are accepted during upgrade. Targeted chat and server-scoped broadcasts continue to use NATS.
 
+## Network roles
+
+NexusProxy grants each player the permission bundle of their [network roles](roles.md), so staff commands such as `/ban` and `/find` follow the roles on the player's profile.
+
+- At `PermissionsSetupEvent`, with the lowest listener priority, the plugin wraps the permission function installed before it. The wrapper returns TRUE for nodes in the player's bundle and asks the previous function, such as LuckPerms or Velocity's default, about every other node. Roles never remove a permission.
+- Roles arrive with the login's `TouchProfile` reply. When the reply fails, the proxy reads them with `GetPlayerRoles`, which its `proxy` token may call.
+- A `nexus.player.roles` event re-reads that player's roles. Every online player is re-read every `roles-refresh-seconds` and after a broker reconnect, so a missed event heals. A newer read always wins over an overtaken one. A failed read keeps the previous roles.
+- The bundle is read on every permission check, so a role change applies to the next command without a relog. The client's command list updates at the next server switch.
+- `plugins/nexus-proxy/roles.json` can rename roles, change prefixes and add or remove nodes. A malformed override is logged and ignored at startup, and refused by `/nexusproxy reload`.
+
+The control plane ranks staff actions from profile roles too: a player who holds a staff command only through a permission plugin is refused ([staff hierarchy](moderation.md#staff-hierarchy)).
+
 ## Commands
 
 | Command | Action | Permission |
@@ -75,10 +89,10 @@ Login touches the player profile and claims `nexus_players`. Each backend switch
 | `/join <slug-or-host>` | Resolve a host and join or wait for it | Player |
 | `/play <game> [mode]`, `/leavequeue` | Enter or leave matchmaking. The leader queues the party. | Player |
 | `/party invite <player>`, `/party accept <party-id>`, `/party leave\|list\|warp` | Manage the party. Warp brings members to the leader. | Player |
-| `/find <player>` | Show the current proxy and backend | `nexus.proxy.find` |
-| `/send <player> <server-id>` | Request transfer to a READY backend | `nexus.proxy.send` |
-| `/alert <MiniMessage>` | Broadcast network-wide | `nexus.proxy.alert` |
-| `/nexusproxy status\|reload` | Show local counts or reload configuration | `nexus.proxy.admin` |
+| `/find <player>` | Show the current proxy and backend | `nexus.proxy.find` (moderator role) |
+| `/send <player> <server-id>` | Request transfer to a READY backend | `nexus.proxy.send` (admin role) |
+| `/alert <MiniMessage>` | Broadcast network-wide | `nexus.proxy.alert` (admin role) |
+| `/nexusproxy status\|reload` | Show local counts or reload configuration | `nexus.proxy.admin` (admin role) |
 
 Player arguments accept an online name or UUID. Remote names use the server heartbeat roster and location KV, so a newly joined remote player can appear by UUID before their name appears in the next heartbeat.
 

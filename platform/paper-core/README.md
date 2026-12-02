@@ -114,7 +114,24 @@ LobbySettings settings = YamlConfigs.load(
 - `PlanPause` (`us.jcedeno.nexus.core.plan`) reads the control plane's plan-pause marker. `marks(server)` checks for the `over-quota` tag and `visibleTags(server)` hides it from tag lines. `refused(failure, lastKnown)` recognizes a `StartServer` refused because of the owner's plan. `upgradeLink(url)` accepts only absolute HTTPS upgrade pages. The lobby uses it for badges and refused wakes, and NexusSurvival for the `/server` hosting plan tile.
 - `LinkCodeClient` (`us.jcedeno.nexus.client`, in `platform/client`) requests dashboard link codes through `AuthService.CreateLinkCode` for a trusted issuer such as the lobby. `fromEnvironment` returns `null` without a token or the agent relay.
 
-`/nexus info` shows identity and runtime mode. `/nexus status debug` shows the game state, capacity, slots, and drain flag. `/nexus reload lang` reloads registered bundles from disk. Status and reload require `nexus.status` and `nexus.reload`, respectively.
+`/nexus info` shows identity and runtime mode. `/nexus status debug` shows the game state, capacity, slots, and drain flag. `/nexus reload lang` reloads registered bundles from disk, and `/nexus reload roles` rereads the role override. Status and reload require `nexus.status` and `nexus.reload`, respectively; the `admin` role grants both.
+
+## Network roles
+
+NexusCore applies each player's [network role](../../docs/roles.md) permission bundle and shows their role prefix. `PaperRoles` (`us.jcedeno.nexus.core.roles`) starts on a managed server with a control-plane credential: a lobby, a player-owned world, or a Minigame or CustomGame server with `auth.paperModeration`. Elsewhere it logs that role permissions are off.
+
+- **Join.** `AsyncPlayerPreLoginEvent` reads the player's roles with `PlayerService.GetPlayerRoles` off the server thread and waits up to `roles.login-wait-millis` for them. At `PlayerJoinEvent` (lowest priority) `RoleAttachments` grants the catalog bundle through one `PermissionAttachment` owned by NexusCore, and at quit removes it. A late read is applied when it completes. A player whose roles cannot be read holds no role permissions.
+- **Changes.** A `nexus.player.roles` event re-reads the player's roles, and every online player is re-read every `roles.refresh-seconds`, so a missed event heals. The attachment is replaced and the player's command list refreshed, without a relog.
+- **Other attachments.** Only NexusCore's attachment is replaced or removed. NexusSurvival's world owner and admin grants, or any other plugin's attachment, keep working alongside it.
+- **Display.** `RoleDisplay` puts the highest display role's prefix before the player's name with the `roles.display-name` message (`<role><name>`). In chat it decorates the name given to the installed renderer, so a game's chat format keeps working. In the tab list it sets the name only while that is still the plain player name, so a game that colours the list by team keeps control.
+- **Override.** `plugins/NexusCore/roles.json` renames roles, changes prefixes and adds or removes nodes. A malformed override is logged and the canonical catalog is used.
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `roles.enabled` | `true` | `NEXUS_ROLES_ENABLED` overrides it |
+| `roles.login-wait-millis` | `1500`, clamped to 0–5000 | How long a login waits for the player's roles |
+| `roles.refresh-seconds` | `60`, clamped to 5–3600 | Reconciliation interval for every online player |
+| `roles.display.chat`, `roles.display.tab-list` | `true`, `true` | Show the role prefix in chat and the tab list |
 
 ## Build and test
 

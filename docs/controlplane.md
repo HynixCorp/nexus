@@ -33,7 +33,8 @@ Flags override environment variables. Durations use Go syntax such as `30s` or `
 | `NEXUS_RESERVATION_TTL` | `--reservation-ttl` | `15s` to confirm an assignment. Seats remain reserved through the deadline and are counted once when also present in a heartbeat |
 | `NEXUS_LEASE_NAME` | `--lease-name` | `nexus-controlplane`. Namespace-local Lease; only its holder runs the background workers |
 | `NEXUS_WORKLOAD_TOKEN_TTL` | `--workload-token-ttl` | `24h`, at least `10m`. Lifetime of issued workload tokens, renewed at half-life |
-| `NEXUS_PAPER_MODERATION` | | `false`. Issue moderation-only `server` tokens to Minigame and CustomGame servers so Paper can enforce mutes and file reports |
+| `NEXUS_PAPER_MODERATION` | | `false`. Issue moderation-only `server` tokens to Minigame and CustomGame servers so Paper can enforce mutes, file reports and apply [network role](roles.md) permissions |
+| `NEXUS_MODERATION_HELPER_MAX_MUTE` | | `24h`, at least `1s`. Longest temporary mute a player with only the `helper` staff role may issue |
 | `NEXUS_NATS_WORKLOAD_URL` | `--nats-workload-url` | Broker URL written into per-server workload Secrets. Set it with the seed files and system-account URL to enable per-server NATS credentials |
 | `NEXUS_NATS_AUTH_ACCOUNT` | `--nats-auth-account` | `$G`. Broker account that per-server logins join |
 | `NEXUS_NATS_AUTH_SIGNING_SEED_FILE`, `NEXUS_NATS_AUTH_CURVE_SEED_FILE` | `--nats-signing-seed-file`, `--nats-curve-seed-file` | Account seed trusted as callout issuer and X25519 seed that decrypts the broker's requests. Create both with `controlplane nats-keys <new-directory>` |
@@ -96,6 +97,8 @@ An issued Persistent token may call GetServer, UpdateServer and StopServer for i
 Membership and admin changes (`add_member_uuids`, `remove_member_uuids`, `add_admin_member_uuids`, `remove_admin_member_uuids`) need a caller that authenticated the acting player: a lobby or proxy token, the player's web session, or an admin token. The world's own token is refused with `permission_denied`, because the world could otherwise assert its owner's UUID. A world plugin sends roster edits through a lobby or the dashboard. Only the owner changes the roster. Admins are chosen among current members, and removing ordinary membership also removes the admin grant. The API returns the grants as `Server.admin_member_uuids`.
 
 On the moderation service, a token bound to a MinecraftServer (`server_uid`) must belong to the live object it names. It may then call `GetActivePunishments` and `CreateReport` and nothing else. This lets a persistent world and a lobby enforce mutes and file reports.
+
+`PlayerService.GetPlayerRoles` returns the network roles of up to 200 players. Proxy, lobby and every `server` token may call it, including tokens bound to a MinecraftServer, because roles are public display data. Velocity and Paper use it to apply each player's role permission bundle ([network roles](roles.md)). Role administration (`SetPlayerRoles`, `ListStaff`) accepts an admin token, which may set any roles, and a signed-in player whose roles grant the change: `owner` grants `admin` and below, `admin` grants every role below `admin`, `senior_moderator` grants `helper` ([roles and audit log](moderation.md#roles)).
 
 Existing unbound `server:<id>` service tokens retain their original read permissions. An `agent:<id>` token can get its own server. Admin tokens use `admin:<name>` and bypass ownership and plan checks. Hold lobby and admin credentials only in workloads trusted to exercise those permissions.
 
@@ -162,7 +165,7 @@ When no server can fit a ticket, the control plane sets the fleet's `nexus.jcede
 
 The control plane creates `nexus_servers` and `nexus_players` JetStream KV buckets with 30-second and 60-second TTLs when absent. It reads server heartbeats from KV and confirms readiness against the MinecraftServer status projection. The durable stats consumer ingests `nexus.match.result` and the server-scoped `nexus.match.result.<id>` subjects, deduplicates by `(server_id, result_id)` when the result has a stable ID and by deterministic protobuf content for legacy results, and applies stat deltas in the same transaction as the result record.
 
-Lifecycle and party events use the subjects and protobuf messages in `events.proto`. The transaction outbox retries publication across restarts. Subscribers should tolerate duplicates. A separate JetStream subject, `nexus.server.snapshot.delete`, announces the explicit deletion of a managed persistent world. The message is JSON with `server_id` and `snapshot_prefix`, where the prefix is `servers/<id>/`. It is a notification. The control plane performs the cleanup itself.
+Lifecycle, party and role events use the subjects and protobuf messages in `events.proto`. A successful `SetPlayerRoles` queues a `PlayerRolesEvent` on `nexus.player.roles` in the same transaction as the profile change, the audit row and the player's chat notice. The bundled chart lets the proxy, agent and lobby broker users and every per-server login subscribe to it. The transaction outbox retries publication across restarts. Subscribers should tolerate duplicates. A separate JetStream subject, `nexus.server.snapshot.delete`, announces the explicit deletion of a managed persistent world. The message is JSON with `server_id` and `snapshot_prefix`, where the prefix is `servers/<id>/`. It is a notification. The control plane performs the cleanup itself.
 
 ### World deletion cleanup
 

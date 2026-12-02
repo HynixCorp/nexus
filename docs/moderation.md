@@ -25,7 +25,7 @@ if cfg.store == "memory" {
 }
 ```
 
-Pass `moderationStore` into `serve`. Use the existing `*controlplane.NATSBus` as the publisher and the existing errgroup context for the worker. Give the outer mux to `httpAPI.Handler`. The fourth argument is a `moderation.ProfileReader`, which supplies player roles for the [staff hierarchy](#staff-hierarchy). The control-plane service implements it with `GetProfile`. An optional `moderation.WithReportPolicy(...)` replaces the default [report limits](#report-limits).
+Pass `moderationStore` into `serve`. Use the existing `*controlplane.NATSBus` as the publisher and the existing errgroup context for the worker. Give the outer mux to `httpAPI.Handler`. The fourth argument is a `moderation.ProfileReader`, which supplies player roles for the [staff hierarchy](#staff-hierarchy). The control-plane service implements it with `GetProfile`. An optional `moderation.WithReportPolicy(...)` replaces the default [report limits](#report-limits), and `moderation.WithHelperMuteLimit(...)` the helper mute bound (the control plane reads `NEXUS_MODERATION_HELPER_MAX_MUTE`, default `24h`).
 
 ```go
 mux := http.NewServeMux()
@@ -42,7 +42,7 @@ Use PostgreSQL in replicated deployments. The store commits each successful muta
 
 - `admin` and `moderator` claims authorize staff RPCs. A regular `proxy` credential can query active punishments and record hashed sightings. `server` and `lobby` credentials can query active punishments and file reports for their signed server ID.
 - A token the control plane issued to a workload (`server_uid` claim) must belong to the live MinecraftServer it names, and may then call only `GetActivePunishments` and `CreateReport`. Lobbies and player-owned persistent worlds always get one. Minigame and CustomGame servers get a moderation-only `server` token when the chart sets `auth.paperModeration` (`NEXUS_PAPER_MODERATION=true`). The agent holds the token and relays Paper's calls, so Paper needs no `NEXUS_TOKEN` of its own.
-- Give Velocity its usual `NEXUS_TOKEN` for enforcement and a dedicated `NEXUS_MODERATION_STAFF_TOKEN` with role `moderator` and subject `moderator:proxy/<proxy-id>` for staff commands. Velocity checks the Minecraft permission and supplies the authenticated staff player's UUID. The API records both the signed proxy principal and the actor. Console actions use the signed principal as actor.
+- Give Velocity its usual `NEXUS_TOKEN` for enforcement and a dedicated `NEXUS_MODERATION_STAFF_TOKEN` with role `moderator` and subject `moderator:proxy/<proxy-id>` for staff commands. Velocity checks the Minecraft permission and supplies the authenticated staff player's UUID. The API then ranks that player from their profile roles only: a player without a staff role is refused, even if a permission plugin granted the command. The API records both the signed proxy principal and the actor. Console actions use the signed principal as actor.
 - Direct staff credentials use `admin:<name>` or `moderator:<name>` and act as their signed subject. Restrict private signing keys and moderator bearer tokens to trusted operators and proxies.
 - Produce the delegated credential on the machine holding the private key. Inject the output through the deployment's secret management and rotate it before expiration. Restart Velocity to pick up a changed staff credential.
 
@@ -89,42 +89,49 @@ The proxy hashes connection addresses using HMAC-SHA256 over four IPv4 or sixtee
 
 ## Staff hierarchy
 
-The API ranks every actor and target and applies the hierarchy to online and offline players alike. Player ranks come from the `roles` on the stored profile, so a target does not have to be connected.
+The API ranks every actor and target and applies the hierarchy to online and offline players alike. Player ranks come from the `roles` on the stored profile, so a target does not have to be connected. The role catalog, who may grant which role and how roles reach Velocity and Paper are in [Network roles](roles.md).
 
 | Rank | Who holds it |
 | --- | --- |
-| Operator | A direct `admin:<name>` credential |
-| Admin | A player whose profile has the `admin` role |
-| Moderator | A player whose profile has the `moderator` role, a direct `moderator:<name>` credential, or the proxy console |
-| Player | Everyone else, including a UUID with no profile |
+| Operator (60) | A direct `admin:<name>` credential |
+| Owner (50) | A player whose profile has the `owner` role |
+| Admin (40) | A player with the `admin` role |
+| Senior moderator (30) | A player with the `senior_moderator` role |
+| Moderator (20) | A player with the `moderator` role, a direct `moderator:<name>` credential, or the staff proxy's console |
+| Helper (10) | A player with the `helper` role |
+| Player (0) | Everyone else, including a UUID with no profile and players holding only `media`, `host` or `builder` |
 
-- `IssuePunishment` returns `permission_denied` when the target's rank equals or exceeds the actor's. This covers bans, mutes, kicks and warnings at network or server scope. A moderator cannot punish a moderator or an admin, and an admin cannot punish another admin. Only an operator credential can act against an admin.
+- **Strict roles.** A staff player acting through the trusted proxy holds only the rank of their profile roles. A player without a staff role is refused every staff RPC with `permission_denied` (`a staff role is required for moderation actions`), whatever the proxy's permission check allowed. The refusal is audited with the player as actor.
+- **Least rank per action** for a staff player acting through the proxy. Direct credentials and the proxy console keep full access at their own rank.
+
+  | Action | Least rank |
+  | --- | --- |
+  | Warn, kick, temporary mute up to `NEXUS_MODERATION_HELPER_MAX_MUTE` (default 24h), list and claim reports, staff chat | Helper |
+  | Ban, temporary ban, permanent or longer mute, revoke, history, alt lookup, resolve a report | Moderator |
+  | Ban by IP digest (`ip_hash`) | Senior moderator |
+  | Any staff RPC not listed | Moderator |
+
+- `IssuePunishment` returns `permission_denied` when the target's rank equals or exceeds the actor's. This covers bans, mutes, kicks and warnings at network or server scope. A moderator cannot punish a moderator or an admin, and an admin cannot punish another admin. Only an operator credential can act against an owner.
 - On a lookup with a UUID and IP digest, a ban against a different UUID applies only when its recorded issuer rank exceeds the connecting player's current rank. This also protects staff on a newly shared address or after a promotion, even for an existing ban. Velocity caches lookup results for the configured ban cache TTL. A digest-only lookup lists bans on the address. Direct UUID bans stay in force until expiry or revocation.
-- Each punishment stores the rank it was issued with. `RevokePunishment` requires that rank or a higher one, whether the request names a punishment ID or a player, kind and scope. A request that selects several punishments lifts all of them or none. A later promotion or demotion of the issuer does not change the stored rank.
-- A staff player acting through a trusted proxy has passed that proxy's command permission check and acts as at least a moderator. Admin authority always requires the `admin` profile role. Give every staff member the matching profile role, as described under [Roles](#roles). Without it the hierarchy treats them as a regular player when someone targets them.
+- Each punishment stores the rank it was issued with. `RevokePunishment` requires that rank or a higher one, whether the request names a punishment ID or a player, kind and scope, so a senior moderator lifts what moderators and helpers issued. A request that selects several punishments lifts all of them or none. A later promotion or demotion of the issuer does not change the stored rank.
+- A report's claimant resolves it. An admin-ranked player or an operator credential may also resolve a report someone else claimed, or one nobody claimed.
 - When roles cannot be read, the request fails with `unavailable` and changes nothing.
-- Punishments that predate the rank column and were issued for a staff player need an admin to revoke. Those issued with a direct credential keep that credential's rank.
+- Ranks are stored in `moderation_punishments.issuer_rank` with spaced values so a new level fits between two others. Migration `00005_staff_ranks.sql` remapped rows written with the earlier 1/2/3 values to 20/40/60. Punishments that predate the rank column and were issued for a staff player need an admin to revoke. Those issued with a direct credential keep that credential's rank.
 
 ## Roles
 
-A player's roles live on their profile (`PlayerProfile.roles`). [PlayerService](../proto/nexus/v1/player.proto) changes them with `SetPlayerRoles` and lists their holders with `ListStaff`. Role names are exact and lower case.
-
-| Role | Effect |
-| --- | --- |
-| `admin` | Admin rank in the staff hierarchy. May manage the `moderator` and `host` roles from the dashboard's Staff page. |
-| `moderator` | Moderator rank in the staff hierarchy. |
-| `host` | Marks event hosts. It carries no rank. |
+A player's roles live on their profile (`PlayerProfile.roles`). [PlayerService](../proto/nexus/v1/player.proto) changes them with `SetPlayerRoles`, lists their holders with `ListStaff` and serves them to proxies and servers with `GetPlayerRoles`. Role names are exact and lower case: `owner`, `admin`, `senior_moderator`, `moderator`, `helper`, `media`, `host` and `builder`. [Network roles](roles.md) describes each one.
 
 `SetPlayerRoles` takes the player's UUID and their complete new role set. An empty set removes every role. Two kinds of caller are accepted:
 
-- An operator credential (`admin:<name>`) sets any roles for any player.
-- A signed-in dashboard player whose profile has `admin` sets `moderator` and `host`. They cannot grant or remove `admin`, change a player who holds `admin`, or change their own roles. Those requests return `permission_denied`.
+- An operator credential (`admin:<name>`) sets any roles for any player, including `owner`.
+- A signed-in dashboard player may add or remove only the roles their own roles grant: `owner` grants `admin` and every role below it, `admin` grants every role below `admin`, `senior_moderator` grants `helper`. They cannot change their own roles or those of a player whose staff rank equals or exceeds theirs. Those requests return `permission_denied`.
 
-Lobby, proxy, world and agent tokens are refused. `ListStaff` accepts the same two callers. It returns every player with at least one role, highest rank first, with their last login and the time and signed principal of the last change. An optional `role` narrows the list.
+Lobby, proxy, world and agent tokens are refused. `ListStaff` accepts operator credentials and every player whose roles grant a role. It returns every player with at least one role, highest display priority first, with their last login and the time and signed principal of the last change. An optional `role` narrows the list.
 
 - The player need not have joined. `SetPlayerRoles` creates the profile, and the first login fills in the name.
-- The hierarchy reads roles on each request, so a change applies to the next staff action. Minecraft command permissions on Velocity stay with your permissions plugin.
-- A connected player gets a chat notice over `nexus.player.message` that names their new roles. It carries no actor and no reason.
+- The hierarchy reads roles on each request, so a change applies to the next staff action. Velocity and Paper apply the matching permission bundles and refresh them when the roles change.
+- An applied change publishes a `PlayerRolesEvent` on `nexus.player.roles` and sends the connected player a chat notice over `nexus.player.message` that names their new roles. Neither carries the actor or the reason.
 - Repeating a change is a no-op.
 
 ### Audit log
@@ -139,26 +146,9 @@ FROM player_role_changes ORDER BY id;
 
 A refused request changes nothing and writes no row. The control plane logs it as `role change denied` with the caller's principal, the target and the requested roles. The memory store keeps roles and the log until the process restarts.
 
-### Naming the first administrator
+### Naming the first owner
 
-No role exists after installation, and only an operator credential can grant `admin`. Run these steps where the control plane's signing key is available. Reach the API through port-forwarding or your management endpoint.
-
-```sh
-export NEXUS_CONTROLPLANE_URL=http://127.0.0.1:8080
-export NEXUS_TOKEN=$(nexusctl tokens mint -key /secure/nexus/jwt.pem -role admin -id ops -ttl 15m)
-PLAYER_UUID=00000000-0000-0000-0000-000000000000   # the administrator's Minecraft UUID
-
-nexusctl players roles set -reason 'first administrator' "$PLAYER_UUID" admin
-nexusctl players roles get "$PLAYER_UUID"
-nexusctl staff list
-```
-
-1. Mint a short-lived token. The `-id` becomes the principal in the audit log, so use a name that identifies the operator.
-2. Grant `admin` to the player's Minecraft UUID. List several roles to grant more than one, for example `admin moderator`.
-3. That player signs in to the dashboard and opens **Staff** to name moderators and hosts. See [the dashboard guide](web.md#staff-administration).
-4. Unset `NEXUS_TOKEN` when done.
-
-Further administrators also need an operator credential. `nexusctl players roles set` replaces the whole set, so name every role the player should keep. Remove all of a player's roles with `nexusctl players roles set -clear UUID`. `nexusctl staff list -role moderator` filters the list, and `-o json` prints the API response.
+No role exists after installation. An operator credential names the first owner with `nexusctl players roles set UUID owner`, as described in [Network roles](roles.md#name-the-first-owner). The owner then names admins on the dashboard's **Staff** page ([dashboard guide](web.md#staff-administration)), admins name the rest of the staff, and senior moderators name helpers. `nexusctl players roles set` replaces the whole set, so name every role the player should keep. Remove all of a player's roles with `nexusctl players roles set -clear UUID`. `nexusctl staff list -role moderator` filters the list, and `-o json` prints the API response.
 
 ## Report limits
 
@@ -175,33 +165,34 @@ A rejected report is not stored and produces no staff notification. Paper shows 
 
 Velocity staff commands accept an online name or a UUID. Use a UUID for offline players. Confirmations name the player: the online username, a name from the network's heartbeats, or the stored profile for a UUID argument. Hover over the name to see the UUID, or click to copy it. When no source knows the name, the confirmation shows the UUID. Scope is network-wide by default. Use one duration unit from `s`, `m`, `h`, `d`, or `w`, such as `30m`. Supply flags before the reason. Enter `--` to start a reason that begins with `--`. The evidence flag accepts a single reference without spaces.
 
-| Command | Permission |
-| --- | --- |
-| `/ban <target> [--server=<id>] [--evidence=<ref>] <reason>` | `nexus.moderation.ban` |
-| `/tempban <target> <duration> [--server=<id>] [--evidence=<ref>] <reason>` | `nexus.moderation.tempban` |
-| `/unban <target> [--server=<id>] <reason>` | `nexus.moderation.unban` |
-| `/mute <target> [--server=<id>] [--evidence=<ref>] <reason>` | `nexus.moderation.mute` |
-| `/tempmute <target> <duration> [--server=<id>] [--evidence=<ref>] <reason>` | `nexus.moderation.tempmute` |
-| `/unmute <target> [--server=<id>] <reason>` | `nexus.moderation.unmute` |
-| `/kick <target> [--server=<id>] [--evidence=<ref>] <reason>` | `nexus.moderation.kick` |
-| `/warn <target> [--server=<id>] [--evidence=<ref>] <reason>` | `nexus.moderation.warn` |
-| `/history <target> [cursor]` | `nexus.moderation.history` |
-| `/alts <target>` | `nexus.moderation.alts` |
-| `/reports list [all\|open\|claimed\|resolved] [cursor]`, `/reports show <id>` | `nexus.moderation.reports.view` |
-| `/reports claim <id>` | `nexus.moderation.reports.claim` |
-| `/reports resolve <id> <resolution>` | `nexus.moderation.reports.resolve` |
-| `/sc <message>` | `nexus.moderation.staffchat` |
-| Paper `/report <local-player> <reason>` | `nexus.moderation.report` (default true) |
-| Paper staff report notifications | `nexus.moderation.reports.notify` (default op) |
+| Command | Permission | Least role |
+| --- | --- | --- |
+| `/ban <target> [--server=<id>] [--evidence=<ref>] <reason>` | `nexus.moderation.ban` | moderator |
+| `/tempban <target> <duration> [--server=<id>] [--evidence=<ref>] <reason>` | `nexus.moderation.tempban` | moderator |
+| `/unban <target> [--server=<id>] <reason>` | `nexus.moderation.unban` | moderator |
+| `/mute <target> [--server=<id>] [--evidence=<ref>] <reason>` | `nexus.moderation.mute` | moderator |
+| `/tempmute <target> <duration> [--server=<id>] [--evidence=<ref>] <reason>` | `nexus.moderation.tempmute` | helper (up to 24h), moderator |
+| `/unmute <target> [--server=<id>] <reason>` | `nexus.moderation.unmute` | moderator |
+| `/kick <target> [--server=<id>] [--evidence=<ref>] <reason>` | `nexus.moderation.kick` | helper |
+| `/warn <target> [--server=<id>] [--evidence=<ref>] <reason>` | `nexus.moderation.warn` | helper |
+| `/history <target> [cursor]` | `nexus.moderation.history` | moderator |
+| `/alts <target>` | `nexus.moderation.alts` | moderator |
+| `/reports list [all\|open\|claimed\|resolved] [cursor]`, `/reports show <id>` | `nexus.moderation.reports.view` | helper |
+| `/reports claim <id>` | `nexus.moderation.reports.claim` | helper |
+| `/reports resolve <id> <resolution>` | `nexus.moderation.reports.resolve` | moderator |
+| `/sc <message>` | `nexus.moderation.staffchat` | helper |
+| Paper `/report <local-player> <reason>` | `nexus.moderation.report` (default true) | everyone |
+| Paper staff report notifications | `nexus.moderation.reports.notify` (default op) | helper |
 
-Staff commands are also subject to the [staff hierarchy](#staff-hierarchy), and `/report` to the [report limits](#report-limits). The report menu offers cheating, chat abuse, griefing, and other. The report claimant (or a direct admin) can resolve the report. Successful and rejected authenticated staff RPCs are audited with their signed principal, actor, action, target ID when available, timestamp, and result. The audit row omits staff chat text.
+Each role's catalog bundle grants these permissions on Velocity and Paper ([Network roles](roles.md)). A permission plugin can grant them too, but the control plane still requires the least role in the last column. Staff commands are also subject to the [staff hierarchy](#staff-hierarchy), and `/report` to the [report limits](#report-limits). The report menu offers cheating, chat abuse, griefing, and other. The report claimant, an admin-ranked player or a direct admin can resolve the report. Successful and rejected authenticated staff RPCs are audited with their signed principal, actor, action, target ID when available, timestamp, and result. The audit row omits staff chat text.
 
 ## Verification
 
 ```sh
 make proto
 cd services && go test -race ./internal/moderation/...
-cd services && go test -race -run 'Role|ListStaff' ./internal/controlplane/ ./internal/nexusctl/
+cd services && go test -race -run 'Role|ListStaff|Staff|GetPlayerRoles' ./internal/controlplane/ ./internal/nexusctl/
+cd services && go test ./internal/platform/roles/
 ```
 
 From the repository root, run `./gradlew :proxy:velocity:build :platform:paper-core:build`. The Go contract test runs against memory by default. Set `NEXUS_TEST_POSTGRES_URL` to a test database where the user can create schemas to run the same test against migrated PostgreSQL.

@@ -14,7 +14,7 @@ pnpm dev
 
 Open `http://localhost:5173`. The development server uses a seeded Connect transport. Sign in with demo code `NEXUS7` or the simulated Microsoft button. The demo saves changes in browser storage, so use a fresh browser profile to start over. Demo checkouts update the local demo plan and make zero Stripe requests.
 
-The seeded player owns four worlds on a Plus plan, so the newest one starts out paused. Choosing Pro on the plans page resumes it. A custom domain is "verified" after about 20 seconds, a hostname that starts with `pending.` stays unverified to show the lease, and one that starts with `taken.` is filed as a challenge. Verified domains beyond the plan's limit (Plus: 3) show as paused. The seeded player is an administrator and sees the Staff page.
+The seeded player owns four worlds on a Plus plan, so the newest one starts out paused. Choosing Pro on the plans page resumes it. A custom domain is "verified" after about 20 seconds, a hostname that starts with `pending.` stays unverified to show the lease, and one that starts with `taken.` is filed as a challenge. Verified domains beyond the plan's limit (Plus: 3) show as paused. The seeded player is an admin and sees the Staff page, where an owner, a senior moderator, a moderator, a helper and event hosts are seeded.
 
 For a real API, first mount the Go packages as described below, then use the Vite proxy:
 
@@ -60,13 +60,13 @@ Set `NEXUS_WEB_ORIGIN=http://localhost:5173` on the API. The browser always send
 
 ## Staff administration
 
-Players whose profile has the `admin` role get a **Staff** link and the `/staff` page. Everyone else sees neither: the page answers "Page unavailable" and the API refuses the calls.
+Players whose roles grant other roles (`owner`, `admin` or `senior_moderator`) get a **Staff** link and the `/staff` page. Everyone else sees neither: the page answers "Page unavailable" and the API refuses the calls. [Network roles](roles.md) lists who may grant what.
 
-- The page lists staff from `PlayerService.ListStaff`, with a role filter, each member's last login and who last changed their roles.
-- **Change roles** and **Add staff** call `SetPlayerRoles` for `moderator` and `host`, with an optional reason for the audit log. Removing both roles removes the player from the staff.
-- Administrators are read-only here. Only an operator grants or removes `admin`, with `nexusctl` ([roles](moderation.md#roles)).
+- The page lists staff from `PlayerService.ListStaff`, with a filter for each of the eight roles, each member's last login and who last changed their roles.
+- **Change roles** and **Add staff** call `SetPlayerRoles` with an optional reason for the audit log. The form offers only the roles the viewer can grant: an owner every role but `owner`, an admin every role below `admin`, a senior moderator `helper`. Saving keeps the member's other roles, which the viewer cannot change. **Add staff** adds to a player's existing roles.
+- A row is editable only when the member's staff rank is below the viewer's and the member is not the viewer. Rows above show "Managed by higher-ranked staff". A network operator names the first owner with `nexusctl` ([first owner](roles.md#name-the-first-owner)).
 
-The control plane authorizes these calls for a `player` session whose stored profile has `admin`. `webauth.BrowserClaims` must also let `SetPlayerRolesRequest` and `ListStaffRequest` through for a signed-in player, without rewriting them. It does not yet, so a browser call is answered with `permission_denied` and the page shows that message. Add both message types to its signed-in allow-list to enable the page.
+The control plane authorizes these calls for a `player` session against the session's stored roles and the grant matrix. `webauth.BrowserClaims` passes `SetPlayerRolesRequest` and `ListStaffRequest` through for a signed-in player without rewriting them, and rewrites `GetProfileRequest` to the session's own UUID. `src/hosting.ts` keeps the role IDs, names, ranks and grants the page uses, and `src/hosting.test.ts` fails when they drift from `platform/client/src/main/resources/nexus/roles.json`.
 
 ## Control-plane wiring
 
@@ -183,7 +183,7 @@ make proto
 (cd web && pnpm generate && pnpm test && pnpm build && pnpm audit)
 ```
 
-`pnpm test` runs the plan-pause, domain-lease and role rules in `src/hosting.test.ts` with Node's test runner.
+`pnpm test` runs the plan-pause, domain-lease and role rules in `src/hosting.test.ts` with Node's test runner, including the check against the canonical role catalog.
 
 Go tests use local HTTP fakes for Microsoft, Xbox, Minecraft Services and Stripe. With a mounted control plane, verify both sign-in paths, private listing isolation, and Stripe test-mode Checkout and webhook entitlement updates before switching to live credentials.
 

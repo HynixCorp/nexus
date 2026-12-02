@@ -56,7 +56,7 @@ The direct CLI has no server console. It performs no fixture setup (chests, plac
 | `survival`, `equipment`, `survival-moderation` | NexusSurvival | Persistent world owned by `NexusBot01`, standalone (no control plane) |
 | `survival-managed` | NexusSurvival | Managed world `e2e-world` from the control plane's development mode, owned by `NexusBot01` with member `NexusBot02`. See [Managed survival roster](#managed-survival-roster). |
 | `lobby`, `proxy` | NexusLobby | Standalone lobby, plus Velocity and NATS for `proxy` |
-| `moderation` | NexusCore only | Control plane in development mode, Velocity with moderation and a staff permission plugin. See [Moderation through the proxy](#moderation-through-the-proxy). |
+| `moderation` | NexusCore only | Control plane in development mode, Velocity with moderation. Staff powers come from profile roles; a test permission plugin gives one role-less player the staff commands. See [Moderation through the proxy](#moderation-through-the-proxy). |
 
 All game settings go through `NEXUS_SETTINGS`, with `game.mode=solo` and `game.recycle-seconds=3`. Minimum and maximum players follow `--bots`. Inherited `NEXUS_*` variables are removed so a fixture never reaches a real cluster. In `equipment`, the fixture's console places a chest containing an iron helmet and gives the bot a golden apple, a bow and arrows. For minigames, the fixture requires `Standalone match result for <game> (<N> players)` in the Paper log and a zero exit after recycle. For survival, it sends `stop` on the console and requires exit 0, the `RegionFile I/O tasks` line and no exception after `Stopping server`. Every fixture fails when the Paper log contains a Nexus plugin enable or disable error.
 
@@ -113,7 +113,7 @@ Any step fails when a bot that is not expected to be offline has disconnected. T
 | `equipment` | Chest menu, looting, equipping a helmet, eating a golden apple (absorption effect), shooting an arrow |
 | `lobby` | Sidebar, chat echo, `/link` graceful standalone message, play menu and mode queue, template dialog, paged and searchable server browser |
 | `proxy` | Login through Velocity modern forwarding, `/join` usage from NexusProxy, `/nexus info` from NexusCore |
-| `moderation` (3) | Paper `/report` category menu → `Report submitted`. A moderator's `/ban` of an admin is refused (`the target has equal or higher staff rank`) and the admin stays online. Chat reaches others before the mute; after `/mute`, Paper answers `You are muted` and the witness never receives the line. `/kick` disconnects and the player rejoins. `/ban` disconnects and the next login is refused with the reason. |
+| `moderation` (3) | Paper `/report` category menu → `Report submitted`. A moderator's `/ban` of an admin is refused (`the target has equal or higher staff rank`) and the admin stays online. A role-less player whose permission plugin grants every staff command is refused (`a staff role is required`) and the moderator stays online. Paper shows the moderator's chat as `MOD NexusBot01 …`. The fixture grants `helper` mid-session: without a relog, that player's `/ban` is refused (`bans and permanent mutes require the moderator role`) and their chat shows `HELPER NexusBot02 …`. Chat reaches others before the mute; after `/mute`, Paper answers `You are muted` and the witness never receives the line. `/kick` disconnects and the player rejoins. `/ban` disconnects and the next login is refused with the reason. |
 
 ## Results · 2026-12-01
 
@@ -185,12 +185,13 @@ Total 511 s. `moderation` now confirms `Issued mute for NexusBot02.` by name. Ev
 
 `moderation` runs against the control plane's [development mode without Kubernetes](controlplane.md#development-mode-without-kubernetes). The fixture:
 
-1. Builds `controlplane`, `nexusctl` and `moderation-token` from `services/` into `tools/bots/build/bin/`, plus NexusCore and NexusProxy.
+1. Builds `controlplane`, `nexusctl` and `moderation-token` from `services/` into `tools/bots/build/bin/`, plus NexusCore and NexusProxy. On a machine without Go the fixture uses binaries already copied into that directory and prints their age.
 2. Starts the JetStream broker, then `controlplane --kube=false --store=memory --static-catalog=deploy/helm/nexus/values.yaml --paper-moderation` on loopback with a fresh Ed25519 seed, and waits for `/readyz`.
 3. Mints the credentials: a `proxy:e2e` token for Velocity, a delegated `moderator:proxy/e2e` staff token, and for Paper a `server:e2e-paper` token bound to `server_uid=dev-e2e-paper`, the moderation-only shape issued to managed Paper workloads. No MinecraftServer has that UID, which the development mode accepts.
-4. Assigns profile roles with an admin token: `nexusctl players roles set NexusBot01 moderator` and `NexusBot03 admin`, by offline UUID.
-5. Starts Paper with NexusCore only (`NEXUS_SERVER_ID=e2e-paper`, `NEXUS_MODERATION_ENABLED=true`). Then it starts Velocity with NexusProxy, moderation enabled, the staff token, and `nexus-e2e-permissions`. That test-only plugin is compiled at fixture time from `tools/bots/fixtures/velocity-permissions/` against the Velocity jar. It grants `nexus.moderation.*` to the players in `E2E_STAFF_PLAYERS` (`NexusBot01`), because the fixture has no permission plugin.
-6. After the scenario, it requires the development-mode warning and no `ERROR` record in `controlplane.log`, which it saves with the other logs.
+4. Assigns profile roles with an admin token: `nexusctl players roles set NexusBot01 moderator` and `NexusBot03 admin`, by offline UUID. NexusProxy and NexusCore grant the matching [role permission bundles](roles.md), so the moderator's staff commands come from the role.
+5. Starts Paper with NexusCore only (`NEXUS_SERVER_ID=e2e-paper`, `NEXUS_MODERATION_ENABLED=true`). Its workload token lets it read roles. Then it starts Velocity with NexusProxy, moderation enabled, the staff token, and `nexus-e2e-permissions`. That test-only plugin is compiled at fixture time from `tools/bots/fixtures/velocity-permissions/` against the Velocity jar. It grants `nexus.moderation.*` to the players in `E2E_STAFF_PLAYERS` (`NexusBot02`, who holds no role), standing in for a permission plugin, so the scenario can show that the control plane refuses staff actions without a role.
+6. When the client prints `E2E fixture grant helper NexusBot02`, sets that role with `nexusctl` and announces `E2E fixture granted helper to NexusBot02` with the console's `say`.
+7. After the scenario, it requires the development-mode warning and no `ERROR` record in `controlplane.log`, which it saves with the other logs.
 
 The bots reach Paper through Velocity's static server list, because the chart's catalog has no MinecraftServer.
 
@@ -201,6 +202,8 @@ The bots reach Paper through Velocity's static server list, because the chart's 
 | `moderation` (3), harness at `3d67af0` | PASS | 53.4 | `Report submitted.` · `the target has equal or higher staff rank` · `Issued mute for <uuid>` · `[Nexus] You are muted. Reason: release-smoke` with no witness copy in 3 s · `You were kicked. Reason: release-smoke`, rejoin · `You are banned. Reason: release-ban-check Duration: Permanent`, reconnect refused |
 | `proxy`, regression check | PASS | 17.9 | Modern forwarding, `/join` usage, `/nexus info` with the control plane offline |
 | `lobby`, regression check | PASS | 22.5 | Standalone lobby unchanged |
+| `moderation` (3), network roles at `0a2be3f`/`2136def`, on a separate arm64 Mac | PASS | 138 / 45 | Moderator commands from the `moderator` role, no permission plugin · `the target has equal or higher staff rank` · role-less NexusBot02 with every `nexus.moderation.*` Velocity permission: `a staff role is required for moderation actions`, moderator stays online · `chat.type.text MOD NexusBot01 E2E staff probe` · after `fixture grant helper NexusBot02`, no relog: `bans and permanent mutes require the moderator role or higher` and `chat.type.text HELPER NexusBot02 E2E helper probe` · mute, kick and ban as before |
+| `lobby`, `uhc-host`, `survival-moderation` (3), `proxy`, regression checks | PASS | 23, 46, 25, 17 | Standalone servers run without role permissions. With the control plane offline in `proxy`, NexusProxy logged one rate-limited `Could not read network roles (login)` warning. |
 
 The control plane logged only the development-mode warning and the unset `NEXUS_S3_BUCKET` notice at WARN. Every RPC, including `SetPlayerRoles`, `TouchProfile`, `ListServers`, moderation calls and the refused rank check, completed without an `ERROR` record. All processes stopped and the temporary directory was removed. `tools/bots/release-smoke.sh` runs every built-in scenario, so it now runs `moderation` instead of reporting `SKIP`.
 

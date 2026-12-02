@@ -45,13 +45,13 @@ Each role Secret contains `NEXUS_NATS_URL` with its own `nats://user:password@ho
 | Role | Publish | Subscribe | JetStream KV |
 | --- | --- | --- | --- |
 | `controlplane` | `nexus.>` | `nexus.>` | Owns bucket, stream and consumer provisioning. Reads servers and players |
-| `proxy` | `nexus.player.assign` for staff transfer, `nexus.broadcast`, `nexus.party.*`, `nexus.moderation.staff-chat` | `nexus.player.assign`, `nexus.player.message`, `nexus.broadcast`, `nexus.party.>`, `nexus.server.lifecycle`, `nexus.moderation.>` | Read `nexus_servers` and read/write `nexus_players` |
-| `agent` | `nexus.server.heartbeat.*`, `nexus.match.result`, `nexus.match.result.*` | JetStream replies | Put values in `nexus_servers` |
-| `lobby` | `nexus.server.heartbeat.*` | Heartbeats, lifecycle and matchmaking assignments | Read servers and players, write server heartbeats. Lobby queues and transfers use the API. Publishing assignment events is denied |
+| `proxy` | `nexus.player.assign` for staff transfer, `nexus.broadcast`, `nexus.party.*`, `nexus.moderation.staff-chat` | `nexus.player.assign`, `nexus.player.message`, `nexus.player.roles`, `nexus.broadcast`, `nexus.party.>`, `nexus.server.lifecycle`, `nexus.moderation.>` | Read `nexus_servers` and read/write `nexus_players` |
+| `agent` | `nexus.server.heartbeat.*`, `nexus.match.result`, `nexus.match.result.*` | JetStream replies, `nexus.player.roles` | Put values in `nexus_servers` |
+| `lobby` | `nexus.server.heartbeat.*` | Heartbeats, lifecycle, matchmaking assignments and `nexus.player.roles` | Read servers and players, write server heartbeats. Lobby queues and transfers use the API. Publishing assignment events is denied |
 
 The `agent` and `lobby` rows are role-wide users shared by every game pod, and the default. Any pod holding one can publish another server's heartbeat, result or KV key. Per-server credentials below remove both users.
 
-With `auth.paperModeration: true` the `agent` and `lobby` users, and every eligible per-server login, can also subscribe to `nexus.moderation.punishment` and `nexus.moderation.report`. Staff chat stays with the proxy.
+With `auth.paperModeration: true` the `agent` and `lobby` users, and every eligible per-server login, can also subscribe to `nexus.moderation.punishment` and `nexus.moderation.report`. Staff chat stays with the proxy. Every per-server login may subscribe to `nexus.player.roles`, which carries a player's new public roles so Paper can refresh their [role permissions](roles.md).
 
 ### Per-server broker credentials
 
