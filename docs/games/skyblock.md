@@ -51,7 +51,7 @@ SkyBlock coins are realm-local and earned through gameplay. All purchases use Sk
 | `/is auction sell QTY PRICE`, `/is auction cancel ID` | Escrow a held stack at a fixed price or reclaim an unsold listing. |
 | `/is auction buy ID PRICE`, `/is claim` | Buy at the quoted price and collect one pending item delivery at a time. |
 
-The realm writes seller credit, buyer debit, escrow removal, the delivery and its audit row in the same ledger transaction. A duplicate purchase or cancellation sees the listing already closed. When a trade crosses into a player's Paper inventory, the ledger commits the resulting inventory and its revision before the plugin applies it. Paper saves that revision with the inventory. After a restart, the plugin replays a committed inventory revision only when Paper's saved inventory predates it. The ledger keeps the configured number of recent audit rows with epoch milliseconds, actor, optional recipient, listing ID and coin amount.
+The realm writes seller credit, buyer debit, escrow removal, the delivery and its audit row in the same ledger transaction. A duplicate purchase or cancellation sees the listing already closed. When a trade crosses into a player's Paper inventory, the ledger commits the resulting inventory and its revision before the plugin applies it. Paper saves that revision with the inventory. After a restart, the plugin replays a committed inventory revision only when Paper's saved inventory predates it. The ledger keeps the configured number of recent audit rows with epoch milliseconds, actor, optional recipient, listing ID and coin amount. A hard crash can still roll back subsequent vanilla inventory moves because Paper saves player files and world chunks separately.
 
 ## Persistence and operations
 
