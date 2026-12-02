@@ -19,7 +19,12 @@ place-floor 1 -1 0
 move 0 0 1
 place-floor 1 1 0
 place-floor 1 -1 0
-move 0 0 -6
+move 0 0 -2
+pause 1
+move 0 0 -2
+pause 1
+move 0 0 -2
+pause 1
 place-floor 1 1 0
 place-floor 1 -1 0
 move 0 0 -1

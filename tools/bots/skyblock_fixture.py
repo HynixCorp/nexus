@@ -40,9 +40,10 @@ def run(reports, fixture):
                 paper_log = reports / f"{scenario}-paper.log"
                 server = local.start(stack, args, paper, paper_log, environment, console="stop")
                 local.wait_for(server, paper_log, "Done (", 180)
+                script = local.MODULE / "src/main/resources/scenarios" / f"{scenario}.scenario"
                 with (reports / f"{scenario}-clients.log").open("w") as log:
                     subprocess.run([cli, "scenario", scenario, "--port", str(port), "--bots", "2",
-                                    "--report", reports / f"{scenario}.json"],
+                                    "--script", script, "--report", reports / f"{scenario}.json"],
                                    check=True, stdout=log, stderr=subprocess.STDOUT, timeout=140, env=environment)
                 local.stop(server, "stop")
                 shutdown = paper_log.read_text(errors="replace")
