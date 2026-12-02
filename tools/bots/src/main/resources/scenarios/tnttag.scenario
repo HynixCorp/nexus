@@ -1,11 +1,11 @@
-# Walk toward the opponent and try one hit from each side. Only the holder can pass.
+# Move into melee range regardless of the server's login order, then try one hit from each side.
 join 200
 wait 30 chat Tag round 1 started
 wait 6 chat Go! Last player standing wins
-move 3 0 0
+fixture tnttag-place
+wait 6 position \(-1\.5, 113\.0, 0\.5\)
 actor 2
-move -3 0 0
-pause 1
+wait 6 position \(0\.5, 113\.0, 0\.5\)
 attack
 actor 1
 attack

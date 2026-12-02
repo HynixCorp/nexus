@@ -485,6 +485,11 @@ def run(name, count, reports, built_plugins, fixture):
                     control.set_roles({player: role})
                     proc.stdin.write(f"say E2E fixture granted {role} to {player}\n")
                     proc.stdin.flush()
+            if not staged and name == "tnttag" and "E2E fixture tnttag-place" in client_log.read_text():
+                proc.stdin.write("execute at NexusBot01 run tp NexusBot02 0.5 ~ 0.5\n"
+                                 "execute at NexusBot01 run tp NexusBot01 -1.5 ~ 0.5\n")
+                proc.stdin.flush()
+                staged = True
             if not staged and name == "equipment" and "E2E equipment setup" in client_log.read_text():
                 proc.stdin.write("execute at NexusBot01 run setblock ~1 ~ ~ minecraft:chest replace\n"
                                  "execute at NexusBot01 run item replace block ~1 ~ ~ container.0 with iron_helmet\n"
