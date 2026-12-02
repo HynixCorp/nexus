@@ -1,35 +1,42 @@
 package us.jcedeno.nexus.bridge;
 
-import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
-import us.jcedeno.nexus.client.ConnectTransport;
-import us.jcedeno.nexus.client.ControlPlaneAccess;
-import us.jcedeno.nexus.proto.v1.GetProgressionProfileRequest;
-import us.jcedeno.nexus.proto.v1.GetProgressionProfileResponse;
+import java.util.concurrent.TimeUnit;
+import us.jcedeno.nexus.client.NexusRpcException;
+import us.jcedeno.nexus.client.progression.ProgressionClient;
+import us.jcedeno.nexus.proto.v1.ProgressionProfile;
 import us.jcedeno.nexus.proto.v1.ProgressionRank;
 
 final class BridgeRatings implements AutoCloseable {
     private final String mode;
-    private final ConnectTransport transport;
+    private final ProgressionClient progression;
     private final Map<UUID, ProgressionRank> ratings = new ConcurrentHashMap<>();
 
-    BridgeRatings(String mode, ControlPlaneAccess access) {
+    BridgeRatings(String mode, ProgressionClient progression) {
         this.mode = mode;
-        transport = new ConnectTransport(access.url(), access.token(), Duration.ofSeconds(3));
+        this.progression = progression;
     }
 
-    void load(UUID player) {
-        String id = player.toString();
-        var request = GetProgressionProfileRequest.newBuilder().setPlayerUuid(id).setActorUuid(id).build();
-        transport.call("ProgressionService", "GetProgressionProfile", request, GetProgressionProfileResponse.parser(), true)
-            .thenAccept(response -> {
-                var profile = response.getProfile();
-                profile.getRanksList().stream().filter(rank -> rank.getGameType().equals("bridge")
-                    && rank.getMode().equals(mode) && rank.getSeasonId().equals(profile.getSeasonId()))
-                    .findFirst().ifPresent(rank -> ratings.put(player, rank));
-            });
+    CompletableFuture<Void> load(UUID player) {
+        return progression.getProfile(player, player).exceptionallyCompose(failure -> retryProfile(player, failure))
+            .thenAccept(profile -> profile.getRanksList().stream()
+                .filter(rank -> rank.getGameType().equals("bridge") && rank.getMode().equals(mode)
+                    && rank.getSeasonId().equals(profile.getSeasonId()))
+                .findFirst().ifPresent(rank -> ratings.put(player, rank)));
+    }
+
+    private CompletableFuture<ProgressionProfile> retryProfile(UUID player, Throwable failure) {
+        Throwable cause = failure instanceof CompletionException ? failure.getCause() : failure;
+        if (!(cause instanceof NexusRpcException error) || !error.code().equals("not_found")) {
+            return CompletableFuture.failedFuture(failure);
+        }
+        // Paper's join event can precede the proxy's location write that authorizes private profile reads.
+        return CompletableFuture.completedFuture(player).thenComposeAsync(id -> progression.getProfile(id, id),
+            CompletableFuture.delayedExecutor(2, TimeUnit.SECONDS));
     }
 
     ProgressionRank rating(UUID player) {
@@ -37,6 +44,6 @@ final class BridgeRatings implements AutoCloseable {
     }
 
     @Override public void close() {
-        transport.close();
+        progression.close();
     }
 }

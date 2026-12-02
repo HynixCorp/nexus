@@ -10,7 +10,7 @@ import java.time.ZoneOffset;
 import java.util.Map;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
-import us.jcedeno.nexus.client.ControlPlaneAccess;
+import us.jcedeno.nexus.client.progression.ProgressionClient;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.game.GameBootstrap;
 import us.jcedeno.nexus.game.GameDefinition;
@@ -32,7 +32,7 @@ public final class BridgePlugin extends JavaPlugin {
         var settings = BridgeSettings.load(getConfig(), context.settings(), context.maxPlayers(), custom,
             LocalDate.now(ZoneOffset.UTC));
         if (settings.ranked() && !api.standalone()) {
-            ratings = new BridgeRatings(settings.mode(), ControlPlaneAccess.fromEnvironment(System.getenv()));
+            ratings = new BridgeRatings(settings.mode(), ProgressionClient.fromEnvironment(System.getenv()));
         }
         var world = new WorldReset(this).create("bridge", new BridgeGenerator());
         arena = new BridgeArena(this, world, settings.arena(), settings.mutator() == BridgeSettings.Mutator.TRIDENT);
