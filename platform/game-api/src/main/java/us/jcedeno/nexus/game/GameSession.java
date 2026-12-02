@@ -2,6 +2,7 @@ package us.jcedeno.nexus.game;
 
 import java.time.Duration;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.entity.Player;
@@ -47,6 +48,11 @@ public interface GameSession {
      */
     default void recordKnockback(Player attacker, Player victim) {
         throw new UnsupportedOperationException("Knockback recording is unavailable in this session");
+    }
+
+    /** Ends a respawnable life and returns credited attackers newest first, without eliminating the participant. */
+    default List<UUID> consumeHitHistory(UUID victim) {
+        return List.of();
     }
 
     TeamService teams();

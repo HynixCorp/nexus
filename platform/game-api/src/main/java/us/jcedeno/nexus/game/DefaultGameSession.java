@@ -224,6 +224,11 @@ final class DefaultGameSession implements GameSession, Listener {
         recordCombat(attacker, victim, 0);
     }
 
+    @Override public List<UUID> consumeHitHistory(UUID victim) {
+        requireMainThread();
+        return hits.consume(victim, tick);
+    }
+
     private void recordCombat(Player source, Player victim, double amount) {
         if (state() != GameState.GAME_STATE_IN_GAME || ended) return;
         var attacker = roster.get(source.getUniqueId());
