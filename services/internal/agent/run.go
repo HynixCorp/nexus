@@ -224,7 +224,7 @@ func (r *runtime) prepare(ctx context.Context) error {
 				return fmt.Errorf("read latest snapshot: %w", err)
 			default:
 				err := r.store.restore(ctx, r.data, manifest)
-				r.metrics.record("restore", start, transferred(manifest, err))
+				r.metrics.record("restore", start, transferred(manifest, err), err)
 				if err != nil {
 					return err
 				}
@@ -452,7 +452,7 @@ func (r *runtime) saveSnapshot(ctx context.Context, operation string) (snapshotM
 	} else {
 		manifest, err = r.store.saveWithReceipt(ctx, r.data, start, proof)
 	}
-	r.metrics.record(operation, start, transferred(manifest, err))
+	r.metrics.record(operation, start, transferred(manifest, err), err)
 	if err == nil {
 		r.log.Info("snapshot committed", "operation", operation, "key", manifest.Key, "bytes", manifest.Size)
 	}

@@ -198,11 +198,13 @@ type metrics struct {
 	registry *prometheus.Registry
 	duration *prometheus.HistogramVec
 	bytes    *prometheus.CounterVec
+	outcomes *prometheus.CounterVec
 }
 
 func newMetrics(service *localService) *metrics {
 	m := &metrics{
 		registry: prometheus.NewRegistry(),
+		outcomes: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "nexus_agent_snapshot_operations_total", Help: "Completed snapshot operations by outcome."}, []string{"operation", "result"}),
 		duration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name: "nexus_agent_snapshot_duration_seconds", Help: "Elapsed time for snapshot operations.",
 			Buckets: []float64{.1, 1, 5, 15, 30, 60, 120, 300, 600},
@@ -211,7 +213,12 @@ func newMetrics(service *localService) *metrics {
 			Name: "nexus_agent_snapshot_bytes_total", Help: "Compressed bytes successfully transferred.",
 		}, []string{"operation"}),
 	}
-	m.registry.MustRegister(m.duration, m.bytes)
+	m.registry.MustRegister(m.duration, m.bytes, m.outcomes)
+	for _, op := range []string{"restore", "hibernate", "recovery", "backup"} {
+		for _, result := range []string{"success", "failure"} {
+			m.outcomes.WithLabelValues(op, result)
+		}
+	}
 	for _, gauge := range []struct {
 		name, help string
 		value      func(*pb.InstanceHeartbeat) float64
@@ -229,7 +236,12 @@ func newMetrics(service *localService) *metrics {
 	return m
 }
 
-func (m *metrics) record(operation string, start time.Time, bytes int64) {
+func (m *metrics) record(operation string, start time.Time, bytes int64, err error) {
+	result := "success"
+	if err != nil {
+		result = "failure"
+	}
+	m.outcomes.WithLabelValues(operation, result).Inc()
 	m.duration.WithLabelValues(operation).Observe(time.Since(start).Seconds())
 	m.bytes.WithLabelValues(operation).Add(float64(bytes))
 }

@@ -22,6 +22,8 @@ var cost = prometheus.NewGaugeVec(
 	[]string{"pool"},
 )
 
+var spendCap = prometheus.NewGauge(prometheus.GaugeOpts{Name: "nexus_autoscaler_hourly_cap_milliusd", Help: "Configured maximum hourly cost in milli-USD."})
+
 var latency = prometheus.NewHistogramVec(
 	prometheus.HistogramOpts{
 		Name:    "nexus_autoscaler_provision_seconds",
@@ -31,9 +33,10 @@ var latency = prometheus.NewHistogramVec(
 	[]string{"pool"},
 )
 
-func init() { metrics.Registry.MustRegister(nodeCount, cost, latency) }
+func init() { metrics.Registry.MustRegister(nodeCount, cost, latency, spendCap) }
 
-func publish(views []*poolView) {
+func publish(views []*poolView, capMilliUSD int64) {
+	spendCap.Set(float64(capMilliUSD))
 	nodeCount.Reset()
 	cost.Reset()
 	for _, v := range views {

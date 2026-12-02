@@ -14,14 +14,25 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
+
+var webhookRequests = promauto.NewCounterVec(prometheus.CounterOpts{Name: "nexus_billing_webhook_requests_total", Help: "Stripe webhook responses by HTTP status."}, []string{"code"})
+
+func init() {
+	for _, code := range []string{"204", "400", "405", "503"} {
+		webhookRequests.WithLabelValues(code)
+	}
+}
 
 const signatureTolerance = 5 * time.Minute
 
 // Webhook verifies Stripe's signature and derives entitlements from current Stripe
 // state. Reconciliation is safe for retried and out-of-order deliveries.
 func (s *Stripe) Webhook() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return promhttp.InstrumentHandlerCounter(webhookRequests, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -63,7 +74,7 @@ func (s *Stripe) Webhook() http.Handler {
 			}
 		}
 		w.WriteHeader(http.StatusNoContent)
-	})
+	}))
 }
 
 func (s *Stripe) reconcile(ctx context.Context, object stripeObject) error {

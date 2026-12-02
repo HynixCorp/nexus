@@ -227,7 +227,7 @@ func (r *reconciler) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result
 			}
 		}
 	}
-	publish(observed)
+	publish(observed, r.MaxHourlyMilliUSD)
 	return ctrl.Result{RequeueAfter: r.Poll}, errors.Join(errs...)
 }
 

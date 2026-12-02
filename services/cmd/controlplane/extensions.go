@@ -32,6 +32,7 @@ import (
 )
 
 type extensions struct {
+	backlogPool     *pgxpool.Pool
 	service         *cp.Service
 	moderation      moderation.Store
 	preferences     preferences.Store
@@ -49,7 +50,7 @@ type extensions struct {
 }
 
 func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Service, key ed25519.PublicKey, log *slog.Logger) (extensions, error) {
-	ext := extensions{service: service}
+	ext := extensions{service: service, backlogPool: pool}
 	regions, err := cp.ParsePlacementCatalog(os.Getenv("NEXUS_REGION_PLANS"))
 	if err != nil {
 		return ext, fmt.Errorf("parse NEXUS_REGION_PLANS: %w", err)
@@ -184,6 +185,7 @@ func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced
 }
 
 func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.NATSBus, conn *nats.Conn, key ed25519.PublicKey, log *slog.Logger) {
+	group.Go(func() error { return runBacklogMetrics(ctx, conn, ext.backlogPool, log) })
 	if ext.economy != nil {
 		group.Go(func() error {
 			return matchresult.Run(ctx, conn, key, "nexus-controlplane-economy", ext.economy.CreditMatch, log)
