@@ -1,6 +1,6 @@
 # Project status · 2026-12-02
 
-Nexus is a working monorepo for a Minecraft network: a Go control plane, Kubernetes operator, pod agent and autoscaler, Java Paper and Velocity plugins, and a React dashboard. Every component builds and its unit and contract tests pass. Real-client scenarios pass in local fixtures, and the core hosted-world lifecycle (create → hostname ping → idle hibernation with a verified final save → wake on ping with the world restored → delete with cleanup) passed twice on a local k3d cluster. The code is public at [HynixCorp/nexus](https://github.com/HynixCorp/nexus), where CI and image builds pass on `main`. The 2026-12-02 wave added seven classic games with modern twists, the money loop (economy and store, cosmetics, progression with a battle pass and ranked play, social, growth) and a storefront in the lobby and on the web; review 4 of that work is closed. A third wave added persistent modes (SkyBlock, Prison, Lifesteal SMP, KitPvP) on declarative official realms, tournaments and seasonal events, Hosting v2, the NexusGuard fair-play plugin, consistent online snapshots, load testing and four translations; review 5 of that work is closed. Nexus has not run in production.
+Nexus is a working monorepo for a Minecraft network: a Go control plane, Kubernetes operator, pod agent and autoscaler, Java Paper and Velocity plugins, and a React dashboard. Every component builds and its unit and contract tests pass. Real-client scenarios pass in local fixtures, and the core hosted-world lifecycle (create → hostname ping → idle hibernation with a verified final save → wake on ping with the world restored → delete with cleanup) passed twice on a local k3d cluster. The code is public at [HynixCorp/nexus](https://github.com/HynixCorp/nexus), where CI and image builds pass on `main`. The 2026-12-02 wave added seven classic games with modern twists, the money loop (economy and store, cosmetics, progression with a battle pass and ranked play, social, growth) and a storefront in the lobby and on the web; review 4 of that work is closed. A third wave added persistent modes (SkyBlock, Prison, Lifesteal SMP, KitPvP) on declarative official realms, tournaments and seasonal events, Hosting v2, the NexusGuard fair-play plugin, consistent online snapshots, load testing and four translations; review 5 of that work is closed. A fourth wave added seven more classic games (Walls, Capture the Wool, Races, Pillars, Wool Battle, Defusal, Egg Wars), opt-in Bedrock crossplay, a staff web panel, production alerts, backups and runbooks, Stripe verification against stripe-mock, prerendered localized web pages, official-only game-server moderation and the AGPL-3.0-only license; review 6 is closed and the full network passed a live k3d run. Nexus has not run in production.
 
 ## What is implemented
 
@@ -28,11 +28,30 @@ Nexus is a working monorepo for a Minecraft network: a Go control plane, Kuberne
 | Hosting v2 | Checksum-pinned plugin marketplace, a redacted and audited owner console, restore points, signed world downloads and validated world import for player-hosted servers, all presence- and plan-scoped. | [Hosting](hosting.md) |
 | NexusGuard | Server-side movement, combat, world and inventory checks with latency compensation, alert-only defaults, optional kicks and ranked-result holds for staff review. | [Guard](guard.md) |
 | Localization | es_ES, pt_BR, fr_FR and de_DE for every game, the proxy and the dashboard, with a per-player `ui.locale` preference and a coverage check. Translations are machine-assisted and await native review. | [Localization](localization.md) |
+| Wave-four games | Walls (classic and classes), Capture the Wool (classic, blitz), Races (Dropper, Deathrun, Parkour, Boat with fastest-time boards), Pillars, Wool Battle, Defusal (plant and defuse) and Egg Wars inside Bed Wars, each with private hosting. | [Games](games/) |
+| Bedrock crossplay | Opt-in Geyser and Floodgate on Velocity with pinned jars, native Bedrock forms for key flows, Floodgate account linking, and Java-only ranked queues by default. | [Bedrock](bedrock.md) |
+| Staff panel and operations | A rank-gated web staff panel (lookup, reports, punishments, ranked review, audit log, server overview); 23 alerts with runbooks, five dashboards, CNPG backups with a tested PITR drill and ledger verification, and a Helm test hook. | [Web](web.md) · [Operations](operations.md) |
+| Payments | Stripe flows verified end to end against stripe-mock with signed webhook fixtures, plus `nexusctl economy stripe bootstrap` to create live products and prices. | [Payments](payments.md) |
 | Lobby and survival | Lobby: a game selector for all twelve games with live counts and party queueing, an in-game store with confirmed coin and gem purchases, profile, quest board, battle pass, daily rewards, leaderboard holograms, social menus and a timed parkour; plus queues, server browser, creation and management, plan-pause badges, custom-domain claim state and `/link`. Survival: persistent-world settings, role-aware local moderation and the `/server` menu, whose plan tile shows a plan pause. NexusCore's `PlanPause` and the client library's `LinkCodeClient` are shared. | [Lobby](lobby.md) · [Survival](survival.md) |
 | Web dashboard | Storefront (ranks, gems, cosmetics, battle pass, Stripe checkout with creator codes), wallet, inventory and purchase history, public game, profile, leaderboard and guild pages with SEO metadata, an admin revenue dashboard, legal pages, directory, owned servers, settings with live custom-domain claims, plans, a staff page that offers only the roles the viewer can grant, and a mock mode. | [Web](web.md) |
 | Deployment | Helm chart with bundled NATS roles, NetworkPolicy and admission policy, plus runtime images, Terraform, Ansible and the local stack. | [Deployment](deployment.md) |
 
 ## Verification evidence
+
+Wave four, at `5ab5ca7a`:
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Go build, vet and tests with PostgreSQL | `cd services && go build ./... && go vet ./... && NEXUS_TEST_POSTGRES_URL=… go test -count=1 ./...` | Pass, every package (22) |
+| Go lint | golangci-lint v2.14.0 | 0 issues |
+| JVM build, plugin jars, translation coverage | `./gradlew build pluginJars translationCoverage` | Pass. 674 tests, 0 failures, 5 skipped; 28 plugin jars. |
+| Protobuf | `buf lint && buf breaking --against main` | Pass |
+| Chart | strict `helm lint` (dev, prod), yamllint on four renders, rendered NATS role test, compose config, monitoring rule tests | Pass |
+| Web | `pnpm test && pnpm build` | Pass. 32 tests, 734 prerendered files. |
+| Real clients on a separate arm64 Mac | `tools/bots/release-smoke.sh --built-plugins` | All 47 runs pass, including every wave-four game and mode. |
+| Live Kubernetes (k3d) | `tests/e2e/all.sh` (run 10, images at `fd90950d`) | Pass: Helm test hook, survival lifecycle with hibernate/wake/purge, lobby backfill, Hosting v2 plugin and restore, a verified match paying each wallet once, a two-player tournament arena, official SkyBlock with an online snapshot and session credit, and a Helm upgrade. Connected players are disconnected when Velocity rolls. |
+| Load | `tools/load/run.sh` | Adaptive matchmaking dispatch: 20k-player backlog at 359 tickets/s (was 61). |
+| Review 6 | [Tracker](reviews/2026-12-02-review-6.md) | 7 findings (1 high, 1 medium, 5 low), all fixed. |
 
 Wave three, at `f7eeab7`:
 
@@ -80,6 +99,11 @@ GitHub, at `10ba23e`:
 - **Network roles:**
   - Game servers read roles through the narrow `auth.gameServerReads` credential (on by default); moderation writes from game servers still need `auth.paperModeration`.
   - A Velocity staff command granted mid-session executes at once but appears in the client's command list after the next server switch.
+- **Wave four:**
+  - Real Bedrock devices, a Stripe sandbox with the owner's account, hosted CI for the stripe-mock job, CNPG recovery from a production archive, and live proxy draining are not yet exercised.
+  - A Velocity rollout disconnects players on that proxy (they reconnect immediately).
+  - Network mutes are not enforced on player-hosted servers' chat: cancelling signed chat at Velocity disconnects modern clients.
+  - In-game confirmation before a staff account signs in to the dashboard is a follow-up.
 - **Wave three:**
   - Not exercised in a live cluster: official-realm hibernate/wake with online snapshots, hosting marketplace install and restore, a multi-server tournament cup, GrimAC alerts, live Discord.
   - Matchmaking drains at about 64 tickets/s because a single leader dispatches 64 tickets per pass.
@@ -102,10 +126,10 @@ GitHub, at `10ba23e`:
 
 ## Next steps
 
-1. Re-run the k3d suite without the whitelist/Dockerfile/online-mode workarounds to confirm the post-run fixes, then add it to CI on a runner with a dedicated memory budget.
+1. Add the k3d suite to CI on a runner with a dedicated memory budget (it passed locally in run 10).
 2. Switch `survival-managed` to a bound token via `controlplane token --generation`.
 3. Run a staging load test with realistic UHC movement and mining, size cgroups from it, and raise the matchmaking dispatch batch if queues need more than 64 tickets/s.
 4. Replace placeholder maps; run `terraform validate`, then a staging deployment on the dedicated servers with one cloud burst pool.
 5. Configure Stripe test mode with real Price IDs and run checkout, subscription renewal, refund and chargeback end to end; then Discord and one real server list.
 6. Get native-speaker review of the four translations before promoting in those markets.
-7. Watch the first nightly `e2e.yml` run on GitHub and choose a license (the repository has none yet).
+7. Watch the first nightly `e2e.yml` run and the stripe-mock job on GitHub. The license is AGPL-3.0-only.
