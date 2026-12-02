@@ -119,7 +119,7 @@ func printResponse(out io.Writer, format string, message proto.Message) error {
 			row(q.GameType, q.Mode, number(q.PlayersQueued), number(q.PlayersInGame), number(q.OpenServers))
 		}
 	default:
-		if !economyRows(message, row) && !progressionRows(message, row) && !tournamentRows(message, row) {
+		if !economyRows(message, row) && !progressionRows(message, row) {
 			return fmt.Errorf("no table output for %T", message)
 		}
 	}

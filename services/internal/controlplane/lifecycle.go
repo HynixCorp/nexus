@@ -544,10 +544,10 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 			return err
 		}
 		if found && record.KubeUID != "" && record.KubeUID != string(cr.UID) ||
+			found && record.OfficialKey != "" && !officialResourceMatches(record, cr) ||
 			found && record.Server.Slug != "" && previouslyObserved(cr.ResourceVersion, record.KubeVersion) ||
 			!found && cr.Annotations[managedAnnotation] == "true" {
 			return nil
-			found && record.OfficialKey != "" && !officialResourceMatches(record, cr) ||
 		}
 		if !found {
 			record.Server = &v1.Server{
@@ -574,10 +574,10 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 			record.SnapshotPrefix = cr.Spec.Persistence.SnapshotPrefix
 		}
 		record.KubeUID, record.KubeVersion = string(cr.UID), cr.ResourceVersion
+		record.OfficialLost = false
 		record.WakeOnPing = cr.Spec.Lifecycle.WakeOnPing
 		charged := found && chargesSlot(record)
 		retired := record.Retired
-		record.OfficialLost = false
 		// Starting the deletion changes the generation, which must not revoke a
 		// confirmation already recorded: no pod is created for an object being deleted.
 		record.Retired = retirementConfirmed(cr) || retired && record.Deleting && !cr.DeletionTimestamp.IsZero()

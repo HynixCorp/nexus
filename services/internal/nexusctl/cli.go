@@ -27,8 +27,6 @@ Commands:
   players roles get|set
   staff list
   growth analytics|announce|delete-player-data
-  tournaments list|get|create|resolve
-  events list|put
   economy grant|revoke|adjust|payouts
   progression season start|end
   progression grant-xp|reset|review-ranked
@@ -55,7 +53,6 @@ func (o *options) flags(flags *flag.FlagSet) {
 }
 
 type api struct {
-	tournaments nexusv1connect.TournamentServiceClient
 	server      nexusv1connect.ServerServiceClient
 	template    nexusv1connect.TemplateServiceClient
 	queue       nexusv1connect.MatchmakingServiceClient
@@ -158,7 +155,7 @@ func commandName(args []string) (string, []string) {
 			return "progression season " + args[1], args[2:]
 		}
 		fallthrough
-	case "servers", "realms", "templates", "tokens", "queues", "staff", "economy", "growth", "tournaments", "events":
+	case "servers", "realms", "templates", "tokens", "queues", "staff", "economy", "growth":
 		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 			return group + " " + args[0], args[1:]
 		}
@@ -219,7 +216,6 @@ func newAPI(o options, token string) (api, error) {
 		player:      nexusv1connect.NewPlayerServiceClient(client, o.baseURL, auth),
 		growth:      nexusv1connect.NewGrowthServiceClient(client, o.baseURL, auth),
 		economy:     nexusv1connect.NewEconomyServiceClient(client, o.baseURL, auth),
-		tournaments: nexusv1connect.NewTournamentServiceClient(client, o.baseURL, auth),
 		progression: nexusv1connect.NewProgressionServiceClient(client, o.baseURL, auth),
 	}, nil
 }

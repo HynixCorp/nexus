@@ -70,15 +70,15 @@ type Service struct {
 	snapshotTarget SnapshotTarget
 	purgeSnapshots SnapshotPurgeFunc
 	operationLocks [64]chan struct{}
-	seasonalModes   func(context.Context, time.Time) (map[string]bool, error)
+	seasonalModes  func(context.Context, time.Time) (map[string]bool, error)
 	ranked         *rankedMatchmaking
 	supporters     *supporterAccess
 	// unboundWorkloadTokens is set only by the Kubernetes-free development mode.
 	unboundWorkloadTokens bool
 	socialPartyCommand    socialPartyCommand
-}
 
 	officialServers map[string]officialServer
+}
 
 // NewService constructs a service with the given external dependencies.
 func NewService(config Config, store Store, kube client.Client, bus EventBus, log *slog.Logger) (*Service, error) {
@@ -160,8 +160,8 @@ func (s *Service) Handler(publicKey ed25519.PublicKey, synced func() bool) http.
 	mux := http.NewServeMux()
 	options := connect.WithOptions(connect.WithInterceptors(s.interceptor(publicKey)), connect.WithReadMaxBytes(1<<20))
 	mux.Handle(matchresult.Procedure, s.matchHandler(publicKey))
-	mux.Handle(nexusv1connect.NewServerServiceHandler(s, options))
 	mux.Handle(sessionresult.Procedure, s.sessionHandler(publicKey))
+	mux.Handle(nexusv1connect.NewServerServiceHandler(s, options))
 	mux.Handle(nexusv1connect.NewTemplateServiceHandler(s, options))
 	mux.Handle(nexusv1connect.NewPlayerServiceHandler(s, options))
 	mux.Handle(nexusv1connect.NewMatchmakingServiceHandler(s, options))

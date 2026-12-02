@@ -680,10 +680,16 @@ func (s *Service) deleteServer(ctx context.Context, msg *v1.DeleteServerRequest,
 		if err := authorizeServer(ctx, record.Server, player, false); err != nil {
 			return err
 		}
+		if record.OfficialKey != officialKey {
+			return rpcError(connect.CodeFailedPrecondition, "delete this realm through officialServers with its expected server ID")
+		}
 		if record.Deleting {
 			return nil
 		}
 		record.Deleting = true
+		if officialKey != "" {
+			record.Server.Tags = append(record.Server.Tags, "retiring")
+		}
 		if err := saveServer(tx, record); err != nil {
 			return err
 		}
@@ -692,13 +698,7 @@ func (s *Service) deleteServer(ctx context.Context, msg *v1.DeleteServerRequest,
 	if err != nil {
 		return nil, err
 	}
-		if record.OfficialKey != officialKey {
-			return rpcError(connect.CodeFailedPrecondition, "delete this realm through officialServers with its expected server ID")
-		}
 	s.hostCache.invalidate(msg.Id)
 	s.tryApply(ctx, msg.Id)
 	return connect.NewResponse(&v1.DeleteServerResponse{}), nil
 }
-		if officialKey != "" {
-			record.Server.Tags = append(record.Server.Tags, "retiring")
-		}
