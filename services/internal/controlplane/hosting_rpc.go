@@ -15,7 +15,7 @@ func (s *Service) mountHosting(mux *http.ServeMux, options connect.HandlerOption
 }
 
 func hostingProcedureAllowed(claims platform.Claims, procedure string, message any) (bool, bool) {
-	actor := claims.Role == "lobby" || claims.Role == "proxy" || claims.Role == "admin"
+	actor := hostingOwnerToolsAllowed(claims) && claims.Role != "player"
 	request, hasID := message.(interface{ GetId() string })
 	world := scopedPersistent(claims) && hasID && claims.Subject == "server:"+request.GetId()
 	switch procedure {
@@ -29,4 +29,8 @@ func hostingProcedureAllowed(claims platform.Claims, procedure string, message a
 		return actor, true
 	}
 	return false, false
+}
+
+func hostingOwnerToolsAllowed(claims platform.Claims) bool {
+	return claims.Role == "player" || claims.Role == "admin" || claims.Role == "lobby" && claims.ServerUID != ""
 }

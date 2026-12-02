@@ -106,6 +106,17 @@ func (s *Service) hostingAccess(ctx context.Context, tx transaction, id, player 
 	if !validLabel(id) {
 		return a, invalid("invalid server identifier")
 	}
+	claims := identity(ctx)
+	if claims.Role == "player" {
+		player, _ = strings.CutPrefix(claims.Subject, "player:")
+	}
+	switch {
+	case claims.Role == "player", claims.Role == "admin":
+	case claims.Role == "lobby" && claims.ServerUID != "" && s.PlayerOnWorkload(claims, player):
+	case scopedPersistent(claims) && claims.Subject == "server:"+id && s.PlayerOnWorkload(claims, player):
+	default:
+		return a, rpcError(connect.CodePermissionDenied, "world management permission is required")
+	}
 	record, err := readServer(tx, id)
 	if err != nil {
 		return a, err
@@ -114,12 +125,7 @@ func (s *Service) hostingAccess(ctx context.Context, tx transaction, id, player 
 	if err != nil {
 		return a, err
 	}
-	claims := identity(ctx)
-	if claims.Role == "player" {
-		player, _ = strings.CutPrefix(claims.Subject, "player:")
-	}
-	if player == "" || (!trustedRosterActor(ctx) && (!scopedPersistent(claims) ||
-		claims.Subject != "server:"+id || !s.worldActor(server, player))) ||
+	if player == "" ||
 		!record.Managed || record.Deleting || slices.Contains(server.GetTags(), "official-realm") || server.Kind != v1.ServerKind_SERVER_KIND_PERSISTENT ||
 		record.SnapshotPrefix != snapshotPrefix(id) ||
 		(server.OwnerUuid != player && (ownerOnly || !isPersistentAdmin(server, player))) {
@@ -238,7 +244,7 @@ func (s *Service) SetHostedPlugin(ctx context.Context, req *connect.Request[v1.S
 		if err != nil {
 			return err
 		}
-		if !trustedRosterActor(ctx) {
+		if !hostingOwnerToolsAllowed(identity(ctx)) {
 			return rpcError(connect.CodePermissionDenied, "use the dashboard to change installed plugins")
 		}
 		if msg.Version == "" {

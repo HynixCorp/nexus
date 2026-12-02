@@ -30,7 +30,7 @@ const (
 )
 
 func (s *Service) ownerStorage(ctx context.Context, id, actor string) (hostingAccess, hostingStorage, error) {
-	if !trustedRosterActor(ctx) {
+	if !hostingOwnerToolsAllowed(identity(ctx)) {
 		return hostingAccess{}, hostingStorage{}, rpcError(connect.CodePermissionDenied, "use the dashboard to manage world snapshots")
 	}
 	a, err := s.hostingRead(ctx, id, actor, true)

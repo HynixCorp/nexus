@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 	"connectrpc.com/connect"
 	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/HynixCorp/nexus/services/internal/platform"
 	"github.com/google/uuid"
 	natsServer "github.com/nats-io/nats-server/v2/server"
@@ -54,6 +56,84 @@ func hostingFixture(t *testing.T, store Store) (*Service, *fakeBus, string) {
 
 func hostingPlayer(t *testing.T, id string) context.Context {
 	return asRole(t.Context(), "player", "player:"+id)
+}
+
+func TestHostingWorkloadsCannotClaimAbsentOwners(t *testing.T) {
+	stores(t, func(t *testing.T, store Store) {
+		s, bus, id := hostingFixture(t, store)
+		setPlan(t, s, ownerID, "plus")
+		_, pod := hostingRuntime(t, s, id)
+		lobbyCR := &api.MinecraftServer{
+			ObjectMeta: metav1.ObjectMeta{Name: "hosting-lobby", Namespace: s.config.Namespace, UID: "hosting-lobby-uid"},
+			Spec:       api.MinecraftServerSpec{Kind: api.KindLobby},
+			Status:     api.MinecraftServerStatus{Phase: api.PhaseReady},
+		}
+		must(t, s.kube.Create(t.Context(), lobbyCR))
+		claims := platform.Claims{Role: "lobby", Subject: "server:" + lobbyCR.Name, ServerUID: string(lobbyCR.UID)}
+		if !s.CurrentWorkload(t.Context(), claims) {
+			t.Fatal("test lobby credential is invalid")
+		}
+		public, private, err := ed25519.GenerateKey(nil)
+		must(t, err)
+		lobbyToken, err := platform.SignToken(private, claims)
+		must(t, err)
+		proxyToken, err := platform.SignToken(private, platform.Claims{Role: "proxy", Subject: "proxy:edge-1"})
+		must(t, err)
+		host := httptest.NewServer(s.Handler(public, nil))
+		t.Cleanup(host.Close)
+		bus.mu.Lock()
+		bus.locations = map[string]string{ownerID: id}
+		bus.mu.Unlock()
+
+		snapshotID := uuid.NewString()
+		for _, tc := range []struct{ method, extra string }{
+			{"GetHosting", ""},
+			{"SetHostedPlugin", `,"pluginId":"patpat","version":"1.2.5"`},
+			{"GetHostingConsole", ""},
+			{"RunHostingCommand", `,"command":"list"`},
+			{"ListHostingSnapshots", ""},
+			{"ChangeHostingSnapshot", fmt.Sprintf(`,"action":"HOSTING_SNAPSHOT_ACTION_RESTORE","snapshotId":%q`, snapshotID)},
+			{"DownloadHostingSnapshot", fmt.Sprintf(`,"snapshotId":%q`, snapshotID)},
+			{"BeginHostingUpload", `,"sizeBytes":"1024"`},
+			{"ImportHostingUpload", fmt.Sprintf(`,"uploadId":%q`, uuid.NewString())},
+		} {
+			t.Run(tc.method, func(t *testing.T) {
+				for _, token := range []string{lobbyToken, proxyToken} {
+					req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+						host.URL+"/"+nexusv1connect.HostingServiceName+"/"+tc.method,
+						strings.NewReader(fmt.Sprintf(`{"id":%q,"actorUuid":%q%s}`, id, ownerID, tc.extra)))
+					must(t, err)
+					req.Header.Set("Content-Type", "application/json")
+					req.Header.Set("Authorization", "Bearer "+token)
+					res, err := host.Client().Do(req)
+					must(t, err)
+					raw, err := io.ReadAll(res.Body)
+					res.Body.Close()
+					must(t, err)
+					if res.StatusCode != http.StatusForbidden {
+						t.Fatalf("status = %d, response = %s", res.StatusCode, raw)
+					}
+				}
+			})
+		}
+		agent := nexusv1connect.NewAgentHostingServiceClient(host.Client(), host.URL)
+		_, err = agent.GetHostingBoot(t.Context(), bearer(&v1.GetHostingBootRequest{Id: id, PodUid: string(pod.UID)}, lobbyToken))
+		code(t, err, connect.CodePermissionDenied)
+		_, err = agent.ReportHostingBoot(t.Context(), bearer(&v1.ReportHostingBootRequest{Id: id, PodUid: string(pod.UID)}, lobbyToken))
+		code(t, err, connect.CodePermissionDenied)
+
+		bus.mu.Lock()
+		bus.locations[ownerID] = lobbyCR.Name
+		bus.mu.Unlock()
+		rpc := nexusv1connect.NewHostingServiceClient(host.Client(), host.URL)
+		reply, err := rpc.GetHosting(t.Context(), bearer(&v1.GetHostingRequest{Id: id, ActorUuid: ownerID}, lobbyToken))
+		must(t, err)
+		if !reply.Msg.Owner {
+			t.Fatal("lobby presence did not authorize the owner")
+		}
+		_, err = s.GetHosting(hostingPlayer(t, otherID), connect.NewRequest(&v1.GetHostingRequest{Id: id, ActorUuid: ownerID}))
+		code(t, err, connect.CodePermissionDenied)
+	})
 }
 
 func TestHostingPlanAndPluginTransitions(t *testing.T) {
