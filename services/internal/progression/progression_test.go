@@ -107,7 +107,9 @@ func testService(t *testing.T, store Store, modify func(*Config)) (*Service, *fa
 	economy := &fakeEconomy{granted: make(map[string]Reward), premium: make(map[string]bool)}
 	s, err := New(t.Context(), store, cfg, economy)
 	require.NoError(t, err)
-	at := time.Now().UTC()
+	// Carry sub-microsecond nanoseconds, as Linux clocks do, so precision mismatches with
+	// stored (microsecond) timestamps fail on every OS rather than only in CI.
+	at := time.Now().UTC().Truncate(time.Second).Add(123456789 * time.Nanosecond)
 	s.now = func() time.Time { return at }
 	return s, economy, &at
 }

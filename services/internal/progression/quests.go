@@ -211,7 +211,10 @@ func (s *Service) reroll(q assignment, period v1.ProgressionPeriod, at time.Time
 	if !found {
 		return assignment{}, precondition("quest has no reroll alternative")
 	}
-	return assignment{ID: stableID(seed, rule.ID), PreviousID: q.ID, Rule: rule, Rerolled: true, RerolledAt: at}, nil
+	// Match times are stored at microsecond precision (ingestion and PostgreSQL), so the reroll
+	// boundary must be too; otherwise a match in the same microsecond would look earlier.
+	return assignment{ID: stableID(seed, rule.ID), PreviousID: q.ID, Rule: rule, Rerolled: true,
+		RerolledAt: at.Truncate(time.Microsecond)}, nil
 }
 
 func (s *Service) claimQuest(tx transaction, id string, q assignment, at time.Time) error {
