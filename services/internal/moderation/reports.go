@@ -123,7 +123,8 @@ func (s *service) changeReport(ctx context.Context, raw string, state v1.ReportS
 	var report *v1.Report
 	err = s.mutate(ctx, now, func(tx Transaction) error {
 		var err error
-		report, err = tx.ChangeReport(ctx, id, state, who.actor, resolution, who.claims.Role == "admin", now)
+		// Admins and operator credentials may resolve a report someone else claimed.
+		report, err = tx.ChangeReport(ctx, id, state, who.actor, resolution, s.actorRank(ctx) >= adminRank, now)
 		return err
 	})
 	return report, err

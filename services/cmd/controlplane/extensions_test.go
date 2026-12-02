@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
@@ -89,5 +90,19 @@ func require(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestHelperMuteLimit(t *testing.T) {
+	for raw, want := range map[string]time.Duration{"": 24 * time.Hour, "6h": 6 * time.Hour, "90m": 90 * time.Minute} {
+		got, err := helperMuteLimit(raw)
+		if err != nil || got != want {
+			t.Fatalf("helperMuteLimit(%q) = %v, %v; want %v", raw, got, err, want)
+		}
+	}
+	for _, raw := range []string{"soon", "0s", "500ms", "-1h"} {
+		if _, err := helperMuteLimit(raw); err == nil {
+			t.Fatalf("helperMuteLimit(%q) accepted an invalid limit", raw)
+		}
 	}
 }

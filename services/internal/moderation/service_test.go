@@ -80,7 +80,8 @@ func newFixture(t *testing.T, store Store) fixture {
 	require.NoError(t, err)
 	now := time.Now().UTC().Truncate(time.Second)
 	profiles := profilesOf(map[string][]string{staff1: {"moderator"}, staff2: {"moderator"}})
-	svc := &service{profiles: profiles, store: store, reports: testReportPolicy, now: func() time.Time { return now }, log: slog.Default()}
+	svc := &service{profiles: profiles, store: store, reports: testReportPolicy, helperMute: DefaultHelperMuteLimit,
+		now: func() time.Time { return now }, log: slog.Default()}
 	mux := http.NewServeMux()
 	mux.Handle(nexusv1connect.NewModerationServiceHandler(svc, connect.WithInterceptors(svc.authorize(pub))))
 	server := httptest.NewServer(mux)
@@ -425,7 +426,7 @@ func TestStaffChatPublishesAndAuditsThroughPublicHandler(t *testing.T) {
 	pub, key, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
 	mux := http.NewServeMux()
-	mux.Handle(NewHandler(store, pub, nil, profilesOf(nil)))
+	mux.Handle(NewHandler(store, pub, nil, profilesOf(map[string][]string{staff1: {"helper"}})))
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	client := nexusv1connect.NewModerationServiceClient(server.Client(), server.URL)
@@ -541,10 +542,11 @@ func hierarchyContracts(t *testing.T, store Store) {
 			{name: "proxy console cannot ban a moderator", token: proxy, target: peer, kind: banKind, code: connect.CodePermissionDenied},
 			{name: "direct moderator cannot ban a moderator", token: direct, target: peer, kind: banKind, code: connect.CodePermissionDenied},
 			{name: "permission-only staff cannot ban a moderator", token: proxy, actor: vouched, target: peer, kind: banKind, code: connect.CodePermissionDenied},
+			{name: "permission-only staff cannot even warn a player", token: proxy, actor: vouched, target: player, kind: v1.PunishmentKind_PUNISHMENT_KIND_WARN, code: connect.CodePermissionDenied},
+			{name: "a player without a profile has no staff powers", token: proxy, actor: unknown, target: player, kind: v1.PunishmentKind_PUNISHMENT_KIND_WARN, code: connect.CodePermissionDenied},
 			{name: "unavailable target roles fail closed", token: proxy, actor: admin, target: outage, kind: banKind, code: connect.CodeUnavailable},
 			{name: "unavailable actor roles fail closed", token: proxy, actor: outage, target: player, kind: banKind, code: connect.CodeUnavailable},
 			{name: "moderator warns a player", token: proxy, actor: moderator, target: player, kind: v1.PunishmentKind_PUNISHMENT_KIND_WARN},
-			{name: "permission-only staff acts as a moderator", token: proxy, actor: vouched, target: player, kind: v1.PunishmentKind_PUNISHMENT_KIND_WARN},
 			{name: "a player without a profile can be punished", token: proxy, actor: moderator, target: unknown, kind: v1.PunishmentKind_PUNISHMENT_KIND_WARN},
 			{name: "admin kicks a moderator", token: proxy, actor: admin, target: moderator, kind: v1.PunishmentKind_PUNISHMENT_KIND_KICK},
 			{name: "operator warns an admin", token: operator, target: admin, kind: v1.PunishmentKind_PUNISHMENT_KIND_WARN},

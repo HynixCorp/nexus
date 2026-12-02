@@ -36,11 +36,12 @@ var (
 )
 
 type service struct {
-	profiles ProfileReader
-	store    Store
-	reports  ReportPolicy
-	now      func() time.Time
-	log      *slog.Logger
+	profiles   ProfileReader
+	store      Store
+	reports    ReportPolicy
+	helperMute time.Duration
+	now        func() time.Time
+	log        *slog.Logger
 }
 
 // Option adjusts the moderation handler.
@@ -58,7 +59,7 @@ func NewHandler(store Store, key ed25519.PublicKey, log *slog.Logger, profiles P
 	if log == nil {
 		log = slog.Default()
 	}
-	s := &service{profiles: profiles, store: store, reports: DefaultReportPolicy, now: time.Now, log: log}
+	s := &service{profiles: profiles, store: store, reports: DefaultReportPolicy, helperMute: DefaultHelperMuteLimit, now: time.Now, log: log}
 	for _, option := range options {
 		option(s)
 	}
@@ -70,7 +71,12 @@ type identityKey struct{}
 type identity struct {
 	claims                platform.Claims
 	actor, action, target string
+	// rank is the profile rank of a staff player the trusted proxy acts for.
+	rank rank
 }
+
+// delegatedPlayer reports whether a trusted proxy supplied the acting staff player.
+func (id identity) delegatedPlayer() bool { return id.actor != id.claims.Subject }
 
 func caller(ctx context.Context) identity { return ctx.Value(identityKey{}).(identity) }
 
@@ -103,6 +109,9 @@ func (s *service) authorize(key ed25519.PublicKey) connect.UnaryInterceptorFunc 
 			var response connect.AnyResponse
 			if err == nil && !allowed(claims, procedure) {
 				err = rpcError(connect.CodePermissionDenied, "service role cannot perform this action")
+			}
+			if err == nil && id.delegatedPlayer() {
+				id.rank, err = s.authorizeStaffPlayer(ctx, id.actor, req.Any())
 			}
 			if err == nil {
 				response, err = next(context.WithValue(ctx, identityKey{}, id), req)

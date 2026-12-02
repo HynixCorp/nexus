@@ -30,6 +30,8 @@ type extensions struct {
 	billing         *billing.Service
 	pruneChallenges func(context.Context, time.Time) error
 	webKey          ed25519.PrivateKey
+	// moderationOptions configures the moderation handler, such as the helper mute limit.
+	moderationOptions []moderation.Option
 }
 
 func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Service, key ed25519.PublicKey, log *slog.Logger) (extensions, error) {
@@ -40,6 +42,11 @@ func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Se
 	}
 	service.UsePlacementCatalog(regions)
 	service.UseSnapshotCleanup(snapshotCleanup(log))
+	helperMute, err := helperMuteLimit(os.Getenv("NEXUS_MODERATION_HELPER_MAX_MUTE"))
+	if err != nil {
+		return ext, err
+	}
+	ext.moderationOptions = append(ext.moderationOptions, moderation.WithHelperMuteLimit(helperMute))
 	if pool == nil {
 		ext.moderation = moderation.NewMemoryStore()
 	} else {
@@ -113,7 +120,7 @@ func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Se
 func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced func() bool, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", service.Handler(key, synced))
-	path, handler := moderation.NewHandler(ext.moderation, key, log, service)
+	path, handler := moderation.NewHandler(ext.moderation, key, log, service, ext.moderationOptions...)
 	mux.Handle(path, service.GuardModerationRPC(key, handler))
 	if ext.auth == nil {
 		return mux
@@ -198,4 +205,17 @@ func snapshotCleanup(log *slog.Logger) (cp.SnapshotTarget, cp.SnapshotPurgeFunc)
 		}
 		return purge(ctx, world.Bucket, prefix)
 	}
+}
+
+// helperMuteLimit parses NEXUS_MODERATION_HELPER_MAX_MUTE, the longest
+// temporary mute a helper may issue. Empty keeps the moderation default.
+func helperMuteLimit(raw string) (time.Duration, error) {
+	if raw == "" {
+		return moderation.DefaultHelperMuteLimit, nil
+	}
+	limit, err := time.ParseDuration(raw)
+	if err != nil || limit < time.Second {
+		return 0, errors.New("NEXUS_MODERATION_HELPER_MAX_MUTE must be a duration of at least 1s, such as 24h")
+	}
+	return limit, nil
 }
