@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.bukkit.Material;
+import org.bukkit.GameMode;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
 import org.bukkit.event.block.BlockBreakEvent;
@@ -115,6 +116,24 @@ class BedWarsMatchTest {
         assertThat(game.shops.purchase(buyer, team, wool)).isEqualTo(ShopTransaction.Result.OK);
         assertThat(inventory.containsAtLeast(ItemStack.of(team.base.colour().block("WOOL")), 16)).isTrue();
         assertThat(inventory.contains(Material.IRON_INGOT)).isFalse();
+    }
+
+    @Test void anExpiredDisconnectEliminatesTheTeamAndOnlyAllowsSpectating() throws Exception {
+        setup(Map.of("game.disconnect-grace-seconds", "1"));
+        var winner = driver.join("Winner");
+        var quitter = driver.join("Quitter");
+        start();
+        quitter.disconnect();
+        driver.tick(19);
+        assertThat(game.team(quitter).roster.alive()).isTrue();
+        driver.awaitPhase("ending", 3);
+        assertThat(core.status().results()).singleElement().satisfies(result -> {
+            assertThat(result.getWinners(0).getName()).isEqualTo(winner.getName());
+            assertThat(result.getStatsOrThrow(quitter.getUniqueId().toString()).getDeltasMap())
+                .containsEntry("deaths", 1L).containsEntry("final_deaths", 1L);
+        });
+        quitter.reconnect();
+        assertThat(quitter.getGameMode()).isEqualTo(GameMode.SPECTATOR);
     }
 
     private void setup(Map<String, String> options) {
