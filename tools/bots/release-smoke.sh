@@ -13,16 +13,31 @@ scenarios = Path("tools/bots/src/main/resources/scenarios")
 budget = int(os.environ.get("E2E_BUDGET_SECONDS", "3600"))
 started = time.monotonic()
 rows = []
-# Every built-in scenario once, then an eight-client FightClub roster (the shared-machine ceiling is 12).
-runs = [(script.stem, script.stem, []) for script in sorted(scenarios.glob("*.scenario"))]
-runs.append(("fightclub-8", "fightclub", ["--bots", "8"]))
-for label, name, args in runs:
+# Persistent and continuous modes run through their own fixture scripts, which also drive the scenario's
+# companion phase (the post-restart checks); local.py only knows the match scenarios.
+fixtures = {"kitpvp": "kitpvp_fixture.py", "lifesteal": "lifesteal_fixture.py",
+            "prison": "prison_fixture.py", "skyblock": "skyblock_fixture.py"}
+companions = {"lifesteal-restart", "prison-restored", "skyblock-wake"}
+local = "tools/bots/local.py"
+# Every built-in scenario once, then the eight-client FightClub roster and the eight-client ranked Duels
+# fixture (the shared-machine ceiling is 12).
+runs = []
+for script in sorted(scenarios.glob("*.scenario")):
+    if script.stem in companions:
+        continue
+    if script.stem in fixtures:
+        runs.append((script.stem, ["tools/bots/" + fixtures[script.stem]]))
+    else:
+        runs.append((script.stem, [local, script.stem]))
+runs.append(("fightclub-8", [local, "fightclub", "--bots", "8"]))
+runs.append(("duels-8", ["tools/bots/duels_fixture.py"]))
+for label, command in runs:
     begin = time.monotonic()
     remaining = budget - (begin - started)
     if remaining <= 0:
         rows.append((label, "BUDGET EXHAUSTED", 0))
         continue
-    with subprocess.Popen([sys.executable, "tools/bots/local.py", name, *args, *sys.argv[1:]]) as child:
+    with subprocess.Popen([sys.executable, *command, *sys.argv[1:]]) as child:
         try:
             rc = child.wait(timeout=remaining)
             status = "PASS" if rc == 0 else "SKIP" if rc == 77 else "FAIL"
