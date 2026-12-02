@@ -37,7 +37,7 @@ final class Items implements Listener {
         if (!event.getAction().isRightClick() || !marked(event.getItem(), "heart")) return;
         event.setCancelled(true);
         Player p = event.getPlayer();
-        if (!game.playing(p)) return;
+        if (game.escrow.locked(p) || !game.playing(p)) return;
         if (!game.season.gain(p.getUniqueId(), game.cap)) { game.tell(p, "cap"); return; }
         p.getInventory().setItem(Objects.requireNonNull(event.getHand()), event.getItem().subtract());
         game.apply(p);

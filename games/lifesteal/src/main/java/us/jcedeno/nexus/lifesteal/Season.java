@@ -18,8 +18,11 @@ final class Season {
     Map<String, Long> pairs = new HashMap<>();
     List<Claim> claims = new ArrayList<>();
     Map<UUID, Integer> bounties = new HashMap<>();
+    Map<UUID, InventoryCheckpoint> inventoryEscrow = new HashMap<>();
     List<UUID> podium = new ArrayList<>();
     Set<String> chambers = new HashSet<>();
+
+    record InventoryCheckpoint(String receipt, String contents) {}
 
     static final class Member {
         String name;
@@ -67,7 +70,7 @@ final class Season {
             return member;
         });
         m.name = name;
-        if (active(now)) add(player, "games_played", 1);
+        if (active(now)) m.add("games_played", 1);
         return m;
     }
     boolean gain(UUID id, int cap) {

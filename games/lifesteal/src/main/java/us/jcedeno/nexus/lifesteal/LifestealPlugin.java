@@ -30,6 +30,7 @@ public final class LifestealPlugin extends JavaPlugin implements Listener {
     Combat combat;
     Land land;
     Items items;
+    InventoryEscrow escrow;
     private final NavigableMap<Long, Double> border = new TreeMap<>();
     private double lastSize;
 
@@ -79,10 +80,12 @@ public final class LifestealPlugin extends JavaPlugin implements Listener {
         items = new Items(this);
         land = new Land(this);
         combat = new Combat(this);
+        escrow = new InventoryEscrow(this);
         var pm = getServer().getPluginManager();
         pm.registerEvents(land, this);
         pm.registerEvents(combat, this);
         pm.registerEvents(items, this);
+        pm.registerEvents(escrow, this);
         var commands = new RealmCommands(this);
         registerCommand("lifesteal", (source, args) -> {
             if (source.getSender() instanceof Player player) commands.run(player, args);
@@ -121,7 +124,7 @@ public final class LifestealPlugin extends JavaPlugin implements Listener {
         return live() && p.getGameMode() == GameMode.SURVIVAL && member(p) != null && member(p).hearts > 0;
     }
     Season.Member member(Player p) { return season.members.get(p.getUniqueId()); }
-    private void failed(Throwable ex) {
+    void failed(Throwable ex) {
         unhealthy = true;
         getLogger().log(java.util.logging.Level.SEVERE, "Season ledger unavailable", ex);
         if (isEnabled()) getServer().getScheduler().runTask(this,
@@ -135,6 +138,15 @@ public final class LifestealPlugin extends JavaPlugin implements Listener {
         }
         store.save(season);
     }
+    void commitExchange(Runnable applied) {
+        store.checkpointForSnapshot(season).whenComplete((unused, error) -> {
+            if (error != null) { failed(error); return; }
+            if (isEnabled()) getServer().getScheduler().runTask(this, () -> {
+                if (ready()) applied.run();
+            });
+        });
+    }
+
     /** Includes all season changes in an online snapshot. */
     @EventHandler public void prepareSnapshot(SnapshotPrepareEvent event) {
         event.flush(() -> {
@@ -187,6 +199,7 @@ public final class LifestealPlugin extends JavaPlugin implements Listener {
         var existing = member(p);
         if (season.closed && existing == null) { p.setGameMode(GameMode.SPECTATOR); return; }
         if (!season.closed) season.join(p.getUniqueId(), p.getName(), initial, now());
+        escrow.recover(p);
         combat.returned(p);
         apply(p);
         save();

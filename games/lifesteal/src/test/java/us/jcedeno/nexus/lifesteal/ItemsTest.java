@@ -43,6 +43,7 @@ class ItemsTest {
         season.ends = 10000;
         var member = season.join(player.getUniqueId(), player.getName(), 1, 1000);
         game.season = season;
+        game.escrow = mock(InventoryEscrow.class);
         game.cap = 2;
         when(game.playing(player)).thenReturn(true);
         when(game.member(player)).thenReturn(member);

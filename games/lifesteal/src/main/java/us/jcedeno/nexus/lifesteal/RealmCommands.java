@@ -5,7 +5,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 import static us.jcedeno.nexus.lifesteal.LifestealPlugin.arg;
 
 final class RealmCommands {
@@ -49,13 +48,19 @@ final class RealmCommands {
             }
             case "help" -> game.tell(p, "help", arg("tool", game.getConfig().getString("claims.tool")));
             default -> {
-                if (!game.playing(p)) { game.tell(p, "invalid"); return; }
+                if (!game.playing(p) || game.escrow.locked(p)) { game.tell(p, "invalid"); return; }
+                if (Set.of("revive", "bounty", "collect").contains(op)) {
+                    boolean staged = game.escrow.available(p) && switch (op) {
+                        case "revive" -> revive(p, target);
+                        case "bounty" -> args.length == 3 && bounty(p, target, args[2]);
+                        default -> collect(p);
+                    };
+                    if (!staged) game.tell(p, "invalid");
+                    return;
+                }
                 boolean ok = switch (op) {
                     case "claim" -> game.land.create(p);
                     case "trust", "untrust", "unclaim" -> game.land.edit(p, op, target);
-                    case "revive" -> revive(p, target);
-                    case "bounty" -> args.length == 3 && bounty(p, target, args[2]);
-                    case "collect" -> collect(p);
                     default -> false;
                 };
                 if (ok) game.save();
@@ -67,18 +72,23 @@ final class RealmCommands {
         game.tell(p, "row", arg("name", game.season.members.get(id).name), arg("value", value));
     }
     private boolean revive(Player p, UUID target) {
-        var hand = p.getInventory().getItemInMainHand();
-        if (!game.items.marked(hand, "revive") || !game.season.revive(p.getUniqueId(), target, game.revived, game.now())) return false;
-        p.getInventory().setItemInMainHand(hand.subtract());
-        var subject = Bukkit.getPlayer(target);
-        if (subject != null) {
-            subject.setGameMode(GameMode.SURVIVAL);
-            game.apply(subject);
-            us.jcedeno.nexus.core.NexusApi.get().cosmetics().objective(subject, subject.getLocation(), "revive");
-        }
-        game.announce("revived", target);
-        return true;
+        var inventory = p.getInventory();
+        var hand = inventory.getItemInMainHand();
+        if (!game.items.marked(hand, "revive")) return false;
+        var contents = inventory.getStorageContents();
+        contents[inventory.getHeldItemSlot()] = hand.getAmount() == 1 ? null : hand.asQuantity(hand.getAmount() - 1);
+        return game.escrow.stage(p, contents,
+            () -> game.season.revive(p.getUniqueId(), target, game.revived, game.now()), () -> {
+                game.save(); // Update the eliminated-player admission list after committing the revival.
+                var subject = Bukkit.getPlayer(target);
+                if (subject != null) {
+                    game.apply(subject);
+                    us.jcedeno.nexus.core.NexusApi.get().cosmetics().objective(subject, subject.getLocation(), "revive");
+                }
+                game.announce("revived", target);
+            });
     }
+
     private boolean bounty(Player p, UUID target, String raw) {
         int amount;
         try { amount = Integer.parseInt(raw); } catch (NumberFormatException ex) { return false; }
@@ -86,19 +96,23 @@ final class RealmCommands {
         int total = game.season.bounties.getOrDefault(target, 0);
         if (amount < 1 || amount > cap - total || target == null || target.equals(p.getUniqueId()) ||
             game.season.members.get(target).hearts == 0) return false;
-        var diamond = new ItemStack(Material.DIAMOND);
-        if (!p.getInventory().containsAtLeast(diamond, amount)) return false;
-        p.getInventory().removeItem(diamond.asQuantity(amount));
-        game.season.bounties.put(target, total + amount);
-        return true;
+        var contents = p.getInventory().getStorageContents();
+        if (InventoryEscrow.adjustDiamonds(contents, -amount) != amount) return false;
+        return game.escrow.stage(p, contents, () -> {
+            game.season.bounties.put(target, total + amount);
+            return true;
+        }, () -> {});
     }
+
     private boolean collect(Player p) {
         var m = game.member(p);
         if (m.purse <= 0) return false;
-        int requested = (int) Math.min(64, m.purse);
-        var left = p.getInventory().addItem(new ItemStack(Material.DIAMOND, requested));
-        int given = requested - left.values().stream().mapToInt(ItemStack::getAmount).sum();
-        m.purse -= given;
-        return given > 0;
+        var contents = p.getInventory().getStorageContents();
+        int given = InventoryEscrow.adjustDiamonds(contents, (int) Math.min(64, m.purse));
+        if (given == 0) return false;
+        return game.escrow.stage(p, contents, () -> {
+            m.purse -= given;
+            return true;
+        }, () -> {});
     }
 }

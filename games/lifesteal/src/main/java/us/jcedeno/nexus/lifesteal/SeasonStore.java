@@ -7,7 +7,6 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /** A single writer coalesces immutable JSON snapshots and atomically replaces the previous ledger. */
@@ -16,7 +15,11 @@ final class SeasonStore implements AutoCloseable {
     private final Path path;
     private final ExecutorService io = Executors.newSingleThreadExecutor(Thread.ofPlatform().name("lifesteal-ledger").factory());
     private final Consumer<Throwable> onFailure;
-    private final AtomicReference<String> pending = new AtomicReference<>();
+    private Checkpoint pending;
+    private long revision;
+    private long savedRevision;
+
+    private record Checkpoint(long revision, String json) {}
     private boolean writing;
     SeasonStore(Path path, Consumer<Throwable> onFailure) { this.path = path; this.onFailure = onFailure; }
 
@@ -46,7 +49,10 @@ final class SeasonStore implements AutoCloseable {
                 if (!season.equals(saved.id) || saved.ends <= saved.starts)
                     throw new IOException("Season ledger mismatch. Restore the matching realm and configuration.");
                 if (saved.members == null || saved.claims == null || saved.pairs == null || saved.bounties == null ||
-                    saved.chambers == null || saved.podium == null || saved.members.values().stream().anyMatch(
+                    saved.chambers == null || saved.podium == null || saved.inventoryEscrow == null ||
+                    saved.inventoryEscrow.entrySet().stream().anyMatch(entry -> !saved.members.containsKey(entry.getKey()) ||
+                        entry.getValue() == null || entry.getValue().receipt() == null || entry.getValue().contents() == null) ||
+                    saved.members.values().stream().anyMatch(
                     m -> m == null || m.name == null || m.hearts < 0 || m.purse < 0 || m.stats == null))
                     throw new IOException("Invalid season ledger");
                 return saved;
@@ -54,28 +60,40 @@ final class SeasonStore implements AutoCloseable {
         }, io);
     }
     synchronized void save(Season state) {
-        pending.set(JSON.toJson(state));
+        pending = checkpoint(state);
         if (writing) return;
         writing = true;
         io.execute(this::flush);
     }
-    CompletableFuture<Void> checkpointForSnapshot(Season state) {
-        String checkpoint = JSON.toJson(state);
+    private Checkpoint checkpoint(Season state) {
+        return new Checkpoint(++revision, JSON.toJson(state));
+    }
+
+    synchronized CompletableFuture<Void> checkpointForSnapshot(Season state) {
+        var checkpoint = checkpoint(state);
         return CompletableFuture.runAsync(() -> {
-            try { replace(checkpoint); } catch (IOException ex) { throw new UncheckedIOException(ex); }
+            try { replaceIfNewer(checkpoint); } catch (IOException ex) { throw new UncheckedIOException(ex); }
         }, io);
     }
 
     private void flush() {
         while (true) {
-            String next;
+            Checkpoint next;
             synchronized (this) {
-                next = pending.getAndSet(null);
+                next = pending;
+                pending = null;
                 if (next == null) { writing = false; return; }
             }
-            try { replace(next); } catch (IOException ex) { onFailure.accept(ex); }
+            try { replaceIfNewer(next); } catch (IOException ex) { onFailure.accept(ex); }
         }
     }
+    private void replaceIfNewer(Checkpoint next) throws IOException {
+        // The coalescer may consume a newer save ahead of a queued explicit checkpoint.
+        if (next.revision() <= savedRevision) return;
+        replace(next.json());
+        savedRevision = next.revision();
+    }
+
     private void replace(String json) throws IOException {
         Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
         try (var file = FileChannel.open(tmp, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
