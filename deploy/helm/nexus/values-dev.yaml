@@ -43,6 +43,9 @@ serverFleets:
   bedwars-solo: {enabled: false}
   bedwars-doubles: {enabled: false}
   bedwars-fours: {enabled: false}
+  bedwars-eggwars-solo: {enabled: false}
+  bedwars-eggwars-doubles: {enabled: false}
+  bedwars-eggwars-fours: {enabled: false}
   duels-casual: {enabled: false}
   duels-ranked: {enabled: false}
   bridge-solo: {enabled: false}

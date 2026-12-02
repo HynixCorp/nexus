@@ -805,6 +805,12 @@ serverFleets:
     spec: {templateRef: bedwars, maxReplicas: 3, buffer: 1, settings: {game.mode: doubles, teams.size: "2"}}
   bedwars-fours:
     spec: {templateRef: bedwars, maxReplicas: 3, buffer: 1, settings: {game.mode: fours, teams.size: "4"}}
+  bedwars-eggwars-solo:
+    spec: {templateRef: bedwars, maxReplicas: 3, buffer: 0, settings: {game.mode: eggwars-solo, teams.size: "1"}}
+  bedwars-eggwars-doubles:
+    spec: {templateRef: bedwars, maxReplicas: 3, buffer: 0, settings: {game.mode: eggwars-doubles, teams.size: "2"}}
+  bedwars-eggwars-fours:
+    spec: {templateRef: bedwars, maxReplicas: 3, buffer: 0, settings: {game.mode: eggwars-fours, teams.size: "4"}}
   duels-casual:
     spec: {templateRef: duels, maxReplicas: 3, buffer: 1, settings: {game.mode: casual}}
   duels-ranked:
