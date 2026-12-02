@@ -153,7 +153,7 @@ public class PrisonPlugin extends JavaPlugin implements Listener {
             meta.getPersistentDataContainer().set(ownerKey, PersistentDataType.STRING, p.getUniqueId().toString());
         });
         if (m.efficiency > 0) item.addEnchantment(Enchantment.EFFICIENCY, m.efficiency);
-        if (m.fortune > 0) item.addEnchantment(Enchantment.FORTUNE, m.fortune);
+        if (m.fortune > 0) item.addUnsafeEnchantment(Enchantment.FORTUNE, m.fortune);
         for (int slot = 0; slot < inv.getSize(); slot++) {
             var old = inv.getItem(slot);
             if (ownsPick(p, old)) { inv.setItem(slot, item); return; }
@@ -200,7 +200,7 @@ public class PrisonPlugin extends JavaPlugin implements Listener {
             pick.removeEnchantment(Enchantment.EFFICIENCY);
             pick.removeEnchantment(Enchantment.FORTUNE);
             if (m.efficiency > 0) pick.addEnchantment(Enchantment.EFFICIENCY, m.efficiency);
-            if (m.fortune > 0) pick.addEnchantment(Enchantment.FORTUNE, m.fortune);
+            if (m.fortune > 0) pick.addUnsafeEnchantment(Enchantment.FORTUNE, m.fortune);
             return;
         }
         try { realm.mine(m, shaft.tier(), rules); }

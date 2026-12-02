@@ -54,7 +54,7 @@ final class Mines {
             this.chunk = chunk;
             x = chunk.getX() * 16 + 1;
             z = chunk.getZ() * 16 + 1;
-            cycle = new ResetCycle(span * span * (rules.depth() + 1), rules.width() * rules.width() * rules.depth(),
+            cycle = new ResetCycle(span * span * (rules.depth() + 5), rules.width() * rules.width() * rules.depth(),
                 rules.interval(), rules.depletion());
             emptySince = tick;
         }
@@ -86,7 +86,14 @@ final class Mines {
             int index = cycle.cursor();
             int dx = index % span, dz = index / span % span, dy = index / (span * span);
             Material material = Material.DEEPSLATE_BRICKS;
-            if (dy > 0 && dx > 0 && dz > 0 && dx < span - 1 && dz < span - 1) {
+            if (dy > rules.depth()) {
+                // The trial vault retains its rewarded-player data across refills and restarts.
+                if (id == TRIAL && dx == span - 1 && dz == 0 && dy == rules.depth() + 1) {
+                    cycle.wrote(tick);
+                    return;
+                }
+                material = Material.AIR;
+            } else if (dy > 0 && dx > 0 && dz > 0 && dx < span - 1 && dz < span - 1) {
                 var rng = ThreadLocalRandom.current();
                 var row = id == TRIAL ? rules.trialPalette() : rules.ranks().get(id > TRIAL ? 0 : id);
                 if (rng.nextInt(100) < rules.seasonal()) row = rules.seasons().get(season);

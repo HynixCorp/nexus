@@ -31,12 +31,16 @@ class PrisonPaperTest {
         var shaft = plugin.mines.current(p.getUniqueId());
         assertThat(shaft.cycle.locked()).isFalse();
         var m = plugin.realm.players.get(p.getUniqueId());
+        m.fortune = plugin.rules.maxUpgrade();
+        plugin.pick(p, m);
+        assertThat(p.getInventory().getItemInMainHand().getEnchantmentLevel(org.bukkit.enchantments.Enchantment.FORTUNE))
+            .isEqualTo(m.fortune);
         var block = shaft.landing().clone().add(1, -1, 0).getBlock();
         assertThat(block.getType().isAir()).isFalse();
         new BlockBreakEvent(block, p).callEvent();
         new BlockBreakEvent(block, p).callEvent();
         assertThat(m.blocksMined).isOne();
-        assertThat(m.bag).isOne();
+        assertThat(m.bag).isEqualTo(1 + m.fortune);
         assertThat(block.getType()).isEqualTo(Material.AIR);
         p.teleport(block.getLocation());
         paper.server().getScheduler().performOneTick();
