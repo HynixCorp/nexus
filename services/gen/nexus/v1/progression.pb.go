@@ -741,7 +741,8 @@ func (x *ProgressionProfile) GetSeasonId() string {
 type GetProgressionProfileRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	PlayerUuid string                 `protobuf:"bytes,1,opt,name=player_uuid,json=playerUuid,proto3" json:"player_uuid,omitempty"`
-	// Optional actor for trusted lobby/proxy reads of their own private profile.
+	// Optional actor for trusted workload reads of their own private profile.
+	// Game workloads may act only for players currently on that server.
 	ActorUuid     string `protobuf:"bytes,2,opt,name=actor_uuid,json=actorUuid,proto3" json:"actor_uuid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1932,8 +1933,9 @@ func (x *ClaimBattlePassRewardResponse) GetTier() *BattlePassTier {
 }
 
 type StartProgressionSeasonRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Season        *ProgressionSeason     `protobuf:"bytes,1,opt,name=season,proto3" json:"season,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// An absent starts_at starts the season at the control plane's current time.
+	Season        *ProgressionSeason `protobuf:"bytes,1,opt,name=season,proto3" json:"season,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

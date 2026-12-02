@@ -365,3 +365,37 @@ func TestPassItemsMatchCosmeticCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestOperatorGrantAndResetIdempotency(t *testing.T) {
+	eachStore(t, func(t *testing.T, store Store) {
+		s, _, at := testService(t, store, nil)
+		admin := as(t, "admin")
+		event := duel(*at, "played-before-reset", "casual", alice, bob, map[string]int64{"games_played": 1})
+		require.NoError(t, s.Ingest(t.Context(), event, true))
+		grant := &v1.GrantProgressionXpRequest{PlayerUuid: alice, Xp: 200, Reason: "Event", IdempotencyKey: "grant-1"}
+		_, err := s.GrantProgressionXp(as(t, "lobby"), connect.NewRequest(grant))
+		require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+		for range 2 {
+			got, err := s.GrantProgressionXp(admin, connect.NewRequest(grant))
+			require.NoError(t, err)
+			require.Equal(t, int64(215), got.Msg.Level.TotalXp)
+		}
+		grant.Xp++
+		_, err = s.GrantProgressionXp(admin, connect.NewRequest(grant))
+		require.Equal(t, connect.CodeAlreadyExists, connect.CodeOf(err))
+		reset := connect.NewRequest(&v1.ResetProgressionRequest{PlayerUuid: alice, Reason: "Support", IdempotencyKey: "reset-1"})
+		_, err = s.ResetProgression(admin, reset)
+		require.NoError(t, err)
+		late := duel(at.Add(-time.Second), "late-before-reset", "casual", alice, bob, map[string]int64{"games_played": 1})
+		require.NoError(t, s.Ingest(t.Context(), late, true))
+		*at = at.Add(time.Second)
+		after := duel(*at, "played-after-reset", "casual", alice, bob, map[string]int64{"games_played": 1})
+		require.NoError(t, s.Ingest(t.Context(), after, true))
+		_, err = s.ResetProgression(admin, reset)
+		require.NoError(t, err)
+		got, err := s.GetProgressionProfile(t.Context(), connect.NewRequest(&v1.GetProgressionProfileRequest{PlayerUuid: alice}))
+		require.NoError(t, err)
+		require.Equal(t, int64(15), got.Msg.Profile.Level.TotalXp)
+		require.Equal(t, int64(1), got.Msg.Profile.Games[0].Lifetime["games_played"])
+	})
+}

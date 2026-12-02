@@ -82,7 +82,8 @@ message ProgressionProfile {
 
 message GetProgressionProfileRequest {
   string player_uuid = 1;
-  // Optional actor for trusted lobby/proxy reads of their own private profile.
+  // Optional actor for trusted workload reads of their own private profile.
+  // Game workloads may act only for players currently on that server.
   string actor_uuid = 2;
 }
 message GetProgressionProfileResponse { ProgressionProfile profile = 1; }
@@ -203,7 +204,10 @@ message ClaimBattlePassRewardRequest {
 }
 message ClaimBattlePassRewardResponse { BattlePassTier tier = 1; }
 
-message StartProgressionSeasonRequest { ProgressionSeason season = 1; }
+message StartProgressionSeasonRequest {
+  // An absent starts_at starts the season at the control plane's current time.
+  ProgressionSeason season = 1;
+}
 message StartProgressionSeasonResponse { ProgressionSeason season = 1; }
 message EndProgressionSeasonRequest { string season_id = 1; }
 message EndProgressionSeasonResponse { ProgressionSeason season = 1; }
