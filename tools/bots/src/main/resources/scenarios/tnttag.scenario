@@ -6,6 +6,11 @@ fixture tnttag-place
 wait 6 position \(-1\.5, 113\.0, 0\.5\)
 actor 2
 wait 6 position \(0\.5, 113\.0, 0\.5\)
+look 90 0
+actor 1
+look -90 0
+pause 1
+actor 2
 attack
 actor 1
 attack
