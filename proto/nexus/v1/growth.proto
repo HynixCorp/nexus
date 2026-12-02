@@ -1,0 +1,152 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+// Personal RPCs derive the actor from a browser session or accept a UUID from
+// a trusted lobby or proxy. Analytics and announcements require an operator.
+service GrowthService {
+  rpc GetDailyReward(GetDailyRewardRequest) returns (GetDailyRewardResponse);
+  rpc ClaimDailyReward(ClaimDailyRewardRequest) returns (ClaimDailyRewardResponse);
+  rpc GetVoteStatus(GetVoteStatusRequest) returns (GetVoteStatusResponse);
+  rpc GetReferralCode(GetReferralCodeRequest) returns (GetReferralCodeResponse);
+  rpc RedeemReferralCode(RedeemReferralCodeRequest) returns (RedeemReferralCodeResponse);
+  rpc GetDiscordStatus(GetDiscordStatusRequest) returns (GetDiscordStatusResponse);
+  rpc LinkDiscord(LinkDiscordRequest) returns (LinkDiscordResponse);
+  rpc UnlinkDiscord(UnlinkDiscordRequest) returns (UnlinkDiscordResponse);
+  rpc SetPurchaseShoutouts(SetPurchaseShoutoutsRequest) returns (SetPurchaseShoutoutsResponse);
+  rpc GetGrowthAnalytics(GetGrowthAnalyticsRequest) returns (GetGrowthAnalyticsResponse);
+  rpc PublishGrowthAnnouncement(PublishGrowthAnnouncementRequest) returns (PublishGrowthAnnouncementResponse);
+}
+
+message DailyReward {
+  // ISO date in UTC. Reuse this day on claim retries.
+  string day = 1;
+  bool claimed = 2;
+  int32 streak = 3;
+  repeated int64 calendar_coins = 4;
+  int64 reward_coins = 5;
+  bool supporter_grace = 6;
+  bool reward_pending = 7;
+}
+message GetDailyRewardRequest { string player_uuid = 1; }
+message GetDailyRewardResponse { DailyReward reward = 1; }
+message ClaimDailyRewardRequest {
+  string player_uuid = 1;
+  string day = 2;
+}
+message ClaimDailyRewardResponse { DailyReward reward = 1; }
+
+message GrowthVoteSite {
+  string id = 1;
+  string display_name = 2;
+  string url = 3;
+  google.protobuf.Timestamp next_vote_at = 4;
+  int64 reward_coins = 5;
+}
+message GetVoteStatusRequest { string player_uuid = 1; }
+message GetVoteStatusResponse {
+  repeated GrowthVoteSite sites = 1;
+  int32 streak = 2;
+  int64 party_votes = 3;
+  int64 party_threshold = 4;
+}
+message GetReferralCodeRequest { string player_uuid = 1; }
+message GetReferralCodeResponse {
+  string code = 1;
+  bool redeemed = 2;
+  bool rewarded = 3;
+  int32 games_required = 4;
+}
+message RedeemReferralCodeRequest {
+  string player_uuid = 1;
+  string code = 2;
+}
+message RedeemReferralCodeResponse { GetReferralCodeResponse referral = 1; }
+
+message GetDiscordStatusRequest { string player_uuid = 1; }
+message GetDiscordStatusResponse {
+  string discord_user_id = 1;
+  bool purchase_shoutouts = 2;
+}
+// A Discord OAuth access token with identify scope verifies the caller's
+// Discord identity. A one-time Minecraft /link code verifies the player.
+message LinkDiscordRequest {
+  string link_code = 1;
+  string discord_access_token = 2;
+}
+message LinkDiscordResponse { GetDiscordStatusResponse status = 1; }
+message UnlinkDiscordRequest { string player_uuid = 1; }
+message UnlinkDiscordResponse {}
+message SetPurchaseShoutoutsRequest {
+  string player_uuid = 1;
+  bool enabled = 2;
+}
+message SetPurchaseShoutoutsResponse { GetDiscordStatusResponse status = 1; }
+
+message GetGrowthAnalyticsRequest {
+  // Inclusive start day and exclusive end day in UTC (YYYY-MM-DD).
+  string from_day = 1;
+  string until_day = 2;
+}
+message GrowthAnalyticsDay {
+  string day = 1;
+  int64 dau = 2;
+  int64 wau = 3;
+  int64 mau = 4;
+  int64 first_seen = 5;
+  // A missing value means the cohort has not reached that age.
+  optional double d1_retention = 6;
+  optional double d7_retention = 7;
+  optional double d30_retention = 8;
+  int64 checkout_players = 9;
+  int64 paying_players = 10;
+  int64 votes = 11;
+  int64 referrals = 12;
+  int64 game_join_players = 13;
+}
+message GrowthRevenueDay {
+  string day = 1;
+  string product_id = 2;
+  string currency = 3;
+  int64 gross_minor = 4;
+  int64 refunded_minor = 5;
+  int64 purchase_count = 6;
+  double net_revenue_per_dau_minor = 7;
+}
+message GrowthGamePlaytime {
+  string game_type = 1;
+  int64 seconds = 2;
+}
+message GetGrowthAnalyticsResponse {
+  repeated GrowthAnalyticsDay days = 1;
+  repeated GrowthRevenueDay revenue = 2;
+  repeated GrowthGamePlaytime top_games = 3;
+}
+
+enum GrowthAnnouncementKind {
+  GROWTH_ANNOUNCEMENT_KIND_UNSPECIFIED = 0;
+  GROWTH_ANNOUNCEMENT_KIND_HIGHLIGHT = 1;
+  GROWTH_ANNOUNCEMENT_KIND_SEASON = 2;
+}
+message PublishGrowthAnnouncementRequest {
+  GrowthAnnouncementKind kind = 1;
+  string title = 2;
+  string description = 3;
+  string idempotency_key = 4;
+}
+message PublishGrowthAnnouncementResponse {}
+
+// Protobuf on nexus.growth.vote, nexus.growth.party and nexus.growth.reminder.
+// Reminder consumers display it only to the addressed online player.
+message GrowthVoteEvent {
+  string id = 1;
+  string player_uuid = 2;
+  string site_id = 3;
+  int64 party_number = 4;
+  google.protobuf.Timestamp at = 5;
+}
