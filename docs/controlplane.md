@@ -31,6 +31,8 @@ Flags override environment variables. Durations use Go syntax such as `30s` or `
 | `NEXUS_DEFAULT_BOOT_TIME` | `--default-boot-time` | `30s` before a server has boot history |
 | `NEXUS_TICKET_TIMEOUT` | `--ticket-timeout` | `5m` |
 | `NEXUS_QUEUE_PRIORITY_MAX_WAIT` | `--queue-priority-max-wait` | `1m` before a regular ticket joins the priority group. Use `0s` for FIFO throughout. A value at or above the ticket lifetime uses half the lifetime. |
+| `NEXUS_MATCHMAKING_BATCH_SIZE` | `--matchmaking-batch-size` | `64`. Base dispatch limit per pass. Helm `controlplane.matchmaking.batchSize`. |
+| `NEXUS_MATCHMAKING_MAX_BATCH_SIZE` | `--matchmaking-max-batch-size` | `512`. Upper dispatch limit when demand is high. Helm `controlplane.matchmaking.maxBatchSize`. |
 | `NEXUS_RESERVATION_TTL` | `--reservation-ttl` | `15s` to confirm an assignment. Seats remain reserved through the deadline and are counted once when also present in a heartbeat |
 | `NEXUS_LEASE_NAME` | `--lease-name` | `nexus-controlplane`. Namespace-local Lease; only its holder runs the background workers |
 | `NEXUS_WORKLOAD_TOKEN_TTL` | `--workload-token-ttl` | `24h`, at least `10m`. Lifetime of issued workload tokens, renewed at half-life |

@@ -18,7 +18,7 @@ Each workload reports successful operations per second and nearest-rank p50, p95
 
 Reports include `metrics.jsonl`, the control plane log and per-second samples of process RSS and CPU from `ps`. CPU samples can briefly exceed 100% because the service uses multiple cores.
 
-The matchmaking fixture fills queues with no advertised seats, then makes capacity available at once. The report distinguishes enqueue RPC time, enqueue-to-assignment including the backlog formation period, and capacity-release-to-assignment. The main queue mix is roughly 12.5% casual singles, 12.5% ranked singles and 75% in four-player Bed Wars parties. This gives 8,750 tickets at 20,000 players, under the 10,000-ticket cap. The driver enqueues singles first, followed by precreated parties. Mode latencies reflect that order. The fixture validates assignment rosters and writes proxy presence and updated seat counts. The matchmaker currently publishes at most 64 tickets per one-second tick, so even with unlimited seats 8,750 tickets require at least 137 cycles. Additional control-plane replicas do not share that worker.
+The matchmaking fixture fills queues with no advertised seats, then makes capacity available at once. The report distinguishes enqueue RPC time, enqueue-to-assignment including the backlog formation period, and capacity-release-to-assignment. The main queue mix is roughly 12.5% casual singles, 12.5% ranked singles and 75% in four-player Bed Wars parties. This gives 8,750 tickets at 20,000 players, under the 10,000-ticket cap. The driver enqueues singles first, followed by precreated parties. Mode latencies reflect that order. The fixture validates assignment rosters and writes proxy presence and updated seat counts. The leader runs one dispatch pass per second. Each pass aims to serve a quarter of the eligible backlog, with a base limit of 64 and a cap of 512. Set `controlplane.matchmaking.batchSize` and `controlplane.matchmaking.maxBatchSize` to tune the limits. Matchmaking rotates across game, mode, and region queues and gives each queue with capacity one assignment per round. Beacon priority and its wait bound still apply within a queue. Additional control-plane replicas do not share the worker.
 
 ## Run a Paper swarm
 
@@ -81,6 +81,18 @@ The leaderboard profile repeatedly reads one populated leaderboard with a warm c
 | 20,000 batched, Mac mini | 8,750 / 8,750 | 64.1 | 51.98 / 83.99 / 86.60 s | 52.84 / 84.00 / 86.62 s | 113.66 / 134.48 / 136.57 s |
 
 The 1,000-player queue drained in 6.7 s before and 6.3 s after opening capacity. On the Mac mini with `GOMAXPROCS=6`, the 5,000-player and 20,000-player queues drained in 34.7 s and 136.5 s. The 20,000-player enqueue RPC p50/p95/p99 was 24.85/58.57/72.97 ms at 563 requests/s. The 64-ticket tick cap explains why speeding up individual RPCs had a smaller effect on time to drain.
+
+### Adaptive dispatch
+
+Re-ran the 20,000-player profile on the shared arm64 MacBook Pro (11 cores, 18 GiB) with PostgreSQL 18.3, embedded JetStream, `GOMAXPROCS=6`, 500 servers and 16 workers. Each run assigned all 8,750 tickets and validated rosters and seats. Parallel development workloads varied during the runs. Compare capacity-release times separately from enqueue times.
+
+| Dispatch | Tickets assigned | Time to drain | Tickets/s | Casual p95 | Ranked p95 | Fours p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed 64-ticket pass | 8,750 | 143.53 s | 61.0 | 80.81 s | 80.80 s | 140.58 s |
+| Adaptive batching and queue rotation | 8,750 | 106.35 s | 82.3 | 94.31 s | 94.32 s | 102.65 s |
+| Adaptive batching, rotation and ranked opponent scan reuse | 8,750 | 24.35 s | 359.4 | 13.54 s | 13.54 s | 21.37 s |
+
+The middle run logged dispatch deadline retries. Ranked placement had been repeating the same opponent scan for every empty arena of the same capacity. The final run reused the scan within each placement decision and completed without dispatch deadline warnings. The p95 columns measure capacity release to assignment by queue. Enqueue RPC p95 was 189.50 ms in the baseline and 130.26 ms in the final run.
 
 ### Paper and lobby
 
