@@ -1,0 +1,15 @@
+name: NexusDefusal
+version: '${version}'
+main: us.jcedeno.nexus.defusal.DefusalPlugin
+api-version: '26.3'
+description: Round-based tactical team play at Breakwater Depot
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  nexus.defusal.host:
+    description: Manage a private Defusal match alongside its owner
+    default: op

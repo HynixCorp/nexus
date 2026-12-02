@@ -1,0 +1,74 @@
+game:
+  mode: classic
+  countdown-seconds: 8
+  friendly-fire: false
+teams:
+  size: 5
+defusal:
+  competitive: false
+  wins-needed: 7
+  halftime-rounds: 6
+  buy-seconds: 15
+  round-seconds: 100
+  plant-seconds: 3
+  fuse-seconds: 35
+  defuse-seconds: 8
+  kit-defuse-seconds: 4
+  intermission-seconds: 5
+  economy:
+    starting: 800
+    maximum: 12000
+    win: 3000
+    loss: 1400
+    loss-step: 400
+    loss-bonus-cap: 3000
+    kill: 300
+    plant: 300
+    defuse: 300
+  utility:
+    armor-price: 500
+    kit-price: 400
+    concussion-price: 200
+    smoke-price: 300
+    flash-price: 250
+    grenade-lifetime-ticks: 35
+    concussion-radius: 4
+    concussion-ticks: 40
+    smoke-radius: 2.6
+    smoke-ticks: 160
+    flash-radius: 8
+    flash-ticks: 60
+  weapons:
+    rivet:
+      model: CROSSBOW
+      price: 0
+      damage: 5.5
+      head-multiplier: 1.8
+      range: 30
+      spread: 0.018
+      recoil: 0.008
+      cooldown-ticks: 7
+      magazine: 10
+      reload-ticks: 28
+    reed:
+      model: BOW
+      price: 700
+      damage: 8.0
+      head-multiplier: 1.7
+      range: 42
+      spread: 0.012
+      recoil: 0.006
+      cooldown-ticks: 9
+      magazine: 8
+      reload-ticks: 32
+    sounder:
+      model: TRIDENT
+      price: 1700
+      damage: 12.0
+      head-multiplier: 1.9
+      range: 52
+      spread: 0.008
+      recoil: 0.005
+      cooldown-ticks: 14
+      magazine: 5
+      reload-ticks: 36
