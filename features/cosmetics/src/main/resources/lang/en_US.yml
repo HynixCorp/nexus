@@ -28,6 +28,7 @@ wardrobe:
   hide-others: "<primary>Hide other players' cosmetics"
   show-others: "<primary>Show other players' cosmetics"
   now-hidden: "<success>Other players' cosmetic effects and chat decorations are hidden."
+  visibility-unsaved: "<yellow>Your visibility change applies here. The network save failed."
   now-shown: "<success>Other players' cosmetic effects and chat decorations are visible."
   equipped: "<success>Equipped"
   owned: "<green>Owned"

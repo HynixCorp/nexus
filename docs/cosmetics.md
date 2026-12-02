@@ -4,7 +4,7 @@ Players open the wardrobe with `/cosmetics` or `/wardrobe`. Choose a slot and an
 
 Walk trails, companions, hats, gadgets and emotes are lobby cosmetics. Use an equipped gadget or emote from its wardrobe entry or with `/cosmetics gadget` and `/cosmetics emote`. Hats share the companion slot. The plugin displays vanilla item models on non-persistent Paper display entities and follows the player at a short interval. Minecraft supplies the models. [Paper display entities](https://docs.papermc.io/paper/dev/display-entities/) · [Paper item model data component](https://javadocs.papermc.io/paper/26.3/io/papermc/paper/datacomponent/DataComponentTypes.html#ITEM_MODEL)
 
-`/cosmetics visibility` and the wardrobe's visibility button let a player hide other players' effects, displays and chat decorations on that backend. Paper saves the preference with local player data. Personal previews go to their viewer. Projectile trails go to the shooter. Players still see the game's actual cage glass and any names shown by the server's tab-list owner.
+`/cosmetics visibility` and the wardrobe's visibility button let a player hide other players' effects, displays and chat decorations across managed servers that read the player's `cosmetics.visibility` preference. In standalone play, visibility edits stay in memory for the life of the server. Personal previews go to their viewer. Projectile trails go to the shooter. Players still see the game's actual cage glass and any names shown by the server's tab-list owner.
 
 ## Game and renderer integration
 

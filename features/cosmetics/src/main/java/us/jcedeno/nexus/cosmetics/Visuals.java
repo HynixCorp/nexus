@@ -49,22 +49,24 @@ final class Visuals {
     }
 
     boolean emit(Player owner, Location at, Catalog.Effect effect, boolean personal, boolean sound) {
+        return emit(owner.getUniqueId(), owner, at, effect, personal, sound);
+    }
+
+    boolean emit(UUID source, Player owner, Location at, Catalog.Effect effect, boolean personal, boolean sound) {
         if (!active() || at.getWorld() == null) return false;
-        if (personal) return canView(owner, owner, at) && emitTo(owner, owner, at, effect, sound);
-        boolean played = canView(owner, owner, at) && emitTo(owner, owner, at, effect, sound);
-        UUID source = owner.getUniqueId();
-        if (!budget.hasParticles(source)) return played;
+        boolean played = owner != null && canView(owner, owner, at) && emitTo(owner, source, at, effect, sound);
+        if (personal || !budget.hasParticles(source)) return played;
         for (var viewer : at.getNearbyPlayers(settings.viewDistance())) {
             if (viewer != owner && canView(viewer, owner, at)) {
-                played |= emitTo(viewer, owner, at, effect, sound);
+                played |= emitTo(viewer, source, at, effect, sound);
                 if (!budget.hasParticles(source)) break;
             }
         }
         return played;
     }
 
-    private boolean emitTo(Player viewer, Player owner, Location at, Catalog.Effect effect, boolean sound) {
-        int count = budget.particles(owner.getUniqueId(), viewer.getUniqueId(), effect.count());
+    private boolean emitTo(Player viewer, UUID source, Location at, Catalog.Effect effect, boolean sound) {
+        int count = budget.particles(source, viewer.getUniqueId(), effect.count());
         if (count <= 0) return false;
         double spread = effect.spread();
         viewer.spawnParticle(effect.particle(), at, count, spread, spread, spread, 0.006, effect.dust());
@@ -74,8 +76,12 @@ final class Visuals {
 
     private boolean canView(Player viewer, Player owner, Location at) {
         if (!viewer.isOnline() || !viewer.getWorld().equals(at.getWorld())) return false;
-        if (viewer != owner && (hidesOthers.test(viewer.getUniqueId()) || !viewer.canSee(owner)
-            || owner.isInvisible() || owner.getGameMode() == GameMode.SPECTATOR)) return false;
+        if (viewer != owner) {
+            if (hidesOthers.test(viewer.getUniqueId())) return false;
+            if (owner != null && (!viewer.canSee(owner) || owner.isInvisible() || owner.getGameMode() == GameMode.SPECTATOR)) {
+                return false;
+            }
+        }
         int clientDistance = Math.max(1, viewer.getClientViewDistance()) * 16;
         int range = Math.min(settings.viewDistance(), clientDistance);
         return viewer.getLocation().distanceSquared(at) <= range * range;

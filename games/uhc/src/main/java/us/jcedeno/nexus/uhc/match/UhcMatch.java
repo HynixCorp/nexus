@@ -668,13 +668,20 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         session.participant(owner).filter(WinnerDecider::active).ifPresent(victim -> {
             deathSnapshots.put(owner, snapshot);
             List<ItemStack> drops = new ArrayList<>(snapshot.drops());
-            finishDeath(victim, snapshot, position, drops, true);
+            var killer = finishDeath(victim, snapshot, position, drops, true);
             dropItems(position, drops);
+            if (victim.player().isEmpty()) {
+                var cosmetics = api.cosmetics();
+                cosmetics.death(owner, position);
+                if (killer != null) {
+                    killer.player().ifPresent(online -> cosmetics.kill(online, owner, position, true));
+                }
+            }
         });
     }
 
-    private void finishDeath(Participant victim, PlayerSnapshot snapshot, Location position,
-                             List<ItemStack> drops, boolean dropHead) {
+    private Participant finishDeath(Participant victim, PlayerSnapshot snapshot, Location position,
+                                    List<ItemStack> drops, boolean dropHead) {
         Participant killer = session.creditedKiller(victim.uuid()).orElse(null);
         if (dropHead) heads.drop(victim, snapshot.profile(), position, drops);
         drops.addAll(finalBackpack(victim));
@@ -682,6 +689,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         session.eliminate(victim, killer == null ? EliminationCause.ENVIRONMENT : EliminationCause.KILLED);
 
         checkpointDirty = true;
+        return killer;
     }
 
     private List<ItemStack> finalBackpack(Participant victim) {

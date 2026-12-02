@@ -8,15 +8,12 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.bukkit.Bukkit;
-import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -26,7 +23,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -36,6 +32,7 @@ import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.core.cosmetics.CosmeticHooks;
 import us.jcedeno.nexus.core.identity.IdentityCosmetics;
 import us.jcedeno.nexus.core.identity.PaperIdentity;
+import us.jcedeno.nexus.core.identity.PaperPreferences;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
 import us.jcedeno.nexus.cosmetics.Catalog.Slot;
 import us.jcedeno.nexus.proto.v1.EconomyPlayerChangedEvent;
@@ -44,12 +41,11 @@ import us.jcedeno.nexus.proto.v1.ServerKind;
 
 /** Deployable Paper plugin for the Nexus wardrobe and game cosmetics. */
 public final class CosmeticsPlugin extends JavaPlugin implements Listener {
-    private final Set<UUID> hidesOthers = ConcurrentHashMap.newKeySet();
     private final List<NexusEvents.Subscription> subscriptions = new ArrayList<>();
     private NexusApi api;
     private ExecutorService worker;
     private OwnershipProvider provider;
-    private NamespacedKey hideKey;
+    private Visibility visibility;
     private Catalog catalog;
     private Settings settings;
     private Loadouts loadouts;
@@ -73,15 +69,16 @@ public final class CosmeticsPlugin extends JavaPlugin implements Listener {
             .orElseGet(() -> System.getenv().getOrDefault("NEXUS_STORE_BASE_URL", getConfig().getString("store-base-url", "")));
         settings = Settings.read(getConfig(), store);
         api.messages().registerBundle(this);
-        hideKey = new NamespacedKey(this, "hide-others");
         provider = api.standalone() ? new OwnershipProvider.Development(catalog) : new EconomyOwnership(catalog, System.getenv());
         worker = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("nexus-cosmetics-", 0).factory());
         loadouts = new Loadouts(provider, worker, action -> Schedulers.sync(this, action), this::loadFailed);
-        visuals = new Visuals(this, settings, hidesOthers::contains, this::sampleTps);
+        visibility = new Visibility(this, player -> visuals.hideFrom(player), player -> player.sendMessage(
+            api.messages().translate(player, "NexusCosmetics:wardrobe.visibility-unsaved")));
+        visuals = new Visuals(this, settings, visibility::hidden, this::sampleTps);
         effects = new Effects(settings, catalog, loadouts, visuals::emit, this::lobby, visuals::active, System::nanoTime);
-        identity = new IdentityDisplay(catalog, loadouts, hidesOthers::contains);
-        wardrobe = new Wardrobe(api, settings, catalog, loadouts, visuals, effects, this::lobby, this::togglePrivacy,
-            hidesOthers::contains, this::price);
+        identity = new IdentityDisplay(catalog, loadouts, visibility::hidden);
+        wardrobe = new Wardrobe(api, settings, catalog, loadouts, visuals, effects, this::lobby, visibility::toggle,
+            visibility::hidden, this::price);
 
         var services = getServer().getServicesManager();
         services.register(CosmeticHooks.class, effects, this, ServicePriority.Normal);
@@ -97,6 +94,7 @@ public final class CosmeticsPlugin extends JavaPlugin implements Listener {
             refreshOffers();
         }
         getServer().getOnlinePlayers().forEach(this::join);
+        visibility.bind(services.load(PaperPreferences.class));
         task = getServer().getScheduler().runTaskTimer(this, this::tick, 1, 1);
         getLogger().info("Loaded " + catalog.ids().size() + " wardrobe cosmetics");
     }
@@ -113,7 +111,6 @@ public final class CosmeticsPlugin extends JavaPlugin implements Listener {
         if (loadouts != null) loadouts.clear();
         if (worker != null) worker.shutdownNow();
         if (provider != null) provider.close();
-        hidesOthers.clear();
     }
 
     /** Loads a joining player's ownership asynchronously, with visuals absent until it is available. */
@@ -127,11 +124,11 @@ public final class CosmeticsPlugin extends JavaPlugin implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         UUID id = player.getUniqueId();
-        hidesOthers.remove(id);
+        visibility.quit(id);
+        effects.quit(id);
         loadouts.quit(id);
         visuals.quit(id);
         identity.clearStandaloneTab(player);
-        effects.quit(id);
     }
 
     /** Despawns displays in the origin world before the next companion update. */
@@ -142,9 +139,8 @@ public final class CosmeticsPlugin extends JavaPlugin implements Listener {
 
     private void join(Player player) {
         UUID id = player.getUniqueId();
-        if (player.getPersistentDataContainer().getOrDefault(hideKey, PersistentDataType.BYTE, (byte) 0) != 0) {
-            hidesOthers.add(id);
-        }
+        visibility.join(player);
+        effects.invalidateOfflineDeath(id);
         loadouts.join(id);
         if (!api.standalone()) {
             // Velocity may publish this player's destination just after the backend joins them.
@@ -156,19 +152,6 @@ public final class CosmeticsPlugin extends JavaPlugin implements Listener {
                 }, delay);
             }
         }
-    }
-
-    private boolean togglePrivacy(Player player) {
-        UUID id = player.getUniqueId();
-        var data = player.getPersistentDataContainer();
-        if (hidesOthers.add(id)) {
-            data.set(hideKey, PersistentDataType.BYTE, (byte) 1);
-            visuals.hideFrom(player);
-            return true;
-        }
-        hidesOthers.remove(id);
-        data.remove(hideKey);
-        return false;
     }
 
     private void tick() {
@@ -240,7 +223,10 @@ public final class CosmeticsPlugin extends JavaPlugin implements Listener {
         } catch (IllegalArgumentException invalid) {
             return;
         }
-        Schedulers.sync(this, () -> loadouts.refresh(player, true));
+        Schedulers.sync(this, () -> {
+            effects.invalidateOfflineDeath(player);
+            loadouts.refresh(player, true);
+        });
     }
 
     private EconomyPrice price(Catalog.Item item) {

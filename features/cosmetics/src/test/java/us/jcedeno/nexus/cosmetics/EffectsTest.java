@@ -30,6 +30,7 @@ import us.jcedeno.nexus.testing.PaperExtension;
 class EffectsTest {
     @RegisterExtension static final PaperExtension PAPER = new PaperExtension();
     private final List<Particle> played = new ArrayList<>();
+    private final List<UUID> sources = new ArrayList<>();
     private final AtomicLong time = new AtomicLong();
     private final AtomicBoolean lobby = new AtomicBoolean();
     private Catalog catalog;
@@ -60,8 +61,10 @@ class EffectsTest {
                 throw new AssertionError("Unexpected loadout mutation");
             }
         }, Runnable::run, Runnable::run, failure -> { throw new AssertionError(failure); });
-        effects = new Effects(settings, catalog, cache, (owner, at, effect, personal, sound) -> played.add(effect.particle()),
-            lobby::get, () -> true, time::get);
+        effects = new Effects(settings, catalog, cache, (source, owner, at, effect, personal, sound) -> {
+            sources.add(source);
+            return played.add(effect.particle());
+        }, lobby::get, () -> true, time::get);
     }
 
     @Test
@@ -95,6 +98,27 @@ class EffectsTest {
         assertThat(other.getLocation()).isEqualTo(at);
         assertThat(other.getHealth()).isEqualTo(playerHealth);
         assertThat(other.getVelocity()).isEqualTo(otherVelocity);
+    }
+
+    @Test
+    void disconnectedVictimUsesTheCachedDeathEffectOnceAndTheKillUsesTheKillerLoadout() {
+        equip("ember-burst");
+        snapshot = new Snapshot(Set.of("snowfall"), Map.of("death_effect", "snowfall"),
+            EconomyEntitlements.getDefaultInstance());
+        UUID victim = other.getUniqueId();
+        cache.join(victim);
+        effects.quit(victim);
+        cache.quit(victim);
+        Location at = other.getLocation();
+        CosmeticHooks.NONE.death(victim, at);
+        CosmeticHooks.NONE.kill(player, victim, at, true);
+        assertThat(played).isEmpty();
+
+        effects.death(victim, at);
+        effects.kill(player, victim, at, true);
+        effects.death(victim, at);
+        assertThat(played).containsExactly(Particle.SNOWFLAKE, Particle.FLAME);
+        assertThat(sources).containsExactly(victim, player.getUniqueId());
     }
 
     @Test

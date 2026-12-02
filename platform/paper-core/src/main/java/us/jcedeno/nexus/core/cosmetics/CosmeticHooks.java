@@ -2,6 +2,7 @@ package us.jcedeno.nexus.core.cosmetics;
 
 import java.time.Duration;
 import java.util.Collection;
+import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -46,6 +47,24 @@ public interface CosmeticHooks {
      * @param at     where they died
      */
     default void death(Player victim, Location at) {}
+
+    /**
+     * A player killed a disconnected participant, such as a UHC combat body.
+     *
+     * @param killer the credited killer
+     * @param victim the disconnected participant's UUID
+     * @param at where the body died
+     * @param finalKill true when the victim is eliminated
+     */
+    default void kill(Player killer, UUID victim, Location at, boolean finalKill) {}
+
+    /**
+     * A disconnected participant died, whether or not anyone gets the kill.
+     *
+     * @param victim the disconnected participant's UUID
+     * @param at where the body died
+     */
+    default void death(UUID victim, Location at) {}
 
     /**
      * The match ended. Winners celebrate for {@code duration}; the game recycles the server afterwards.

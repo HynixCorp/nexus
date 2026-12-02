@@ -221,7 +221,7 @@ Save or load a preset in the host checklist or with `/uhc preset save <name>` an
 
 Whitelist entries can be Minecraft names or UUIDs. `/wl all` admits the players currently online. With a whitelist active, the server hides public matchmaking slots. Players already in contention can reconnect until their offline deadline. Staff and guests bypass the whitelist.
 
-An on-time reconnect restores the saved inventory and remaining body health. Slain combat bodies and ordinary player deaths send the same loot event with the victim, credited killer, location, and remaining items. Scenario rewards and the defeated team’s backpack can go into a Timebomb chest. NoClean protection follows the player UUID across disconnects. Expired disconnects use the disqualification drop path. A host revive restores the death snapshot. Use `/respawn` for a clean re-entry. If the ordinary death already dropped loot, reviving with inventory also restores the items that dropped.
+An on-time reconnect restores the saved inventory and remaining body health. Slain combat bodies and ordinary player deaths send the same loot event with the victim, credited killer, location, and remaining items. On a combat-body death, NexusCosmetics can play the offline victim’s cached death effect and the online killer’s equipped kill effect at the body’s location. Scenario rewards and the defeated team’s backpack can go into a Timebomb chest. NoClean protection follows the player UUID across disconnects. Expired disconnects use the disqualification drop path. A host revive restores the death snapshot. Use `/respawn` for a clean re-entry. If the ordinary death already dropped loot, reviving with inventory also restores the items that dropped.
 
 ## Stats
 
