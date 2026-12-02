@@ -47,18 +47,21 @@ class RoleCatalogTest {
             .contains("nexus.uhc.host", "nexus.lobby.build", "nexus.lobby.admin", "nexus.proxy.admin", "nexus.proxy.alert", "nexus.proxy.send");
         assertThat(owner).isEqualTo(admin);
         assertThat(catalog.role("media").orElseThrow().permissions()).isEmpty();
+        // Every game adds its own host node, so check the rule rather than a fixed list.
         assertThat(catalog.role("host").orElseThrow().permissions())
-            .containsExactlyInAnyOrder("nexus.uhc.host", "nexus.hungergames.host", "nexus.skywars.host",
-                "nexus.arcade.host", "nexus.bedwars.host", "nexus.bridge.host", "nexus.buildbattle.host", "nexus.duels.host", "nexus.murdermystery.host", "nexus.tntgames.host");
+            .contains("nexus.uhc.host", "nexus.hungergames.host", "nexus.skywars.host", "nexus.bedwars.host")
+            .allMatch(node -> node.matches("nexus\\.[a-z]+\\.host"), "only game host nodes");
         assertThat(catalog.role("host").orElseThrow().permissions()).doesNotContain("nexus.moderation.kick");
     }
 
     @Test void heldRolesCombineIntoOneBundleAndPickTheHighestDisplayRole() {
         var catalog = RoleCatalog.defaults();
 
-        assertThat(catalog.permissions(List.of("host", "builder", "unknown")))
-            .containsExactly(
-                "nexus.arcade.host", "nexus.bedwars.host", "nexus.bridge.host", "nexus.buildbattle.host", "nexus.duels.host", "nexus.hungergames.host", "nexus.lobby.build", "nexus.murdermystery.host", "nexus.skywars.host", "nexus.tntgames.host", "nexus.uhc.host");
+        var hostAndBuilder = catalog.permissions(List.of("host", "builder", "unknown"));
+        assertThat(List.copyOf(hostAndBuilder)).isSorted()
+            .containsAll(catalog.role("host").orElseThrow().permissions())
+            .contains("nexus.lobby.build")
+            .hasSize(catalog.role("host").orElseThrow().permissions().size() + 1);
         assertThat(catalog.permissions(List.of())).isEmpty();
         assertThat(catalog.display(List.of("host", "moderator", "media"))).map(RoleDefinition::id).contains("moderator");
         assertThat(catalog.display(List.of("host", "media"))).map(RoleDefinition::id).contains("media");

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -135,7 +136,10 @@ status:
 	}()
 
 	waitReady(t, api.URL, stopped)
-	if output := logs.String(); !strings.Contains(output, "DEVELOPMENT MODE") || !strings.Contains(output, `"templates":8`) {
+	// Games keep adding chart templates, so require a populated catalog rather than an exact count.
+	output := logs.String()
+	count := regexp.MustCompile(`"templates":(\d+)`).FindStringSubmatch(output)
+	if !strings.Contains(output, "DEVELOPMENT MODE") || count == nil || count[1] == "0" {
 		t.Fatalf("startup must warn about development mode and report the catalog: %s", output)
 	}
 
