@@ -68,3 +68,25 @@ func TestBedrockProfile(t *testing.T) {
 		t.Fatalf("profile did not retain authenticated Bedrock identity: %v", profile.Msg.Profile)
 	}
 }
+
+func TestDispatchDropsRankedTicketWhenLinkedPlayerReturnsOnBedrock(t *testing.T) {
+	template, fleet := skywars()
+	fleet.Name = "skywars-ranked"
+	s, fake := testService(t, template, fleet)
+	bus := &editionBus{fakeBus: fake}
+	s.bus = bus
+	queued, err := s.Enqueue(lobby(t), connect.NewRequest(&v1.EnqueueRequest{
+		GameType: "skywars", Mode: "ranked", Players: []*v1.PlayerRef{{Uuid: ownerID}},
+	}))
+	must(t, err)
+	if queued.Msg.TicketId == "" {
+		t.Fatal("Java login did not receive a ranked ticket")
+	}
+	bus.bedrockID = ownerID
+	must(t, s.assignTickets(t.Context(), nil))
+	ticket, err := s.GetTicket(lobby(t), connect.NewRequest(&v1.GetTicketRequest{PlayerUuid: ownerID}))
+	must(t, err)
+	if ticket.Msg.TicketId != "" {
+		t.Fatalf("Bedrock session retained its Java-only ticket: %v", ticket.Msg)
+	}
+}

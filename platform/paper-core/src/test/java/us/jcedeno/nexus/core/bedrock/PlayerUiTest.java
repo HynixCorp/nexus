@@ -31,6 +31,7 @@ class PlayerUiTest {
         var player = paper.server().addPlayer();
         var plugin = MockBukkit.createMockPlugin();
         try (var ui = new PlayerUi(plugin); var menus = new InventoryMenus(plugin, 0, null)) {
+            assertThat(paper.server().getServicesManager().load(PlayerUi.class)).isSameAs(ui);
             assertThat(PlayerUi.isBedrock(player)).isFalse();
             assertThat(PlayerUi.showForm(player, Component.text("Confirm"), List.of(),
                 List.of(Component.text("Buy")), result -> { throw new AssertionError("Unexpected form reply"); })).isFalse();
