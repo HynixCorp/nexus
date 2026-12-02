@@ -2,7 +2,7 @@ import es from "./locales/es_ES.json" with { type: "json" };
 import pt from "./locales/pt_BR.json" with { type: "json" };
 import fr from "./locales/fr_FR.json" with { type: "json" };
 import de from "./locales/de_DE.json" with { type: "json" };
-import { negotiateLanguage, supportedLanguage, type Language } from "./locale-selection.ts";
+import { negotiateLanguage, pathLanguage, supportedLanguage, type Language } from "./locale-selection.ts";
 
 export const dictionaries: Partial<Record<Language, Record<string, string>>> = {
   "es-ES": es, "pt-BR": pt, "fr-FR": fr, "de-DE": de,
@@ -24,7 +24,7 @@ export function browserLanguage(): Language {
 }
 
 let active = typeof window === "undefined" ? "en-US" as Language :
-  supportedLanguage(new URLSearchParams(window.location.search).get("lang")) ?? deviceLanguage();
+  supportedLanguage(new URLSearchParams(window.location.search).get("lang")) ?? pathLanguage(window.location.pathname) ?? deviceLanguage();
 const listeners = new Set<() => void>();
 export const currentLanguage = () => active;
 export function setLanguage(locale: Language) {

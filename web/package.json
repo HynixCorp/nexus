@@ -8,8 +8,8 @@
     "dev": "vite",
     "generate": "buf generate --template buf.gen.yaml --clean",
     "check": "tsc --noEmit",
-    "test": "node --experimental-transform-types --test src/*.test.ts",
-    "build": "pnpm check && vite build",
+    "test": "node --experimental-transform-types --test src/*.test.ts scripts/*.test.mjs",
+    "build": "pnpm check && node scripts/build.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -29,8 +29,10 @@
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",
     "@vitejs/plugin-react": "5.1.0",
+    "jsdom": "26.1.0",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3",
-    "vite": "7.3.8"
+    "vite": "7.3.8",
+    "yaml": "2.9.1"
   }
 }

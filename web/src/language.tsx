@@ -1,21 +1,33 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { Languages } from "lucide-react";
 import "./language.css";
 import { mockMode, preferences } from "./api";
 import { browserLanguage, currentLanguage, deviceLanguage, setLanguage, storageKey, subscribeLanguage, translate } from "./i18n";
-import { languageNames, languages, supportedLanguage, type Language } from "./locale-selection";
+import { languageNames, languages, localizedPath, pathLanguage, supportedLanguage, type Language } from "./locale-selection";
 
 export function useLanguage() {
-  const locale = useSyncExternalStore(subscribeLanguage, currentLanguage);
+  const locale = useSyncExternalStore(subscribeLanguage, currentLanguage, currentLanguage);
   return { locale, t: (source: string, values?: Record<string, string | number | bigint>) => translate(source, locale, values) };
+}
+
+function changeLocalePath(pathname: string, search: string, hash: string, choice: Language) {
+  const params = new URLSearchParams(search);
+  params.delete("lang");
+  const query = params.toString();
+  window.history.replaceState(window.history.state, "", localizedPath(pathname, choice) + (query ? "?" + query : "") + hash);
+  window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
 }
 
 export function LanguageSwitcher({ viewer }: { viewer?: string }) {
   const { locale, t } = useLanguage();
   const { pathname, search, hash } = useLocation();
-  const navigate = useNavigate();
-  const linkLanguage = supportedLanguage(new URLSearchParams(search).get("lang"));
+  const pathLocale = typeof window === "undefined" ? locale : pathLanguage(window.location.pathname);
+  const legacyLocale = supportedLanguage(new URLSearchParams(search).get("lang"));
+  const linkLanguage = legacyLocale ?? pathLocale;
+  useEffect(() => {
+    if (legacyLocale) changeLocalePath(pathname, search, hash, legacyLocale);
+  }, [legacyLocale, pathname, search, hash]);
   const revision = useRef(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -43,11 +55,7 @@ export function LanguageSwitcher({ viewer }: { viewer?: string }) {
     setLanguage(choice);
     try { localStorage.setItem(storageKey, choice); } catch { /* Still available for this tab. */ }
     setError(false);
-    if (linkLanguage) {
-      const params = new URLSearchParams(search);
-      params.set("lang", choice);
-      navigate({ pathname, search: params.toString(), hash }, { replace: true });
-    }
+    changeLocalePath(pathname, search, hash, choice);
     if (!viewer || mockMode) return;
     const scope = { namespace: "ui.locale", playerUuid: viewer };
     setBusy(true);

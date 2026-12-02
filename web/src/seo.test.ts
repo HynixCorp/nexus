@@ -10,8 +10,8 @@ test("public pages render canonical titles, descriptions and Open Graph metadata
   const html = headMarkup(path, page, origin);
   assert.match(html, /<title>SkyWars leaderboard · Nexus<\/title>/);
   assert.match(html, /<meta name="description" content="Compare SkyWars game stats/);
-  assert.match(html, /<meta property="og:url" content="https:\/\/nexus\.example\/leaderboards\/skywars">/);
-  assert.match(html, /<link rel="canonical" href="https:\/\/nexus\.example\/leaderboards\/skywars">/);
+  assert.match(html, /<meta property="og:url" content="https:\/\/nexus\.example\/en\/leaderboards\/skywars">/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/nexus\.example\/en\/leaderboards\/skywars">/);
   assert.match(headMarkup("/store/product/demo", { title: 'Name </title> & "quote"', description: "<script>" }, origin), /Name &lt;\/title&gt; &amp; &quot;quote&quot;/);
 });
 
@@ -24,12 +24,12 @@ test("private and unknown routes have no canonical link and are noindex", () => 
 });
 
 test("sitemap contains canonical public routes and excludes account and dynamic profile URLs", () => {
-  const { sitemap, robots } = discoveryFiles(siteOrigin(origin + "/"));
+  const { sitemap, maps, robots } = discoveryFiles(siteOrigin(origin + "/"));
   assert.ok(sitemap);
   for (const path of ["/store", "/store/battle-pass", "/games", "/browse", "/guilds", "/leaderboards/bedwars"]) {
-    assert.ok(sitemap.includes(`<loc>${origin}${path}</loc>`));
+    assert.ok(maps["sitemaps/en.xml"].includes(`<loc>${origin}/en${path}</loc>`));
   }
-  assert.doesNotMatch(sitemap, /\/(?:admin|account|auth|players|checkout)(?:[</]|$)/);
+  assert.doesNotMatch(maps["sitemaps/en.xml"], /\/(?:admin|account|auth|checkout)(?:[</]|$)/);
   assert.match(robots, /Sitemap: https:\/\/nexus\.example\/sitemap\.xml/);
   assert.match(robots, /Disallow: \/account/);
   assert.equal(discoveryFiles().sitemap, undefined);

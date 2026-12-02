@@ -27,7 +27,7 @@ export function GamesCatalogue() {
     <div className="card-grid">{gameCatalog.map(({ id, name, pitch }) => {
       const Icon = gameIcons[id];
       return <article className="card feature" key={id}><span className="server-icon"><Icon size={23} aria-hidden="true" /></span>
-        <h2>{name}</h2><p>{t(pitch)}</p><Link to={`/leaderboards/${id}`}>{t("View leaderboard")} <ArrowRight size={16} aria-hidden="true" /></Link></article>;
+        <h2><Link to={`/games/${id}`}>{name}</Link></h2><p>{t(pitch)}</p><Link to={`/leaderboards/${id}`}>{t("View leaderboard")} <ArrowRight size={16} aria-hidden="true" /></Link></article>;
     })}</div>
   </>;
 }
@@ -51,7 +51,8 @@ export function GameLeaderboards() {
   }, { signal }) : Promise.resolve(undefined), [game, stat, period, session?.player?.uuid]);
   if (!known) return <Empty title={t("Game unavailable")}><Link className="button" to="/games">{t("Browse games")}</Link></Empty>;
   return <>
-    <div className="page-heading"><div><h1>{routeGame ? t("{game} leaderboard", { game: gameName(game) }) : t("Game leaderboards")}</h1><p>{t("Compare public match stats across Nexus. Periods use UTC.")}</p></div></div>
+    <div className="page-heading"><div><h1>{routeGame ? t("{game} leaderboard", { game: gameName(game) }) : t("Game leaderboards")}</h1><p>{t("Compare public match stats across Nexus. Periods use UTC.")}</p></div>
+      <Link className="text-link" to="/players">{t("Player profiles")}</Link></div>
     <div className="card filter-bar">
       <label className="filter-label">{t("Game")}<select value={game} onChange={(event) => navigate(`/leaderboards/${event.target.value}`)}>{gameCatalog.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>
       <label className="filter-label">{t("Stat")}<select value={stat} onChange={(event) => setStat(event.target.value)}>{["wins", "kills", "deaths", "games_played"].map((key) => <option key={key} value={key}>{displayLabel(key)}</option>)}</select></label>
@@ -86,7 +87,7 @@ export function PublicProfile() {
   const match = profile?.games.find((entry) => entry.gameType === game) ?? profile?.games[0];
   const stats = match ? Object.entries(seasonal ? match.season : match.lifetime).sort(([a], [b]) => a.localeCompare(b)) : [];
   usePageMetadata(isPublic && profile.player?.name ? {
-    title: `${profile.player.name}’s player profile`, description: `See ${profile.player.name}’s game stats, level and ranked badges on Nexus.`, indexable: true,
+    title: `${profile.player.name} · ${t("Player profile")}`, description: t("See game stats, levels and ranked badges on Nexus."), indexable: true,
   } : undefined);
 
   if (query.loading) return <p role="status">{t("Loading player profile…")}</p>;
@@ -131,7 +132,7 @@ export function Guilds() {
     }
   }, [session?.player?.uuid]);
   const guild = query.data?.find((entry) => entry.guildId === id);
-  usePageMetadata(guild ? { title: guild.name, description: `See the level and standings for [${guild.tag}] ${guild.name} on Nexus.`, indexable: true } : undefined);
+  usePageMetadata(guild ? { title: guild.name, description: t("Find communities in the Nexus guild standings."), indexable: true } : undefined);
   return <>
     <div className="page-heading"><div><h1>{guild?.name || (id ? t("Guild profile") : t("Guilds"))}</h1><p>{guild ? `[${guild.tag}] · Guild level ${guild.level}` : t("Find communities in the Nexus guild standings.")}</p></div>
       {id && <Link className="button" to="/guilds">{t("All guilds")}</Link>}</div>

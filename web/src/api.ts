@@ -4,6 +4,8 @@ import { AuthService, BillingService } from "./gen/nexus/v1/auth_pb";
 import { EconomyService } from "./gen/nexus/v1/economy_pb";
 import { GrowthService } from "./gen/nexus/v1/growth_pb";
 import { HostingService } from "./gen/nexus/v1/hosting_pb";
+import { ModerationService } from "./gen/nexus/v1/moderation_pb";
+import { StaffService } from "./gen/nexus/v1/staff_pb";
 import { MatchmakingService } from "./gen/nexus/v1/matchmaking_pb";
 import { PlayerService } from "./gen/nexus/v1/player_pb";
 import { ProgressionService } from "./gen/nexus/v1/progression_pb";
@@ -18,7 +20,7 @@ export { mockMode, playDomain } from "./config";
 const mock = mockMode ? await import("./mock") : undefined;
 export const finishDemoCheckout = mock?.finishMockCheckout;
 const transport: Transport = mock?.mockTransport ?? createConnectTransport({
-  baseUrl: window.location.origin,
+  baseUrl: import.meta.env.SSR ? "http://localhost" : window.location.origin,
   fetch: (input, init) => window.fetch(input, { ...init, credentials: "same-origin" }),
 });
 
@@ -29,6 +31,8 @@ export const hosting = createClient(HostingService, transport);
 export const economy = createClient(EconomyService, transport);
 export const progression = createClient(ProgressionService, transport);
 export const social = createClient(SocialService, transport);
+export const staff = createClient(StaffService, transport);
+export const moderation = createClient(ModerationService, transport);
 export const matchmaking = createClient(MatchmakingService, transport);
 export const preferences = createClient(PreferencesService, transport);
 export const players = createClient(PlayerService, transport);

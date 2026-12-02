@@ -1,10 +1,12 @@
 import { useLanguage } from "./language";
 import { currentLanguage, translate } from "./i18n";
-import { useRef, useState } from "react";
-import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight, Badge, Box, Crown, Flame, Footprints, Gem, Gift, MoveUpRight, Palette, PawPrint, Smile, Snowflake, Sparkles, Ticket, Timer, Trophy, WandSparkles } from "lucide-react";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { auth, economy, finishDemoCheckout, progression } from "./api";
+import { auth, economy, finishDemoCheckout, progression, mockMode } from "./api";
+import { snapshot, snapshotTime } from "./catalog-snapshot";
+import { productMetadata } from "./seo";
 import { Empty, Notice } from "./components";
 import { EconomyCurrency, EconomyProductKind as Kind, EconomyRarity, type EconomyProduct, type ListCatalogResponse, type SupporterPerks } from "./gen/nexus/v1/economy_pb";
 import { BattlePassTrack, type BattlePassProgress, type ProgressionReward } from "./gen/nexus/v1/progression_pb";
@@ -36,7 +38,9 @@ export function StoreLayout() {
 }
 
 function useCatalog() {
-  return useOutletContext<ReturnType<typeof useQuery<ListCatalogResponse>>>();
+  const catalog = useOutletContext<ReturnType<typeof useQuery<ListCatalogResponse>>>();
+  const cached = !catalog.data && !mockMode;
+  return { ...catalog, data: cached ? snapshot : catalog.data, cached, at: cached ? snapshotTime : undefined };
 }
 
 function CatalogStatus() {
@@ -75,6 +79,7 @@ function ProductPrices({ product }: { product: EconomyProduct }) {
 
 function ProductGrid({ products }: { products: EconomyProduct[] }) {
   const { t } = useLanguage();
+  const catalog = useCatalog();
   return <div className="card-grid">{products.map((product) => <article key={product.id} className="card product-card">
     <ProductArt product={product} />
     <div className="product-copy">
@@ -83,8 +88,8 @@ function ProductGrid({ products }: { products: EconomyProduct[] }) {
       <p className="muted">{product.description}</p>
       <ProductPrices product={product} />
       {product.availableUntil && <small className="muted">{t("Ends")} {dateLabel(product.availableUntil)} UTC</small>}
-      {availability(product) === "upcoming" && <small className="muted">{t("Arrives")} {dateLabel(product.availableFrom)} UTC</small>}
-      {availability(product) === "ended" && <small className="muted">{t("Offer ended")}</small>}
+      {availability(product, catalog.at) === "upcoming" && <small className="muted">{t("Arrives")} {dateLabel(product.availableFrom)} UTC</small>}
+      {availability(product, catalog.at) === "ended" && <small className="muted">{t("Offer ended")}</small>}
     </div>
   </article>)}</div>;
 }
@@ -102,13 +107,16 @@ function consumeCheckoutReturn() {
 export function StoreHome() {
   const { t } = useLanguage();
   const [params] = useSearchParams();
-  const [returned] = useState(consumeCheckoutReturn);
-  const status = params.get("checkout") || (returned ? "canceled" : "");
+  const navigate = useNavigate();
+  useEffect(() => {
+    const returned = consumeCheckoutReturn();
+    const status = params.get("checkout") || (returned ? "canceled" : "");
+    if (["complete", "success", "cancel", "canceled"].includes(status)) {
+      navigate(`/store/checkout?status=${status}`, { replace: true });
+    }
+  }, [params, navigate]);
   const catalog = useCatalog();
-  const featured = catalog.data?.products.filter((product) => (product.kind === Kind.BUNDLE || product.availableUntil) && availability(product) === "available").slice(0, 3);
-  if (["complete", "success", "cancel", "canceled"].includes(status)) {
-    return <Navigate replace to={`/store/checkout?status=${status}`} />;
-  }
+  const featured = catalog.data?.products.filter((product) => (product.kind === Kind.BUNDLE || product.availableUntil) && availability(product, catalog.at) === "available").slice(0, 3);
   return <>
     <section className="store-hero" style={{ backgroundImage: `linear-gradient(90deg, #0b231beF, #0b231b80), url(${valley})` }}>
       <h1>{t("Nexus Store")}</h1>
@@ -135,7 +143,7 @@ export function StoreGroup({ group }: { group: keyof typeof headings }) {
   const catalog = useCatalog();
   const [slot, setSlot] = useState("");
   const kind = sections.find(({ path }) => path === group)?.kind;
-  const products = catalog.data?.products.filter((product) => availability(product) !== "ended" && (
+  const products = catalog.data?.products.filter((product) => availability(product, catalog.at) !== "ended" && (
     group === "seasonal" ? !!(product.availableUntil || product.availableFrom || product.seasonId) : product.kind === kind));
   const slots = [...new Set(products?.map((product) => product.slot).filter(Boolean))].sort();
   const shown = products?.filter((product) => group !== "cosmetics" || !slot || slot === product.slot);
@@ -162,7 +170,7 @@ const perks: { label: string; value: (perk?: SupporterPerks) => string }[] = [
 export function RankComparison() {
   const { t } = useLanguage();
   const catalog = useCatalog();
-  const ranks = catalog.data?.products.filter((product) => product.kind === Kind.SUPPORTER_RANK && availability(product) === "available");
+  const ranks = catalog.data?.products.filter((product) => product.kind === Kind.SUPPORTER_RANK && availability(product, catalog.at) === "available");
   return <>
     <div className="page-heading"><div><h1>{t("Supporter ranks")}</h1><p>{t("Compare cosmetic perks and conveniences for your time on Nexus.")}</p></div></div>
     <CatalogStatus />
@@ -225,7 +233,7 @@ export function BattlePass() {
   const pass = usePass();
   const { session } = useSession();
   const action = useAction();
-  const product = catalog.data?.products.find((product) => product.kind === Kind.BATTLE_PASS && product.seasonId === seasonId && availability(product) === "available");
+  const product = catalog.data?.products.find((product) => product.kind === Kind.BATTLE_PASS && product.seasonId === seasonId && availability(product, catalog.at) === "available");
   return <>
     <div className="page-heading"><div><h1>{pass.data?.season?.displayName || t("Season 1")} {t("Battle Pass")}</h1><p>{t("Play to earn seasonal XP and unlock fixed rewards on the free and premium tracks.")}</p></div>
       {product && !pass.data?.premiumUnlocked && <Link className="button primary" to={productPath(product.id)}>{t("View premium pass")} <ArrowRight size={16} aria-hidden="true" /></Link>}</div>
@@ -342,12 +350,10 @@ export function ProductDetail() {
   const { session } = useSession();
   const product = catalog.data?.products.find((product) => product.id === id);
   const pass = usePass(product?.seasonId || seasonId, product?.kind === Kind.BATTLE_PASS);
-  const state = product && availability(product);
-  usePageMetadata(product ? {
-    title: product.displayName, description: product.description, indexable: state === "available",
-  } : undefined);
+  const state = product && availability(product, catalog.at);
+  usePageMetadata(product ? productMetadata(product, currentLanguage(), catalog.at) : undefined);
 
-  if (!product) return <><CatalogStatus />{catalog.data && <Empty title={t("Product unavailable")}><Link className="button" to="/store">{t("Back to the store")}</Link></Empty>}</>;
+  if (!product) return <><CatalogStatus />{!catalog.cached && catalog.data && <Empty title={t("Product unavailable")}><Link className="button" to="/store">{t("Back to the store")}</Link></Empty>}</>;
   const productName = (id: string) => catalog.data?.products.find((entry) => entry.id === id)?.displayName ?? displayLabel(id);
   const isPass = product.kind === Kind.BATTLE_PASS;
   const passReady = !isPass || !!pass.data?.tiers.length;
@@ -357,6 +363,7 @@ export function ProductDetail() {
         <ProductArt product={product} />
         <div className="product-copy">
           <h1>{product.displayName}</h1><p>{product.description}</p><ProductPrices product={product} />
+          {product.price?.realMoney && <p className="muted">{t("Prices are shown in the configured currency.")}</p>}
           {product.kind === Kind.COSMETIC && <p className="muted">{[displayLabel(product.slot), rarityLabel(product), "Cosmetic"].filter(Boolean).join(" · ")}</p>}
           {product.kind === Kind.GEM_PACK && <p>{t("Includes")} {product.packGems.toLocaleString(currentLanguage())} {t("gems.")}</p>}
           {!!product.itemIds.length && <><h2>{t("Included cosmetics")}</h2><ul className="contents-list">{product.itemIds.map((item) => <li key={item}>{productName(item)}</li>)}</ul></>}
@@ -378,7 +385,7 @@ export function ProductDetail() {
       <div>
         {state !== "available" ? <Empty title={state === "upcoming" ? t("Coming soon") : t("Offer ended")} /> :
           !session?.player ? <div className="card purchase-form"><Link className="button primary" to="/login" state={{ from: location.pathname }}>{t("Sign in to purchase")}</Link></div> :
-          passReady ? <CheckoutForm key={product.id + session.player.uuid} product={product} playerUuid={session.player.uuid} stripeEnabled={!!catalog.data?.checkoutEnabled} /> :
+          catalog.cached ? <CatalogStatus /> : passReady ? <CheckoutForm key={product.id + session.player.uuid} product={product} playerUuid={session.player.uuid} stripeEnabled={!!catalog.data?.checkoutEnabled} /> :
           <Empty title={t("Pass rewards are unavailable")}><p>{t("Checkout will be available once the reward details load.")}</p></Empty>}
       </div>
     </div>

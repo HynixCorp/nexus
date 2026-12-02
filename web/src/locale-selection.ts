@@ -22,15 +22,28 @@ export function negotiateLanguage(header: string): Language {
   return "en-US";
 }
 
-/** Only indexable public pages have language alternatives. Legal copy is reviewed in English. */
+export const prefixes: Record<Language, string> = {
+  "en-US": "en", "es-ES": "es", "pt-BR": "pt-BR", "fr-FR": "fr", "de-DE": "de",
+};
+
+export function pathLanguage(path: string) {
+  return languages.find((lang) => prefixes[lang] === path.split("/")[1]);
+}
+
+export function localizedPath(path: string, locale: Language) {
+  return "/" + prefixes[locale] + (path === "/" ? "/" : path.replace(/\/+$/, ""));
+}
+
+export function legalPath(path: string) {
+  return /^\/(terms|refunds|privacy)\/?$/.test(path);
+}
+
+/** Policy text is reviewed in English. Only that version is a search alternate. */
 export function alternateLanguages(pageUrl: string) {
   const url = new URL(pageUrl);
-  url.search = "";
-  url.hash = "";
-  const options = /^\/(terms|refunds|privacy)\/?$/.test(url.pathname) ? ["en-US"] : languages;
-  return [{ lang: "x-default", href: url.href }, ...options.map((lang) => {
-    const link = new URL(url);
-    link.searchParams.set("lang", lang);
-    return { lang, href: link.href };
-  })];
+  const locale = pathLanguage(url.pathname);
+  const path = locale ? url.pathname.slice(1 + prefixes[locale].length) || "/" : url.pathname;
+  const href = (lang: Language) => new URL(localizedPath(path, lang), url.origin).href;
+  const options: Language[] = legalPath(path) ? ["en-US"] : languages;
+  return [{ lang: "x-default", href: href("en-US") }, ...options.map((lang) => ({ lang, href: href(lang) }))];
 }

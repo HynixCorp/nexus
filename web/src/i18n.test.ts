@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import { test } from "node:test";
-import { alternateLanguages, languages, negotiateLanguage, supportedLanguage } from "./locale-selection.ts";
+import { alternateLanguages, languages, localizedPath, negotiateLanguage, supportedLanguage } from "./locale-selection.ts";
 import { currentLanguage, dictionaries, setLanguage, translate } from "./i18n.ts";
 import { formatMoney, virtualPrice } from "./store-model.ts";
 import { EconomyCurrency } from "./gen/nexus/v1/economy_pb.ts";
@@ -20,8 +20,8 @@ test("each alternate is usable and excludes unrelated query parameters", () => {
   assert.deepEqual(urls.map(({ lang }) => lang), ["x-default", ...languages]);
   for (const { lang, href } of urls.slice(1)) {
     const url = new URL(href);
-    assert.equal(url.pathname, "/store");
-    assert.deepEqual([...url.searchParams], [["lang", lang]]);
+    assert.equal(url.pathname, localizedPath("/store", supportedLanguage(lang)!));
+    assert.equal(url.search, "");
     assert.equal(url.hash, "");
   }
   assert.deepEqual(alternateLanguages("https://example.test/terms").map((x) => x.lang), ["x-default", "en-US"]);

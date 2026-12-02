@@ -1,7 +1,7 @@
 import { LanguageSwitcher, useLanguage } from "./language";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
-import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { GamePage, PlayersLanding } from "./discovery-pages";
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Box, LogOut, Moon, Sun } from "lucide-react";
 import { AccountNav, Inventory, PurchaseHistory, Wallet } from "./account";
 import { auth, mockMode, players } from "./api";
@@ -16,7 +16,7 @@ import { MyServers } from "./owned";
 import { usePageMetadata } from "./page-meta";
 import { Plans } from "./profile";
 import { Browse, Landing } from "./public";
-import { RequirePlayer, SessionProvider, useSession } from "./session";
+import { RequirePlayer, useSession } from "./session";
 import { ServerSettings } from "./settings";
 import { WorldHosting } from "./hosting-world";
 import { Staff } from "./staff";
@@ -41,9 +41,9 @@ function PageUnavailable() {
   return <section className="card empty"><h1>{t("Page unavailable")}</h1><Link className="button" to="/">{t("Return home")}</Link></section>;
 }
 
-function App() {
+export function App() {
   const { t } = useLanguage();
-  const [theme, setTheme] = useState(initialTheme);
+  const [theme, setTheme] = useState<string>();
   const location = useLocation();
   const previousPath = useRef(location.pathname);
   const navigate = useNavigate();
@@ -57,6 +57,10 @@ function App() {
   usePageMetadata(undefined, !routeOwnsMetadata);
 
   useEffect(() => {
+    if (!theme) {
+      setTheme(initialTheme());
+      return;
+    }
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem("nexus:theme", theme); } catch { /* Theme remains set for this tab. */ }
   }, [theme]);
@@ -83,8 +87,8 @@ function App() {
         </nav>
         <div className="nav-actions">
           <LanguageSwitcher key={viewer ?? "guest"} viewer={viewer} />
-          <button className="icon-button theme-button" aria-label={theme === "dark" ? t("Use light theme") : t("Use dark theme")} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-            {theme === "dark" ? <Sun size={20} /> : <Moon size={19} />}
+          <button className="icon-button theme-button" aria-label={theme !== "light" ? t("Use light theme") : t("Use dark theme")} onClick={() => setTheme(theme !== "light" ? "light" : "dark")}>
+            {theme !== "light" ? <Sun size={20} /> : <Moon size={19} />}
           </button>
           {session.session?.player ? <>
             <Link className={`account${accountPage ? " active" : ""}`} to="/account"><span aria-hidden="true">{session.session.player.name.charAt(0).toUpperCase()}</span>{session.session.player.name}</Link>
@@ -119,6 +123,8 @@ function App() {
           : canViewRevenue(roles.data) ? <Suspense fallback={<p role="status">{t("Loading revenue…")}</p>}><Revenue /></Suspense> : <PageUnavailable />}</RequirePlayer>} />
         <Route path="/leaderboards/:game?" element={<GameLeaderboards />} />
         <Route path="/games" element={<GamesCatalogue />} />
+        <Route path="/games/:game" element={<GamePage />} />
+        <Route path="/players" element={<PlayersLanding />} />
         <Route path="/players/:uuid" element={<PublicProfile />} />
         <Route path="/guilds/:id?" element={<Guilds />} />
         <Route path="/tournaments" element={<TournamentList />} />
@@ -150,6 +156,3 @@ function App() {
     </div></footer>
   </>;
 }
-
-document.documentElement.dataset.theme = initialTheme();
-createRoot(document.getElementById("root")!).render(<BrowserRouter><SessionProvider><App /></SessionProvider></BrowserRouter>);

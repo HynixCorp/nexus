@@ -1,6 +1,7 @@
 import { useLanguage } from "./language";
 import { translate } from "./i18n";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Box, Check, Sparkles, Zap } from "lucide-react";
 import { billing, mockMode, players } from "./api";
 import { Notice } from "./components";
@@ -25,7 +26,9 @@ export function Plans() {
   const profile = useQuery(async (signal) => {
     if (uuid) return (await players.getProfile({ uuid }, { signal })).profile;
   }, [uuid], 5000);
-  const result = new URLSearchParams(window.location.search).get("checkout");
+  const [params] = useSearchParams();
+  const [result, setResult] = useState<string | null>(null);
+  useEffect(() => setResult(params.get("checkout")), [params]);
   const current = profile.data?.plan || (!uuid ? "" : undefined);
 
   function checkout(plan: string) {
