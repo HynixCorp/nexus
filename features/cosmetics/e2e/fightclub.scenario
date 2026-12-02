@@ -1,0 +1,46 @@
+join
+actor 1
+command cosmetics
+wait 8 menu ^Wardrobe$
+click 0
+wait 8 menu ^Kill effects$
+click 0
+wait 8 menu ^Ember Burst$
+click 13
+wait 8 chat Equipped Ember Burst\.
+close
+command wardrobe
+wait 8 menu ^Wardrobe$
+click 2
+wait 8 menu ^Victory celebrations$
+click 0
+wait 8 menu ^Firework Sparks$
+click 13
+wait 8 chat Equipped Firework Sparks\.
+close
+actor 2
+command cosmetics
+wait 8 menu ^Wardrobe$
+click 0
+wait 8 menu ^Kill effects$
+click 0
+wait 8 menu ^Ember Burst$
+click 13
+wait 8 chat Equipped Ember Burst\.
+close
+command wardrobe
+wait 8 menu ^Wardrobe$
+click 2
+wait 8 menu ^Victory celebrations$
+click 0
+wait 8 menu ^Firework Sparks$
+click 13
+wait 8 chat Equipped Firework Sparks\.
+close
+actor 1
+wait 40 any Round 1
+fight 100 particle ^FLAME:6$
+wait 5 title ^Champion · NexusBot[0-9]{2}$
+wait 3 particle ^FIREWORK:6$
+wait 3 particle ^FIREWORK:6$
+shutdown 45

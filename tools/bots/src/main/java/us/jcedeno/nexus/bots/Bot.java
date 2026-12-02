@@ -231,6 +231,7 @@ final class Bot extends SessionAdapter implements AutoCloseable {
                 if (p.getSteps() != null) for (var step : p.getSteps()) end = end.add(step.moveX(), step.moveY(), step.moveZ());
                 return end;
             });
+            case ClientboundLevelParticlesPacket p -> journal.add("particle", p.getParticle().getType().name() + ":" + p.getAmount());
             case ClientboundUpdateMobEffectPacket p -> {
                 if (p.getEntityId() == ownId) journal.add("effect", p.getEffect().name());
             }
