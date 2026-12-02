@@ -1,0 +1,11 @@
+name: NexusDuels
+version: '${version}'
+main: us.jcedeno.nexus.duels.DuelsPlugin
+api-version: '26.3'
+description: Concurrent competitive duels in procedural arenas
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true

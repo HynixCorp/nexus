@@ -1,0 +1,67 @@
+package us.jcedeno.nexus.duels;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+
+/** Read-only kit preview with a click-to-swap hotbar editor. */
+final class LayoutEditor implements InventoryHolder {
+    private final Duels game;
+    private final DuelRules.Kit kit;
+    private final List<Integer> order;
+    private final ItemStack[] items;
+    private final Inventory inventory;
+    private int selected = -1;
+
+    LayoutEditor(Duels game, Player player, DuelRules.Kit kit) {
+        this.game = game;
+        this.kit = kit;
+        order = new ArrayList<>(game.layouts.order(game.id(player), kit.id()));
+        items = kit.loadout();
+        inventory = Bukkit.createInventory(this, 18, game.text.text(player, "layout-title", "kit", kit.id()));
+        render(player);
+    }
+
+    void select(Player player, int slot) {
+        if (game.match(player) != null) return;
+        if (slot == 13) {
+            game.layouts.save(game.id(player), kit.id(), order);
+            game.text.tell(player, "layout-saved", "kit", kit.id());
+            // Bukkit forbids closing a window during InventoryClickEvent.
+            game.plugin.getServer().getScheduler().runTask(game.plugin, () -> {
+                if (player.getOpenInventory().getTopInventory().getHolder() == this) player.closeInventory();
+            });
+        } else if (slot >= 0 && slot < 9) {
+            if (selected < 0) selected = slot;
+            else {
+                Collections.swap(order, selected, slot);
+                selected = -1;
+            }
+            render(player);
+        }
+    }
+
+    private void render(Player player) {
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack item = items[order.get(slot)];
+            inventory.setItem(slot, item == null ? label(Material.GRAY_STAINED_GLASS_PANE, player, "layout-empty") : item.clone());
+        }
+        inventory.setItem(9, label(Material.PAPER, player, selected < 0 ? "layout-help" : "layout-selected",
+            "slot", selected + 1));
+        inventory.setItem(13, label(Material.LIME_DYE, player, "layout-save"));
+    }
+
+    private ItemStack label(Material material, Player player, String key, Object... values) {
+        var item = ItemStack.of(material);
+        item.editMeta(meta -> meta.displayName(game.text.text(player, key, values)));
+        return item;
+    }
+
+    @Override public Inventory getInventory() { return inventory; }
+}

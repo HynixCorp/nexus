@@ -465,6 +465,7 @@ serverTemplates:
       plugins: [nexus-core.jar, nexus-duels.jar, nexus-cosmetics.jar]
       memoryMB: 2048
       maxPlayers: 32
+      defaultSettings: {duels.arenas: "16"}
       placement: {priorityClassName: nexus-minigame}
   bridge:
     spec:
@@ -656,9 +657,9 @@ serverFleets:
   bedwars-fours:
     spec: {templateRef: bedwars, maxReplicas: 3, buffer: 1, settings: {game.mode: fours, teams.size: "4"}}
   duels-casual:
-    spec: {templateRef: duels, maxReplicas: 3, buffer: 1, settings: {game.mode: casual, teams.size: "1"}}
+    spec: {templateRef: duels, maxReplicas: 3, buffer: 1, settings: {game.mode: casual}}
   duels-ranked:
-    spec: {templateRef: duels, maxReplicas: 3, buffer: 1, settings: {game.mode: ranked, teams.size: "1"}}
+    spec: {templateRef: duels, maxReplicas: 3, buffer: 1, settings: {game.mode: ranked, duels.default-kit: classic}}
   bridge-solo:
     spec: {templateRef: bridge-1v1, maxReplicas: 3, buffer: 1, settings: {game.mode: solo, teams.size: "1"}}
   bridge-doubles:
