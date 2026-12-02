@@ -66,6 +66,10 @@ func (s *Service) GetParty(ctx context.Context, req *connect.Request[v1.GetParty
 
 // InviteToParty creates a party if needed and records a time-limited invitation.
 func (s *Service) InviteToParty(ctx context.Context, req *connect.Request[v1.InviteToPartyRequest]) (*connect.Response[v1.InviteToPartyResponse], error) {
+	if s.socialPartyCommand != nil && identity(ctx).Role != "admin" {
+		party, err := s.runSocialPartyCommand(ctx, req.Msg.LeaderUuid, v1.SocialPartyAction_SOCIAL_PARTY_ACTION_INVITE, req.Msg.Invitee.GetUuid())
+		return connect.NewResponse(&v1.InviteToPartyResponse{Party: party}), err
+	}
 	leaderID, err := playerID(req.Msg.LeaderUuid)
 	if err != nil {
 		return nil, err
@@ -127,6 +131,10 @@ func (s *Service) InviteToParty(ctx context.Context, req *connect.Request[v1.Inv
 
 // AcceptPartyInvite consumes an outstanding invitation and joins the party.
 func (s *Service) AcceptPartyInvite(ctx context.Context, req *connect.Request[v1.AcceptPartyInviteRequest]) (*connect.Response[v1.AcceptPartyInviteResponse], error) {
+	if s.socialPartyCommand != nil && identity(ctx).Role != "admin" {
+		party, err := s.runSocialPartyCommand(ctx, req.Msg.PlayerUuid, v1.SocialPartyAction_SOCIAL_PARTY_ACTION_ACCEPT, req.Msg.PartyId)
+		return connect.NewResponse(&v1.AcceptPartyInviteResponse{Party: party}), err
+	}
 	player, err := playerID(req.Msg.PlayerUuid)
 	if err != nil {
 		return nil, err
@@ -183,6 +191,10 @@ func (s *Service) AcceptPartyInvite(ctx context.Context, req *connect.Request[v1
 
 // LeaveParty removes a member or disbands the party if its leader leaves.
 func (s *Service) LeaveParty(ctx context.Context, req *connect.Request[v1.LeavePartyRequest]) (*connect.Response[v1.LeavePartyResponse], error) {
+	if s.socialPartyCommand != nil && identity(ctx).Role != "admin" {
+		_, err := s.runSocialPartyCommand(ctx, req.Msg.PlayerUuid, v1.SocialPartyAction_SOCIAL_PARTY_ACTION_LEAVE, "")
+		return connect.NewResponse(&v1.LeavePartyResponse{}), err
+	}
 	player, err := playerID(req.Msg.PlayerUuid)
 	if err != nil {
 		return nil, err

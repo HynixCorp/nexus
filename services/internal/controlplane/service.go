@@ -70,6 +70,7 @@ type Service struct {
 	operationLocks [64]chan struct{}
 	// unboundWorkloadTokens is set only by the Kubernetes-free development mode.
 	unboundWorkloadTokens bool
+	socialPartyCommand    socialPartyCommand
 }
 
 // NewService constructs a service with the given external dependencies.

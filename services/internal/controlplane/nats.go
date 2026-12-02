@@ -57,6 +57,7 @@ type heartbeatEntry struct {
 }
 
 type locationEntry struct {
+	location *v1.PlayerLocation
 	serverID string
 	expires  time.Time
 }
@@ -301,7 +302,7 @@ func (b *NATSBus) applyLocation(entry jetstream.KeyValueEntry) {
 		}
 		b.locationSweep = now.Add(playerTTL)
 	}
-	b.players[entry.Key()] = locationEntry{serverID: location.ServerId, expires: entry.Created().Add(playerTTL)}
+	b.players[entry.Key()] = locationEntry{location: &location, serverID: location.ServerId, expires: entry.Created().Add(playerTTL)}
 }
 
 func (b *NATSBus) applyHeartbeat(entry jetstream.KeyValueEntry) {

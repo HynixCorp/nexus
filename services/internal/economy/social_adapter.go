@@ -12,5 +12,6 @@ func (s *Service) ActiveSupporterRank(ctx context.Context, id string) (string, e
 	if err != nil {
 		return "", err
 	}
-	return s.entitlements(id, account, s.now()).GetSupporter().GetRankId(), nil
+	rank, _ := s.supporter(account, s.now())
+	return rank, nil
 }
