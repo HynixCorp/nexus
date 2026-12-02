@@ -43,7 +43,7 @@ uhc:
     winner-subtitle: "<white><players>"
     draw-title: "<yellow>Égalité"
     unit:
-      second: "<count> deuxième"
+      second: "<count> seconde"
       seconds: "<count> secondes"
       minute: "<count> minute"
       minutes: "<count> minutes"

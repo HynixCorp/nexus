@@ -1,6 +1,6 @@
 kitpvp:
-  welcome: "<aqua>KitPvP</aqua> <dark_gray>·</dark_gray> <gray> Sauter du frai au combat. Ouvrir </gray><click:run_command:/kitpvp><aqua>/kitpvp</aqua></click><gray> pour les kits et arènes.</gray>"
-  usage: "<gray>/kitpvp [kits | preview &lt;kit&gt; | kit &lt;kit&gt; | style &lt;kit&gt; | arena [main|kit] | spawn | layout &lt;kit&gt; [012345678|reset] | top]</gray>"
+  welcome: "<aqua>KitPvP</aqua> <dark_gray>·</dark_gray> <gray>Saute du spawn pour entrer dans l’arène. Ouvre </gray><click:run_command:/kitpvp><aqua>/kitpvp</aqua></click><gray> pour choisir ton kit et ton arène.</gray>"
+  usage: "<gray>/kitpvp [kits | preview \\<kit> | kit \\<kit> | style \\<kit> | arena [main|kit] | spawn | layout \\<kit> [012345678|reset] | top]</gray>"
   unknown-kit: "<red>Ce kit n'est pas disponible.</red>"
   unknown-arena: "<red> Cette arène n'est pas disponible.</red>"
   spawn-only: "<red> Choisissez votre kit et l'apparence à frai.</red>"
@@ -19,7 +19,7 @@ kitpvp:
   kit-selected: "<green>J'ai eu <kit>.</green>"
   style-locked: "<red>Débloquez cette apparence avec <kills> crédité tue à l'aide de ce kit.</red>"
   style-applied: "<green>L'apparence du kit est mise à jour.</green>"
-  layout-current: "<gray> Mise en page Hotbar pour <kit></gray> <aqua><order></aqua><gray>. Réglez-le avec /kitpvp layout <id> &lt;order&gt;.</gray>"
+  layout-current: "<gray>Barre d’accès rapide pour <kit></gray> <aqua><order></aqua><gray>. Modifie-la avec /kitpvp layout <id> \\<order>.</gray>"
   layout-invalid: "<red> Utilisez chaque chiffre de 0 à 8 exactement une fois.</red>"
   layout-saved: "<green> Mise en page enregistrée. Il s'applique la prochaine fois que vous équipez ce kit.</green>"
   layout-unavailable: "<red> Impossible d'enregistrer la mise en page. Essayez à nouveau après le chargement de vos préférences.</red>"

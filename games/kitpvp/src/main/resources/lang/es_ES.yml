@@ -1,6 +1,6 @@
 kitpvp:
-  welcome: "<aqua>KitPvP</aqua> <dark_gray>·</dark_gray> <gray>Salta de la camada para luchar. </gray><click:run_command:/kitpvp><aqua>/kitpvp</aqua></click><gray> para kits y arenas.</gray>"
-  usage: "<gray>/kitpvp [kits | preview &lt;kit&gt; | kit &lt;kit&gt; | style &lt;kit&gt; | arena [main|kit] | spawn | layout &lt;kit&gt; [012345678|reset] | top]</gray>"
+  welcome: "<aqua>KitPvP</aqua> <dark_gray>·</dark_gray> <gray>Salta desde el spawn para entrar en combate. Abre </gray><click:run_command:/kitpvp><aqua>/kitpvp</aqua></click><gray> para elegir kit y arena.</gray>"
+  usage: "<gray>/kitpvp [kits | preview \\<kit> | kit \\<kit> | style \\<kit> | arena [main|kit] | spawn | layout \\<kit> [012345678|reset] | top]</gray>"
   unknown-kit: "<red>Ese kit no está disponible.</red>"
   unknown-arena: "<red>Esa arena no está disponible.</red>"
   spawn-only: "<red>Elija su kit y la apariencia en el spawn.</red>"
@@ -19,7 +19,7 @@ kitpvp:
   kit-selected: "<green>Equipado <kit>.</green>"
   style-locked: "<red>Desbloquear esta apariencia con <kills> acreditado mata usando este kit.</red>"
   style-applied: "<green>Actualización de la apariencia del kit.</green>"
-  layout-current: "<gray>Diseño de barras calientes para <kit></gray> <aqua><order></aqua><gray>. /kitpvp layout <id> &lt;order limitadagt;.</gray>"
+  layout-current: "<gray>Barra rápida de <kit></gray> <aqua><order></aqua><gray>. Cámbiala con /kitpvp layout <id> \\<order>.</gray>"
   layout-invalid: "<red>Use cada dígito de 0 a 8 exactamente una vez.</red>"
   layout-saved: "<green>Se aplica la próxima vez que equipa este kit.</green>"
   layout-unavailable: "<red>No se puede guardar el diseño. Intente de nuevo después de que sus preferencias cargan.</red>"

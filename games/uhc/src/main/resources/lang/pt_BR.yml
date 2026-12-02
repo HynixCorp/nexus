@@ -43,10 +43,10 @@ uhc:
     winner-subtitle: "<white><players>"
     draw-title: "<yellow>Empate"
     unit:
-      second: "<count>, segundo."
-      seconds: "<count> segundos."
-      minute: "<count> minuto."
-      minutes: "<count> minutos."
+      second: "<count> segundo"
+      seconds: "<count> segundos"
+      minute: "<count> minuto"
+      minutes: "<count> minutos"
     title:
       final-heal: "<green> Cura final."
       pvp: "<red>PvP ativado"
