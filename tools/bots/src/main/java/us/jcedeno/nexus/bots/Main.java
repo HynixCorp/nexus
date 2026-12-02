@@ -351,6 +351,10 @@ public final class Main {
                 }
                 case "close" -> witness.closeMenu();
                 case "attack" -> witness.attack(false);
+                case "follow-knockback" -> {
+                    await(5, witness::followKnockback, true);
+                    return witness.name + " received an impulse from the server";
+                }
                 case "dig" -> {
                     var coordinates = arg.split(" +");
                     if (coordinates.length != 3) throw new IllegalArgumentException("Expected dig X Y Z");

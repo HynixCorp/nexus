@@ -793,6 +793,24 @@ serverTemplates:
       plugins: [nexus-core.jar, nexus-woolbattle.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 1536
       maxPlayers: 16
+      defaultSettings: {game.mode: teams}
+      placement: {priorityClassName: nexus-minigame}
+  woolbattle-custom:
+    spec:
+      displayName: Custom Wool Battle
+      kind: CustomGame
+      gameType: woolbattle
+      icon: SHEARS
+      plugins: [nexus-core.jar, nexus-woolbattle.jar, nexus-cosmetics.jar, nexus-guard.jar]
+      memoryMB: 1536
+      maxPlayers: 16
+      playerCreatable: true
+      requiredPlan: plus
+      defaultVisibility: Private
+      defaultSettings: {game.mode: teams}
+      options:
+        - {key: woolbattle.lives, displayName: Lives per player, type: int, defaultValue: "5", min: 1, max: 10}
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 7200}
       placement: {priorityClassName: nexus-minigame}
   defusal:
     spec:

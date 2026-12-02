@@ -47,6 +47,7 @@ final class Bot extends SessionAdapter implements AutoCloseable {
     private final Sidebar sidebar = new Sidebar(journal);
     private final Map<Integer, Vector3d> players = new HashMap<>();
     private final Terrain terrain = new Terrain();
+    private final KnockbackMotion knockback = new KnockbackMotion();
     private final Map<Integer, String> bodies = new HashMap<>();
     private final Map<Integer, Integer> dimensions = new HashMap<>();
     private Vector3i waypoint;
@@ -136,7 +137,11 @@ final class Bot extends SessionAdapter implements AutoCloseable {
             case ClientboundGameEventPacket p -> {
                 if (p.getValue() instanceof GameMode mode) spectating = mode == GameMode.SPECTATOR;
             }
+            case ClientboundSetEntityMotionPacket p -> {
+                if (p.getEntityId() == ownId) knockback.receive(p.getMovement());
+            }
             case ClientboundPlayerPositionPacket p -> {
+                knockback.reset();
                 var relative = p.getRelatives();
                 position = absolute(position, p.getPosition(), relative);
                 yaw = p.getYRot() + (relative.contains(PositionElement.Y_ROT) ? yaw : 0);
@@ -267,8 +272,12 @@ final class Bot extends SessionAdapter implements AutoCloseable {
         turned = true;
     }
 
+    synchronized boolean followKnockback() { return knockback.follow(); }
+
     synchronized void tick() {
         if (!ready || !session.isConnected() || disconnect != null) return;
+        var delta = knockback.step();
+        if (delta.lengthSquared() > 0) move(delta.getX(), delta.getY(), delta.getZ(), false);
         if (moved) {
             send(new ServerboundMovePlayerPosRotPacket(onGround, false, position.getX(), position.getY(), position.getZ(), yaw, pitch));
         } else if (turned) {

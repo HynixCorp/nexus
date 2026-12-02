@@ -16,7 +16,8 @@ rows = []
 # Persistent and continuous modes run through their own fixture scripts, which also drive the scenario's
 # companion phase (the post-restart checks); local.py only knows the match scenarios.
 fixtures = {"kitpvp": "kitpvp_fixture.py", "lifesteal": "lifesteal_fixture.py",
-            "prison": "prison_fixture.py", "skyblock": "skyblock_fixture.py"}
+            "prison": "prison_fixture.py", "skyblock": "skyblock_fixture.py",
+            "woolbattle": "woolbattle_fixture.py"}
 companions = {"lifesteal-restart", "prison-restored", "skyblock-wake"}
 local = "tools/bots/local.py"
 # Every built-in scenario once, then the eight-client FightClub roster and the eight-client ranked Duels

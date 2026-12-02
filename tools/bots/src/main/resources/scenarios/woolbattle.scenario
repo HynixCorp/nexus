@@ -1,0 +1,87 @@
+# Four sides, two lives each. Only the start of each melee is staged.
+join ordered
+actor 1
+command team create
+wait 8 chat Your team is ready
+actor 2
+command team create
+wait 8 chat Your team is ready
+actor 3
+command team create
+wait 8 chat Your team is ready
+actor 4
+command team create
+wait 8 chat Your team is ready
+actor 1
+command woolbattle perk launcher
+wait 8 chat Selected Wind Launcher
+command woolbattle host start
+wait 8 chat Starting when the arena is ready
+wait 50 chat Shear your team wall
+look -90 0
+dig 27 81 0
+wait 8 chat Collected 4 wool
+actor 2
+wait 8 chat Shear your team wall
+look 90 0
+dig -27 81 0
+wait 8 chat Collected 4 wool
+actor 1
+use 1
+actor 1
+fixture woolbattle-duel 2-1
+wait 8 chat woolbattle-duel 2-1 ready
+pause 1
+attack
+actor 2
+follow-knockback
+wait 8 chat NexusBot01 knocked NexusBot02 into the void
+wait 8 chat Life lost. 1 lives remaining
+actor 1
+fixture woolbattle-duel 2-2
+wait 8 chat woolbattle-duel 2-2 ready
+pause 1
+attack
+actor 2
+follow-knockback
+wait 8 chat NexusBot02 lost their final life to NexusBot01
+wait 8 chat team was eliminated
+actor 1
+fixture woolbattle-duel 3-1
+wait 8 chat woolbattle-duel 3-1 ready
+pause 1
+attack
+actor 3
+follow-knockback
+wait 8 chat NexusBot01 knocked NexusBot03 into the void
+wait 8 chat Life lost. 1 lives remaining
+actor 1
+fixture woolbattle-duel 3-2
+wait 8 chat woolbattle-duel 3-2 ready
+pause 1
+attack
+actor 3
+follow-knockback
+wait 8 chat NexusBot03 lost their final life to NexusBot01
+wait 8 chat team was eliminated
+actor 1
+fixture woolbattle-duel 4-1
+wait 8 chat woolbattle-duel 4-1 ready
+pause 1
+attack
+actor 4
+follow-knockback
+wait 8 chat NexusBot01 knocked NexusBot04 into the void
+wait 8 chat Life lost. 1 lives remaining
+actor 1
+fixture woolbattle-duel 4-2
+wait 8 chat woolbattle-duel 4-2 ready
+pause 1
+attack
+actor 4
+follow-knockback
+wait 8 chat NexusBot04 lost their final life to NexusBot01
+wait 8 chat team was eliminated
+actor 1
+wait 8 chat Victory for NexusBot01
+shutdown 25
