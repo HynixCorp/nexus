@@ -1,0 +1,39 @@
+game:
+  mode: classic
+  max-players: 16
+  recycle-seconds: 15
+  disconnect-grace-seconds: 0
+murdermystery:
+  min-players:
+    classic: 3
+    double-up: 5
+    infection: 3
+    assassins: 2
+  countdown-seconds: 10
+  time-limit-seconds: 300
+  afk-seconds: 75
+  afk-warning-seconds: 12
+  ambience-seconds: 24
+  reminder-seconds: 60
+  arena:
+    height: 80
+    rooms-per-wing: 3
+    room-width: 12
+    room-depth: 10
+    hall-width: 5
+    blocks-per-tick: 1200
+  weapons:
+    bow-cooldown-seconds: 3
+    throw-cooldown-seconds: 7
+    throw-range: 24
+    throw-speed-blocks-per-second: 24
+    sprint-cooldown-seconds: 25
+    sprint-duration-seconds: 3
+    decoy-cooldown-seconds: 25
+  gold:
+    cost: 10
+    spawn-seconds: 3
+    initial-piles: 6
+  infection:
+    last-survivor-seconds: 15
+    spawn-protection-seconds: 2

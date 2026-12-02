@@ -1,0 +1,15 @@
+name: NexusMurderMystery
+version: '${version}'
+main: us.jcedeno.nexus.murdermystery.MurderMysteryPlugin
+api-version: '26.3'
+description: 'Murder Mystery in a procedural mansion'
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  nexus.murdermystery.host:
+    description: Manage the countdown alongside the custom game owner
+    default: op
