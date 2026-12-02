@@ -1,0 +1,47 @@
+season:
+  id: frontier
+  # Empty dates anchor a new ledger to first boot and duration-days. Existing dates are immutable.
+  starts: ''
+  ends: ''
+  duration-days: 90
+  border: {'0': 2048, '7': 4096, '30': 8192}
+hearts:
+  initial: 10
+  maximum: 20
+  revived: 3
+  natural-loss: 0
+  elimination: spectator # spectator or exile (deny admission until revived)
+protection:
+  pair-seconds: 86400
+  same-address: true
+  # Each entry is a comma-separated group of account UUIDs controlled by the same person.
+  linked-accounts: []
+  newbie-seconds: 1800
+  spawn-radius: 32
+  combat-seconds: 30
+teams:
+  rules: 'Alliances are allowed. Each claim can trust up to three other players. Staged kills are prohibited.'
+  max-trusted: 3
+claims:
+  tool: GOLDEN_HOE
+  max-per-player: 2
+  max-edge: 64
+balance:
+  mace-damage-cap: 16.0 # zero disables
+  wind-cooldown-ticks: 40
+chambers:
+  # Chunk offsets relative to the original spawn. One underground trial room per chunk.
+  offsets: ['10,0', '-10,0', '0,10', '0,-10']
+  y: 16
+  mob: BREEZE
+bounties:
+  max-on-target: 6400
+recipes:
+  heart:
+    material: NETHER_STAR
+    shape: ['DGD', 'GTG', 'DGD']
+    ingredients: {D: DIAMOND_BLOCK, G: GOLD_BLOCK, T: TOTEM_OF_UNDYING}
+  revive:
+    material: ECHO_SHARD
+    shape: ['DND', 'STS', 'DND']
+    ingredients: {D: DIAMOND, N: NETHERITE_INGOT, S: NETHER_STAR, T: TOTEM_OF_UNDYING}

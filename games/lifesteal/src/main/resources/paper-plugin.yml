@@ -1,0 +1,8 @@
+name: NexusLifesteal
+version: '${version}'
+main: us.jcedeno.nexus.lifesteal.LifestealPlugin
+api-version: '26.3'
+description: Seasonal persistent Lifesteal SMP
+dependencies:
+  server:
+    NexusCore: {load: BEFORE, required: true, join-classpath: true}

@@ -1,0 +1,63 @@
+package us.jcedeno.nexus.lifesteal;
+
+import java.nio.file.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
+import us.jcedeno.nexus.testing.PaperExtension;
+import static org.assertj.core.api.Assertions.*;
+
+class SeasonStoreTest {
+    @RegisterExtension final PaperExtension paper = new PaperExtension();
+    @TempDir Path data;
+
+    @Test void restartRestoresOfflineMembersClaimsEscrowAndCooldowns() {
+        var a = paper.server().addPlayer("Miner");
+        var b = paper.server().addPlayer("Ranger");
+        var owner = a.getUniqueId();
+        var target = b.getUniqueId();
+        Path file = data.resolve("season.json");
+        var failures = new ArrayList<Throwable>();
+        try (var db = new SeasonStore(file, failures::add)) {
+            var s = db.open("winter", 1, 9999).join();
+            s.join(owner, a.getName(), 2, 1);
+            s.join(target, b.getName(), 1, 1);
+            s.claims.add(new Season.Claim(owner, a.getWorld().getUID(), -1, 4, 9, 3, 99, 17, Set.of(target)));
+            s.bounties.put(target, 7);
+            db.save(s);
+            s.death(target, owner, false, 2, 8000, 10, 0);
+            s.bounties.put(owner, 15);
+            db.save(s);
+        }
+        assertThat(failures).isEmpty();
+        try (var db = new SeasonStore(file, failures::add)) {
+            var s = db.open("winter", 40, 80).join();
+            assertThat(s.starts).isOne();
+            assertThat(s.members.get(target).hearts).isZero();
+            assertThat(s.members.get(owner).purse).isEqualTo(7);
+            assertThat(s.bounties).containsEntry(owner, 15);
+            assertThat(s.claims.getFirst().allows(target)).isTrue();
+            assertThat(s.revive(owner, target, 1, 3)).isTrue();
+            assertThat(s.death(owner, target, false, 4, 8000, 10, 0).credited()).isFalse();
+        }
+    }
+
+    @Test void migrateVersionOneAndRefuseFutureOrMismatchedLedger() throws Exception {
+        Path file = data.resolve("season.json");
+        Files.writeString(file, "{\"version\":1,\"id\":\"winter\",\"starts\":1,\"ends\":99}");
+        try (var db = new SeasonStore(file, ex -> fail("write failed", ex))) {
+            var s = db.open("winter", 10, 20).join();
+            assertThat(s.version).isEqualTo(2);
+            assertThat(s.chambers).isEmpty();
+            db.save(s);
+        }
+        try (var db = new SeasonStore(file, ex -> fail("write failed", ex))) {
+            assertThatThrownBy(() -> db.open("summer", 10, 20).join()).hasRootCauseMessage(
+                "Season ledger mismatch. Restore the matching realm and configuration.");
+            Files.writeString(file, "{\"version\":3}");
+            assertThatThrownBy(() -> db.open("winter", 1, 99).join()).hasRootCauseMessage("Unsupported ledger version 3");
+        }
+        assertThat(Files.readString(file)).isEqualTo("{\"version\":3}");
+    }
+}

@@ -1,0 +1,82 @@
+package us.jcedeno.nexus.lifesteal;
+
+import com.google.gson.*;
+import java.io.*;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+
+/** A single writer coalesces immutable JSON snapshots and atomically replaces the previous ledger. */
+final class SeasonStore implements AutoCloseable {
+    private static final Gson JSON = new Gson();
+    private final Path path;
+    private final ExecutorService io = Executors.newSingleThreadExecutor(Thread.ofPlatform().name("lifesteal-ledger").factory());
+    private final Consumer<Throwable> onFailure;
+    private final AtomicReference<String> pending = new AtomicReference<>();
+    private boolean writing;
+    SeasonStore(Path path, Consumer<Throwable> onFailure) { this.path = path; this.onFailure = onFailure; }
+
+    CompletableFuture<Season> open(String season, long start, long end) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                if (season == null || season.isBlank()) throw new IOException("Missing season.id");
+                Files.createDirectories(path.getParent());
+                String json;
+                try { json = Files.readString(path); }
+                catch (NoSuchFileException absent) {
+                    if (end <= start) throw new IOException("season.ends must follow season.starts");
+                    var fresh = new Season();
+                    fresh.id = season;
+                    fresh.starts = start;
+                    fresh.ends = end;
+                    replace(JSON.toJson(fresh));
+                    return fresh;
+                }
+                JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+                int version = root.get("version").getAsInt();
+                if (version == 1) { // v1 had no trial chamber receipts
+                    root.add("chambers", new JsonArray());
+                    root.addProperty("version", 2);
+                } else if (version != 2) throw new IOException("Unsupported ledger version " + version);
+                var saved = JSON.fromJson(root, Season.class);
+                if (!season.equals(saved.id) || saved.ends <= saved.starts)
+                    throw new IOException("Season ledger mismatch. Restore the matching realm and configuration.");
+                if (saved.members == null || saved.claims == null || saved.pairs == null || saved.bounties == null ||
+                    saved.chambers == null || saved.podium == null || saved.members.values().stream().anyMatch(
+                    m -> m == null || m.name == null || m.hearts < 0 || m.purse < 0 || m.stats == null))
+                    throw new IOException("Invalid season ledger");
+                return saved;
+            } catch (IOException ex) { throw new UncheckedIOException(ex); }
+        }, io);
+    }
+    synchronized void save(Season state) {
+        pending.set(JSON.toJson(state));
+        if (writing) return;
+        writing = true;
+        io.execute(this::flush);
+    }
+    private void flush() {
+        while (true) {
+            String next;
+            synchronized (this) {
+                next = pending.getAndSet(null);
+                if (next == null) { writing = false; return; }
+            }
+            try { replace(next); } catch (IOException ex) { onFailure.accept(ex); }
+        }
+    }
+    private void replace(String json) throws IOException {
+        Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
+        try (var file = FileChannel.open(tmp, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+            var bytes = ByteBuffer.wrap(json.getBytes(StandardCharsets.UTF_8));
+            while (bytes.hasRemaining()) file.write(bytes);
+            file.force(true);
+        }
+        Files.move(tmp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    }
+    @Override public void close() { io.close(); }
+}
