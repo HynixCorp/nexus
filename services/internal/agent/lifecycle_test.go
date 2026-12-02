@@ -160,37 +160,6 @@ func TestShutdownSequencesPaperAndSnapshot(t *testing.T) {
 	}
 }
 
-func TestPeriodicBackupResumesSaving(t *testing.T) {
-	for _, tc := range []struct {
-		name                    string
-		failFlush, cancelUpload bool
-		want                    []string
-	}{
-		{"success", false, false, []string{"save-off", "save-all flush", "upload", "save-on"}},
-		{"flush error", true, false, []string{"save-off", "save-all flush", "save-on"}},
-		{"upload canceled", false, true, []string{"save-off", "save-all flush", "upload", "save-on"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			paper := &fakePaper{exited: make(chan struct{})}
-			if tc.failFlush {
-				paper.flushErr = errors.New("save command did not complete")
-			}
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			err := backupPaper(ctx, paper, func(ctx context.Context) error {
-				paper.steps = append(paper.steps, "upload")
-				if tc.cancelUpload {
-					cancel()
-				}
-				return ctx.Err()
-			})
-			if (err != nil) != (tc.failFlush || tc.cancelUpload) || !slices.Equal(paper.steps, tc.want) {
-				t.Fatalf("commands = %v, error = %v, want %v", paper.steps, err, tc.want)
-			}
-		})
-	}
-}
-
 func TestPaperProcessFlushesRealPipe(t *testing.T) {
 	dir := t.TempDir()
 	paper, err := startPaper(Config{DataDir: dir, Identity: &pb.ServerIdentity{}}, []string{"/bin/sh", "-c", `

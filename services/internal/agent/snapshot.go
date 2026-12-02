@@ -125,9 +125,14 @@ func (s snapshots) saveWithReceipt(ctx context.Context, data *os.Root, now time.
 	return s.saveWithActivation(ctx, data, now, proof, "")
 }
 
-func (s snapshots) saveWithActivation(ctx context.Context, data *os.Root, now time.Time, proof receipt, jobID string) (snapshotManifest, error) {
+func (s snapshots) newManifest(now time.Time, proof receipt, jobID string) snapshotManifest {
 	manifest := snapshotManifest{Uninitialized: proof.Kind == "restore-unchanged", receipt: proof, CreatedAt: now.UTC(), HostingOperation: jobID}
 	manifest.Key = s.prefix + "/snapshots/" + manifest.CreatedAt.Format(time.RFC3339Nano) + snapshotSuffix
+	return manifest
+}
+
+func (s snapshots) saveWithActivation(ctx context.Context, data *os.Root, now time.Time, proof receipt, jobID string) (snapshotManifest, error) {
+	manifest := s.newManifest(now, proof, jobID)
 	hash := sha256.New()
 	input, output := io.Pipe()
 	streamed := make(chan error, 1)
@@ -144,6 +149,10 @@ func (s snapshots) saveWithActivation(ctx context.Context, data *os.Root, now ti
 	}
 	manifest.Size = counter.size
 	manifest.SHA256 = hex.EncodeToString(hash.Sum(nil))
+	return s.commitArchive(ctx, manifest)
+}
+
+func (s snapshots) commitArchive(ctx context.Context, manifest snapshotManifest) (snapshotManifest, error) {
 	if s.recordHistory {
 		body, err := json.Marshal(manifest)
 		if err != nil {

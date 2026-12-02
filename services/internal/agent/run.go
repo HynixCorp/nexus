@@ -318,18 +318,13 @@ func (r *runtime) supervise(ctx context.Context, paper paperProcess, forward <-c
 		case <-status.C:
 			r.observe(ctx)
 		case <-backupTick:
-			if backup == nil && r.service.isReady() {
+			if backup == nil && r.service.isReady() && !r.service.draining() {
 				result := make(chan backupResult, 1)
 				backup = result
 				go func() {
-					var manifest snapshotManifest
 					attempt, cancel := context.WithTimeout(backupCtx, 5*time.Minute)
 					defer cancel()
-					err := backupPaper(attempt, paper, func(saveCtx context.Context) error {
-						var saveErr error
-						manifest, saveErr = r.saveSnapshot(saveCtx, "backup")
-						return saveErr
-					})
+					manifest, err := r.saveSnapshot(attempt, "backup")
 					if manifest.Key != "" {
 						r.prune(backupCtx, manifest.Key)
 					}
@@ -450,7 +445,13 @@ func (r *runtime) saveSnapshot(ctx context.Context, operation string) (snapshotM
 		proof.Kind = "final"
 		proof.RetirementID = *id
 	}
-	manifest, err := r.store.saveWithReceipt(ctx, r.data, start, proof)
+	var manifest snapshotManifest
+	var err error
+	if operation == "backup" {
+		manifest, err = r.store.saveOnline(ctx, r.data, &r.service.snapshots, start, proof)
+	} else {
+		manifest, err = r.store.saveWithReceipt(ctx, r.data, start, proof)
+	}
 	r.metrics.record(operation, start, transferred(manifest, err))
 	if err == nil {
 		r.log.Info("snapshot committed", "operation", operation, "key", manifest.Key, "bytes", manifest.Size)

@@ -28,6 +28,7 @@ type shutdownRequest struct {
 }
 
 type localService struct {
+	snapshots       quiesce
 	identity        *pb.ServerIdentity
 	address         *pb.Address
 	events          *eventBus
@@ -238,6 +239,9 @@ func startEndpoints(service *localService, m *metrics, logger *slog.Logger) (fun
 	rpcAddress, rpcHandler := nexusv1connect.NewAgentLocalServiceHandler(service, connect.WithReadMaxBytes(1<<20))
 	rpc := http.NewServeMux()
 	rpc.Handle(rpcAddress, rpcHandler)
+	rpc.HandleFunc("GET "+quiescePath, service.snapshots.serve)
+	rpc.HandleFunc("POST "+quiescePath+"/{id}/{phase}", service.snapshots.serve)
+	rpc.HandleFunc("POST "+quiescePath+"/{id}/prepared", service.snapshots.waitCapture)
 	if service.controlPlane != nil {
 		rpc.HandleFunc("/nexus.v1.AgentHostingService/", http.NotFound)
 		rpc.Handle("/", service.controlPlane)

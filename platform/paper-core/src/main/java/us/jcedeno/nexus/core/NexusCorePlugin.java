@@ -28,6 +28,7 @@ import us.jcedeno.nexus.core.gui.MenuService;
 import us.jcedeno.nexus.core.identity.PaperIdentity;
 import us.jcedeno.nexus.core.identity.PaperPreferences;
 import us.jcedeno.nexus.core.moderation.PaperModeration;
+import us.jcedeno.nexus.core.persistence.OnlineSnapshots;
 import us.jcedeno.nexus.core.roles.PaperRoles;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
 import us.jcedeno.nexus.core.sidebar.ScoreboardSidebars;
@@ -54,6 +55,7 @@ public final class NexusCorePlugin extends JavaPlugin {
     private PaperRoles roles;
     private PaperIdentity identityDisplay;
     private PaperPreferences preferences;
+    private OnlineSnapshots snapshots;
 
     @Override
     public void onLoad() {
@@ -85,6 +87,8 @@ public final class NexusCorePlugin extends JavaPlugin {
             }
         }
         new us.jcedeno.nexus.core.text.LanguageCommand(this, runtime.messages, preferences);
+        String snapshotEndpoint = environment.get("NEXUS_SNAPSHOT_QUIESCE");
+        if (snapshotEndpoint != null) snapshots = new OnlineSnapshots(this, URI.create(snapshotEndpoint));
         if (!standalone) {
             runtime.status.installAdmissionGate(this, runtime.messages.translate(getServer().getConsoleSender(), "nexus.draining"));
             heartbeat = getServer().getAsyncScheduler().runAtFixedRate(this, ignored ->
@@ -94,6 +98,9 @@ public final class NexusCorePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        stop("online snapshot leases", () -> {
+            if (snapshots != null) snapshots.close();
+        });
         stop("heartbeat", () -> {
             if (heartbeat != null) heartbeat.cancel();
         });

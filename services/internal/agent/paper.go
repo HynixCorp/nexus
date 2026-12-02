@@ -3,7 +3,6 @@ package agent
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -40,10 +39,13 @@ func startPaper(cfg Config, args []string, relayActive bool) (*javaProcess, erro
 	child.Dir = cfg.DataDir
 	child.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		key, _, _ := strings.Cut(entry, "=")
-		return key == "NEXUS_VELOCITY_SECRET" || strings.HasPrefix(key, "AWS_") || strings.HasPrefix(key, "NEXUS_TEMPLATE_AWS_") ||
+		return key == "NEXUS_SNAPSHOT_QUIESCE" || key == "NEXUS_VELOCITY_SECRET" || strings.HasPrefix(key, "AWS_") || strings.HasPrefix(key, "NEXUS_TEMPLATE_AWS_") ||
 			(key == "NEXUS_TOKEN" && (relayActive || !acceptsControlToken(cfg.Identity.Kind))) ||
 			(key == "NEXUS_TOKEN_FILE" && relayActive)
 	})
+	if cfg.Snapshot && cfg.BackupInterval > 0 {
+		child.Env = append(child.Env, "NEXUS_SNAPSHOT_QUIESCE=http://127.0.0.1:9100"+quiescePath)
+	}
 	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	child.WaitDelay = 2 * time.Second
 	process := &javaProcess{cmd: child, exited: make(chan struct{}), console: &paperConsole{saved: make(chan struct{}, 1)}}
@@ -198,24 +200,6 @@ func (c *paperConsole) Write(chunk []byte) (int, error) {
 		chunk = rest
 	}
 	return n, err
-}
-
-func backupPaper(ctx context.Context, paper paperProcess, save func(context.Context) error) (err error) {
-	if err := paper.command(ctx, "save-off"); err != nil {
-		return err
-	}
-	defer func() {
-		// Canceling a backup must restore autosaves before shutdown continues.
-		enableCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
-		defer cancel()
-		err = errors.Join(err, paper.command(enableCtx, "save-on"))
-	}()
-	flushCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	if err := paper.flush(flushCtx); err != nil {
-		return err
-	}
-	return save(ctx)
 }
 
 func stopPaper(ctx context.Context, paper paperProcess, logFlushFailure func(error)) error {
