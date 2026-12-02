@@ -146,8 +146,8 @@ func (s *Service) Ingest(ctx context.Context, event *v1.MatchResultEvent, eligib
 			}
 		}
 		if qualifies && active.ID != "" && isRanked(m.Mode) {
-			if flagged := event.Result.ReviewParticipantUuid; flagged != "" {
-				err = holdRating(tx, m, active.ID, flagged)
+			if event.Result.ReviewParticipantUuid != "" {
+				err = holdRating(tx, m, active.ID, event)
 			} else {
 				scores, err = s.rateMatch(tx, m, active, players, scores)
 			}

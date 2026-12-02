@@ -10,9 +10,9 @@ import (
 )
 
 type rankedReview struct {
-	Match                                    match
-	Season, Flagged, Actor, Decision, Reason string
-	ReviewedAt                               time.Time
+	Match                                                        match
+	ServerID, ResultID, Season, Flagged, Actor, Decision, Reason string
+	ReviewedAt                                                   time.Time
 }
 
 // Keep the original UTC day's opponent counts while a result from that queue awaits review.
@@ -33,14 +33,15 @@ func pinReviewDay(tx transaction, m match, change int) error {
 	return save(tx, "rank-review-days", "", key, days)
 }
 
-func holdRating(tx transaction, m match, seasonID, flagged string) error {
+func holdRating(tx transaction, m match, seasonID string, event *v1.MatchResultEvent) error {
+	flagged := event.GetResult().GetReviewParticipantUuid()
 	if _, ok := m.Participants[flagged]; !ok {
 		return errInvalidMatch
 	}
 	if err := pinReviewDay(tx, m, 1); err != nil {
 		return err
 	}
-	return save(tx, "rank-review", "", m.ID, rankedReview{Match: m, Season: seasonID, Flagged: flagged})
+	return save(tx, "rank-review", "", m.ID, rankedReview{ServerID: event.ServerId, ResultID: event.Result.ResultId, Match: m, Season: seasonID, Flagged: flagged})
 }
 
 // ReviewRankedResult applies only the rating portion of an already credited match.

@@ -3,6 +3,7 @@ package nexusctl
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http/httptest"
 	"testing"
 
@@ -32,6 +33,13 @@ func (progressionAdminFixture) ResetProgression(_ context.Context, _ *connect.Re
 	return connect.NewResponse(&v1.ResetProgressionResponse{}), nil
 }
 
+func (progressionAdminFixture) ReviewRankedResult(_ context.Context, req *connect.Request[v1.ReviewRankedResultRequest]) (*connect.Response[v1.ReviewRankedResultResponse], error) {
+	if req.Msg.ServerId != "arena" || req.Msg.ResultId != "round-2" || req.Msg.Reason != "evidence" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("incorrect review payload"))
+	}
+	return connect.NewResponse(&v1.ReviewRankedResultResponse{Decision: req.Msg.Decision}), nil
+}
+
 func TestProgressionAdminCommands(t *testing.T) {
 	_, handler := nexusv1connect.NewProgressionServiceHandler(progressionAdminFixture{})
 	server := httptest.NewServer(handler)
@@ -45,6 +53,8 @@ func TestProgressionAdminCommands(t *testing.T) {
 		{[]string{"season", "start", "-name", "Winter Season", "-ends", "2027-03-01T00:00:00Z", "winter"}, "Winter Season"},
 		{[]string{"season", "end", "winter"}, "winter"},
 		{[]string{"grant-xp", "-xp", "350", "-reason", "event", "-key", "a", "player"}, "350"},
+		{[]string{"review-ranked", "-reason", "evidence", "arena", "round-2", "clear"}, "clear"},
+		{[]string{"review-ranked", "-reason", "evidence", "arena", "round-2", "confirm"}, "confirm"},
 		{[]string{"reset", "-reason", "support", "-key", "b", "player"}, "Progression reset"},
 	} {
 		var out, stderr bytes.Buffer
