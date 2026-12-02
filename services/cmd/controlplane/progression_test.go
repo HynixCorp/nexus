@@ -100,6 +100,7 @@ func testProgressionMatchToWallet(t *testing.T, pool *pgxpool.Pool) {
 		require(t, err)
 	}
 	cfg.PaperModeration = true
+	cfg.GameServerReads = true
 	control, err := cp.NewService(cfg, store, catalog, bus, log)
 	require(t, err)
 	key, secret, err := ed25519.GenerateKey(nil)
@@ -224,4 +225,19 @@ func testProgressionMatchToWallet(t *testing.T, pool *pgxpool.Pool) {
 		res, err := wallets.GetWallet(ctx, authorized(&v1.GetWalletRequest{PlayerUuid: ref.Uuid}, token))
 		return err == nil && res.Msg.Wallet.Coins == 120 // Match coins, level 2 and one free tier reward.
 	}, 5*time.Second, 25*time.Millisecond)
+
+	_, err = profiles.SetProgressionPrivacy(ctx, authorized(&v1.SetProgressionPrivacyRequest{ActorUuid: ref.Uuid, Private: true}, token))
+	require(t, err)
+	raw, err = proto.Marshal(&v1.PlayerLocation{Player: ref, ProxyId: "edge", ServerId: "persistent"})
+	require(t, err)
+	_, err = kv.Put(ctx, ref.Uuid, raw)
+	require(t, err)
+	testify.Eventually(t, func() bool { return bus.PlayerServer(ref.Uuid) == "persistent" }, 5*time.Second, 10*time.Millisecond)
+	worldToken, err := platform.SignToken(secret, platform.Claims{Role: "server", Subject: "server:persistent",
+		ServerUID: "persistent-uid", ExpiresAt: time.Now().Add(time.Minute).Unix()})
+	require(t, err)
+	_, err = profiles.GetProgressionProfile(ctx, authorized(&v1.GetProgressionProfileRequest{
+		ActorUuid: ref.Uuid, PlayerUuid: ref.Uuid,
+	}, worldToken))
+	testify.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 }

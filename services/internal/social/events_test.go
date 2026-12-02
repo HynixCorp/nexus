@@ -23,6 +23,11 @@ func (p publishFunc) Publish(ctx context.Context, subject string, payload []byte
 }
 
 func TestSocialNATSDeliveryAndGuildXP(t *testing.T) {
+	t.Run("memory", func(t *testing.T) { testSocialNATSDeliveryAndGuildXP(t, NewMemoryStore()) })
+	t.Run("postgres", func(t *testing.T) { testSocialNATSDeliveryAndGuildXP(t, testPostgres(t)) })
+}
+
+func testSocialNATSDeliveryAndGuildXP(t *testing.T, store Store) {
 	broker, err := server.NewServer(&server.Options{Host: "127.0.0.1", Port: -1,
 		JetStream: true, StoreDir: t.TempDir()})
 	require.NoError(t, err)
@@ -54,7 +59,7 @@ func TestSocialNATSDeliveryAndGuildXP(t *testing.T) {
 		edges = append(edges, sub)
 	}
 
-	f := newFixture(t, NewMemoryStore())
+	f := newFixture(t, store)
 	public, private, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
 	leader, stop := context.WithCancel(t.Context())
