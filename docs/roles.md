@@ -16,12 +16,12 @@ Staff roles from the highest rank down, then roles without a rank. A role inheri
 | `moderator` | 20 | helper | Bans and temporary bans, mutes of any length, unban and unmute, history, alt lookups, resolving claimed reports, `/find`, UHC match moderation (`nexus.uhc.moderate`) | nothing |
 | `helper` | 10 | — | Warnings, kicks, temporary mutes up to 24 hours, listing and claiming reports, report notifications, staff chat. No bans and no lifting punishments. | nothing |
 | `media` | — | — | Display prefix only | nothing |
-| `host` | — | — | Hosting official and custom events: `nexus.uhc.host`, `nexus.hungergames.host`, `nexus.skywars.host` | nothing |
+| `host` | — | — | Hosting official and custom events: `nexus.uhc.host`, `nexus.hungergames.host`, `nexus.skywars.host`, `nexus.meetup.host`, `nexus.fightclub.host` | nothing |
 | `builder` | — | — | Building in the lobby in Creative mode (`nexus.lobby.build`) | nothing |
 
 An operator credential (`admin:<name>`) outranks every player (rank 60) and may set any roles, including `owner`. A direct `moderator:<name>` credential and the staff proxy's console act at moderator rank without these per-action limits.
 
-The control plane enforces the moderation column for staff players acting through the proxy, whatever their in-game permissions say. Helpers' longest mute is `NEXUS_MODERATION_HELPER_MAX_MUTE` (default `24h`). Meetup and FightClub have no host permission: their hosting stays with the custom game's owner (and operators on FightClub). There is no separate build server, so `builder` covers the lobby only. No full-server bypass exists, so `media` grants no gameplay perk.
+The control plane enforces the moderation column for staff players acting through the proxy, whatever their in-game permissions say. Helpers' longest mute is `NEXUS_MODERATION_HELPER_MAX_MUTE` (default `24h`). In each of the five classic games, the custom game owner can host. The corresponding host node also grants those controls. There is no separate build server, so `builder` covers the lobby only. No full-server bypass exists, so `media` grants no gameplay perk.
 
 ### In-game permission bundles
 
@@ -30,7 +30,7 @@ The control plane enforces the moderation column for staff players acting throug
 | `helper` | `nexus.moderation.warn`, `.kick`, `.tempmute`, `.reports.view`, `.reports.claim`, `.reports.notify`, `.staffchat` |
 | `moderator` | `nexus.moderation.ban`, `.tempban`, `.unban`, `.mute`, `.unmute`, `.history`, `.alts`, `.reports.resolve`, `nexus.proxy.find`, `nexus.uhc.moderate` |
 | `admin` | `nexus.proxy.admin`, `nexus.proxy.alert`, `nexus.proxy.send`, `nexus.lobby.admin`, `nexus.status`, `nexus.reload` |
-| `host` | `nexus.uhc.host`, `nexus.hungergames.host`, `nexus.skywars.host` |
+| `host` | `nexus.uhc.host`, `nexus.hungergames.host`, `nexus.skywars.host`, `nexus.meetup.host`, `nexus.fightclub.host` |
 | `builder` | `nexus.lobby.build` |
 
 `nexus.moderation.report` stays granted to everyone by NexusCore's plugin description.
