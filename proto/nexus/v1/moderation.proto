@@ -166,6 +166,8 @@ message CreateReportRequest {
   string message = 4;
   string server_id = 5;
   repeated ModerationChatLine chat_context = 6;
+  // Machine evidence submitted by a live server workload. Omit reporter_uuid.
+  bool guard_evidence = 7;
 }
 
 message CreateReportResponse {

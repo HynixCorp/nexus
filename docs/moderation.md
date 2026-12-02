@@ -196,3 +196,7 @@ cd services && go test ./internal/platform/roles/
 ```
 
 From the repository root, run `./gradlew :proxy:velocity:build :platform:paper-core:build`. The Go contract test runs against memory by default. Set `NEXUS_TEST_POSTGRES_URL` to a test database where the user can create schemas to run the same test against migrated PostgreSQL.
+
+### Automated fair-play evidence
+
+A current server workload can submit a cheating report with `CreateReportRequest.guard_evidence`, an empty reporter UUID and empty chat context. The service assigns the server's deterministic NexusGuard reporter UUID and prefixes the private report message with `[NexusGuard]`. Staff receive the ordinary report notification and can inspect or claim the report through the existing workflow. Server scope, duplicate suppression and submission limits still apply. Enable `auth.paperModeration` for game-workload reporting. Measurement units, local alerts and ranked review commands are in [Guard operations](guard.md).

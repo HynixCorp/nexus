@@ -1168,13 +1168,15 @@ func (x *Report) GetResolution() string {
 }
 
 type CreateReportRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ReporterUuid  string                 `protobuf:"bytes,1,opt,name=reporter_uuid,json=reporterUuid,proto3" json:"reporter_uuid,omitempty"`
-	TargetUuid    string                 `protobuf:"bytes,2,opt,name=target_uuid,json=targetUuid,proto3" json:"target_uuid,omitempty"`
-	Category      ReportCategory         `protobuf:"varint,3,opt,name=category,proto3,enum=nexus.v1.ReportCategory" json:"category,omitempty"`
-	Message       string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
-	ServerId      string                 `protobuf:"bytes,5,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
-	ChatContext   []*ModerationChatLine  `protobuf:"bytes,6,rep,name=chat_context,json=chatContext,proto3" json:"chat_context,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ReporterUuid string                 `protobuf:"bytes,1,opt,name=reporter_uuid,json=reporterUuid,proto3" json:"reporter_uuid,omitempty"`
+	TargetUuid   string                 `protobuf:"bytes,2,opt,name=target_uuid,json=targetUuid,proto3" json:"target_uuid,omitempty"`
+	Category     ReportCategory         `protobuf:"varint,3,opt,name=category,proto3,enum=nexus.v1.ReportCategory" json:"category,omitempty"`
+	Message      string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	ServerId     string                 `protobuf:"bytes,5,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	ChatContext  []*ModerationChatLine  `protobuf:"bytes,6,rep,name=chat_context,json=chatContext,proto3" json:"chat_context,omitempty"`
+	// Machine evidence submitted by a live server workload. Omit reporter_uuid.
+	GuardEvidence bool `protobuf:"varint,7,opt,name=guard_evidence,json=guardEvidence,proto3" json:"guard_evidence,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1249,6 +1251,13 @@ func (x *CreateReportRequest) GetChatContext() []*ModerationChatLine {
 		return x.ChatContext
 	}
 	return nil
+}
+
+func (x *CreateReportRequest) GetGuardEvidence() bool {
+	if x != nil {
+		return x.GuardEvidence
+	}
+	return false
 }
 
 type CreateReportResponse struct {
@@ -2022,7 +2031,7 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"resolvedAt\x12\x1e\n" +
 	"\n" +
 	"resolution\x18\x0e \x01(\tR\n" +
-	"resolution\"\x89\x02\n" +
+	"resolution\"\xb0\x02\n" +
 	"\x13CreateReportRequest\x12#\n" +
 	"\rreporter_uuid\x18\x01 \x01(\tR\freporterUuid\x12\x1f\n" +
 	"\vtarget_uuid\x18\x02 \x01(\tR\n" +
@@ -2030,7 +2039,8 @@ const file_nexus_v1_moderation_proto_rawDesc = "" +
 	"\bcategory\x18\x03 \x01(\x0e2\x18.nexus.v1.ReportCategoryR\bcategory\x12\x18\n" +
 	"\amessage\x18\x04 \x01(\tR\amessage\x12\x1b\n" +
 	"\tserver_id\x18\x05 \x01(\tR\bserverId\x12?\n" +
-	"\fchat_context\x18\x06 \x03(\v2\x1c.nexus.v1.ModerationChatLineR\vchatContext\"@\n" +
+	"\fchat_context\x18\x06 \x03(\v2\x1c.nexus.v1.ModerationChatLineR\vchatContext\x12%\n" +
+	"\x0eguard_evidence\x18\a \x01(\bR\rguardEvidence\"@\n" +
 	"\x14CreateReportResponse\x12(\n" +
 	"\x06report\x18\x01 \x01(\v2\x10.nexus.v1.ReportR\x06report\"\xb9\x01\n" +
 	"\x12ListReportsRequest\x12+\n" +
