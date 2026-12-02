@@ -142,6 +142,32 @@ class SessionReporterTest {
     }
 
     @Test
+    void replayDropsExpiredAndConflictingWindowsFromDisk() {
+        var clock = new TestClock();
+        var plugin = MockBukkit.createMockPlugin("rejected");
+        var outbox = new SessionJournal(data.resolve("session-results.bin"), Runnable::run);
+        var windows = new ArrayList<SessionResult>();
+        for (int minutes : List.of(2, 1)) {
+            windows.add(SessionResult.newBuilder()
+                .setWindowStart(com.google.protobuf.Timestamp.newBuilder().setSeconds(TestClock.START.minusSeconds(60L * minutes).getEpochSecond()))
+                .putStats(UUID.randomUUID().toString(), us.jcedeno.nexus.proto.v1.StatDeltas.newBuilder().putDeltas("wins", 1).build())
+                .build());
+        }
+        outbox.write(windows).join();
+        var sent = new ArrayList<SessionResult>();
+        new SessionReporter(plugin, result -> {
+            sent.add(result);
+            String code = sent.size() == 1 ? "invalid_argument" : "already_exists";
+            return CompletableFuture.failedFuture(new java.util.concurrent.CompletionException(
+                new java.util.concurrent.CompletionException(new NexusRpcException(code, "rejected window"))));
+        }, clock, true, outbox);
+        advance(clock, 6);
+        for (int tick = 0; tick < 7; tick++) advance(clock, 1);
+        assertThat(sent).containsExactlyElementsOf(windows);
+        assertThat(outbox.load().join()).isEmpty();
+    }
+
+    @Test
     void disableFlushesTheCurrentWindowBeforeTheFirstScheduledCheckpoint() {
         var clock = new TestClock();
         var plugin = MockBukkit.createMockPlugin("shutdown");

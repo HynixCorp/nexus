@@ -11,7 +11,7 @@ record Rules(int rankBase, int price, int upgradeBase, int maxUpgrade, int multi
              int deedPrice, int maxListings, int width, int depth, int top, int batch, int micros,
              int interval, int depletion, int seasonDays, int seasonal, List<List<Material>> ranks,
              List<List<Material>> seasons, int trialRank, List<Material> trialPalette, int breezeTicks,
-             String vaultLoot, int windPercent, int windCooldown, int globalCooldown, int saveTicks) {
+             String vaultLoot, int windPercent, int windCooldown, int globalCooldown, int saveTicks, int sessionMinutes) {
     static Rules load(FileConfiguration c, Map<String,String> settings) {
         var reader = new Reader(c, settings);
         var ranks = reader.palettes("mine.ranks");
@@ -28,7 +28,8 @@ record Rules(int rankBase, int price, int upgradeBase, int maxUpgrade, int multi
             reader.num("trial.rank",1,26)-1, reader.palette(c.getStringList("trial.palette")),
             reader.num("trial.breeze-respawn-seconds",1,3600)*20, c.getString("trial.vault-loot"),
             reader.num("wind.percent-per-level",0,20), reader.num("wind.cooldown-ticks",1,12000),
-            reader.num("wind.global-cooldown-ticks",1,1200), reader.num("save-ticks",1,1200));
+            reader.num("wind.global-cooldown-ticks",1,1200), reader.num("save-ticks",1,1200),
+            reader.num("session-minutes",1,60));
     }
 
     long proceeds(long ore, int multiplierLevel) {

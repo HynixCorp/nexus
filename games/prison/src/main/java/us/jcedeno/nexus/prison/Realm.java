@@ -31,7 +31,7 @@ final class Realm {
         int rank, prestige, bag, deed;
         int efficiency, fortune, wind, multiplier, backpack;
         boolean autosell;
-        long balance, blocksMined, rankups, sessions;
+        long balance, blocksMined, rankups, sessions, lastReportedHour = -1;
 
         int level(Upgrade kind) {
             return switch (kind) {
@@ -64,6 +64,14 @@ final class Realm {
         miner.sessions++;
         changed(miner);
         return miner;
+    }
+
+    boolean recordActiveSession(Miner miner, long connectedNanos, long hour, Rules rules) {
+        if (connectedNanos < java.time.Duration.ofMinutes(rules.sessionMinutes()).toNanos()
+            || hour <= miner.lastReportedHour) return false;
+        miner.lastReportedHour = hour;
+        changed(miner);
+        return true;
     }
 
     void mine(Miner m, int tier, Rules r) {

@@ -33,6 +33,10 @@ Each configured game and the network have one daily and one weekly quest assignm
 
 Achievements evaluate configured thresholds against lifetime counters, including existing totals when a definition is added. The profile shows the highest unlocked tier for each achievement. Profile visibility is enforced when reading the profile and each public board. With `auth.gameServerReads`, a live game workload can read a connected player's private profile by supplying the same target and actor UUID.
 
+### Continuous sessions
+
+Verified session events are eligible for eight days from the end of the reported window. The control-plane leader prunes their receipts and UTC-day play counters after the nine-day deduplication period. Session quest, network XP and pass XP credit requires 45 seconds of proxy-observed presence or the configured game or mode threshold, whichever is higher. Progression accepts one session play per window and eight per player per UTC day across continuous games. Prison play credit comes from qualified mining activity.
+
 ## Parkour times
 
 Managed lobbies submit each validated course finish with `RecordParkourTime`. The control plane requires a current server-bound lobby credential and verifies the player's fresh proxy location against the same server. Reports carry a completion timestamp for stable period placement on retry. The control plane accepts reports up to one minute old and up to five seconds ahead of its clock.

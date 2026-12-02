@@ -147,6 +147,41 @@ class PrisonTest {
         second.close(restored);
     }
 
+    @Test void snapshotsKeepExchangeAndActivityReceiptsWithBothBalances() {
+        var path = directory.resolve("realm.json");
+        var buyerId = UUID.randomUUID();
+        var buyer = realm.join(buyerId, "Kai");
+        var minimum = java.time.Duration.ofMinutes(rules.sessionMinutes()).toNanos();
+        realm.join(id, "Avery"); // Reconnects keep local join stats but cannot qualify as play.
+        assertThat(realm.recordActiveSession(miner, minimum - 1, 100, rules)).isFalse();
+        realm.mine(miner, 0, rules);
+        assertThat(realm.recordActiveSession(miner, minimum, 100, rules)).isTrue();
+        assertThat(realm.recordActiveSession(miner, minimum * 2, 100, rules)).isFalse();
+        buyer.balance = 25;
+        var lot = realm.list(id, 1, 25, rules);
+        var store = new RealmStore(path, Logger.getAnonymousLogger());
+        store.checkpointForSnapshot(realm).join();
+        realm.take(buyerId, lot.id(), rules, false);
+        store.checkpointForSnapshot(realm).join();
+        store.close(realm);
+
+        var opened = new RealmStore(path, Logger.getAnonymousLogger());
+        var restored = opened.load().join();
+        try {
+            assertThat(restored.listings).isEmpty();
+            assertThat(restored.sales).singleElement().satisfies(sale -> assertThat(sale.lot()).isEqualTo(lot));
+            var seller = restored.players.get(id);
+            assertThat(seller.balance).isEqualTo(25);
+            assertThat(seller.bag).isZero();
+            assertThat(restored.players.get(buyerId).balance).isZero();
+            assertThat(restored.players.get(buyerId).bag).isOne();
+            assertThat(restored.recordActiveSession(seller, minimum, 100, rules)).isFalse();
+            assertThat(restored.recordActiveSession(seller, minimum, 101, rules)).isTrue();
+        } finally {
+            opened.close(restored);
+        }
+    }
+
     @Test void refusesUnknownSchemaWithoutReplacingSave() throws Exception {
         var path = directory.resolve("realm.json");
         var bytes = "{\"version\":300}";

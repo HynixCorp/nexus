@@ -46,6 +46,7 @@ public class PrisonPlugin extends JavaPlugin implements Listener {
     private PaperPreferences.Watch preferences;
     private final Map<UUID, Component> tags = new ConcurrentHashMap<>();
     private final Set<UUID> editedDuringRead = new HashSet<>();
+    private final Map<UUID, Long> connectedAt = new HashMap<>();
     private final Map<UUID, Long> windReady = new HashMap<>();
     private long globalWindReady;
     private NamespacedKey ownerKey;
@@ -141,7 +142,7 @@ public class PrisonPlugin extends JavaPlugin implements Listener {
 
     private void join(Player p) {
         var m = realm.join(p.getUniqueId(), p.getName());
-        reporter.add(p.getUniqueId(), "games_played", 1);
+        connectedAt.put(p.getUniqueId(), System.nanoTime());
         refreshTag(p, m);
         p.setGameMode(GameMode.SURVIVAL);
         pick(p, m);
@@ -179,6 +180,7 @@ public class PrisonPlugin extends JavaPlugin implements Listener {
     @EventHandler public void onQuit(PlayerQuitEvent e) {
         UUID id = e.getPlayer().getUniqueId();
         mines.leave(id);
+        connectedAt.remove(id);
         windReady.remove(id);
         editedDuringRead.remove(id);
         tags.remove(id);
@@ -216,6 +218,10 @@ public class PrisonPlugin extends JavaPlugin implements Listener {
         catch (Realm.Refused refused) { tell(p, refused.key); return; }
         e.getBlock().setType(Material.AIR, false);
         shaft.cycle.mined();
+        Long joined = connectedAt.get(id);
+        long hour = java.time.Instant.now().getEpochSecond() / 3600;
+        if (joined != null && realm.recordActiveSession(m, System.nanoTime() - joined, hour, rules))
+            reporter.add(id, "active_sessions", 1);
         if (m.blocksMined % 100 == 0) reporter.add(id, "blocks_mined", 1);
         if (mines.tick >= globalWindReady && mines.tick >= windReady.getOrDefault(id, 0L)
             && rules.windProc(m.wind, ThreadLocalRandom.current().nextInt(100))) {

@@ -78,7 +78,7 @@ func (s *Service) CreditSession(ctx context.Context, event *v1.VerifiedSessionRe
 	}
 	now := s.now()
 	at := event.WindowStart.AsTime().Add(sessionresult.Window)
-	if at.After(now.Add(5*time.Minute)) || at.Before(now.Add(-matchRewardMaxAge)) {
+	if !sessionresult.Recent(at, now) {
 		return matchresult.ErrInvalid
 	}
 	reward := s.config.MatchRewards[event.GameType]

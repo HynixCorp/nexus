@@ -60,3 +60,6 @@ wind:
   cooldown-ticks: 60
   global-cooldown-ticks: 4
 save-ticks: 40
+
+# Continuous play before a mining action can count as a session.
+session-minutes: 3

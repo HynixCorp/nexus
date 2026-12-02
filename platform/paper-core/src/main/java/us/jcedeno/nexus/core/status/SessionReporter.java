@@ -255,7 +255,8 @@ public final class SessionReporter {
     }
 
     private static boolean retryable(Throwable failure) {
-        Throwable cause = failure instanceof CompletionException ? failure.getCause() : failure;
+        Throwable cause = failure;
+        while (cause instanceof CompletionException && cause.getCause() != null) cause = cause.getCause();
         if (!(cause instanceof NexusRpcException rpc)) return !(cause instanceof UnsupportedOperationException);
         return !switch (rpc.code()) {
             case "already_exists", "invalid_argument", "permission_denied", "unimplemented", "failed_precondition" -> true;

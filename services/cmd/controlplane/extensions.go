@@ -207,6 +207,11 @@ func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.
 		})
 		group.Go(func() error { return ext.progression.RunOutbox(ctx, bus, log) })
 		group.Go(func() error {
+			return ext.progression.RunSessionPrune(ctx, func(err error) {
+				log.WarnContext(ctx, "progression session pruning will retry", "error", err)
+			})
+		})
+		group.Go(func() error {
 			return ext.progression.RunRatingDecay(ctx, func(err error) {
 				log.WarnContext(ctx, "progression rating decay will retry", "error", err)
 			})

@@ -34,6 +34,8 @@ const (
 	Window = time.Minute
 	// MinPresence is the minimum continuous proxy presence in that minute.
 	MinPresence = 15 * time.Second
+	// MaxEventAge allows a day of headroom beyond the verified stream's retention.
+	MaxEventAge = 8 * 24 * time.Hour
 	// MaxPlayers bounds result size below the broker's default payload ceiling.
 	MaxPlayers      = 256
 	signatureHeader = "Nexus-Session-Signature"
@@ -44,6 +46,11 @@ var label = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,63}$`)
 // ID identifies a verified server report for the lifetime of its consumers.
 func ID(event *v1.VerifiedSessionResult) string {
 	return event.GetServerId() + ":" + strconv.FormatInt(event.GetWindowStart().GetSeconds(), 10)
+}
+
+// Recent checks a completed window against the consumer's replay horizon.
+func Recent(completed, now time.Time) bool {
+	return !completed.Before(now.Add(-MaxEventAge)) && !completed.After(now.Add(5*time.Minute))
 }
 
 // Validate checks the routing identity, window and qualified players.

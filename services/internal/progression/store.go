@@ -51,6 +51,7 @@ type transaction interface {
 	list(kind, player string) ([]document, error)
 	keys(kind string, after documentKey, limit int) ([]documentKey, error)
 	getPlayers(kind, id string, players []string) (map[string]rank, error)
+	pruneSessions(before time.Time) error
 	reset(player string) error
 	insertOutcome(player, game, mode string, outcome streakOutcome) (bool, error)
 	streakHistory(player, game, mode string, from, until time.Time) ([]streakOutcome, error)
