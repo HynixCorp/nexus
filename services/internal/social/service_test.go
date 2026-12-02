@@ -312,7 +312,7 @@ func exerciseGuild(t *testing.T, store Store) {
 	require.NoError(t, err)
 
 	match := &v1.MatchResultEvent{ServerId: "uhc", At: timestamppb.New(f.now.Add(time.Second)), Result: &v1.MatchResult{
-		ResultId: "result-1", Participants: []*v1.PlayerRef{{Uuid: alexID}, {Uuid: steveID}, {Uuid: steveID}},
+		ResultId: "result-1", DurationSeconds: 40, Participants: []*v1.PlayerRef{{Uuid: alexID}, {Uuid: steveID}, {Uuid: steveID}},
 		Winners: []*v1.PlayerRef{{Uuid: steveID}, {Uuid: samID}}}}
 	require.NoError(t, f.service.applyMatch(t.Context(), match))
 	require.NoError(t, f.service.applyMatch(t.Context(), match))

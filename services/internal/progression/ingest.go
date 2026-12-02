@@ -19,7 +19,6 @@ import (
 var errInvalidMatch = errors.New("invalid progression match result")
 
 const matchReceiptVersion = 2
-const legacyMatchReceipt = "true"
 
 type match struct {
 	ID, Game, Mode string
@@ -95,10 +94,6 @@ func parseMatch(event *v1.MatchResultEvent) (match, error) {
 // Ingest applies one authenticated match event. Eligibility controls XP, quests
 // and ranked play. Both eligible and ineligible results accumulate game stats.
 func (s *Service) Ingest(ctx context.Context, event *v1.MatchResultEvent, eligible bool) error {
-	return s.ingest(ctx, event, eligible, true)
-}
-
-func (s *Service) ingest(ctx context.Context, event *v1.MatchResultEvent, eligible, notify bool) error {
 	m, err := parseMatch(event)
 	if err != nil {
 		return err
@@ -134,7 +129,7 @@ func (s *Service) ingest(ctx context.Context, event *v1.MatchResultEvent, eligib
 			if name := m.Participants[id]; name != "" && !m.At.Before(p.NameAt) {
 				p.Name, p.NameAt = name, m.At
 			}
-			scores, err = s.playerMatch(tx, m, active, rule, qualifies, notify, id, &p, scores)
+			scores, err = s.playerMatch(tx, m, active, rule, qualifies, id, &p, scores)
 			if err != nil {
 				return err
 			}
@@ -156,7 +151,7 @@ func (s *Service) ingest(ctx context.Context, event *v1.MatchResultEvent, eligib
 	})
 }
 
-func (s *Service) playerMatch(tx transaction, m match, active season, rule XPRule, qualifies, notify bool,
+func (s *Service) playerMatch(tx transaction, m match, active season, rule XPRule, qualifies bool,
 	id string, p *player, scores []scoreChange,
 ) ([]scoreChange, error) {
 	if _, participated := m.Participants[id]; participated {
@@ -183,10 +178,8 @@ func (s *Service) playerMatch(tx transaction, m match, active season, rule XPRul
 			scores = append(scores, scoreChange{Board: b, Player: id, Value: delta, At: m.At})
 		}
 	}
-	if notify {
-		if _, err := s.achievements(tx, id, m.At, true); err != nil {
-			return nil, err
-		}
+	if _, err := s.achievements(tx, id, m.At, true); err != nil {
+		return nil, err
 	}
 	if _, participated := m.Participants[id]; !participated || !qualifies {
 		return scores, nil

@@ -10,9 +10,13 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
+	pb "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
 	"github.com/HynixCorp/nexus/services/internal/platform/workload"
 )
 
@@ -72,8 +76,22 @@ func controlPlaneRelay(cfg Config, logger *slog.Logger) (http.Handler, error) {
 // from the agent's identity and from the environment the child process inherits.
 func (s *localService) relayControlPlane(cfg Config, logger *slog.Logger) error {
 	handler, err := controlPlaneRelay(cfg, logger)
-	if err != nil || handler == nil {
+	if err != nil {
 		return err
+	}
+	if cfg.Identity.ControlplaneUrl != "" {
+		s.matchTokens = &tokenFile{token: cfg.ControlToken}
+		if relayed, ok := handler.(*relay); ok {
+			s.matchTokens = relayed.tokens
+		}
+		httpClient := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}}
+		s.matchReporter = connect.NewClient[pb.MatchResultEvent, pb.ReportMatchResultResponse](httpClient,
+			strings.TrimRight(cfg.Identity.ControlplaneUrl, "/")+matchresult.Procedure)
+	}
+	if handler == nil {
+		return nil
 	}
 	if err := os.Setenv("NEXUS_CONTROLPLANE_URL", localControlPlane); err != nil {
 		return err

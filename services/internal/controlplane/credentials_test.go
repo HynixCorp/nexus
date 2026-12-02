@@ -38,20 +38,21 @@ func TestInformerIssuesOnlyNeededCredentials(t *testing.T) {
 	lobby := credentialServer("lobby-fleet-member", api.KindLobby, api.PersistenceEphemeral)
 	world := credentialServer("world", api.KindPersistent, api.PersistenceSnapshot)
 	game := credentialServer("minigame", api.KindMinigame, api.PersistenceEphemeral)
-	s, _ := testService(t, lobby, world, game)
+	limbo := credentialServer("limbo", api.KindLimbo, api.PersistenceEphemeral)
+	s, _ := testService(t, lobby, world, game, limbo)
 	public, private, err := ed25519.GenerateKey(nil)
 	must(t, err)
 	s.UseCredentialIssuance(private, SharedSnapshotIssuer{AccessKeyID: "writer", SecretAccessKey: "s3-secret"})
 	queue := s.credentials.queue
 	t.Cleanup(queue.ShutDown)
 	events := s.ServerEvents(t.Context())
-	for _, cr := range []*api.MinecraftServer{lobby, world, game} {
+	for _, cr := range []*api.MinecraftServer{lobby, world, game, limbo} {
 		events.OnAdd(cr, false)
 	}
-	if queue.Len() != 2 {
-		t.Fatalf("expected two eligible informer events, got %d", queue.Len())
+	if queue.Len() != 3 {
+		t.Fatalf("expected three eligible informer events, got %d", queue.Len())
 	}
-	for range 2 {
+	for range 3 {
 		key, _ := queue.Get()
 		must(t, s.reconcileCredentials(t.Context(), key))
 		queue.Done(key)
@@ -63,7 +64,8 @@ func TestInformerIssuesOnlyNeededCredentials(t *testing.T) {
 	}{
 		{lobby, "lobby", false},
 		{world, "server", true},
-		{game, "", false},
+		{game, "server", false},
+		{limbo, "", false},
 	} {
 		var token, storage core.Secret
 		tokenKey := client.ObjectKey{Namespace: test.cr.Namespace, Name: "nexus-token-" + test.cr.Name}
@@ -423,7 +425,7 @@ func TestWorkloadTokenAdoptsEarlierIssuance(t *testing.T) {
 	}
 }
 
-func TestModerationIssuesServerScopedGameTokens(t *testing.T) {
+func TestGameWorkloadTokensIndependentOfModeration(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
 		kind     api.ServerKind
@@ -434,8 +436,8 @@ func TestModerationIssuesServerScopedGameTokens(t *testing.T) {
 		{api.KindCustomGame, true, "server"},
 		{api.KindLobby, true, "lobby"},
 		{api.KindLimbo, true, ""},
-		{api.KindMinigame, false, ""},
-		{api.KindCustomGame, false, ""},
+		{api.KindMinigame, false, "server"},
+		{api.KindCustomGame, false, "server"},
 	} {
 		cr := credentialServer("game", test.kind, api.PersistenceEphemeral)
 		s, _ := testService(t, cr)
@@ -464,10 +466,10 @@ func TestModerationIssuesServerScopedGameTokens(t *testing.T) {
 			!s.isCurrentServerCredential(t.Context(), claims) {
 			t.Fatalf("%s token claims %+v", test.kind, claims)
 		}
-		// Turning moderation off withdraws the role, which invalidates the game token.
+		// Turning moderation off leaves the match reporting credential current.
 		s.config.PaperModeration = false
-		if test.kind != api.KindLobby && s.isCurrentServerCredential(t.Context(), claims) {
-			t.Fatalf("%s token survived disabling moderation", test.kind)
+		if !s.isCurrentServerCredential(t.Context(), claims) {
+			t.Fatalf("%s lost its credential when moderation was disabled", test.kind)
 		}
 	}
 }

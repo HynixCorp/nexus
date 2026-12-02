@@ -61,7 +61,7 @@ def catalog(work):
     shutil.copy(ROOT / "deploy/helm/nexus/values.yaml", directory / "00-chart-values.yaml")
     (directory / "10-duels.yaml").write_text(f"""apiVersion: nexus.jcedeno.us/v1alpha1
 kind: MinecraftServer
-metadata: {{name: {SERVER}}}
+metadata: {{name: {SERVER}, uid: dev-duels}}
 spec: {{serverID: {SERVER}, kind: Minigame, gameType: duels, templateRef: duels, fleet: duels-ranked, displayName: E2E Duels, settings: {{game.mode: ranked}}}}
 status: {{phase: Ready, podIP: {HOST}, port: 25565}}
 """)
@@ -159,6 +159,11 @@ def run(reports, prebuilt):
         wait_for(broker, broker_log, "Server is ready", 15)
         control = ControlPlane(stack, work, reports, env, nats_url, fixture, catalog(work))
         proxy_token = control.token("proxy", "proxy:e2e-duels")
+        # The development catalog's issuer provisions generation 1 for this server.
+        result_token = control.token("server", f"server:{SERVER}", "--server-uid=dev-duels", "--generation=1")
+        token_file = work / "duels-token"
+        token_file.write_text(result_token)
+        token_file.chmod(0o600)
         secret = secrets.token_hex(24)
 
         stage = work / "stage"
@@ -186,7 +191,7 @@ def run(reports, prebuilt):
         plugin("games/duels", packaged, fixture)
         settings = {"game.mode": "ranked", "duels.arenas": "3", "duels.countdown-seconds": "1"}
         paper_env = dict(env, NEXUS_NATS_URL=nats_url, NEXUS_CONTROLPLANE_URL=control.url,
-                         NEXUS_SERVER_ID=SERVER, NEXUS_SERVER_KIND="MINIGAME", NEXUS_GAME_TYPE="duels",
+                         NEXUS_TOKEN_FILE=str(token_file), NEXUS_SERVER_ID=SERVER, NEXUS_SERVER_KIND="MINIGAME", NEXUS_GAME_TYPE="duels",
                          NEXUS_TEMPLATE="duels", NEXUS_FLEET="duels-ranked", NEXUS_MAX_PLAYERS="12",
                          NEXUS_DATA_DIR=str(game), NEXUS_PLUGIN_DIR=str(packaged), NEXUS_VELOCITY_SECRET=secret,
                          NEXUS_POD_IP=HOST, NEXUS_SETTINGS=json.dumps(settings),

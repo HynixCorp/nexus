@@ -2,13 +2,13 @@ package social
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
-	"strings"
 	"time"
 
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
 	"github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/proto"
 )
@@ -16,22 +16,24 @@ import (
 const (
 	// GuildTagsSubject carries public display invalidations, separate from private social messages.
 	GuildTagsSubject = "nexus.social.guild-tags"
-	matchStream      = "NEXUS_MATCH_RESULTS"
-	matchSubject     = "nexus.match.result"
 	matchConsumer    = "nexus-social-guild-xp"
 )
 
 // Run publishes the outbox, observes the KV-backed player directory and
 // processes the durable match-result subscription while this replica leads.
-func (s *Service) Run(ctx context.Context, publisher Publisher, conn *nats.Conn) error {
-	js, err := jetstream.New(conn)
-	if err != nil {
-		return err
-	}
+func (s *Service) Run(ctx context.Context, publisher Publisher, conn *nats.Conn, key ed25519.PublicKey) error {
 	group, ctx := errgroup.WithContext(ctx)
 	group.Go(func() error { return s.runOutbox(ctx, publisher) })
 	group.Go(func() error { return s.runPresence(ctx) })
-	group.Go(func() error { return s.runMatches(ctx, js) })
+	group.Go(func() error {
+		return matchresult.Run(ctx, conn, key, matchConsumer, func(ctx context.Context, event *v1.MatchResultEvent) error {
+			err := s.applyMatch(ctx, event)
+			if errors.Is(err, errInvalidMatch) {
+				return matchresult.ErrInvalid
+			}
+			return err
+		}, s.log)
+	})
 	return group.Wait()
 }
 
@@ -163,67 +165,4 @@ func (s *Service) reconcilePresence(ctx context.Context, previous, current map[s
 		delete(missingSince, id)
 		call(func(ctx context.Context) error { return s.notifyPresence(ctx, old.Player, false) })
 	}
-}
-
-func (s *Service) runMatches(ctx context.Context, js jetstream.JetStream) error {
-	for ctx.Err() == nil {
-		request, cancel := context.WithTimeout(ctx, 5*time.Second)
-		consumer, err := js.CreateOrUpdateConsumer(request, matchStream, jetstream.ConsumerConfig{
-			Durable: matchConsumer, FilterSubjects: []string{matchSubject, matchSubject + ".*"},
-			AckPolicy: jetstream.AckExplicitPolicy, AckWait: 30 * time.Second, MaxAckPending: 64,
-		})
-		cancel()
-		if err == nil {
-			err = s.consumeMatches(ctx, consumer)
-		}
-		if ctx.Err() != nil {
-			break
-		}
-		s.log.WarnContext(ctx, "guild XP consumer will retry", "error", err)
-		timer := time.NewTimer(time.Second)
-		select {
-		case <-timer.C:
-		case <-ctx.Done():
-		}
-		timer.Stop()
-	}
-	return nil
-}
-
-func (s *Service) consumeMatches(ctx context.Context, consumer jetstream.Consumer) error {
-	for ctx.Err() == nil {
-		batch, err := consumer.Fetch(16, jetstream.FetchMaxWait(time.Second))
-		if err != nil {
-			return err
-		}
-		for message := range batch.Messages() {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			event := &v1.MatchResultEvent{}
-			if proto.Unmarshal(message.Data(), event) != nil ||
-				message.Subject() != matchSubject && strings.TrimPrefix(message.Subject(), matchSubject+".") != event.ServerId {
-				_ = message.Term()
-				continue
-			}
-			request, cancel := context.WithTimeout(ctx, 5*time.Second)
-			err := s.applyMatch(request, event)
-			cancel()
-			switch {
-			case errors.Is(err, errInvalidMatch):
-				_ = message.Term()
-			case err != nil:
-				s.log.WarnContext(ctx, "guild XP ingestion will retry", "error", err)
-				_ = message.NakWithDelay(2 * time.Second)
-			default:
-				if err := message.Ack(); err != nil {
-					s.log.WarnContext(ctx, "guild XP acknowledgement failed", "error", err)
-				}
-			}
-		}
-		if err := batch.Error(); err != nil && !errors.Is(err, nats.ErrTimeout) {
-			return err
-		}
-	}
-	return ctx.Err()
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/HynixCorp/nexus/services/internal/economy"
 	"github.com/HynixCorp/nexus/services/internal/growth"
 	"github.com/HynixCorp/nexus/services/internal/moderation"
+	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
 	"github.com/HynixCorp/nexus/services/internal/preferences"
 	"github.com/HynixCorp/nexus/services/internal/social"
 	"github.com/HynixCorp/nexus/services/internal/webauth"
@@ -176,24 +177,23 @@ func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced
 	return ext.auth.Middleware(mux)
 }
 
-func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.NATSBus, conn *nats.Conn, log *slog.Logger) {
+func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.NATSBus, conn *nats.Conn, key ed25519.PublicKey, log *slog.Logger) {
 	if ext.economy != nil {
-		group.Go(func() error { return ext.economy.RunMatchRewards(ctx, conn, log) })
+		group.Go(func() error {
+			return matchresult.Run(ctx, conn, key, "nexus-controlplane-economy", ext.economy.CreditMatch, log)
+		})
 		group.Go(func() error { return ext.economy.RunMaintenance(ctx, bus, log) })
 	}
 	if ext.social != nil {
-		group.Go(func() error { return ext.social.Run(ctx, bus, conn) })
+		group.Go(func() error { return ext.social.Run(ctx, bus, conn, key) })
 	}
 	if ext.growth != nil {
 		group.Go(func() error { return ext.growth.RunWorker(ctx) })
 		group.Go(func() error { return ext.growth.RunPresence(ctx, conn) })
 	}
 	if ext.progression != nil {
-		group.Go(func() error { return ext.progression.RunMatches(ctx, conn, ext.progression.eligible, log) })
+		group.Go(func() error { return ext.progression.RunMatches(ctx, conn, key, log) })
 		group.Go(func() error { return ext.progression.RunOutbox(ctx, bus, log) })
-		if archive := ext.progression.matchArchive; archive != nil {
-			group.Go(func() error { return ext.progression.RunArchiveBackfill(ctx, archive, log) })
-		}
 		group.Go(func() error {
 			return ext.progression.RunRatingDecay(ctx, func(err error) {
 				log.WarnContext(ctx, "progression rating decay will retry", "error", err)

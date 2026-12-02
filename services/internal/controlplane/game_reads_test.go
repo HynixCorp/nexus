@@ -98,7 +98,7 @@ func TestGameReadCredential(t *testing.T) {
 			code(t, err, connect.CodePermissionDenied)
 			s.config.PaperModeration = false
 			_, err = wallet.GetWallet(t.Context(), bearer(&v1.GetWalletRequest{PlayerUuid: ownerID}, token))
-			code(t, err, connect.CodeUnauthenticated)
+			code(t, err, connect.CodePermissionDenied)
 		})
 	}
 }

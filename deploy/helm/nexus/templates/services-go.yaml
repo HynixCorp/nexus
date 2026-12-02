@@ -169,7 +169,6 @@ spec:
             {{- else if eq $name "operator" }}
             - {name: NEXUS_NATS_PER_SERVER, value: {{ $.Values.nats.perServer.enabled | quote }}}
             - {name: NEXUS_PAPER_MODERATION, value: {{ $.Values.auth.paperModeration | quote }}}
-            - {name: NEXUS_GAME_SERVER_READS, value: {{ $.Values.auth.gameServerReads | quote }}}
             {{- if not $.Values.nats.perServer.enabled }}
             - {name: NEXUS_NATS_SECRET, value: {{ include "nexus.natsSecret" (dict "root" $ "role" "agent") | quote }}}
             - {name: NEXUS_LOBBY_NATS_SECRET, value: {{ include "nexus.natsSecret" (dict "root" $ "role" "lobby") | quote }}}

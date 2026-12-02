@@ -2,18 +2,19 @@ package controlplane
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"golang.org/x/sync/errgroup"
@@ -49,6 +50,8 @@ type NATSBus struct {
 	servers       map[string]heartbeatEntry
 	players       map[string]locationEntry
 	locationSweep time.Time
+	matchHistory  map[string][]matchPresence
+	matchKey      ed25519.PublicKey
 }
 
 type heartbeatEntry struct {
@@ -60,6 +63,7 @@ type locationEntry struct {
 	location *v1.PlayerLocation
 	serverID string
 	expires  time.Time
+	since    time.Time
 }
 
 // NewNATSBus binds to the shared buckets and provisions missing JetStream resources.
@@ -79,9 +83,15 @@ func NewNATSBus(ctx context.Context, conn *nats.Conn, log *slog.Logger) (*NATSBu
 	if err != nil {
 		return nil, err
 	}
-	match, err := ensureMatchStream(ctx, js)
+	if _, err := ensureMatchStream(ctx, js); err != nil {
+		return nil, err
+	}
+	match, err := ensureStream(ctx, js, matchresult.Stream, matchresult.Subjects, 7*24*time.Hour)
 	if err != nil {
 		return nil, err
+	}
+	if stream := match.CachedInfo().Config.Name; stream != matchresult.Stream {
+		return nil, fmt.Errorf("verified match subjects are captured by %s, expected %s", stream, matchresult.Stream)
 	}
 	if _, err := ensureStream(ctx, js, "NEXUS_SNAPSHOT_DELETIONS", snapshotSubject, 30*24*time.Hour); err != nil {
 		return nil, err
@@ -92,7 +102,7 @@ func NewNATSBus(ctx context.Context, conn *nats.Conn, log *slog.Logger) (*NATSBu
 	}
 	return &NATSBus{
 		conn: conn, js: js, kv: servers, playerKV: players, match: match, consumer: consumer, log: log,
-		servers: make(map[string]heartbeatEntry), players: make(map[string]locationEntry),
+		servers: make(map[string]heartbeatEntry), players: make(map[string]locationEntry), matchHistory: make(map[string][]matchPresence),
 	}, nil
 }
 
@@ -148,7 +158,7 @@ func ensureMatchStream(ctx context.Context, js jetstream.JetStream) (jetstream.S
 
 func ensureConsumer(ctx context.Context, stream jetstream.Stream) (jetstream.Consumer, error) {
 	config := jetstream.ConsumerConfig{
-		Durable: statsConsumer, FilterSubjects: []string{matchSubject, matchScoped}, AckPolicy: jetstream.AckExplicitPolicy,
+		Durable: statsConsumer, FilterSubject: matchresult.Subjects, AckPolicy: jetstream.AckExplicitPolicy,
 		AckWait: 30 * time.Second, MaxAckPending: 64,
 	}
 	consumer, err := stream.CreateOrUpdateConsumer(ctx, config)
@@ -218,7 +228,8 @@ func (b *NATSBus) Servers() []LiveServer {
 }
 
 // Run watches server heartbeats, invalidates cached routes, and ingests match results until canceled.
-func (b *NATSBus) Run(ctx context.Context, service *Service) error {
+func (b *NATSBus) Run(ctx context.Context, service *Service, matchKey ed25519.PublicKey) error {
+	b.matchKey = matchKey
 	subscription, err := b.conn.Subscribe(lifecycleSubject, func(msg *nats.Msg) {
 		var event v1.ServerLifecycleEvent
 		if proto.Unmarshal(msg.Data, &event) == nil && event.Server != nil {
@@ -234,7 +245,7 @@ func (b *NATSBus) Run(ctx context.Context, service *Service) error {
 		return b.watchKV(ctx, b.kv, &b.synced, b.applyHeartbeat, func() { clear(b.servers) })
 	})
 	group.Go(func() error {
-		return b.watchKV(ctx, b.playerKV, &b.playerSync, b.applyLocation, func() { clear(b.players) })
+		return b.watchKV(ctx, b.playerKV, &b.playerSync, b.applyLocation, b.resetPlayerView)
 	})
 	group.Go(func() error { return b.readMatches(ctx, service) })
 	return group.Wait()
@@ -287,22 +298,34 @@ func (b *NATSBus) watchBucket(ctx context.Context, kv jetstream.KeyValue, synced
 func (b *NATSBus) applyLocation(entry jetstream.KeyValueEntry) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	var location v1.PlayerLocation
-	if entry.Operation() != jetstream.KeyValuePut || proto.Unmarshal(entry.Value(), &location) != nil ||
-		location.GetPlayer().GetUuid() != entry.Key() || !validLabel(location.GetServerId()) {
-		delete(b.players, entry.Key())
-		return
-	}
 	now := time.Now()
 	if now.After(b.locationSweep) {
 		for player, previous := range b.players {
 			if !previous.expires.After(now) {
+				b.closeMatchPresence(player, previous.expires)
 				delete(b.players, player)
 			}
 		}
+		b.pruneMatchPresence(now)
 		b.locationSweep = now.Add(playerTTL)
 	}
-	b.players[entry.Key()] = locationEntry{location: &location, serverID: location.ServerId, expires: entry.Created().Add(playerTTL)}
+	player, at := entry.Key(), entry.Created()
+	var location v1.PlayerLocation
+	if entry.Operation() != jetstream.KeyValuePut || proto.Unmarshal(entry.Value(), &location) != nil ||
+		location.GetPlayer().GetUuid() != player || !validLabel(location.GetServerId()) {
+		b.closeMatchPresence(player, at)
+		delete(b.players, player)
+		return
+	}
+	since := at
+	if previous, exists := b.players[player]; exists {
+		if previous.serverID == location.ServerId && previous.location.SessionId == location.SessionId && !at.After(previous.expires) {
+			since = previous.since
+		} else {
+			b.closeMatchPresence(player, at)
+		}
+	}
+	b.players[player] = locationEntry{location: &location, serverID: location.ServerId, expires: at.Add(playerTTL), since: since}
 }
 
 func (b *NATSBus) applyHeartbeat(entry jetstream.KeyValueEntry) {
@@ -367,15 +390,10 @@ func (b *NATSBus) fetchMatches(ctx context.Context, consumer jetstream.Consumer,
 }
 
 func (b *NATSBus) handleMatch(ctx context.Context, message jetstream.Msg, service *Service) {
-	var event v1.MatchResultEvent
-	err := proto.Unmarshal(message.Data(), &event)
-	// The broker authorizes a per-server subject; the payload must name the same server.
-	if err != nil || (message.Subject() != matchSubject &&
-		strings.TrimPrefix(message.Subject(), matchSubject+".") != event.ServerId) {
-		err = errInvalidMatch
-	} else {
+	event, err := matchresult.Decode(b.matchKey, message)
+	if err == nil {
 		request, cancel := context.WithTimeout(ctx, 5*time.Second)
-		err = service.ingestMatch(request, &event)
+		err = service.ingestVerifiedMatch(request, event)
 		cancel()
 	}
 	switch {
@@ -383,7 +401,7 @@ func (b *NATSBus) handleMatch(ctx context.Context, message jetstream.Msg, servic
 		if err := message.Ack(); err != nil {
 			b.log.WarnContext(ctx, "match result acknowledgement failed", "error", err)
 		}
-	case errors.Is(err, errInvalidMatch):
+	case errors.Is(err, matchresult.ErrInvalid), errors.Is(err, errInvalidMatch):
 		b.log.WarnContext(ctx, "discarding invalid match result")
 		_ = message.Term()
 	default:

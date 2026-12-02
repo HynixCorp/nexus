@@ -1,7 +1,9 @@
 package us.jcedeno.nexus.game;
 
 import com.google.protobuf.InvalidProtocolBufferException;
+import com.google.protobuf.Timestamp;
 import com.google.protobuf.util.JsonFormat;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
@@ -40,7 +42,10 @@ public final class MatchResultOutbox {
         if (submitted) throw new IllegalStateException("Match result already submitted");
         if (result.getResultId().isBlank()) throw new IllegalArgumentException("Missing match result id");
         submitted = true;
-        pending = result;
+        var finished = Instant.now();
+        pending = result.hasFinishedAt() ? result : result.toBuilder()
+            .setFinishedAt(Timestamp.newBuilder().setSeconds(finished.getEpochSecond()).setNanos(finished.getNano()))
+            .build();
         attempt();
     }
 

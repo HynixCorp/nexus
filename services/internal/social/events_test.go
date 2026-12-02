@@ -2,10 +2,12 @@ package social
 
 import (
 	"context"
+	"crypto/ed25519"
 	"testing"
 	"time"
 
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -40,7 +42,7 @@ func TestSocialNATSDeliveryAndGuildXP(t *testing.T) {
 	js, err := jetstream.New(control)
 	require.NoError(t, err)
 	stream, err := js.CreateStream(t.Context(), jetstream.StreamConfig{
-		Name: matchStream, Subjects: []string{matchSubject, matchSubject + ".*"},
+		Name: matchresult.Stream, Subjects: []string{matchresult.Subjects},
 	})
 	require.NoError(t, err)
 	edges := make([]*nats.Subscription, 0, 2)
@@ -53,6 +55,8 @@ func TestSocialNATSDeliveryAndGuildXP(t *testing.T) {
 	}
 
 	f := newFixture(t, NewMemoryStore())
+	public, private, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
 	leader, stop := context.WithCancel(t.Context())
 	exit := make(chan error, 1)
 	go func() {
@@ -61,7 +65,7 @@ func TestSocialNATSDeliveryAndGuildXP(t *testing.T) {
 				return err
 			}
 			return control.FlushWithContext(ctx)
-		}), control)
+		}), control, public)
 	}()
 	t.Cleanup(func() {
 		stop()
@@ -87,13 +91,16 @@ func TestSocialNATSDeliveryAndGuildXP(t *testing.T) {
 	guild, err := f.guild(t, alexID, v1.SocialGuildAction_SOCIAL_GUILD_ACTION_CREATE, "", "Cross Proxy", "CP", "")
 	require.NoError(t, err)
 	result := &v1.MatchResultEvent{ServerId: "skywars-1", At: timestamppb.New(f.now.Add(time.Second)),
-		Result: &v1.MatchResult{ResultId: "same-match", Participants: []*v1.PlayerRef{{Uuid: alexID}}}}
+		Result: &v1.MatchResult{ResultId: "same-match", DurationSeconds: 45, Participants: []*v1.PlayerRef{{Uuid: alexID}, {Uuid: steveID}}}}
 	payload, err := proto.Marshal(result)
 	require.NoError(t, err)
-	for _, subject := range []string{matchSubject + ".spoof", matchSubject + ".skywars-1", matchSubject} {
-		_, err := js.Publish(t.Context(), subject, payload)
-		require.NoError(t, err)
+	_, err = js.Publish(t.Context(), matchresult.Prefix+result.ServerId, payload)
+	require.NoError(t, err)
+	for range 2 {
+		require.NoError(t, matchresult.Publish(t.Context(), js, private, result))
 	}
+	result.Result.ResultId, result.Result.DurationSeconds = "short", 20
+	require.NoError(t, matchresult.Publish(t.Context(), js, private, result))
 
 	require.Eventually(t, func() bool {
 		consumer, err := stream.Consumer(t.Context(), matchConsumer)

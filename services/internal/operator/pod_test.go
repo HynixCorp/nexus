@@ -85,7 +85,7 @@ func TestBuildPod(t *testing.T) {
 				t.Fatal(spec.RestartPolicy)
 			}
 			refs := map[string]string{"NEXUS_VELOCITY_SECRET": "runtime", "NEXUS_TEMPLATE_AWS_ACCESS_KEY_ID": "nexus-template-reader", "NEXUS_TEMPLATE_AWS_SECRET_ACCESS_KEY": "nexus-template-reader"}
-			if tc.kind == api.KindLobby || tc.kind == api.KindPersistent {
+			if tc.kind == api.KindLobby || tc.kind == api.KindPersistent || tc.kind == api.KindCustomGame {
 				refs["NEXUS_TOKEN"] = "nexus-token-" + s.Name
 			}
 			if tc.mode == api.PersistenceSnapshot {

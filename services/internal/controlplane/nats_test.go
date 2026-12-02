@@ -2,13 +2,16 @@ package controlplane
 
 import (
 	"context"
+	"crypto/ed25519"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/HynixCorp/nexus/services/internal/platform"
+	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
 	"github.com/nats-io/nats-server/v2/server"
+	"github.com/nats-io/nats.go"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -36,7 +39,9 @@ func TestJetStreamBucketsHeartbeatAndMatchAggregation(t *testing.T) {
 	s.bus = bus
 	busCtx, stopBus := context.WithCancel(ctx)
 	done := make(chan error, 1)
-	go func() { done <- bus.Run(busCtx, s) }()
+	public, private, err := ed25519.GenerateKey(nil)
+	must(t, err)
+	go func() { done <- bus.Run(busCtx, s, public) }()
 	defer func() { stopBus(); must(t, <-done) }()
 	eventually(t, ctx, "KV watcher ready", bus.Ready)
 	for bucket, want := range map[string]time.Duration{serverBucket: 30 * time.Second, playerBucket: time.Minute} {
@@ -108,31 +113,48 @@ func TestJetStreamBucketsHeartbeatAndMatchAggregation(t *testing.T) {
 	must(t, err)
 	event := &v1.MatchResultEvent{
 		ServerId: instance.Event.ServerId, At: timestamppb.Now(),
-		Result: &v1.MatchResult{GameType: "skywars", Mode: "solo", Stats: map[string]*v1.StatDeltas{
-			ownerID:  {Deltas: map[string]int64{"wins": 1, "kills": 4}},
-			friendID: {Deltas: map[string]int64{"wins": 0, "kills": 2}},
-		}},
+		Result: &v1.MatchResult{GameType: "skywars", Mode: "solo", ResultId: "first",
+			Participants: []*v1.PlayerRef{{Uuid: ownerID}, {Uuid: friendID}}, Stats: map[string]*v1.StatDeltas{
+				ownerID:  {Deltas: map[string]int64{"wins": 1, "kills": 4}},
+				friendID: {Deltas: map[string]int64{"wins": 0, "kills": 2}},
+			}},
 	}
 	payload, err := proto.Marshal(event)
 	must(t, err)
-	for range 2 {
-		must(t, conn.Publish(matchSubject, payload))
+	// A broker publisher has neither a trusted subject nor a valid signature.
+	must(t, conn.Publish(matchSubject, payload))
+	_, err = bus.js.Publish(ctx, matchresult.Prefix+event.ServerId, payload)
+	must(t, err)
+	for _, id := range []string{"first", "first", "second", "second"} {
+		event.Result.ResultId = id
+		must(t, bus.publishVerifiedMatch(ctx, private, event))
 	}
-	event.Result.ResultId = "stable-result"
-	for i := range 3 {
-		event.At = timestamppb.New(now.Add(time.Duration(i) * time.Second))
-		if i == 2 {
-			event.ServerId = "other-game"
+	event.ServerId = "other-game"
+	must(t, bus.publishVerifiedMatch(ctx, private, event))
+	original, err := bus.match.GetLastMsgForSubject(ctx, matchresult.Prefix+"other-game")
+	must(t, err)
+	for _, subject := range []string{matchresult.Prefix + "wrong-server", original.Subject} {
+		forged := nats.NewMsg(subject)
+		forged.Header = original.Header
+		forged.Header.Del(nats.MsgIdHdr)
+		forged.Data = original.Data
+		if subject == original.Subject {
+			event.Result.ResultId = "tampered"
+			forged.Data, err = proto.Marshal(event)
+			must(t, err)
 		}
-		payload, err := proto.Marshal(event)
+		_, err = bus.js.PublishMsg(ctx, forged)
 		must(t, err)
-		must(t, conn.Publish(matchSubject, payload))
 	}
-	must(t, conn.FlushWithContext(ctx))
-	eventually(t, ctx, "consume and acknowledge duplicate results", func() bool {
+	eventually(t, ctx, "consume and acknowledge verified results", func() bool {
 		state, err := bus.consumer.Info(ctx)
-		return err == nil && state.AckFloor.Stream >= 5
+		return err == nil && state.NumPending == 0 && state.AckFloor.Stream >= 6
 	})
+	count, err := s.VerifiedGamesPlayed(ctx, ownerID)
+	must(t, err)
+	if count != 3 {
+		t.Fatalf("verified participation = %d, want 3", count)
+	}
 	stats, err := s.GetStats(proxy, connect.NewRequest(&v1.GetStatsRequest{Uuid: ownerID, GameType: "skywars"}))
 	must(t, err)
 	if entries := stats.Msg.Stats.Stats; len(entries) != 2 || entries[0].Key != "kills" || entries[0].Value != 12 || entries[1].Value != 3 {

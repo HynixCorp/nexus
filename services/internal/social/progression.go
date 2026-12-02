@@ -32,6 +32,9 @@ func (s *Service) applyMatch(ctx context.Context, event *v1.MatchResultEvent) er
 	} else {
 		_, _ = hasher.Write([]byte(server + "\x00" + result.ResultId))
 	}
+	if result.DurationSeconds < s.cfg.GuildXPMinimumSeconds {
+		return nil
+	}
 	keyID := hex.EncodeToString(hasher.Sum(nil))
 	participants := make(map[string]bool, len(result.Participants))
 	for _, player := range result.Participants {
@@ -45,6 +48,9 @@ func (s *Service) applyMatch(ctx context.Context, event *v1.MatchResultEvent) er
 				participants[id] = true
 			}
 		}
+	}
+	if len(participants) < 2 {
+		return nil
 	}
 	return s.store.write(ctx, func(tx transaction) error {
 		fresh, err := tx.claimMatch(keyID)

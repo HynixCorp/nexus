@@ -34,7 +34,7 @@ func envValue(p *core.Pod, name string) string {
 	return ""
 }
 
-func TestWorkloadTokenMountFollowsModeration(t *testing.T) {
+func TestWorkloadTokenMountAndModeration(t *testing.T) {
 	for _, tc := range []struct {
 		kind       api.ServerKind
 		moderation bool
@@ -43,8 +43,8 @@ func TestWorkloadTokenMountFollowsModeration(t *testing.T) {
 	}{
 		{api.KindLobby, false, true, false},
 		{api.KindPersistent, false, true, false},
-		{api.KindMinigame, false, false, false},
-		{api.KindCustomGame, false, false, false},
+		{api.KindMinigame, false, true, false},
+		{api.KindCustomGame, false, true, false},
 		{api.KindLimbo, false, false, false},
 		{api.KindLobby, true, true, true},
 		{api.KindPersistent, true, true, true},

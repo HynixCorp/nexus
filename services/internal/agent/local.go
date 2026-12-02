@@ -28,9 +28,11 @@ type shutdownRequest struct {
 }
 
 type localService struct {
-	identity *pb.ServerIdentity
-	address  *pb.Address
-	events   *eventBus
+	identity      *pb.ServerIdentity
+	address       *pb.Address
+	events        *eventBus
+	matchReporter *connect.Client[pb.MatchResultEvent, pb.ReportMatchResultResponse]
+	matchTokens   *tokenFile
 	// controlPlane relays Paper's control-plane requests when the pod's token
 	// is delivered as a renewable file. It is nil otherwise.
 	controlPlane http.Handler
@@ -94,11 +96,23 @@ func (s *localService) ReportMatchResult(ctx context.Context, request *connect.R
 	if request.Msg.GetResult() == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("result is required"))
 	}
-	err := s.events.publishMatch(ctx, &pb.MatchResultEvent{
-		ServerId: s.identity.ServerId, Result: request.Msg.GetResult(), At: timestamppb.Now(),
-	})
+	if s.matchReporter == nil {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("verified match intake is unavailable"))
+	}
+	token := s.matchTokens.current()
+	if token == "" && s.identity.Kind == pb.ServerKind_SERVER_KIND_PERSISTENT {
+		// Persistent workloads without a credential have no match intake scope.
+		return connect.NewResponse(&pb.ReportMatchResultResponse{}), nil
+	}
+	result := request.Msg.GetResult()
+	if !result.GetFinishedAt().IsValid() {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("match completion time is required"))
+	}
+	report := connect.NewRequest(&pb.MatchResultEvent{ServerId: s.identity.ServerId, Result: result, At: result.FinishedAt})
+	report.Header().Set("Authorization", "Bearer "+token)
+	_, err := s.matchReporter.CallUnary(ctx, report)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, errors.New("match result could not be confirmed by JetStream"))
+		return nil, err
 	}
 	return connect.NewResponse(&pb.ReportMatchResultResponse{}), nil
 }

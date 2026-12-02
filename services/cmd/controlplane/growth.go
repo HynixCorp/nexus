@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -16,11 +15,10 @@ import (
 	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	cp "github.com/HynixCorp/nexus/services/internal/controlplane"
 	"github.com/HynixCorp/nexus/services/internal/growth"
-	"github.com/HynixCorp/nexus/services/internal/platform"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func (ext *extensions) configureGrowth(ctx context.Context, pool *pgxpool.Pool, bus *cp.NATSBus, signingKey ed25519.PrivateKey, key ed25519.PublicKey, log *slog.Logger) error {
+func (ext *extensions) configureGrowth(ctx context.Context, pool *pgxpool.Pool, bus *cp.NATSBus, log *slog.Logger) error {
 	if os.Getenv("NEXUS_GROWTH_ENABLED") == "false" {
 		if pool == nil {
 			return nil
@@ -67,26 +65,7 @@ func (ext *extensions) configureGrowth(ctx context.Context, pool *pgxpool.Pool, 
 	if pool != nil {
 		deps.ReferralRisk = growthReferralRisk(pool)
 	}
-	if ext.progression != nil && len(signingKey) != 0 {
-		_, handler := ext.progression.Handler(key, ext.service, ext.progression.gameServerReads, log)
-		progression := nexusv1connect.NewProgressionServiceClient(growthLocalHTTP{handler: handler}, "http://nexus.local",
-			connect.WithInterceptors(growthReadCredential(signingKey)))
-		deps.GamesPlayed = func(ctx context.Context, player string) (int64, error) {
-			response, err := progression.GetProgressionProfile(ctx, connect.NewRequest(&v1.GetProgressionProfileRequest{
-				PlayerUuid: player, ActorUuid: player,
-			}))
-			if err != nil {
-				return 0, err
-			}
-			var total int64
-			for _, game := range response.Msg.GetProfile().GetGames() {
-				total += min(1_000_000, max(0, game.GetLifetime()["games_played"]))
-			}
-			return total, nil
-		}
-	} else {
-		deps.GamesPlayed = growthGamesPlayed(ext.service)
-	}
+	deps.GamesPlayed = ext.service.VerifiedGamesPlayed
 	if ext.auth != nil {
 		_, handler := ext.auth.Handler()
 		origin := os.Getenv("NEXUS_WEB_ORIGIN")
@@ -123,22 +102,6 @@ func (c growthLocalHTTP) Do(req *http.Request) (*http.Response, error) {
 	return response.Result(), nil
 }
 
-func growthReadCredential(key ed25519.PrivateKey) connect.UnaryInterceptorFunc {
-	return func(next connect.UnaryFunc) connect.UnaryFunc {
-		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			now := time.Now()
-			token, err := platform.SignToken(key, platform.Claims{
-				Subject: "proxy:growth", Role: "proxy", IssuedAt: now.Unix(), ExpiresAt: now.Add(time.Minute).Unix(),
-			})
-			if err != nil {
-				return nil, err
-			}
-			req.Header().Set("Authorization", "Bearer "+token)
-			return next(ctx, req)
-		}
-	}
-}
-
 func growthGameTypes(bus *cp.NATSBus) func(string) string {
 	var mu sync.Mutex
 	var refresh time.Time
@@ -170,27 +133,5 @@ func growthReferralRisk(pool *pgxpool.Pool) func(context.Context, string, string
 			SELECT EXISTS (SELECT 1 FROM old) AND EXISTS (SELECT 1 FROM newer),
 			       EXISTS (SELECT 1 FROM old JOIN newer USING(ip_hash))`, referrer, referee, since).Scan(&observed, &shared)
 		return
-	}
-}
-
-func growthGamesPlayed(service *cp.Service) func(context.Context, string) (int64, error) {
-	// The match-result ledger also covers accounts that played before the
-	// progression module was deployed.
-	games := []string{"arcade", "bedwars", "bridge", "buildbattle", "ctf", "duels", "fightclub",
-		"hungergames", "kitpvp", "meetup", "murdermystery", "skywars", "tntgames", "uhc"}
-	return func(ctx context.Context, player string) (int64, error) {
-		var total int64
-		for _, game := range games {
-			response, err := service.GetStats(ctx, connect.NewRequest(&v1.GetStatsRequest{Uuid: player, GameType: game}))
-			if err != nil {
-				return 0, err
-			}
-			for _, entry := range response.Msg.GetStats().GetStats() {
-				if entry.Key == "games_played" {
-					total += min(1_000_000, max(0, entry.Value))
-				}
-			}
-		}
-		return total, nil
 	}
 }

@@ -22,9 +22,8 @@ import (
 func Setup(mgr ctrl.Manager, pods PodConfig, workers int) error {
 	// The chart sets these with the matching control-plane settings.
 	for name, target := range map[string]*bool{
-		"NEXUS_NATS_PER_SERVER":   &pods.PerServerNATS,
-		"NEXUS_PAPER_MODERATION":  &pods.PaperModeration,
-		"NEXUS_GAME_SERVER_READS": &pods.GameServerReads,
+		"NEXUS_NATS_PER_SERVER":  &pods.PerServerNATS,
+		"NEXUS_PAPER_MODERATION": &pods.PaperModeration,
 	} {
 		if value, set := os.LookupEnv(name); set {
 			enabled, err := strconv.ParseBool(value)

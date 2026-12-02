@@ -543,7 +543,7 @@ func ownedCredential(secret *core.Secret, owner *api.MinecraftServer) bool {
 
 // credentialRole returns the token role issued to the server's workload, if any.
 func (s *Service) credentialRole(cr *api.MinecraftServer) string {
-	return workload.ControlTokenRole(cr.Spec.Kind, cr.Spec.OwnerUUID, s.config.PaperModeration, s.config.GameServerReads)
+	return workload.ControlTokenRole(cr.Spec.Kind, cr.Spec.OwnerUUID, s.config.PaperModeration)
 }
 
 func tokenGenerationOf(cr *api.MinecraftServer) int64 {

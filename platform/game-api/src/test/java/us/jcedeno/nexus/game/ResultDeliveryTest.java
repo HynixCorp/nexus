@@ -56,6 +56,7 @@ class ResultDeliveryTest {
         match.session().end(List.of());
         var result = status.results().getFirst();
         assertThat(UUID.fromString(result.getResultId()).toString()).isEqualTo(result.getResultId());
+        assertThat(result.hasFinishedAt()).isTrue();
         match.tick(19);
         assertThat(status.results()).containsExactly(result);
         match.tick(1);

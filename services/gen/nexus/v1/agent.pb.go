@@ -9,6 +9,7 @@ package nexusv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -435,7 +436,9 @@ type MatchResult struct {
 	// Per-player stat deltas, keyed by player uuid.
 	Stats map[string]*StatDeltas `protobuf:"bytes,6,rep,name=stats,proto3" json:"stats,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Stable identifier for one match on this server. Reuse it on every retry.
-	ResultId      string `protobuf:"bytes,7,opt,name=result_id,json=resultId,proto3" json:"result_id,omitempty"`
+	ResultId string `protobuf:"bytes,7,opt,name=result_id,json=resultId,proto3" json:"result_id,omitempty"`
+	// Completion time frozen with the result and reused on every retry.
+	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -517,6 +520,13 @@ func (x *MatchResult) GetResultId() string {
 		return x.ResultId
 	}
 	return ""
+}
+
+func (x *MatchResult) GetFinishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishedAt
+	}
+	return nil
 }
 
 type StatDeltas struct {
@@ -736,7 +746,7 @@ var File_nexus_v1_agent_proto protoreflect.FileDescriptor
 
 const file_nexus_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x14nexus/v1/agent.proto\x12\bnexus.v1\x1a\x15nexus/v1/common.proto\"\x9c\x04\n" +
+	"\x14nexus/v1/agent.proto\x12\bnexus.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15nexus/v1/common.proto\"\x9c\x04\n" +
 	"\x0eServerIdentity\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12(\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x14.nexus.v1.ServerKindR\x04kind\x12\x1b\n" +
@@ -778,7 +788,7 @@ const file_nexus_v1_agent_proto_rawDesc = "" +
 	"\x10HeartbeatRequest\x129\n" +
 	"\theartbeat\x18\x01 \x01(\v2\x1b.nexus.v1.InstanceHeartbeatR\theartbeat\"<\n" +
 	"\x11HeartbeatResponse\x12'\n" +
-	"\x0fdrain_requested\x18\x01 \x01(\bR\x0edrainRequested\"\xf6\x02\n" +
+	"\x0fdrain_requested\x18\x01 \x01(\bR\x0edrainRequested\"\xb3\x03\n" +
 	"\vMatchResult\x12\x1b\n" +
 	"\tgame_type\x18\x01 \x01(\tR\bgameType\x12\x12\n" +
 	"\x04mode\x18\x02 \x01(\tR\x04mode\x12-\n" +
@@ -786,7 +796,9 @@ const file_nexus_v1_agent_proto_rawDesc = "" +
 	"\fparticipants\x18\x04 \x03(\v2\x13.nexus.v1.PlayerRefR\fparticipants\x12)\n" +
 	"\x10duration_seconds\x18\x05 \x01(\x03R\x0fdurationSeconds\x126\n" +
 	"\x05stats\x18\x06 \x03(\v2 .nexus.v1.MatchResult.StatsEntryR\x05stats\x12\x1b\n" +
-	"\tresult_id\x18\a \x01(\tR\bresultId\x1aN\n" +
+	"\tresult_id\x18\a \x01(\tR\bresultId\x12;\n" +
+	"\vfinished_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishedAt\x1aN\n" +
 	"\n" +
 	"StatsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12*\n" +
@@ -845,6 +857,7 @@ var file_nexus_v1_agent_proto_goTypes = []any{
 	(ServerKind)(0),                   // 16: nexus.v1.ServerKind
 	(*PlayerRef)(nil),                 // 17: nexus.v1.PlayerRef
 	(GameState)(0),                    // 18: nexus.v1.GameState
+	(*timestamppb.Timestamp)(nil),     // 19: google.protobuf.Timestamp
 }
 var file_nexus_v1_agent_proto_depIdxs = []int32{
 	16, // 0: nexus.v1.ServerIdentity.kind:type_name -> nexus.v1.ServerKind
@@ -857,22 +870,23 @@ var file_nexus_v1_agent_proto_depIdxs = []int32{
 	17, // 7: nexus.v1.MatchResult.winners:type_name -> nexus.v1.PlayerRef
 	17, // 8: nexus.v1.MatchResult.participants:type_name -> nexus.v1.PlayerRef
 	14, // 9: nexus.v1.MatchResult.stats:type_name -> nexus.v1.MatchResult.StatsEntry
-	15, // 10: nexus.v1.StatDeltas.deltas:type_name -> nexus.v1.StatDeltas.DeltasEntry
-	6,  // 11: nexus.v1.ReportMatchResultRequest.result:type_name -> nexus.v1.MatchResult
-	7,  // 12: nexus.v1.MatchResult.StatsEntry.value:type_name -> nexus.v1.StatDeltas
-	1,  // 13: nexus.v1.AgentLocalService.Identify:input_type -> nexus.v1.IdentifyRequest
-	4,  // 14: nexus.v1.AgentLocalService.Heartbeat:input_type -> nexus.v1.HeartbeatRequest
-	8,  // 15: nexus.v1.AgentLocalService.ReportMatchResult:input_type -> nexus.v1.ReportMatchResultRequest
-	10, // 16: nexus.v1.AgentLocalService.RequestShutdown:input_type -> nexus.v1.RequestShutdownRequest
-	2,  // 17: nexus.v1.AgentLocalService.Identify:output_type -> nexus.v1.IdentifyResponse
-	5,  // 18: nexus.v1.AgentLocalService.Heartbeat:output_type -> nexus.v1.HeartbeatResponse
-	9,  // 19: nexus.v1.AgentLocalService.ReportMatchResult:output_type -> nexus.v1.ReportMatchResultResponse
-	11, // 20: nexus.v1.AgentLocalService.RequestShutdown:output_type -> nexus.v1.RequestShutdownResponse
-	17, // [17:21] is the sub-list for method output_type
-	13, // [13:17] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	19, // 10: nexus.v1.MatchResult.finished_at:type_name -> google.protobuf.Timestamp
+	15, // 11: nexus.v1.StatDeltas.deltas:type_name -> nexus.v1.StatDeltas.DeltasEntry
+	6,  // 12: nexus.v1.ReportMatchResultRequest.result:type_name -> nexus.v1.MatchResult
+	7,  // 13: nexus.v1.MatchResult.StatsEntry.value:type_name -> nexus.v1.StatDeltas
+	1,  // 14: nexus.v1.AgentLocalService.Identify:input_type -> nexus.v1.IdentifyRequest
+	4,  // 15: nexus.v1.AgentLocalService.Heartbeat:input_type -> nexus.v1.HeartbeatRequest
+	8,  // 16: nexus.v1.AgentLocalService.ReportMatchResult:input_type -> nexus.v1.ReportMatchResultRequest
+	10, // 17: nexus.v1.AgentLocalService.RequestShutdown:input_type -> nexus.v1.RequestShutdownRequest
+	2,  // 18: nexus.v1.AgentLocalService.Identify:output_type -> nexus.v1.IdentifyResponse
+	5,  // 19: nexus.v1.AgentLocalService.Heartbeat:output_type -> nexus.v1.HeartbeatResponse
+	9,  // 20: nexus.v1.AgentLocalService.ReportMatchResult:output_type -> nexus.v1.ReportMatchResultResponse
+	11, // 21: nexus.v1.AgentLocalService.RequestShutdown:output_type -> nexus.v1.RequestShutdownResponse
+	18, // [18:22] is the sub-list for method output_type
+	14, // [14:18] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_agent_proto_init() }

@@ -2,21 +2,29 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"net"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	pb "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
+	"github.com/HynixCorp/nexus/services/internal/platform/workload"
 	natsserver "github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func TestPublishHeartbeatAndMatchResult(t *testing.T) {
+func TestPublishHeartbeat(t *testing.T) {
 	broker, err := natsserver.NewServer(&natsserver.Options{
 		Host: "127.0.0.1", Port: -1, JetStream: true, StoreDir: t.TempDir(),
 	})
@@ -85,128 +93,43 @@ func TestPublishHeartbeatAndMatchResult(t *testing.T) {
 		}
 	}
 
-	local := newLocal(cfg, "127.0.0.1", bus)
-	result := &pb.MatchResult{ResultId: "stable", GameType: "uhc", Mode: "solo"}
-	request := connect.NewRequest(&pb.ReportMatchResultRequest{Result: result})
-	if _, err := local.ReportMatchResult(ctx, request); connect.CodeOf(err) != connect.CodeUnavailable {
-		t.Fatalf("unpersisted result got successful RPC or wrong error: %v", err)
-	}
-	stream, err := client.CreateStream(ctx, jetstream.StreamConfig{
-		Name: "MATCHES", Subjects: []string{matchSubject + ".*"}, Storage: jetstream.FileStorage,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if _, err := local.ReportMatchResult(ctx, request); err != nil {
-			t.Fatal(err)
-		}
-	}
-	info, err := stream.Info(ctx)
-	if err != nil || info.State.Msgs != 1 {
-		t.Fatalf("RPC success must correspond to one stored result: %v, %v", info, err)
-	}
-	stored, err := stream.GetMsg(ctx, info.State.FirstSeq)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var event pb.MatchResultEvent
-	if err := proto.Unmarshal(stored.Data, &event); err != nil || event.GetServerId() != "test" || !proto.Equal(event.GetResult(), result) {
-		t.Fatalf("unexpected stored result: %v, %v", &event, err)
-	}
 }
 
-func TestMatchResultWaitsForStreamAcknowledgment(t *testing.T) {
-	broker, err := natsserver.NewServer(&natsserver.Options{
-		Host: "127.0.0.1", Port: -1, JetStream: true, StoreDir: t.TempDir(), NoLog: true, NoSigs: true,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	go broker.Start()
-	defer broker.Shutdown()
-	if !broker.ReadyForConnections(5 * time.Second) {
-		t.Fatal("NATS did not start")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	cfg := Config{Identity: &pb.ServerIdentity{ServerId: "arena", NatsUrl: broker.ClientURL()}}
-	bus, err := connectEvents(ctx, cfg, testLogger())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer bus.conn.Close()
-	bus.ackWait = 200 * time.Millisecond
-	local := newLocal(cfg, "127.0.0.1", bus)
-	report := func(id string) error {
-		_, err := local.ReportMatchResult(ctx, connect.NewRequest(&pb.ReportMatchResultRequest{
-			Result: &pb.MatchResult{ResultId: id, GameType: "uhc", Mode: "solo"},
+func TestReportMatchUsesCurrentTokenAndPreservesResult(t *testing.T) {
+	tokenPath := filepath.Join(t.TempDir(), "token")
+	require.NoError(t, os.WriteFile(tokenPath, []byte("initial"), 0600))
+	t.Setenv(workload.TokenFileVariable, tokenPath)
+	received := make(chan *connect.Request[pb.MatchResultEvent], 2)
+	var ready atomic.Bool
+	upstream := httptest.NewServer(connect.NewUnaryHandler(matchresult.Procedure,
+		func(_ context.Context, req *connect.Request[pb.MatchResultEvent]) (*connect.Response[pb.ReportMatchResultResponse], error) {
+			received <- req
+			if !ready.Load() {
+				return nil, connect.NewError(connect.CodeUnavailable, errors.New("JetStream unavailable"))
+			}
+			return connect.NewResponse(&pb.ReportMatchResultResponse{}), nil
 		}))
-		return err
-	}
+	defer upstream.Close()
+	t.Setenv("NEXUS_CONTROLPLANE_URL", upstream.URL)
+	cfg := Config{Identity: &pb.ServerIdentity{ServerId: "arena", ControlplaneUrl: upstream.URL}}
+	local := newLocal(cfg, "127.0.0.1", nil)
+	require.NoError(t, local.relayControlPlane(cfg, testLogger()))
+	local.matchTokens.refresh = 0
+	result := &pb.MatchResult{ResultId: "stable", GameType: "uhc", Mode: "solo", FinishedAt: timestamppb.Now()}
+	_, err := local.ReportMatchResult(t.Context(), connect.NewRequest(&pb.ReportMatchResultRequest{Result: result}))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	first := <-received
+	require.Equal(t, "Bearer initial", first.Header().Get("Authorization"))
+	require.Equal(t, "arena", first.Msg.ServerId)
+	require.True(t, proto.Equal(result.FinishedAt, first.Msg.At))
 
-	// A core subscriber receives the publish but is no stream: no PubAck ever arrives.
-	observer, err := nats.Connect(broker.ClientURL())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer observer.Close()
-	delivered, err := observer.SubscribeSync(matchSubject + ".arena")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := observer.FlushWithContext(ctx); err != nil {
-		t.Fatal(err)
-	}
-	started := time.Now()
-	if err := report("first"); connect.CodeOf(err) != connect.CodeUnavailable {
-		t.Fatalf("result delivered without a stream acknowledgment returned %v", err)
-	}
-	if waited := time.Since(started); waited < bus.ackWait || waited > 3*time.Second {
-		t.Fatalf("acknowledgment wait was %v, want about %v", waited, bus.ackWait)
-	}
-	if _, err := delivered.NextMsgWithContext(ctx); err != nil {
-		t.Fatalf("the unacknowledged publish never left the agent: %v", err)
-	}
-	if err := delivered.Unsubscribe(); err != nil {
-		t.Fatal(err)
-	}
-
-	// The plugin outbox retries with the same result ID once the stream exists.
-	client, err := jetstream.New(observer)
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacy, err := client.CreateStream(ctx, jetstream.StreamConfig{Name: "LEGACY", Subjects: []string{matchSubject}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := report("first"); err != nil {
-		t.Fatalf("a control plane with only the role-wide subject must still acknowledge: %v", err)
-	}
-	if info, err := legacy.Info(ctx); err != nil || info.State.Msgs != 1 {
-		t.Fatalf("legacy stream state = %v, %v", info, err)
-	}
-	scoped, err := client.CreateStream(ctx, jetstream.StreamConfig{Name: "SCOPED", Subjects: []string{matchSubject + ".*"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{"second", "second", "third"} {
-		if err := report(id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if info, err := scoped.Info(ctx); err != nil || info.State.Msgs != 2 || info.State.NumSubjects != 1 {
-		t.Fatalf("server-scoped stream state = %+v, %v", info, err)
-	}
-	if info, err := legacy.Info(ctx); err != nil || info.State.Msgs != 1 {
-		t.Fatalf("scoped results leaked to the role-wide subject: %v, %v", info, err)
-	}
-
-	bus.conn.Close()
-	if err := report("fourth"); connect.CodeOf(err) != connect.CodeUnavailable {
-		t.Fatalf("disconnected agent returned %v", err)
-	}
+	require.NoError(t, os.WriteFile(tokenPath, []byte("rotated"), 0600))
+	ready.Store(true)
+	_, err = local.ReportMatchResult(t.Context(), connect.NewRequest(&pb.ReportMatchResultRequest{Result: result}))
+	require.NoError(t, err)
+	second := <-received
+	require.Equal(t, "Bearer rotated", second.Header().Get("Authorization"))
+	require.True(t, proto.Equal(first.Msg, second.Msg))
 }
 
 func TestEventsReconnectAfterRejectedLogins(t *testing.T) {

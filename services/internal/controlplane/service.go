@@ -15,6 +15,7 @@ import (
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/HynixCorp/nexus/services/internal/platform"
+	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
 	"github.com/HynixCorp/nexus/services/internal/platform/workload"
 	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"github.com/google/uuid"
@@ -155,6 +156,7 @@ func (s *Service) GuardModerationRPC(publicKey ed25519.PublicKey, next http.Hand
 func (s *Service) Handler(publicKey ed25519.PublicKey, synced func() bool) http.Handler {
 	mux := http.NewServeMux()
 	options := connect.WithOptions(connect.WithInterceptors(s.interceptor(publicKey)), connect.WithReadMaxBytes(1<<20))
+	mux.Handle(matchresult.Procedure, s.matchHandler(publicKey))
 	mux.Handle(nexusv1connect.NewServerServiceHandler(s, options))
 	mux.Handle(nexusv1connect.NewTemplateServiceHandler(s, options))
 	mux.Handle(nexusv1connect.NewPlayerServiceHandler(s, options))

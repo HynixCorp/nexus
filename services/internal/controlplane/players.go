@@ -190,7 +190,7 @@ func (s *Service) Leaderboard(ctx context.Context, req *connect.Request[v1.Leade
 
 var errInvalidMatch = errors.New("invalid match result")
 
-func (s *Service) ingestMatch(ctx context.Context, event *v1.MatchResultEvent) error {
+func (s *Service) ingestVerifiedMatch(ctx context.Context, event *v1.MatchResultEvent) error {
 	if !validLabel(event.GetServerId()) || event.GetAt() == nil || !event.At.IsValid() ||
 		!validLabel(event.GetResult().GetGameType()) {
 		return errInvalidMatch
@@ -241,8 +241,39 @@ func (s *Service) ingestMatch(ctx context.Context, event *v1.MatchResultEvent) e
 				return err
 			}
 		}
+		participants, err := matchRoster(result)
+		if err != nil {
+			return errInvalidMatch
+		}
+		for player := range participants {
+			id := statID(verifiedParticipation, player)
+			count, _, err := get[int64](tx, playerStats, id)
+			if err != nil {
+				return err
+			}
+			if err := put(tx, playerStats, id, verifiedParticipation, addStat(count, 1)); err != nil {
+				return err
+			}
+		}
 		return put(tx, matchResults, dedupeKey, game, event)
 	})
+}
+
+// An internal namespace that public GetStats rejects as a game type.
+const verifiedParticipation = "_verified_participation"
+
+// VerifiedGamesPlayed counts unique admitted matches containing this player.
+func (s *Service) VerifiedGamesPlayed(ctx context.Context, player string) (count int64, err error) {
+	id, err := playerID(player)
+	if err != nil {
+		return 0, err
+	}
+	err = s.store.Read(ctx, func(tx transaction) error {
+		var err error
+		count, _, err = get[int64](tx, playerStats, statID(verifiedParticipation, id))
+		return err
+	})
+	return count, err
 }
 
 func matchResultKey(event *v1.MatchResultEvent) (string, error) {

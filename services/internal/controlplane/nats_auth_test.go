@@ -236,7 +236,7 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 	s.bus = bus
 	busCtx, stopBus := context.WithCancel(ctx)
 	busDone := make(chan error, 1)
-	go func() { busDone <- bus.Run(busCtx, s) }()
+	go func() { busDone <- bus.Run(busCtx, s, nil) }()
 	defer func() { stopBus(); must(t, <-busDone) }()
 	eventually(t, ctx, "KV watcher ready", bus.Ready)
 
@@ -313,6 +313,7 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 	deniedPublish(game, "$KV.nexus_servers.game-b")
 	deniedPublish(game, matchSubject+".game-b")
 	deniedPublish(game, matchSubject)
+	deniedPublish(game, "nexus.match.verified.game-a")
 	deniedPublish(game, assignmentSubject)
 	deniedPublish(game, "$KV.nexus_players."+ownerID)
 	deniedPublish(game, "$JS.API.STREAM.DELETE.KV_nexus_servers")
@@ -359,14 +360,10 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 			t.Fatalf("own result was not acknowledged by the stream: %v, %v", ack, err)
 		}
 	}
-	eventually(t, ctx, "results consumed", func() bool {
-		state, err := bus.consumer.Info(ctx)
-		return err == nil && state.AckFloor.Stream >= 2 && state.NumAckPending == 0
-	})
 	stats, err := s.GetStats(proxy, connectRequest(&v1.GetStatsRequest{Uuid: ownerID, GameType: "skywars"}))
 	must(t, err)
-	if entries := stats.Msg.Stats.Stats; len(entries) != 1 || entries[0].Key != "kills" || entries[0].Value != 4 {
-		t.Fatalf("a result naming another server was ingested: %v", stats.Msg)
+	if len(stats.Msg.Stats.Stats) != 0 {
+		t.Fatalf("an unsigned result was ingested: %v", stats.Msg)
 	}
 
 	// Compress the old hour-long grant to one second and let the embedded
