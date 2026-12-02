@@ -3,6 +3,7 @@ package moderation
 import (
 	"context"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
@@ -25,20 +26,28 @@ func serverScope(claims platform.Claims, requested string) (string, error) {
 	return requested, nil
 }
 
+// Guard reports use stable server identities and a separate, fixed limit.
+const guardTag = "[NexusGuard]"
+
+var guardReportPolicy = ReportPolicy{Limit: 5, Window: 10 * time.Minute, DuplicateWindow: 30 * time.Minute}
+
 func (s *service) CreateReport(ctx context.Context, req *connect.Request[v1.CreateReportRequest]) (*connect.Response[v1.CreateReportResponse], error) {
 	r := req.Msg
 	reporterID := r.ReporterUuid
 	message := r.Message
+	policy := s.reports
 	if r.GuardEvidence {
 		claims := caller(ctx).claims
-		if claims.Role != "server" || claims.ServerUID == "" {
+		if claims.Role != "server" || claims.ServerUID == "" || s.guardEvidence == nil {
 			return nil, rpcError(connect.CodePermissionDenied, "guard evidence requires a current server workload")
 		}
 		if reporterID != "" || len(r.ChatContext) != 0 || r.Category != v1.ReportCategory_REPORT_CATEGORY_CHEATING {
 			return nil, invalid("guard evidence requires a cheating report without player attribution or chat")
 		}
 		reporterID = uuid.NewSHA1(uuid.NameSpaceURL, []byte("nexus:guard:"+claims.Subject)).String()
-		message = "[NexusGuard] " + message
+		policy = guardReportPolicy
+	} else if strings.HasPrefix(strings.ToLower(strings.TrimSpace(message)), strings.ToLower(guardTag)) {
+		return nil, invalid("guard evidence uses a reserved report prefix")
 	}
 	reporter, err := parseID(reporterID)
 	if err != nil {
@@ -54,6 +63,13 @@ func (s *service) CreateReport(ctx context.Context, req *connect.Request[v1.Crea
 	server, err := serverScope(caller(ctx).claims, r.ServerId)
 	if err != nil {
 		return nil, err
+	}
+	if r.GuardEvidence {
+		kind := s.guardEvidence.GuardEvidenceServer(ctx, caller(ctx).claims, target)
+		if kind == "" {
+			return nil, rpcError(connect.CodePermissionDenied, "guard evidence requires an official workload and a present target")
+		}
+		message = guardTag + " [" + kind + "] " + message
 	}
 	if server == "" || r.Category < v1.ReportCategory_REPORT_CATEGORY_CHEATING || r.Category > v1.ReportCategory_REPORT_CATEGORY_OTHER ||
 		!validateText(message, 1024, true) || (r.GuardEvidence && strings.TrimSpace(r.Message) == "") || len(r.ChatContext) > 20 {
@@ -74,7 +90,7 @@ func (s *service) CreateReport(ctx context.Context, req *connect.Request[v1.Crea
 		Category: r.Category, Message: message, ChatContext: r.ChatContext, CreatedAt: timestamppb.New(now),
 		State: v1.ReportState_REPORT_STATE_OPEN}
 	err = s.mutate(ctx, now, func(tx Transaction) error {
-		if err := tx.InsertReport(ctx, report, s.reports); err != nil {
+		if err := tx.InsertReport(ctx, report, policy); err != nil {
 			return err
 		}
 		return enqueue(ctx, tx, SubjectReport, &v1.ReportEvent{

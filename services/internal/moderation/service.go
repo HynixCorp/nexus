@@ -36,16 +36,23 @@ var (
 )
 
 type service struct {
-	profiles   ProfileReader
-	store      Store
-	reports    ReportPolicy
-	helperMute time.Duration
-	now        func() time.Time
-	log        *slog.Logger
+	profiles      ProfileReader
+	guardEvidence GuardEvidenceAccess
+	store         Store
+	reports       ReportPolicy
+	helperMute    time.Duration
+	now           func() time.Time
+	log           *slog.Logger
 }
 
 // Option adjusts the moderation handler.
 type Option func(*service)
+
+// GuardEvidenceAccess resolves a current official workload and verifies target presence.
+// It returns the server kind, or an empty string when evidence is unauthorized.
+type GuardEvidenceAccess interface {
+	GuardEvidenceServer(context.Context, platform.Claims, string) string
+}
 
 // WithReportPolicy replaces DefaultReportPolicy.
 func WithReportPolicy(policy ReportPolicy) Option {
@@ -60,6 +67,7 @@ func NewHandler(store Store, key ed25519.PublicKey, log *slog.Logger, profiles P
 		log = slog.Default()
 	}
 	s := &service{profiles: profiles, store: store, reports: DefaultReportPolicy, helperMute: DefaultHelperMuteLimit, now: time.Now, log: log}
+	s.guardEvidence, _ = profiles.(GuardEvidenceAccess)
 	for _, option := range options {
 		option(s)
 	}
