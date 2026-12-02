@@ -8,7 +8,8 @@ import org.bukkit.configuration.ConfigurationSection;
 /** Validated settings from the server template and the plugin's YAML defaults. */
 record SkyWarsSettings(Mode mode, LootMode lootMode, long seed, int minimum, int capacity,
                        int countdownSeconds, Arena arena, SuddenDeath suddenDeath, EventTimeline timeline,
-                       double knockback, double knockbackLift) {
+                       double knockback, double knockbackLift,
+                       boolean vaults, int cageRise, int rockets) {
     enum Mode {
         SOLO("solo", 1), DOUBLES("doubles", 2), TEAMS_4("teams-4", 4);
 
@@ -22,7 +23,7 @@ record SkyWarsSettings(Mode mode, LootMode lootMode, long seed, int minimum, int
 
         static Mode parse(String value) {
             return switch (value.toLowerCase(Locale.ROOT)) {
-                case "solo" -> SOLO;
+                case "solo", "insane", "vault", "elytra-start" -> SOLO;
                 case "doubles", "duos" -> DOUBLES;
                 case "teams-4" -> TEAMS_4;
                 default -> throw new IllegalArgumentException("Unsupported game.mode: " + value);
@@ -40,8 +41,11 @@ record SkyWarsSettings(Mode mode, LootMode lootMode, long seed, int minimum, int
 
     static SkyWarsSettings load(ConfigurationSection yaml, Map<String, String> overrides, int platformCapacity) {
         var config = new Config(yaml, overrides);
-        Mode mode = Mode.parse(config.value("game.mode"));
-        LootMode lootMode = LootMode.valueOf(config.value("skywars.loot-mode").toUpperCase(Locale.ROOT));
+        String queue = config.value("game.mode").toLowerCase(Locale.ROOT);
+        Mode mode = Mode.parse(queue);
+        LootMode lootMode = queue.equals("insane") ? LootMode.INSANE
+            : LootMode.valueOf(config.value("skywars.loot-mode").toUpperCase(Locale.ROOT));
+        boolean elytra = queue.equals("elytra-start");
         String seedValue = config.value("skywars.seed");
         long seed = seedValue.equalsIgnoreCase("random") ? ThreadLocalRandom.current().nextLong()
             : Long.parseLong(seedValue);
@@ -75,7 +79,9 @@ record SkyWarsSettings(Mode mode, LootMode lootMode, long seed, int minimum, int
         return new SkyWarsSettings(mode, lootMode, seed, minimum, capacity,
             config.integer("skywars.countdown-seconds", 1, 120), arena, suddenDeath, timeline,
             config.decimal("skywars.projectiles.knockback", 0, 2),
-            config.decimal("skywars.projectiles.lift", 0, 1));
+            config.decimal("skywars.projectiles.lift", 0, 1), queue.equals("vault"),
+            elytra ? config.integer("skywars.elytra-start.cage-rise", 8, Math.min(64, 305 - arena.height())) : 0,
+            elytra ? config.integer("skywars.elytra-start.rockets", 1, 64) : 0);
     }
 
     private record Config(ConfigurationSection yaml, Map<String, String> overrides) {

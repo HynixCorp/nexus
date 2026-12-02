@@ -5,6 +5,7 @@ game:
   eliminated: '<gray><victim> was eliminated.'
   killed: '<gray><killer> eliminated <victim>.'
 skywars:
+  vault-key: "<aqua>You earned a trial key. Use it on a vault at mid.</aqua>"
   countdown: '<aqua><bold><seconds>'
   countdown-cancelled: '<prefix><yellow>The countdown was cancelled.'
   fight: '<prefix><green>The cages are open!'

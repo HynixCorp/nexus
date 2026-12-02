@@ -5,6 +5,9 @@ game:
   recycle-seconds: 15
 skywars:
   loot-mode: normal
+  elytra-start:
+    cage-rise: 20
+    rockets: 6
   seed: random
   countdown-seconds: 10
   spawn-islands:

@@ -20,13 +20,16 @@ import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.title.Title;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.game.GameSession.EliminationCause;
 import us.jcedeno.nexus.game.GameSession;
+import us.jcedeno.nexus.game.assignment.MatchAssignments.Arrival;
 import us.jcedeno.nexus.game.event.ParticipantEliminatedEvent;
 import us.jcedeno.nexus.game.participant.Participant.State;
 import us.jcedeno.nexus.game.participant.Participant;
@@ -61,7 +64,10 @@ final class SkyWarsMatch {
     private final boolean custom;
     private final boolean nativeTeams;
     private final Map<Integer, Team> cageTeams = new HashMap<>();
+    private final QueuedParties queuedParties = new QueuedParties();
+    private boolean assignmentChanged;
     private final Set<UUID> inside = new HashSet<>();
+    private final Set<Integer> styledCages = new HashSet<>();
     private final Set<UUID> armed = new HashSet<>();
     private final Set<UUID> voidDeaths = new HashSet<>();
 
@@ -175,6 +181,12 @@ final class SkyWarsMatch {
         };
     }
 
+    void assigned(Arrival arrival) {
+        if (settings.mode().teamSize > 1 && pregame() && queuedParties.arrive(arrival)) {
+            assignmentChanged = true;
+        }
+    }
+
     private Set<UUID> online() {
         return session.alive().stream().filter(p -> p.state() == State.ALIVE && p.player().isPresent())
             .map(Participant::uuid).collect(Collectors.toSet());
@@ -182,6 +194,7 @@ final class SkyWarsMatch {
 
     private void resetLobby() {
         inside.clear();
+        styledCages.clear();
         for (Participant participant : session.alive()) {
             participant.player().ifPresent(this::prepareLobby);
         }
@@ -197,7 +210,8 @@ final class SkyWarsMatch {
             return;
         }
         if (arena.ready() && (!custom || hostRequested) && !api.status().drainRequested()
-            && online().size() >= settings.minimum()) {
+            && online().size() >= settings.minimum()
+            && queuedParties.hasOpponents(online(), settings.mode().teamSize)) {
             session.transition(phase(Stage.CAGES));
         }
     }
@@ -209,10 +223,13 @@ final class SkyWarsMatch {
 
     private void startCountdown() {
         var ready = contenders();
-        var parties = new ArrayList<List<UUID>>();
+        assignmentChanged = false;
+        var parties = new ArrayList<>(queuedParties.groups(ready.keySet(), settings.mode().teamSize));
         var assigned = new HashSet<UUID>();
+        parties.forEach(assigned::addAll);
         for (Team team : session.teams().teams()) {
-            var party = team.members().stream().filter(ready::containsKey).sorted().toList();
+            var party = team.members().stream().filter(ready::containsKey)
+                .filter(id -> !assigned.contains(id)).sorted().toList();
             parties.add(party);
             assigned.addAll(party);
         }
@@ -273,11 +290,22 @@ final class SkyWarsMatch {
         player.closeInventory();
         player.setGameMode(GameMode.ADVENTURE);
         player.setFallDistance(0);
+        if (cages() && styledCages.add(seat.cage())) {
+            try {
+                arena.styleCage(seat.cage(), player);
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(Level.WARNING, "Could not style SkyWars spawn cage", failure);
+            }
+        }
         return player.teleport(arena.cageSpawn(seat.cage(), seat.position()));
     }
 
     private void countdown(long ticks) {
         Set<UUID> online = online();
+        if (assignmentChanged || !queuedParties.hasOpponents(online, settings.mode().teamSize)) {
+            stopCountdown();
+            return;
+        }
         syncCages(contenders(), ticks);
         if (online.size() < settings.minimum() || roster.groups(online).size() < 2 || api.status().drainRequested()) {
             stopCountdown();
@@ -349,6 +377,10 @@ final class SkyWarsMatch {
         player.setLevel(0);
         player.setExp(0);
         menus.equip(player, settings.seed());
+        if (settings.rockets() > 0) {
+            player.getInventory().setChestplate(ItemStack.of(Material.ELYTRA));
+            player.getInventory().addItem(ItemStack.of(Material.FIREWORK_ROCKET, settings.rockets()));
+        }
         armed.add(player.getUniqueId());
     }
 
@@ -368,7 +400,7 @@ final class SkyWarsMatch {
                 case FIRST_REFILL -> refill(1);
                 case SECOND_REFILL -> refill(2);
                 case SUDDEN_DEATH -> suddenDeath(ticks);
-                case TIME_LIMIT -> session.end(List.of());
+                case TIME_LIMIT -> finish(List.of());
             }
         }
     }
@@ -385,16 +417,27 @@ final class SkyWarsMatch {
             return false;
         }
         if (remaining.isEmpty()) {
-            session.end(List.of());
+            finish(List.of());
         } else {
             int winningCage = remaining.iterator().next();
             var winners = session.participants().stream().filter(p -> {
                 var seat = roster.seat(p.uuid());
                 return seat != null && seat.cage() == winningCage;
             }).toList();
-            session.end(winners);
+            finish(winners);
         }
         return true;
+    }
+
+    private void finish(List<Participant> winners) {
+        var winningIds = winners.stream().map(Participant::uuid).collect(java.util.stream.Collectors.toSet());
+        for (var participant : session.participants().stream().filter(p -> roster.seat(p.uuid()) != null).toList()) {
+            session.stat(participant.uuid(), "games_played", 1);
+            if (!winningIds.isEmpty() && !winningIds.contains(participant.uuid())) {
+                session.stat(participant.uuid(), "losses", 1);
+            }
+        }
+        session.end(winners);
     }
 
     private void refill(int generation) {
@@ -430,7 +473,14 @@ final class SkyWarsMatch {
             session.stat(killer.uuid(), "void_kills", 1);
         }
         if (killer != null) {
-            killer.player().ifPresent(player -> player.playSound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.1f));
+            killer.player().ifPresent(player -> {
+                player.playSound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.1f);
+                if (settings.vaults() && fighter(player) && event.cause() != EliminationCause.DISCONNECTED) {
+                    var overflow = player.getInventory().addItem(ItemStack.of(Material.TRIAL_KEY));
+                    overflow.values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
+                    tell(player, "vault-key");
+                }
+            });
         }
         victim.player().ifPresent(player -> {
             player.playSound(player, Sound.ENTITY_PLAYER_HURT, 0.65f, 0.8f);
@@ -468,6 +518,7 @@ final class SkyWarsMatch {
     }
 
     void quit(Player player) {
+        queuedParties.leave(player.getUniqueId());
         inside.remove(player.getUniqueId());
         api.sidebars().hide(player);
     }

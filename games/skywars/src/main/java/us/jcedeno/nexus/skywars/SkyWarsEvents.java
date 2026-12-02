@@ -1,5 +1,11 @@
 package us.jcedeno.nexus.skywars;
 
+import us.jcedeno.nexus.game.GameSettings;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
+import us.jcedeno.nexus.game.participant.Participant;
+import us.jcedeno.nexus.game.event.GameEndEvent;
+import us.jcedeno.nexus.core.NexusApi;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -139,7 +145,11 @@ final class SkyWarsEvents implements Listener {
     @EventHandler
     public void eliminated(ParticipantEliminatedEvent event) {
         if (event.session() == match.session) {
-            match.eliminated(event);
+            try {
+                eliminationCosmetic(event);
+            } finally {
+                match.eliminated(event);
+            }
         }
     }
 
@@ -241,6 +251,35 @@ final class SkyWarsEvents implements Listener {
                 event.setCancelled(true);
                 match.tell(event.getPlayer(), "teams-locked");
             }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void projectileCosmetic(ProjectileLaunchEvent event) {
+        if (event.getEntity().getShooter() instanceof Player player && match.fighter(player)) {
+            NexusApi.get().cosmetics().projectile(player, event.getEntity());
+        }
+    }
+
+    private void eliminationCosmetic(ParticipantEliminatedEvent event) {
+        if (event.session() != match.session || event.cause() == EliminationCause.DISQUALIFIED
+                || event.cause() == EliminationCause.DISCONNECTED) return;
+        event.participant().player().ifPresent(victim -> {
+            var at = victim.getLocation();
+            var cosmetics = NexusApi.get().cosmetics();
+            cosmetics.death(victim, at);
+            event.killer().flatMap(Participant::player)
+                .ifPresent(killer -> cosmetics.kill(killer, victim, at, true));
+        });
+    }
+
+    @EventHandler
+    public void victoryCosmetic(GameEndEvent event) {
+        if (event.session() != match.session || event.winners().isEmpty()) return;
+        var online = event.winners().stream().flatMap(winner -> winner.player().stream()).toList();
+        if (!online.isEmpty()) {
+            var duration = Duration.ofSeconds(GameSettings.of(match.session).integer("game.recycle-seconds", 15, 0, 3600));
+            NexusApi.get().cosmetics().victory(online, duration);
         }
     }
 }

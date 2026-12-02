@@ -33,20 +33,27 @@ final class ArenaPlan {
     final IslandLayout layout;
     final List<Batch> batches;
     final List<Position> cages;
+    final List<List<Position>> cagesByIsland;
     final Map<Position, Tier> chests;
 
     ArenaPlan(long seed, SkyWarsSettings.Arena settings) {
+        this(seed, settings, 0);
+    }
+
+    ArenaPlan(long seed, SkyWarsSettings.Arena settings, int cageRise) {
         layout = IslandLayout.generate(seed, settings.spawnCount(), settings.spawnRadius(), settings.centerRadius(),
             settings.sideCount(), settings.sideRadius(), settings.gap(), PALETTES.size());
         Map<ChunkPosition, List<Placement>> byChunk = new LinkedHashMap<>();
-        var cageBlocks = new ArrayList<Position>();
+        var cageBlocks = new ArrayList<List<Position>>();
         var chestBlocks = new LinkedHashMap<Position, Tier>();
         int y = settings.height();
         for (Island island : layout.islands()) {
             terrain(island, y, byChunk);
             switch (island.tier()) {
                 case SPAWN -> {
-                    cage(island, y + 3, byChunk, cageBlocks);
+                    var blocks = new ArrayList<Position>();
+                    cage(island, y + 3 + cageRise, byChunk, blocks);
+                    cageBlocks.add(List.copyOf(blocks));
                     chest(island, -3, y, -2, byChunk, chestBlocks);
                     chest(island, 3, y, -2, byChunk, chestBlocks);
                     chest(island, 0, y, 3, byChunk, chestBlocks);
@@ -62,7 +69,8 @@ final class ArenaPlan {
         }
         batches = byChunk.entrySet().stream().map(entry ->
             new Batch(entry.getKey(), List.copyOf(entry.getValue()))).toList();
-        cages = List.copyOf(cageBlocks);
+        cagesByIsland = List.copyOf(cageBlocks);
+        cages = cagesByIsland.stream().flatMap(List::stream).toList();
         chests = Map.copyOf(chestBlocks);
     }
 

@@ -17,6 +17,11 @@ import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import org.bukkit.block.Block;
 import org.bukkit.block.Chest;
+import org.bukkit.block.Vault;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.loot.LootTables;
+import us.jcedeno.nexus.core.NexusApi;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.game.world.ChunkLoadQueue;
 import us.jcedeno.nexus.game.world.IslandLayout.Tier;
@@ -46,7 +51,7 @@ final class SkyWarsArena {
         this.loot = loot;
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
             try {
-                planning.complete(new ArenaPlan(settings.seed(), settings.arena()));
+                planning.complete(new ArenaPlan(settings.seed(), settings.arena(), settings.cageRise()));
             } catch (RuntimeException error) {
                 planning.completeExceptionally(error);
             }
@@ -82,9 +87,13 @@ final class SkyWarsArena {
             while (cursor < end) {
                 var placement = blocks.get(cursor++);
                 var block = blockAt(placement.position());
-                block.setType(placement.material(), false);
-                if (placement.material() == Material.CHEST) {
-                    fill(placement.position(), plan.chests.get(placement.position()), 0);
+                var tier = plan.chests.get(placement.position());
+                if (settings.vaults() && tier == Tier.CENTER) {
+                    block.setType(Material.VAULT, false);
+                    configureVault(block);
+                } else {
+                    block.setType(placement.material(), false);
+                    if (tier != null) fill(placement.position(), tier, 0);
                 }
             }
             if (cursor == blocks.size()) {
@@ -130,7 +139,7 @@ final class SkyWarsArena {
 
     Location cageSpawn(int group, int slot) {
         var island = plan.layout.spawns().get(group);
-        int y = settings.arena().height() + 4;
+        int y = settings.arena().height() + 4 + settings.cageRise();
         double[] offset = settings.mode().teamSize == 1 ? null : CAGE_OFFSETS[slot];
         double x = island.x() + 0.5 + (offset == null ? 0 : offset[0]);
         double z = island.z() + 0.5 + (offset == null ? 0 : offset[1]);
@@ -140,6 +149,23 @@ final class SkyWarsArena {
 
     Location overlook() {
         return new Location(world, 0.5, settings.arena().height() + 10, 0.5);
+    }
+
+    void styleCage(int group, Player player) {
+        var glass = NexusApi.get().cosmetics().cageBlock(player);
+        if (glass == null || (glass.getMaterial() != Material.GLASS
+                && !glass.getMaterial().name().endsWith("_STAINED_GLASS"))) {
+            glass = Material.GLASS.createBlockData();
+        }
+        for (var position : plan.cagesByIsland.get(group)) blockAt(position).setBlockData(glass, false);
+    }
+
+    private static void configureVault(Block block) {
+        if (block.getState() instanceof Vault vault) {
+            vault.setKeyItem(ItemStack.of(Material.TRIAL_KEY));
+            vault.setLootTable(LootTables.TRIAL_CHAMBERS_REWARD.getLootTable());
+            vault.update(false, false);
+        }
     }
 
     void releaseCages() {

@@ -12,10 +12,14 @@ import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.game.GameBootstrap;
 import us.jcedeno.nexus.game.GameDefinition;
+import us.jcedeno.nexus.game.assignment.MatchAssignments;
+import us.jcedeno.nexus.proto.v1.ServerKind;
 
 /** Paper entry point for a single official or player-hosted SkyWars match. */
 public final class SkyWarsPlugin extends JavaPlugin {
     private SkyWarsMatch match;
+
+    private MatchAssignments assignments;
 
     @Override
     public void onEnable() {
@@ -27,9 +31,12 @@ public final class SkyWarsPlugin extends JavaPlugin {
         api.messages().registerBundle(this);
         getLogger().info("SkyWars arena seed " + settings.seed());
         var definition = new GameDefinition("skywars", "<aqua>SkyWars", settings.minimum(), settings.capacity(),
-            List.of("solo", "doubles", "teams-4", "duos"));
+            List.of("solo", "doubles", "teams-4", "duos", "insane", "vault", "elytra-start"));
         GameBootstrap.start(this, definition, session -> {
             match = new SkyWarsMatch(this, session, api, settings, loot, kits);
+            if (!api.standalone() && api.context().kind() == ServerKind.SERVER_KIND_MINIGAME) {
+                assignments = MatchAssignments.listen(this, api.context(), session.mode(), match::assigned);
+            }
             getServer().getPluginManager().registerEvents(new SkyWarsEvents(match), this);
             return match.waitingPhase();
         });
@@ -51,6 +58,7 @@ public final class SkyWarsPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (assignments != null) assignments.close();
         if (match != null) {
             match.dispose();
         }

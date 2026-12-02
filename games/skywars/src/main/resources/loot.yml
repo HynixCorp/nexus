@@ -50,13 +50,14 @@ insane:
       - {item: COOKED_BEEF, amount: 4..7}
     pool:
       - {item: DIAMOND_SWORD, weight: 8, enchants: {sharpness: 1..2}}
-      - {item: DIAMOND_CHESTPLATE, weight: 3}
+      - {item: DIAMOND_CHESTPLATE, weight: 3, trim: {material: copper, pattern: bolt}}
       - {item: DIAMOND_BOOTS, weight: 5}
       - {item: IRON_LEGGINGS, weight: 6, enchants: {protection: 1..2}}
       - {item: BOW, weight: 4, enchants: {power: 1..2}}
       - {item: ARROW, amount: 8..20, weight: 6}
       - {item: SNOWBALL, amount: 8..16, weight: 5}
       - {item: EGG, amount: 8..16, weight: 5}
+      - {item: WIND_CHARGE, amount: 3..6, weight: 5}
       - {item: WATER_BUCKET, weight: 3}
       - {item: DIAMOND_PICKAXE, weight: 4}
   side:
@@ -77,9 +78,11 @@ insane:
       - {item: GOLDEN_APPLE, amount: 2..5}
       - {item: ENDER_PEARL, amount: 3..6}
     pool:
+      - {item: MACE, weight: 4, enchants: {density: 1..2}}
+      - {item: WIND_CHARGE, amount: 6..12, weight: 7}
       - {item: NETHERITE_SWORD, weight: 4, enchants: {sharpness: 2..4}}
       - {item: DIAMOND_SWORD, weight: 6, enchants: {sharpness: 3..4, fire_aspect: 1..2}}
-      - {item: NETHERITE_CHESTPLATE, weight: 4, enchants: {protection: 2..4}}
+      - {item: NETHERITE_CHESTPLATE, weight: 4, trim: {material: gold, pattern: flow}, enchants: {protection: 2..4}}
       - {item: DIAMOND_LEGGINGS, weight: 5, enchants: {protection: 3..4}}
       - {item: DIAMOND_BOOTS, weight: 5, enchants: {feather_falling: 2..4, protection: 2..3}}
       - {item: BOW, weight: 5, enchants: {power: 3..5, punch: 1..2}}

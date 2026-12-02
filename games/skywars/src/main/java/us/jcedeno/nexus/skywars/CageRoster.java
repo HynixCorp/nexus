@@ -22,16 +22,15 @@ final class CageRoster {
 
     void initialize(List<List<UUID>> parties, Set<UUID> online) {
         var leftovers = new ArrayList<UUID>();
-        int cage = 0;
-        for (List<UUID> party : parties) {
-            if (party.size() > 1 && cage < cages && party.size() <= size) {
-                for (int slot = 0; slot < party.size(); slot++) {
-                    seats.put(party.get(slot), new Seat(cage, slot));
-                }
-                cage++;
-            } else {
+        var groups = parties.stream().sorted(java.util.Comparator
+            .comparingInt((List<UUID> party) -> party.size()).reversed()).toList();
+        for (List<UUID> party : groups) {
+            int cage = party.size() > 1 && party.size() <= size ? cageFor(party.size()) : -1;
+            if (cage < 0) {
                 leftovers.addAll(party);
+                continue;
             }
+            for (UUID player : party) seats.put(player, freeSeat(cage));
         }
         for (UUID player : leftovers) {
             assign(player);
@@ -85,6 +84,17 @@ final class CageRoster {
             }
         }
         return groups;
+    }
+
+    private int cageFor(int players) {
+        int fittingCage = -1;
+        for (int cage = 0; cage < cages; cage++) {
+            int index = cage;
+            long occupants = seats.values().stream().filter(seat -> seat.cage() == index).count();
+            if (occupants == 0) return cage;
+            if (occupants + players <= size && fittingCage < 0) fittingCage = cage;
+        }
+        return fittingCage;
     }
 
     private Seat freeSeat(int cage) {

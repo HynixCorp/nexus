@@ -39,6 +39,24 @@ class SkyWarsResourcesTest {
             .hasMessageContaining("skywars.min-players.solo");
     }
 
+    @Test
+    void modernQueuesAreOptInAndKeepSoloTeamSizing() throws Exception {
+        var config = resource("config.yml");
+        var classic = SkyWarsSettings.load(config, Map.of(), 12);
+        assertThat(classic.lootMode()).isEqualTo(LootMode.NORMAL);
+        assertThat(classic.vaults()).isFalse();
+        assertThat(classic.rockets()).isZero();
+
+        var insane = SkyWarsSettings.load(config, Map.of("game.mode", "insane"), 12);
+        assertThat(insane.lootMode()).isEqualTo(LootMode.INSANE);
+        var vault = SkyWarsSettings.load(config, Map.of("game.mode", "vault"), 12);
+        assertThat(vault.vaults()).isTrue();
+        var elytra = SkyWarsSettings.load(config, Map.of("game.mode", "elytra-start"), 12);
+        assertThat(elytra.mode()).isEqualTo(Mode.SOLO);
+        assertThat(elytra.rockets()).isPositive();
+        assertThat(elytra.cageRise()).isPositive();
+    }
+
     private YamlConfiguration resource(String name) throws Exception {
         var yaml = new YamlConfiguration();
         try (var input = getClass().getResourceAsStream("/" + name);
