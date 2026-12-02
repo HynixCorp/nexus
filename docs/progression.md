@@ -17,3 +17,42 @@ Periods use UTC calendar days, Monday-start weeks, calendar months, explicit sea
 Game results carry signed, additive snake_case counters in `MatchResult.stats`. Games document their counters in `docs/games/<game>.md`. New counters flow through aggregates without a migration. Results are delivered on `nexus.match.result.<server-id>` or the legacy `nexus.match.result` and deduplicated by server and result ID. Modes containing `ranked` signal ranked play.
 
 Subscribe to `nexus.progression.level`, `nexus.progression.quest`, `nexus.progression.achievement`, and `nexus.progression.pass` for binary `ProgressionEvent` notifications. Toasts target the named online player. Readers should recover current state from the RPCs after reconnecting.
+
+## Processing and persistence
+
+The control plane reads match results with the durable `nexus-controlplane-progression` JetStream consumer. Each transaction commits normalized counters, score rows, reward receipts, and notification or grant outbox entries together. The match is acknowledged after commit. PostgreSQL tracks migrations in `goose_progression_version`. The memory store serves disposable development fixtures.
+
+Lifetime totals and all-time stat boards include reported game results. The season is picked from the result's UTC timestamp. Credits, quest progress and rating changes require a recognized official minigame and the configured duration and participant thresholds. The control plane verifies ranked mode against the server's settings. A result from a retired server can still populate stat totals if its server record has already been removed. A fresh deployment reads the retained match stream, which by default holds seven days. Older PlayerService aggregates stay on that service.
+
+XP credits come from configured stat weights. The daily soft cap applies per XP rule. XP above the cap still awards the configured percentage. A game can override the default rule, and a mode can override its game's rule. Each completed level step increases the next step by `levelStepXp`. Configured level rewards are queued automatically. Season XP counts toward fixed pass tiers.
+
+Each configured game and the network have one daily and one weekly quest assignment per player. Each comes from its own pool and remains stable for the period. Players can reroll an incomplete assignment once for free when the pool has an alternative. The replacement starts at zero and counts matches reported after the reroll time. Claims are accepted before the quest expires and retries return the saved receipt. Completed pass tiers stay claimable by explicit season ID after the season ends. The economy service delivers claims using deterministic idempotency keys. Claim success means the receipt was saved and delivery can proceed independently.
+
+Achievements evaluate configured thresholds against lifetime counters, including existing totals when a definition is added. The profile shows the highest unlocked tier for each achievement. Profile visibility is enforced when reading the profile and each public board. With `auth.gameServerReads`, a live game workload can read a connected player's private profile by supplying the same target and actor UUID.
+
+## Ranked queues and leaderboards
+
+Ranked Duels uses `ranked`. Bridge uses separate `solo-ranked`, `doubles-ranked`, and `fours-ranked` queues. A new season starts each queue at 1200 by default. Elo compares each player with the opposing side of the result and averages the score differences before applying K. A result with no winners is a draw. The first five matches use K=48, followed by K=32. Placement ratings are available to the matchmaker. Division badges and rating boards appear after placements.
+
+The rating window starts at 100 and increases by 50 every 15 seconds to a maximum of 600. The matchmaker compares the ticket's average rating with existing players and reservations. It waits for a compatible opponent before assigning a ranked ticket to an empty arena. Casual queues use their usual capacity and region rules.
+
+Placed ratings above 1200 decay toward the baseline by 30 per complete inactive week after a 14-day grace period. Current profile and matchmaking reads compute effective ratings immediately. An hourly job refreshes the active season and all-time rating boards. Calendar rating boards use each player's latest placed result in that period. All-time rating uses the latest placed rating across seasons.
+
+Level leaderboards rank by XP earned during the requested period and present the corresponding level on the configured curve. For all time, this is the network level. Equal XP or scores break by UUID. Top queries use an indexed materialized score table and a short cache. Privacy and resets invalidate cached visibility immediately. The optional caller rank counts visible players ahead using the same tie-break.
+
+## Configuration and administration
+
+The [bundled defaults](../services/internal/progression/defaults.json) define XP weights, level curve and rewards, quest pools, achievement tiers, pass tiers, and ranked settings. Override settings with `progression.config` in Helm values or the `NEXUS_PROGRESSION_CONFIG` JSON environment variable. Lists replace bundled lists. Active seasons retain their stored fixed pass tiers when config changes. The first startup creates a 90-day `season-1` beginning at the current UTC midnight. When configuring a later premium pass, add the matching season product to the economy catalog.
+
+An operator can use these commands with an admin bearer token. Supply options before positional arguments.
+
+```sh
+nexusctl progression season end season-1
+nexusctl progression season start -name 'Season 2' -starts 2027-03-01T00:00:00Z -ends 2027-06-01T00:00:00Z season-2
+nexusctl progression grant-xp -xp 100 -key support-42 -reason 'Event participation' PLAYER_UUID
+nexusctl progression reset -key support-43 -reason 'Requested progression reset' PLAYER_UUID
+```
+
+A player reset removes their progression counters, assignments, ratings and score rows. Player identity, visibility, audit records, and reward receipts survive a reset. Retained receipts prevent a reset from paying previously issued economy rewards again. An old match delivered after the reset is ignored for the reset player.
+
+Plugins can use the asynchronous [ProgressionClient](../platform/client/src/main/java/us/jcedeno/nexus/client/progression/ProgressionClient.java). Marshal Bukkit changes from completions onto the server thread.
