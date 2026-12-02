@@ -1,0 +1,5 @@
+{
+  "name": "Nexus contributors",
+  "build": { "dockerfile": "Dockerfile" },
+  "postCreateCommand": "./gradlew help"
+}

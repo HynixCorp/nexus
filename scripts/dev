@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+root=$PWD
+state=$root/deploy/local/run/network
+context=$state/runtime
+config=(docker compose --profile controlplane -f deploy/local/compose.yaml -f scripts/local-network/compose.yaml)
+case "${1:-up}" in
+  down) exec "${config[@]}" down ;;
+  config) exec "${config[@]}" config --quiet ;;
+  up) ;;
+  *) echo "Usage: scripts/dev [up|down|config]" >&2; exit 2 ;;
+esac
+docker info >/dev/null
+docker_arch=$(docker version --format '{{.Server.Arch}}')
+mkdir -p "$context/plugins"
+echo 'Building NexusCore, Velocity, lobby, cosmetics and FightClub...'
+modules=(platform/paper-core proxy/velocity lobby features/cosmetics games/fightclub)
+tasks=()
+for module in "${modules[@]}"; do tasks+=(":${module//\//:}:shadowJar"); done
+./gradlew "${tasks[@]}"
+for module in "${modules[@]}"; do
+  jars=("$module"/build/libs/*-all.jar)
+  [[ ${#jars[@]} == 1 && -f ${jars[0]} ]] || { echo "Expected one shaded jar in $module/build/libs" >&2; exit 1; }
+  name=$(basename "${jars[0]}")
+  case "$module" in
+    proxy/velocity) cp "${jars[0]}" "$context/nexus-proxy.jar" ;;
+    *) cp "${jars[0]}" "$context/plugins/${name%%-[0-9]*}.jar" ;;
+  esac
+done
+echo 'Building the local runtime and issuing development credentials...'
+cp deploy/docker/paper-runtime/download.sh deploy/docker/velocity/{entrypoint.sh,velocity.toml} "$context/"
+(cd services && CGO_ENABLED=0 GOOS=linux GOARCH="$docker_arch" go build -o "$context/agent" ./cmd/agent)
+docker build -t nexus.local/contributor-runtime:dev -f scripts/local-network/Dockerfile "$context"
+(cd services && go build -o "$state/nexusctl" ./cmd/nexusctl && go build -o "$state/controlplane" ./cmd/controlplane)
+if [[ ! -s "$state/jwt.pem" ]]; then "$state/nexusctl" tokens keygen -out "$state/jwt.pem"; fi
+if [[ ! -s "$state/forwarding" ]]; then openssl rand -hex 32 >"$state/forwarding"; fi
+DEV_FORWARDING=$(cat "$state/forwarding")
+DEV_PROXY_TOKEN=$("$state/nexusctl" tokens mint -key "$state/jwt.pem" -role proxy -id dev -ttl 24h)
+DEV_LOBBY_TOKEN=$("$state/nexusctl" tokens mint -key "$state/jwt.pem" -role lobby -id dev-lobby -ttl 24h)
+uid=$(python3 -c 'import uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, "nexus-static-catalog:MinecraftServer/nexus/dev-fightclub"))')
+DEV_GAME_TOKEN=$("$state/controlplane" token --jwt-private-key-file="$state/jwt.pem" --role=server \
+  --subject=server:dev-fightclub --server-uid="$uid" --generation=1 --ttl=24h)
+export DEV_FORWARDING DEV_PROXY_TOKEN DEV_LOBBY_TOKEN DEV_GAME_TOKEN
+echo 'Starting PostgreSQL, NATS and MinIO...'
+deploy/local/compose-up.sh postgres nats minio-init
+config+=(--env-file deploy/local/run/compose/credentials.env)
+echo 'Waiting for the development API, lobby, FightClub and Velocity...'
+"${config[@]}" up -d --wait --wait-timeout 900 velocity
+echo 'Join localhost:25565 with Minecraft Java 26.3. API: http://localhost:8080/readyz. Stop: make dev-down'

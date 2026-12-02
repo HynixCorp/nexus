@@ -2,7 +2,7 @@ SHELL := /bin/bash
 GOBIN ?= $(HOME)/go/bin
 export PATH := $(GOBIN):$(PATH)
 
-.PHONY: help build java go test proto crds lint dev-up dev-down plugin-jars
+.PHONY: help build java go test proto crds lint dev dev-up dev-down plugin-jars
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-14s %s\n",$$1,$$2}'
@@ -32,11 +32,14 @@ lint: ## Lint protos and Go
 	cd proto && buf lint
 	cd services && go vet ./...
 
+dev: ## Start the contributor network (Velocity, lobby, FightClub and local services)
+	./scripts/dev up
+
 dev-up: ## Start local dependencies (see deploy/local)
 	./deploy/local/compose-up.sh
 
 dev-down: ## Stop local dependencies
-	docker compose --profile controlplane -f deploy/local/compose.yaml down
+	./scripts/dev down
 
 .PHONY: dev-k3d cli-build chart-check
 

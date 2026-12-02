@@ -1,0 +1,21 @@
+apiVersion: nexus.jcedeno.us/v1alpha1
+kind: MinecraftServer
+metadata:
+  name: dev-lobby
+  labels: {nexus.jcedeno.us/fleet: lobby}
+spec: {serverID: dev-lobby, kind: Lobby, gameType: lobby, templateRef: lobby, displayName: Dev Lobby}
+status: {phase: Ready, podIP: lobby, port: 25565}
+---
+apiVersion: nexus.jcedeno.us/v1alpha1
+kind: MinecraftServer
+metadata:
+  name: dev-fightclub
+  labels: {nexus.jcedeno.us/fleet: fightclub-solo}
+spec:
+  serverID: dev-fightclub
+  kind: Minigame
+  gameType: fightclub
+  templateRef: fightclub
+  displayName: Dev FightClub
+  settings: {game.mode: solo, teams.size: "1"}
+status: {phase: Ready, podIP: fightclub, port: 25565}

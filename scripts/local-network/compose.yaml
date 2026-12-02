@@ -1,0 +1,71 @@
+# Relative mounts resolve from deploy/local, the first Compose file.
+x-paper: &paper
+  image: nexus.local/contributor-runtime:dev
+  entrypoint: ["/bin/sh", "-ec", 'export NEXUS_POD_IP=$$(hostname -i | cut -d" " -f1); exec nexus-agent run -- java -Duser.home=/data -jar /opt/nexus/paper.jar --nogui']
+  depends_on:
+    controlplane: {condition: service_healthy}
+  restart: "on-failure:2"
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:9101/readyz"]
+    interval: 5s
+    timeout: 3s
+    retries: 90
+
+x-network: &network
+  NEXUS_NATS_URL: nats://nats:4222
+  NEXUS_CONTROLPLANE_URL: http://controlplane:8080
+  NEXUS_VELOCITY_SECRET: ${DEV_FORWARDING:-}
+services:
+  controlplane:
+    command: ["/bin/sh", "-ec", 'exec go run -mod=readonly ./cmd/controlplane --kube=false --store=postgres --database-url="$$NEXUS_DATABASE_URL" --snapshot-issuer=disabled --static-catalog=/catalog']
+    volumes:
+      - ../../scripts/local-network/servers.yaml:/catalog/servers.yaml:ro
+      - ../helm/nexus/values.yaml:/catalog/values.yaml:ro
+      - ./run/network/jwt.pem:/run/dev-jwt.pem:ro
+    environment:
+      NEXUS_JWT_PRIVATE_KEY_FILE: /run/dev-jwt.pem
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8080/readyz]
+      interval: 5s
+      timeout: 3s
+      retries: 150
+  lobby:
+    <<: *paper
+    environment:
+      <<: *network
+      NEXUS_SERVER_ID: dev-lobby
+      NEXUS_SERVER_KIND: LOBBY
+      NEXUS_TEMPLATE: lobby
+      NEXUS_GAME_TYPE: lobby
+      NEXUS_FLEET: lobby
+      NEXUS_TOKEN: ${DEV_LOBBY_TOKEN:-}
+      NEXUS_PLUGINS: nexus-core.jar,nexus-lobby.jar,nexus-cosmetics.jar
+  fightclub:
+    <<: *paper
+    restart: unless-stopped
+    environment:
+      <<: *network
+      NEXUS_SERVER_ID: dev-fightclub
+      NEXUS_SERVER_KIND: MINIGAME
+      NEXUS_TEMPLATE: fightclub
+      NEXUS_GAME_TYPE: fightclub
+      NEXUS_FLEET: fightclub-solo
+      NEXUS_SETTINGS: '{"game.mode":"solo","teams.size":"1"}'
+      NEXUS_TOKEN: ${DEV_GAME_TOKEN:-}
+      NEXUS_PLUGINS: nexus-core.jar,nexus-fightclub.jar,nexus-cosmetics.jar
+  velocity:
+    image: nexus.local/contributor-runtime:dev
+    entrypoint: [nexus-velocity]
+    mem_limit: 512m
+    environment:
+      <<: *network
+      NEXUS_TOKEN: ${DEV_PROXY_TOKEN:-}
+    ports: ["127.0.0.1:25565:25565"]
+    depends_on:
+      lobby: {condition: service_healthy}
+      fightclub: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/25565"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
