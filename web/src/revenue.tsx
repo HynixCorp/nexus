@@ -68,7 +68,7 @@ export function Revenue() {
   const untilDay = until.toISOString().slice(0, 10);
   const analytics = useQuery((signal) => growth.getGrowthAnalytics({ fromDay, untilDay }, { signal }), [fromDay, untilDay]);
   const payouts = useQuery((signal) => economy.getCreatorPayouts({ from: timestampFromDate(from), until: timestampFromDate(until) }, { signal }), [fromDay, untilDay]);
-  const catalog = useQuery((signal) => economy.listCatalog({ includeUnavailable: true }, { signal }), []);
+  const catalog = useQuery((signal) => economy.listCatalog({}, { signal }), []);
   const rows = analytics.data?.revenue ?? [];
   const sales = productTotals(rows);
   const checkouts = analytics.data?.days.reduce((sum, day) => sum + day.checkoutPlayers, 0n);

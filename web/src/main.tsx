@@ -134,7 +134,7 @@ export function App() {
         <Route path="/tournaments/:id" element={<TournamentBracket />} />
         <Route path="/events" element={<EventsCalendar />} />
         <Route path="/plans" element={<Plans />} />
-        <Route path="/store" element={<StoreLayout />}>
+        <Route path="/store" element={<StoreLayout previewViewer={canViewRevenue(roles.data) ? viewer : undefined} />}>
           <Route index element={<StoreHome />} />
           <Route path="ranks" element={<RankComparison />} />
           <Route path="gems" element={<StoreGroup group="gems" />} />

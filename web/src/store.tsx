@@ -25,14 +25,23 @@ const sections = [
   { path: "battle-pass", title: "Battle Pass", icon: Ticket, kind: Kind.BATTLE_PASS },
 ];
 
-export function StoreLayout() {
+export function StoreLayout({ previewViewer }: { previewViewer?: string }) {
   const { t } = useLanguage();
-  const catalog = useQuery((signal) => economy.listCatalog({ includeUnavailable: true }, { signal }), []);
+  const [preview, setPreview] = useState<string>();
+  const showUpcoming = !!previewViewer && preview === previewViewer;
+  const catalog = useQuery(async (signal) => {
+    const response = await economy.listCatalog(showUpcoming ? { includeUnavailable: true } : {}, { signal });
+    return showUpcoming ? { ...response, products: response.products.filter((product) => availability(product) !== "ended") } : response;
+  }, [showUpcoming ? previewViewer : null]);
   return <>
     <nav className="subnav" aria-label={t("Store navigation")}>
       <NavLink to="/store" end>{t("Store")}</NavLink>
       {sections.map(({ path, title }) => <NavLink key={path} to={`/store/${path}`}>{t(title)}</NavLink>)}
     </nav>
+    {previewViewer && <label className="filter-label">
+      <input type="checkbox" checked={showUpcoming} onChange={(event) => setPreview(event.target.checked ? previewViewer : undefined)} />
+      {t("Show upcoming products")}
+    </label>}
     <Outlet context={catalog} />
   </>;
 }
@@ -135,7 +144,7 @@ const headings = {
   gems: ["Gem packs", "Top up your Nexus wallet. Each pack contains a fixed number of gems."],
   cosmetics: ["Cosmetics gallery", "Browse by slot. Rarity describes the visual collection."],
   bundles: ["Cosmetic bundles", "Each bundle shows every cosmetic it includes."],
-  seasonal: ["Seasonal offers", "Shop currently available offers and see what’s coming next."],
+  seasonal: ["Seasonal offers", "Browse seasonal cosmetics and bundles."],
 } as const;
 
 export function StoreGroup({ group }: { group: keyof typeof headings }) {

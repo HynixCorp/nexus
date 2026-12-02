@@ -1,5 +1,5 @@
 import { currentLanguage, translate } from "./i18n.ts";
-import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
+import { timestampDate, timestampFromDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { EconomyCurrency, type EconomyMoney, type EconomyPrice, type EconomyProduct } from "./gen/nexus/v1/economy_pb.ts";
 
 export const seasonId = "season-1";
@@ -35,8 +35,10 @@ export function priceOptions(price?: EconomyPrice): { method: PaymentMethod; lab
 }
 
 export function availability(product: EconomyProduct, now = new Date()) {
-  if (product.availableUntil && timestampDate(product.availableUntil) <= now) return "ended";
-  if (product.availableFrom && timestampDate(product.availableFrom) > now) return "upcoming";
+  const at = timestampFromDate(now);
+  const reached = (date: Timestamp) => at.seconds > date.seconds || (at.seconds === date.seconds && at.nanos >= date.nanos);
+  if (product.availableUntil && reached(product.availableUntil)) return "ended";
+  if (product.availableFrom && !reached(product.availableFrom)) return "upcoming";
   return "available";
 }
 

@@ -85,7 +85,7 @@ export function Inventory({ uuid }: { uuid: string }) {
   const query = useQuery(async (signal) => {
     const [inventory, loadout, catalog] = await Promise.all([
       economy.getInventory({}, { signal }), economy.getLoadout({}, { signal }),
-      economy.listCatalog({ includeUnavailable: true }, { signal }),
+      economy.listCatalog({}, { signal }),
     ]);
     if (!loadout.loadout) throw new Error(t("Nexus did not return a cosmetic loadout."));
     return { items: inventory.items, equipped: loadout.loadout.equipped, products: catalog.products };
@@ -125,7 +125,7 @@ export function PurchaseHistory({ uuid }: { uuid: string }) {
   const { t } = useLanguage();
   const [pages, setPages] = useState([""]);
   const token = pages[pages.length - 1];
-  const catalog = useQuery((signal) => economy.listCatalog({ includeUnavailable: true }, { signal }), []);
+  const catalog = useQuery((signal) => economy.listCatalog({}, { signal }), []);
   const query = useQuery((signal) => economy.listEconomyPurchases({ pageSize: 20, pageToken: token }, { signal }), [uuid, token], token ? 0 : 10_000);
   return <>
     <div className="page-heading"><div><h1>{t("Purchase history")}</h1><p>{t("Review payments, gifts and refunds on your Nexus account.")}</p></div>

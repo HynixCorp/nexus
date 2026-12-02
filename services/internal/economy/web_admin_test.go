@@ -48,7 +48,7 @@ func TestWebEconomyAdminReads(t *testing.T) {
 			return "Bearer " + token
 		}
 		issue := connect.NewRequest(&v1.CreateLinkCodeRequest{Player: &v1.PlayerRef{Uuid: alice, Name: "Alice"}})
-		issue.Header().Set("Authorization", credential("lobby", "server:lobby"))
+		issue.Header().Set("Authorization", credential("proxy", "proxy:test"))
 		code, err := auth.CreateLinkCode(ctx, issue)
 		require.NoError(t, err)
 		redeem := connect.NewRequest(&v1.RedeemLinkCodeRequest{Code: code.Msg.Code})
@@ -81,6 +81,12 @@ func TestWebEconomyAdminReads(t *testing.T) {
 		} {
 			t.Run(test.role, func(t *testing.T) {
 				roles.Store([]string{test.role})
+				publicCatalog := connect.NewRequest(&v1.ListCatalogRequest{})
+				signedIn(publicCatalog.Header())
+				available, err := client.ListCatalog(ctx, publicCatalog)
+				require.NoError(t, err)
+				require.True(t, hasCatalogProduct(available.Msg, "gems-500"))
+				require.False(t, hasCatalogProduct(available.Msg, "gems-1100"))
 				payouts := connect.NewRequest(report)
 				history := connect.NewRequest(&v1.ListEconomyPurchasesRequest{PlayerUuid: bob})
 				signedIn(payouts.Header())

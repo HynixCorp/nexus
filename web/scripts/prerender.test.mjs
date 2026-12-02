@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
 import { JSDOM } from "jsdom";
+import { parse, stringify } from "yaml";
 import { languages, prefixes } from "../src/locale-selection.ts";
 import { pageMetadata } from "../src/seo.ts";
 
@@ -14,10 +15,28 @@ const origin = "https://nexus.example";
 const locations = (xml) => [...xml.querySelectorAll("loc")].map((node) => node.textContent);
 test("the production HTML, sitemap index and hydrated routes agree", async () => {
   const dir = await mkdtemp(join(tmpdir(), "nexus-static-test-"));
-  const read = (path) => readFile(join(dir, path), "utf8");
+  const output = join(dir, "dist");
+  const catalog = join(dir, "catalog.yaml");
+  const read = (path) => readFile(join(output, path), "utf8");
   const xml = async (file) => new JSDOM(await read(file), { contentType: "application/xml" }).window.document;
   try {
-    await exec(process.execPath, ["scripts/build.mjs", dir], { env: { ...process.env, VITE_NEXUS_SITE_URL: origin } });
+    const config = parse(await readFile("../services/internal/economy/default.yaml", "utf8"));
+    const cosmetic = config.products.find(({ id }) => id === "ember-burst");
+    const unavailable = [
+      { ...cosmetic, id: "upcoming-test-archive", displayName: "Unreleased Test Cosmetic", availableFrom: "2099-01-01T00:00:00Z" },
+      { ...cosmetic, id: "expired-test-archive", displayName: "Expired Test Cosmetic", availableUntil: "2000-01-01T00:00:00Z" },
+    ];
+    config.products.push(...unavailable);
+    await writeFile(catalog, stringify(config));
+    await exec(process.execPath, ["scripts/build.mjs", output], {
+      env: { ...process.env, NEXUS_WEB_ECONOMY_CONFIG: catalog, VITE_NEXUS_SITE_URL: origin, VITE_NEXUS_MOCK: "false" },
+    });
+    const files = await readdir(output, { recursive: true });
+    const scripts = await Promise.all(files.filter((file) => file.endsWith(".js")).map(read));
+    for (const product of unavailable) {
+      assert.ok(files.every((file) => !file.includes(product.id)), product.id);
+      assert.ok(scripts.every((script) => !script.includes(product.id) && !script.includes(product.displayName)), product.id);
+    }
     const index = await xml("sitemap.xml");
     assert.equal(index.documentElement.localName, "sitemapindex");
     assert.deepEqual(locations(index), languages.map((locale) => origin + "/sitemaps/" + prefixes[locale] + ".xml"));
@@ -55,7 +74,12 @@ test("the production HTML, sitemap index and hydrated routes agree", async () =>
       ["en/index.html", "/en/"], ["es/store/product/gems-500/index.html", "/es/store/product/gems-500"],
       ["pt-BR/games/index.html", "/pt-BR/games"], ["fr/players/detail.html", "/fr/players/example"],
       ["de/leaderboards/uhc/index.html", "/de/leaderboards/uhc"],
-    ]) await exec(process.execPath, ["scripts/hydrate.mjs", dir, file, path]);
+    ]) await exec(process.execPath, ["scripts/hydrate.mjs", output, file, path]);
+    for (const [file, path, scenario] of [
+      ["store/product/ember-burst/index.html", "/store/product/ember-burst", "checkout"],
+      ["spa.html", "/account/inventory", "inventory"],
+      ["store/seasonal/index.html", "/store/seasonal", "preview"],
+    ]) await exec(process.execPath, ["scripts/hydrate.mjs", output, file, path, scenario]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
