@@ -25,6 +25,7 @@ Create the Secrets in the release namespace. Keep secret values in an external s
 | `nexus-runtime/NEXUS_VELOCITY_SECRET` | Velocity and Paper modern forwarding. Supply one long random string. |
 | `nexus-postgres/dsn` | Control plane. A PostgreSQL DSN for the app database, with TLS settings appropriate to your server. |
 | `nexus-nats-controlplane`, `nexus-nats-proxy`, `nexus-nats-agent`, `nexus-nats-lobby` | Each contains `NEXUS_NATS_URL` for its own broker user. For bundled NATS, add a raw `password` key matching that URL. The `agent` and `lobby` Secrets are unused with `nats.perServer.enabled`. |
+| `nexus-nats-official` | Required when official moderation is enabled and the chart uses shared broker roles. Set `NEXUS_NATS_URL` for the `official` user and add the matching raw `password` key for bundled NATS. |
 | `nexus-nats-workload-auth/account.seed`, `curve.seed` | Control plane, only with `nats.perServer.enabled`. Create both with `controlplane nats-keys <new-directory>` and put the printed public keys in `nats.perServer.issuer` and `nats.perServer.xkey`. |
 | `nexus-b2-admin`, `nexus-minio-admin`, or `nexus-snapshot-writer` | Select the issuer with `s3.snapshotIssuer`. Supply `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for the selected issuer. |
 | `nexus-snapshot-reader` | Same AWS key names. Operator manifest reads for `servers/*/latest.json`. Optional when the operator has a suitable AWS workload identity. |

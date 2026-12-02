@@ -22,10 +22,15 @@ func TestMountedGuardEvidenceRequiresOfficialWorkloadAndFreshPresence(t *testing
 	realm := credentialServer("official-realm", api.KindPersistent, api.PersistenceSnapshot)
 	realm.Spec.OwnerUUID = ""
 	realm.Annotations = map[string]string{managedAnnotation: "true", workload.OfficialRealmAnnotation: "realm"}
+	arena := credentialServer("cup-moderation", api.KindMinigame, api.PersistenceEphemeral)
+	arena.Annotations = map[string]string{managedAnnotation: "true"}
+	arena.Spec.Settings = map[string]string{tournamentArenaSetting: arena.Name}
+	unmanaged := credentialServer("cup-unmanaged", api.KindMinigame, api.PersistenceEphemeral)
+	unmanaged.Spec.Settings = map[string]string{tournamentArenaSetting: unmanaged.Name}
 	hosted := credentialServer("hosted", api.KindPersistent, api.PersistenceSnapshot)
 	hosted.Annotations = realm.Annotations // Ownership wins over an official-looking marker.
 	custom := credentialServer("custom", api.KindCustomGame, api.PersistenceEphemeral)
-	s, bus := testService(t, fleet, realm, hosted, custom)
+	s, bus := testService(t, fleet, realm, arena, unmanaged, hosted, custom)
 	s.config.OfficialModeration = true
 	bus.locations = map[string]string{ownerID: hosted.Name, friendID: fleet.Name}
 	pub, private, err := ed25519.GenerateKey(nil)
@@ -50,6 +55,9 @@ func TestMountedGuardEvidenceRequiresOfficialWorkloadAndFreshPresence(t *testing
 		{fleet, friendID, "", connect.CodePermissionDenied},
 		{fleet, friendID, fleet.Name, 0},
 		{realm, friendID, realm.Name, 0},
+		{arena, friendID, "", connect.CodePermissionDenied},
+		{arena, friendID, arena.Name, 0},
+		{unmanaged, friendID, unmanaged.Name, connect.CodePermissionDenied},
 	} {
 		t.Run(test.cr.Name+"/"+test.location, func(t *testing.T) {
 			bus.locations[test.target] = test.location

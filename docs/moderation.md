@@ -1,6 +1,6 @@
 # Network moderation
 
-Moderation provides network-wide and server-scoped bans, mutes, kicks, and warnings. Velocity checks bans at authenticated login and backend transfer. NexusCore checks mutes on Paper chat and lets players file reports from their current server.
+Moderation provides network-wide and server-scoped bans, mutes, kicks, and warnings. Velocity checks bans at authenticated login and backend transfer. On official workloads, NexusCore checks mutes on Paper chat and lets players file reports from their current server.
 
 Staff can issue and revoke punishments, page through a player's history, inspect shared-IP associations, list and manage reports, and send staff chat. Proxies and servers use `GetActivePunishments` for enforcement. Paper calls `CreateReport` on behalf of the reporter.
 
@@ -41,7 +41,7 @@ Use PostgreSQL in replicated deployments. The store commits each successful muta
 ### Credentials
 
 - `admin` and `moderator` claims authorize staff RPCs. A regular `proxy` credential can query active punishments and record hashed sightings. Network staff commands entered in-game are handled by Velocity and require a network staff role.
-- The moderation service checks each Paper workload token against its live MinecraftServer, token generation, kind, and ownership. With `auth.moderation.officialServers` enabled (the default), network-operated lobbies, official Minigame fleets and `officialServers` realms can call `GetActivePunishments` and `CreateReport` for their server. Player-owned Persistent workloads retain punishment lookups. Player-hosted workloads have no report or staff RPC scope. The pod agent relays Paper’s requests with the renewable token.
+- The moderation service checks each Paper workload token against its live MinecraftServer, token generation, kind, and ownership. With `auth.moderation.officialServers` enabled (the default), network-operated lobbies, official Minigame fleets, tournament arenas and declared realms can call `GetActivePunishments` and `CreateReport` for their server. Player-owned Persistent workloads retain punishment lookups. Player-hosted workloads have no report or staff RPC scope. The pod agent relays Paper’s requests with the renewable token.
 - Give Velocity its usual `NEXUS_TOKEN` for enforcement and a dedicated `NEXUS_MODERATION_STAFF_TOKEN` with role `moderator` and subject `moderator:proxy/<proxy-id>` for staff commands. Velocity checks the Minecraft permission and supplies the authenticated staff player's UUID. The API then ranks that player from their profile roles only: a player without a staff role is refused, even if a permission plugin granted the command. The API records both the signed proxy principal and the actor. Console actions use the signed principal as actor.
 - Direct staff credentials use `admin:<name>` or `moderator:<name>` and act as their signed subject. Restrict private signing keys and moderator bearer tokens to trusted operators and proxies.
 - Produce the delegated credential on the machine holding the private key. Inject the output through the deployment's secret management and rotate it before expiration. Restart Velocity to pick up a changed staff credential.
@@ -54,7 +54,7 @@ go run ./internal/moderation/cmd/moderation-token \
 
 ### NATS subjects
 
-All payloads are binary protobuf. With `auth.moderation.officialServers`, the shared `agent` and `lobby` logins can subscribe to the punishment and report subjects. Per-server NATS mode grants these subscriptions only to eligible official workloads.
+All payloads are binary protobuf. With `auth.moderation.officialServers`, the `lobby` and `official` broker roles can subscribe to punishment and report subjects. Per-server NATS mode grants the same subscriptions to eligible official workloads. Player-hosted workloads use broker grants that exclude both subjects.
 
 | Subject | Event | Subscribers |
 | --- | --- | --- |
@@ -67,6 +67,8 @@ Punishment events carry the information clients need for enforcement and player 
 ## Enforcement and settings
 
 The Helm chart enables Paper moderation on official workloads. Set `NEXUS_MODERATION_ENABLED=true` on Velocity to enable proxy enforcement and configure its dedicated staff credential to enable staff commands. For unmanaged development Paper servers, `NEXUS_MODERATION_ENABLED` overrides the plugin setting.
+
+Player-owned Persistent and CustomGame servers do not enforce network mutes in chat. Network bans still apply at the proxy. Velocity disconnects modern Java clients when a plugin cancels signed chat, so the proxy cannot enforce chat mutes through that event. [Velocity chat cancellation behavior](https://github.com/PaperMC/Velocity/issues/1226)
 
 | Component | Setting | Default and behavior |
 | --- | --- | --- |
@@ -157,7 +159,7 @@ The [staff panel](web.md#staff-panel) uses the same-origin browser session to de
 - Helpers can issue warnings, kicks and temporary mutes up to the configured limit. A moderator can issue bans and permanent mutes. An explicit IP-linked ban through a browser player session requires senior moderator or higher. Enter a digest prepared through existing operator tooling.
 - Moderators can revoke active punishments subject to the recorded authority. They can extend active temporary punishments with a reason and a later expiry if they also outrank the target. An extension keeps the punishment ID and original reason and evidence. Subsequent changes must respect the highest rank that issued or extended it.
 - Helpers can add notes to reports they claimed. Moderators can also resolve those claims. Admins may add notes to and resolve any unresolved report. Reports can hold up to 50 notes. Notes, attached chat and guard reports are private to staff.
-- Admins and owners can decide pending ranked holds. The disposition is recorded with the signed-in player, reason and timestamp. NexusGuard reports provide supporting evidence for the same player and server. [NexusGuard workflow](guard.md#staff-workflow)
+- Admins and owners can decide pending ranked holds for matches they did not play. Confirming requires a higher staff rank than every participant. The disposition is recorded with the signed-in player, reason and timestamp. NexusGuard reports provide supporting evidence for the same player and server. [NexusGuard workflow](guard.md#staff-workflow)
 - The audit log shows moderation reads, writes and denials, applied role changes, and tournament and seasonal-event actions. Hosting-console logs are available to admins and owners and include command verbs and delivery results. Console arguments stay outside the log.
 
 ## Report limits
@@ -209,4 +211,4 @@ From the repository root, run `./gradlew :proxy:velocity:build :platform:paper-c
 
 ### Automated fair-play evidence
 
-With `auth.moderation.officialServers` enabled, an official Minigame fleet server or official realm can submit a cheating report with `CreateReportRequest.guard_evidence`, an empty reporter UUID and empty chat context. The control plane verifies the workload credential and the target's current proxy location. The service assigns the server's deterministic NexusGuard reporter UUID and includes the server kind after the reserved `[NexusGuard]` prefix. Each server can file up to five evidence reports per rolling ten minutes and one per target per thirty minutes. Staff can inspect or claim these reports through the existing workflow. [Guard operations](guard.md)
+With `auth.moderation.officialServers` enabled, a Minigame fleet server, tournament arena or official realm can submit a cheating report with `CreateReportRequest.guard_evidence`, an empty reporter UUID and empty chat context. The control plane verifies the workload credential and the target's current proxy location. The service assigns the server's deterministic NexusGuard reporter UUID and includes the server kind after the reserved `[NexusGuard]` prefix. Each server can file up to five evidence reports per rolling ten minutes and one per target per thirty minutes. Staff can inspect or claim these reports through the existing workflow. [Guard operations](guard.md)

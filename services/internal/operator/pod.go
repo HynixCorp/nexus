@@ -37,7 +37,7 @@ type PodConfig struct {
 	DisableOfficialModeration                                                                       bool
 	SourceURL                                                                                       string
 	CredentialWait                                                                                  time.Duration
-	LobbyNATSSecret, SnapshotWriterSecret, TemplateReaderSecret                                     string
+	LobbyNATSSecret, OfficialNATSSecret, SnapshotWriterSecret, TemplateReaderSecret                 string
 	Secret, ControlPlaneURL, NATSURL, NATSSecret, NATSKey, S3Endpoint, S3Bucket, S3Region, DataSize string
 }
 
@@ -67,7 +67,7 @@ func serverHash(s *api.MinecraftServer, c PodConfig) string {
 		Spec       api.MinecraftServerSpec
 		Config     PodConfig
 		Moderation bool
-	}{spec, c, paperModerationEnabled(spec, s.Annotations, c)})
+	}{spec, c, paperModerationEnabled(s, c)})
 }
 func usesHostingRuntime(s *api.MinecraftServer) bool {
 	return s.Spec.Kind == api.KindPersistent && s.Spec.OwnerUUID != "" &&
@@ -141,8 +141,10 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, m
 	}
 	env := make([]core.EnvVar, 0, len(vals)+7)
 	natsSecret, natsKey := c.NATSSecret, c.NATSKey
-	if s.Kind == api.KindLobby && c.LobbyNATSSecret != "" {
+	if s.Kind == api.KindLobby && s.OwnerUUID == "" && c.LobbyNATSSecret != "" {
 		natsSecret = c.LobbyNATSSecret
+	} else if moderation && c.OfficialNATSSecret != "" {
+		natsSecret = c.OfficialNATSSecret
 	}
 	if c.PerServerNATS {
 		natsSecret, natsKey = workload.NATSSecretPrefix+s.ServerID, workload.NATSURLKey
@@ -219,16 +221,19 @@ func mountsToken(s api.MinecraftServerSpec) bool {
 }
 
 // Workload metadata is assigned by the fleet controller or control plane.
-func paperModerationEnabled(s api.MinecraftServerSpec, annotations map[string]string, c PodConfig) bool {
+func paperModerationEnabled(server *api.MinecraftServer, c PodConfig) bool {
+	s := server.Spec
 	if c.DisableOfficialModeration || s.OwnerUUID != "" {
 		return false
 	}
-	realm := annotations[domain+"controlplane-managed"] == "true" && annotations[workload.OfficialRealmAnnotation] != ""
+	managed := server.Annotations[domain+"controlplane-managed"] == "true"
+	realm := managed && server.Annotations[workload.OfficialRealmAnnotation] != ""
 	switch s.Kind {
 	case api.KindLobby:
 		return true
 	case api.KindMinigame:
-		return s.Fleet != "" || realm
+		arena := managed && strings.HasPrefix(server.Name, "cup-") && s.Settings["tournament.arena"] == server.Name
+		return s.Fleet != "" || realm || arena
 	case api.KindPersistent:
 		return realm
 	default:
@@ -290,7 +295,7 @@ func buildPod(server *api.MinecraftServer, t *api.ServerTemplate, c PodConfig) (
 	container := core.Container{
 		Name: "server", Image: s.Image, WorkingDir: "/data",
 		Resources: s.Resources,
-		Env:       runtimeEnv(s, t, c, paperModerationEnabled(s, server.Annotations, c), limit.Value()>>20),
+		Env:       runtimeEnv(s, t, c, paperModerationEnabled(server, c), limit.Value()>>20),
 		Ports: []core.ContainerPort{
 			{Name: "minecraft", ContainerPort: 25565},
 			{Name: "agent", ContainerPort: 9101},

@@ -29,11 +29,14 @@ func testMountedModeration(t *testing.T, store Store) {
 	t.Helper()
 	world := credentialServer("world", api.KindPersistent, api.PersistenceSnapshot)
 	hub := credentialServer("lobby-1", api.KindLobby, api.PersistenceEphemeral)
+	arena := credentialServer("cup-moderation", api.KindMinigame, api.PersistenceEphemeral)
+	arena.Annotations = map[string]string{managedAnnotation: "true"}
+	arena.Spec.Settings = map[string]string{tournamentArenaSetting: arena.Name}
 	world.Annotations = map[string]string{managedAnnotation: "true", workload.OfficialRealmAnnotation: "spoofed"}
 	custom := credentialServer("player-game", api.KindCustomGame, api.PersistenceEphemeral)
 	custom.Spec.OwnerUUID, custom.Spec.Fleet = ownerID, "official-fleet"
 	custom.Annotations = world.Annotations
-	s, _ := testServiceWith(t, store, world, hub, custom)
+	s, _ := testServiceWith(t, store, world, hub, custom, arena)
 	public, private, err := ed25519.GenerateKey(nil)
 	must(t, err)
 	s.UseCredentialIssuance(private, nil)
@@ -86,6 +89,7 @@ func testMountedModeration(t *testing.T, store Store) {
 	s.config.OfficialModeration = true
 	code(t, enforce(worldToken, world.Name), connect.CodePermissionDenied)
 	must(t, enforce(lobbyTokenValue, hub.Name))
+	must(t, enforce(issued(arena), arena.Name))
 	_, err = rpc.CreateReport(t.Context(), bearer(&v1.CreateReportRequest{
 		ReporterUuid: ownerID, TargetUuid: friendID, Category: v1.ReportCategory_REPORT_CATEGORY_CHAT,
 		Message: "spoofed report", ServerId: custom.Name,

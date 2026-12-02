@@ -28,13 +28,13 @@ kubectl -n nexus create secret generic nexus-proxy-token --from-file=NEXUS_TOKEN
 kubectl -n nexus create secret generic nexus-runtime \
   --from-file=NEXUS_VELOCITY_SECRET=/secure/nexus/forwarding
 kubectl -n nexus create secret generic nexus-postgres --from-file=dsn=/secure/nexus/postgres-dsn
-for role in controlplane proxy agent lobby; do
+for role in controlplane proxy agent lobby official; do
   kubectl -n nexus create secret generic "nexus-nats-$role" \
     --from-file="NEXUS_NATS_URL=/secure/nexus/nats-$role-url"
 done
 ```
 
-The `agent` and `lobby` Secrets are unnecessary with [per-server broker credentials](#per-server-broker-credentials).
+The `agent`, `lobby` and `official` Secrets are unnecessary with [per-server broker credentials](#per-server-broker-credentials). The `official` Secret is required in shared-role mode when official moderation is enabled. With bundled NATS, add the matching raw `password` key to each role Secret.
 
 Use raw values without line endings for DSNs, URLs, passwords and tokens. The PEM file uses its normal line endings. Schedule token rotation before expiry and coordinate restarts. Limit reads of the signing key and Secrets in the namespace. Install a dedicated registry pull credential on nodes if the Paper image is private. [Secret keys and overrides](../deploy/helm/nexus/README.md#required-secrets)
 
@@ -47,11 +47,12 @@ Each role Secret contains `NEXUS_NATS_URL` with its own `nats://user:password@ho
 | `controlplane` | `nexus.>` | `nexus.>` | Owns bucket, stream and consumer provisioning. Reads servers and players |
 | `proxy` | `nexus.player.assign` for staff transfer, `nexus.broadcast`, `nexus.party.*`, `nexus.moderation.staff-chat` | `nexus.player.assign`, `nexus.player.message`, `nexus.player.roles`, `nexus.broadcast`, `nexus.party.>`, `nexus.server.lifecycle`, `nexus.moderation.>` | Read `nexus_servers` and read/write `nexus_players` |
 | `agent` | `nexus.server.heartbeat.*`, `nexus.match.result`, `nexus.match.result.*` | JetStream replies, `nexus.player.roles` | Put values in `nexus_servers` |
+| `official` | Same as `agent` | Same as `agent`, plus `nexus.moderation.punishment` and `nexus.moderation.report` | Put values in `nexus_servers` |
 | `lobby` | `nexus.server.heartbeat.*` | Heartbeats, lifecycle, matchmaking assignments and `nexus.player.roles` | Read servers and players, write server heartbeats. Lobby queues and transfers use the API. Publishing assignment events is denied |
 
-The `agent` and `lobby` rows are role-wide users shared by every game pod, and the default. Any pod holding one can publish another server's heartbeat, result or KV key. Per-server credentials below remove both users.
+The default uses the role-wide `agent`, `lobby` and `official` users. A role-wide login can publish another server's heartbeat or KV key. Per-server mode gives each workload its own credentials.
 
-With `auth.moderation.officialServers: true` (the default), the shared `agent` and `lobby` logins can subscribe to `nexus.moderation.punishment` and `nexus.moderation.report`. Per-server logins grant those subscriptions to eligible official workloads only. Staff chat stays with the proxy. Every per-server login may subscribe to `nexus.player.roles` for [role permission updates](roles.md).
+With `auth.moderation.officialServers: true` (the default), lobbies also receive punishment and report events. The operator uses the `official` login for moderation-enabled Minigame fleet members, tournament arenas and official realms. Player-owned worlds and custom games use `agent`, whose grants exclude moderation subjects. Staff chat stays with the proxy. Every per-server login may subscribe to `nexus.player.roles` for role permission updates. [Network roles](roles.md)
 
 ### Per-server broker credentials
 
@@ -61,7 +62,7 @@ Set `nats.perServer.enabled: true` to give each MinecraftServer its own broker l
 | --- | --- | --- |
 | Every `nexus-server-<id>` | `nexus.server.heartbeat.<id>`, `nexus.match.result.<id>`, `$KV.nexus_servers.<id>` and the bucket's stream info | Replies under `_INBOX.nexus-server-<id>.` only |
 | Lobby, additionally | Read-only JetStream requests for the `nexus_servers` watch and `nexus_players` lookups | `nexus.server.heartbeat.*`, `nexus.server.lifecycle`, `nexus.player.assign` |
-| Lobby, Persistent, Minigame and CustomGame with Paper moderation, additionally | | `nexus.moderation.punishment`, `nexus.moderation.report` |
+| Official lobbies, Minigame fleet members, tournament arenas and declared realms with Paper moderation, additionally | | `nexus.moderation.punishment`, `nexus.moderation.report` |
 
 1. Generate the callout keys once and store the seeds only where the control plane can read them. The command refuses an existing directory and prints the two public keys as chart values.
 
@@ -164,7 +165,8 @@ For the dashboard, set `auth.web.origin` to its exact HTTPS origin and create `n
 - **Results.** `ReportMatchResult` succeeds only after JetStream stored the result. With the broker unavailable the game plugin's outbox retries with the same result ID instead of the agent buffering it.
 - **MinIO policies.** Existing per-world policies gain the two version actions on the next credential scan. Nothing needs to be reissued.
 - **Storage records.** Existing B2 and MinIO worlds get their issued key and bucket recorded on the next credential scan, taken from the current configuration. Change `s3.b2.bucketID` only after that scan has run.
-- **Per-server broker credentials** are off by default. Enable them in a maintenance window. The bundled broker restarts without the `agent` and `lobby` users, so running game pods lose their broker connection, and with it their heartbeats, until the operator has replaced them with pods that mount their own Secret. The operator replaces a pod only once it is empty; set `nexus.jcedeno.us/force-update=true` on servers that must switch sooner.
+- **Official moderation with shared broker roles.** Provision `nexus-nats-official` before upgrading. For external NATS, grant the new official login the two moderation subscriptions and remove those subscriptions from the shared agent login. The bundled broker picks up its revised grants on rollout. Replaced official game and realm pods then read the new Secret. Plan for a short period relying on Paper's periodic punishment checks while existing pods drain.
+- **Per-server broker credentials** are off by default. Enable them in a maintenance window. The bundled broker restarts without the role-wide workload users, so running game pods lose broker connectivity and heartbeats until the operator replaces them with pods that mount individual Secrets. The operator replaces a pod once it is empty. Set `nexus.jcedeno.us/force-update=true` on servers that must switch sooner.
 - **Upgrading an existing per-server deployment.** For external NATS, provision `system.url` and its permissions before rolling the control plane. Secrets are labelled on the first reconciliation and existing connections reconnect to pick up the new grants. When rotating the password of a running server, arrange a pod replacement so both the agent and Paper load the new URL. For a persistent world, hibernate and wake it to let the operator verify the final snapshot before replacing the pod.
 - **Legacy snapshot cleanups.** Pending rows with no stored bucket require a verified original storage target before the worker will purge them. Check the cleanup log and `snapshot_cleanups.document.last_error` after upgrading.
 - **Matchmaking.** The control plane applies the player and regional queue indexes at startup. Existing tickets and reservations stay in place. The migration also indexes ticket writes from earlier replicas during the rollout.

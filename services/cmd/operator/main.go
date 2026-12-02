@@ -48,6 +48,7 @@ func run() error {
 	flag.StringVar(&cfg.NATSURL, "nats-url", cmp.Or(os.Getenv("NEXUS_NATS_URL"), "nats://nexus-nats:4222"), "NATS URL for game pods")
 	flag.StringVar(&cfg.NATSSecret, "nats-secret", os.Getenv("NEXUS_NATS_SECRET"), "Secret containing the game pod NATS URL")
 	flag.StringVar(&cfg.LobbyNATSSecret, "lobby-nats-secret", os.Getenv("NEXUS_LOBBY_NATS_SECRET"), "Secret containing the lobby NATS URL (uses the NATS Secret key)")
+	flag.StringVar(&cfg.OfficialNATSSecret, "official-nats-secret", os.Getenv("NEXUS_OFFICIAL_NATS_SECRET"), "Secret containing the moderation-enabled official game pod NATS URL")
 	flag.StringVar(&cfg.NATSKey, "nats-secret-key", cmp.Or(os.Getenv("NEXUS_NATS_SECRET_KEY"), "NEXUS_NATS_URL"), "NATS URL key in the NATS Secret")
 	wait, err := time.ParseDuration(cmp.Or(os.Getenv("NEXUS_CREDENTIAL_WAIT"), "60s"))
 	if err != nil {

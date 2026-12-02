@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"strings"
 
 	"connectrpc.com/connect"
 	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
@@ -11,7 +12,7 @@ import (
 )
 
 // GuardEvidenceServer authorizes automatic cheating evidence for a player
-// currently on an official fleet server or realm.
+// currently on an official fleet server, tournament arena or realm.
 func (s *Service) GuardEvidenceServer(ctx context.Context, claims platform.Claims, target string) string {
 	if claims.Role != "server" || !s.PlayerOnWorkload(claims, target) {
 		return ""
@@ -25,8 +26,15 @@ func (s *Service) GuardEvidenceServer(ctx context.Context, claims platform.Claim
 
 func officialGameWorkload(cr *api.MinecraftServer) bool {
 	return cr != nil && cr.Spec.OwnerUUID == "" &&
-		(cr.Spec.Kind == api.KindMinigame && (cr.Spec.Fleet != "" || officialRealmMarker(cr)) ||
+		(cr.Spec.Kind == api.KindMinigame && (cr.Spec.Fleet != "" || officialRealmMarker(cr) || tournamentArenaMarker(cr)) ||
 			officialPersistentRealm(cr))
+}
+
+// The control plane already writes both markers when allocating an arena.
+// Use the CR spec so existing arenas qualify without a metadata migration.
+func tournamentArenaMarker(cr *api.MinecraftServer) bool {
+	return cr.Annotations[managedAnnotation] == "true" &&
+		strings.HasPrefix(cr.Name, "cup-") && cr.Spec.Settings[tournamentArenaSetting] == cr.Name
 }
 
 func officialRealmMarker(cr *api.MinecraftServer) bool {

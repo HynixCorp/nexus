@@ -99,7 +99,7 @@ An issued Persistent token may call GetServer, UpdateServer and StopServer for i
 
 Membership and admin changes (`add_member_uuids`, `remove_member_uuids`, `add_admin_member_uuids`, `remove_admin_member_uuids`) need a caller that authenticated the acting player: a lobby or proxy token, the player's web session, or an admin token. The world's own token is refused with `permission_denied`, because the world could otherwise assert its owner's UUID. A world plugin sends roster edits through a lobby or the dashboard. Only the owner changes the roster. Admins are chosen among current members, and removing ordinary membership also removes the admin grant. The API returns the grants as `Server.admin_member_uuids`.
 
-When official moderation is enabled, a current token for a network-operated lobby, Minigame fleet member or official realm may call `GetActivePunishments` and `CreateReport`. Player-owned Persistent workloads retain `GetActivePunishments` only. All staff RPCs require staff credentials.
+When official moderation is enabled, a current token for a network-operated lobby, Minigame fleet member, tournament arena or official realm may call `GetActivePunishments` and `CreateReport`. Player-owned Persistent workloads retain `GetActivePunishments` only. All staff RPCs require staff credentials.
 
 `PlayerService.GetPlayerRoles` returns the network roles of up to 200 players. Proxy, lobby and every `server` token may call it, including tokens bound to a MinecraftServer, because roles are public display data. Velocity and Paper use it to apply each player's role permission bundle ([network roles](roles.md)). Role administration (`SetPlayerRoles`, `ListStaff`) accepts an admin token, which may set any roles, and a signed-in player whose roles grant the change: `owner` grants `admin` and below, `admin` grants every role below `admin`, `senior_moderator` grants `helper` ([roles and audit log](moderation.md#roles)).
 
@@ -107,7 +107,7 @@ Existing unbound `server:<id>` service tokens retain their original read permiss
 
 ## Per-server NATS credentials
 
-By default every game pod shares the `agent` or `lobby` broker user, so a game credential could publish another server's heartbeat or result. Enable per-server credentials with chart `nats.perServer.enabled` or the workload URL, callout seeds, and system-account URL above.
+By default game pods use role-wide `agent`, `lobby` or `official` broker users, so a shared credential can publish another server's heartbeat. Enable per-server credentials with chart `nats.perServer.enabled` or the workload URL, callout seeds, and system-account URL above.
 
 - The control plane writes an owned `nexus-nats-server-<id>` Secret with the broker URL and a random password for login `nexus-server-<id>`. It adds the label `nexus.jcedeno.us/nats-workload=true` to existing Secrets on reconciliation. The namespace-scoped Secret informer lists and watches this label only. Self-managed deployments need Secret `list` and `watch` permissions in addition to the issuance permissions.
 - The broker forwards each such login to the control plane over the NATS auth callout (`$SYS.REQ.USER.AUTH`). Static broker users bypass it. Every replica validates the broker's reported client IP and checks the MinecraftServer and Secret in its local informer caches. Each replica allows a burst of 20 logins per source IP and refills at 10 per second. IPv6 addresses share the limit for their /64. Hibernated, terminated and deleting servers are ineligible.

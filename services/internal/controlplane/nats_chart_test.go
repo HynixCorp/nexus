@@ -31,7 +31,7 @@ func TestChartNATSRoles(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	config := renderedNATSConfig(t, rendered)
-	for _, role := range []string{"controlplane", "proxy", "agent", "lobby"} {
+	for _, role := range []string{"controlplane", "proxy", "agent", "lobby", "official"} {
 		t.Setenv("NATS_"+strings.ToUpper(role)+"_PASSWORD", "test-"+role)
 	}
 	dir := t.TempDir()
@@ -165,8 +165,8 @@ func renderChart(t *testing.T, arguments ...string) string {
 	return manifest
 }
 
-// TestChartModerationSubjects checks the shared game roles gain the two Paper
-// moderation subjects only when Paper moderation is enabled.
+// TestChartModerationSubjects checks that only official Paper roles get
+// moderation subjects, and only when Paper moderation is enabled.
 func TestChartModerationSubjects(t *testing.T) {
 	chart := filepath.Join("..", "..", "..", "deploy", "helm", "nexus")
 	for _, tc := range []struct {
@@ -186,7 +186,12 @@ func TestChartModerationSubjects(t *testing.T) {
 		if count := bytes.Count(raw, []byte(configured)); count != 2 {
 			t.Fatalf("operator and control plane must agree on moderation (%v), matched %d deployments for %v", enabled, count, tc.values)
 		}
-		for _, role := range []string{"controlplane", "proxy", "agent", "lobby"} {
+		for _, name := range []string{"NEXUS_OFFICIAL_NATS_SECRET", "NATS_OFFICIAL_PASSWORD"} {
+			if present := bytes.Contains(raw, []byte("name: "+name)); present != enabled {
+				t.Fatalf("render with moderation=%v has %s: %v", enabled, name, present)
+			}
+		}
+		for _, role := range []string{"controlplane", "proxy", "agent", "lobby", "official"} {
 			t.Setenv("NATS_"+strings.ToUpper(role)+"_PASSWORD", "test-"+role)
 		}
 		dir := t.TempDir()
@@ -206,10 +211,17 @@ func TestChartModerationSubjects(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		control, err := nats.Connect(broker.ClientURL(), nats.UserInfo("controlplane", "test-controlplane"))
 		must(t, err)
-		for _, role := range []string{"agent", "lobby"} {
+		for _, role := range []string{"agent", "lobby", "official"} {
 			// Denied subscriptions are reported asynchronously; delivery is what matters here.
 			conn, err := nats.Connect(broker.ClientURL(), nats.UserInfo(role, "test-"+role),
 				nats.ErrorHandler(func(*nats.Conn, *nats.Subscription, error) {}))
+			if role == "official" && !enabled {
+				if err == nil {
+					conn.Close()
+					t.Fatal("broker accepted an official login with moderation disabled")
+				}
+				continue
+			}
 			must(t, err)
 			for _, subject := range []string{punishmentSubject, reportSubject} {
 				subscription, err := conn.SubscribeSync(subject)
@@ -218,7 +230,7 @@ func TestChartModerationSubjects(t *testing.T) {
 				must(t, control.Publish(subject, []byte("event")))
 				must(t, control.FlushWithContext(ctx))
 				_, err = subscription.NextMsg(300 * time.Millisecond)
-				if received := err == nil; received != enabled {
+				if received := err == nil; received != (enabled && role != "agent") {
 					t.Fatalf("%s with paperModeration=%v received %s: %v", role, enabled, subject, received)
 				}
 			}

@@ -205,6 +205,9 @@ spec:
             {{- if not $.Values.nats.perServer.enabled }}
             - {name: NEXUS_NATS_SECRET, value: {{ include "nexus.natsSecret" (dict "root" $ "role" "agent") | quote }}}
             - {name: NEXUS_LOBBY_NATS_SECRET, value: {{ include "nexus.natsSecret" (dict "root" $ "role" "lobby") | quote }}}
+            {{- if eq (include "nexus.officialModeration" $) "true" }}
+            - {name: NEXUS_OFFICIAL_NATS_SECRET, value: {{ include "nexus.natsSecret" (dict "root" $ "role" "official") | quote }}}
+            {{- end }}
             {{- end }}
             - {name: NEXUS_CREDENTIAL_WAIT, value: {{ $config.credentialWait | quote }}}
             - {name: NEXUS_NAMESPACE, value: "$(POD_NAMESPACE)"}

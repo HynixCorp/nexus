@@ -275,7 +275,7 @@ nats:
   # control plane. Each game pod logs in as nexus-server-<id> with the password
   # in its own nexus-nats-server-<id> Secret and may publish only its own
   # heartbeat, match results and nexus_servers key. Replaces the shared agent
-  # and lobby users.
+  # lobby and official users.
   perServer:
     enabled: false
     # Broker URL written into workload Secrets, without credentials. Required
@@ -291,13 +291,15 @@ nats:
     xkey: ""
     # Seconds the broker waits for the control plane to authorize a login.
     timeoutSeconds: 4
-  # Each Secret holds NEXUS_NATS_URL and, for bundled NATS, password. The agent
-  # and lobby Secrets are unused when perServer is enabled.
+  # Each Secret holds NEXUS_NATS_URL and, for bundled NATS, password. The
+  # agent, lobby and official Secrets are unused in perServer mode.
   credentials:
     controlplane: nexus-nats-controlplane
     proxy: nexus-nats-proxy
     agent: nexus-nats-agent
     lobby: nexus-nats-lobby
+    # Used by non-lobby official workloads when Paper moderation is enabled.
+    official: nexus-nats-official
 
 s3:
   endpoint: ""

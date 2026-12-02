@@ -51,6 +51,9 @@ spec:
             {{- $roles := list "controlplane" "proxy" }}
             {{- if not .Values.nats.perServer.enabled }}
             {{- $roles = concat $roles (list "agent" "lobby") }}
+            {{- if eq (include "nexus.officialModeration" .) "true" }}
+            {{- $roles = append $roles "official" }}
+            {{- end }}
             {{- end }}
             {{- range $role := $roles }}
             - name: NATS_{{ upper $role }}_PASSWORD

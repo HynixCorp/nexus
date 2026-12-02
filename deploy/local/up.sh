@@ -29,7 +29,7 @@ fi
 
 mkdir -p "$state"
 secret_files=(forwarding postgres-password minio-access minio-secret snapshot-access snapshot-secret template-access template-secret)
-for role in controlplane proxy agent lobby; do
+for role in controlplane proxy agent lobby official; do
   secret_files+=("nats-$role-password")
 done
 for name in "${secret_files[@]}"; do
@@ -85,7 +85,7 @@ kubectl -n "$namespace" create secret generic nexus-jwt --dry-run=client -o yaml
   --from-file="private-key.pem=$state/jwt.pem" | kubectl apply --server-side -f -
 kubectl -n "$namespace" create secret generic nexus-runtime --dry-run=client -o yaml \
   --from-file="NEXUS_VELOCITY_SECRET=$state/forwarding" | kubectl apply --server-side -f -
-for role in controlplane proxy agent lobby; do
+for role in controlplane proxy agent lobby official; do
   printf 'nats://%s:%s@nexus-nats:4222' "$role" "$(cat "$state/nats-$role-password")" >"$state/nats-$role-url"
   kubectl -n "$namespace" create secret generic "nexus-nats-$role" --dry-run=client -o yaml \
     --from-file="NEXUS_NATS_URL=$state/nats-$role-url" --from-file="password=$state/nats-$role-password" | \

@@ -122,7 +122,9 @@ func TestPerServerNATSSecretReplacesRoleSecrets(t *testing.T) {
 			s.Spec.Persistence.Mode = api.PersistenceSnapshot
 		}
 		cfg := testConfig
-		cfg.NATSSecret, cfg.LobbyNATSSecret, cfg.NATSKey, cfg.PerServerNATS = "role-agent", "role-lobby", "url", true
+		cfg.NATSSecret, cfg.LobbyNATSSecret, cfg.OfficialNATSSecret = "role-agent", "role-lobby", "role-official"
+		cfg.NATSKey, cfg.PerServerNATS = "url", true
+		s.Spec.Fleet = "official"
 		p, err := buildPod(s, tpl, cfg)
 		if err != nil {
 			t.Fatal(err)
@@ -135,6 +137,58 @@ func TestPerServerNATSSecretReplacesRoleSecrets(t *testing.T) {
 				t.Fatalf("%s can start without its own broker login: %+v", kind, e)
 			}
 		}
+	}
+}
+
+func TestSharedNATSSecretFollowsPaperModerationScope(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		kind     api.ServerKind
+		managed  bool
+		marker   string
+		fleet    string
+		owner    string
+		disabled bool
+		want     string
+	}{
+		{name: "tournament arena", kind: api.KindMinigame, managed: true, marker: "cup-arena", want: "official"},
+		{name: "unmanaged arena", kind: api.KindMinigame, marker: "cup-arena", want: "agent"},
+		{name: "wrong arena marker", kind: api.KindMinigame, managed: true, marker: "cup-other", want: "agent"},
+		{name: "disabled arena", kind: api.KindMinigame, managed: true, marker: "cup-arena", disabled: true, want: "agent"},
+		{name: "player-owned arena", kind: api.KindMinigame, managed: true, marker: "cup-arena", owner: "player", want: "agent"},
+		{name: "player custom game", kind: api.KindCustomGame, managed: true, marker: "cup-arena", owner: "player", want: "agent"},
+		{name: "player world", kind: api.KindPersistent, owner: "player", want: "agent"},
+		{name: "fleet", kind: api.KindMinigame, fleet: "official", want: "official"},
+		{name: "lobby", kind: api.KindLobby, want: "lobby"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, tpl := objects()
+			s.Name, s.Spec.ServerID, s.Spec.Kind = "cup-arena", "cup-arena", tc.kind
+			s.Spec.Fleet, s.Spec.OwnerUUID = tc.fleet, tc.owner
+			if tc.kind == api.KindPersistent {
+				s.Spec.Persistence.Mode = api.PersistenceSnapshot
+			}
+			if tc.managed {
+				s.Annotations = map[string]string{domain + "controlplane-managed": "true"}
+			}
+			if tc.marker != "" {
+				s.Spec.Settings = map[string]string{"tournament.arena": tc.marker}
+			}
+			cfg := testConfig
+			cfg.NATSSecret, cfg.LobbyNATSSecret, cfg.OfficialNATSSecret = "agent", "lobby", "official"
+			cfg.NATSKey, cfg.DisableOfficialModeration = "NEXUS_NATS_URL", tc.disabled
+			p, err := buildPod(s, tpl, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name, key := secretRef(p, "NEXUS_NATS_URL"); name != tc.want || key != cfg.NATSKey {
+				t.Fatalf("broker secret = %s/%s, want %s/%s", name, key, tc.want, cfg.NATSKey)
+			}
+			wantModeration := strconv.FormatBool(tc.want != "agent")
+			if got := envValue(p, "NEXUS_MODERATION_ENABLED"); got != wantModeration {
+				t.Fatalf("moderation = %s, want %s", got, wantModeration)
+			}
+		})
 	}
 }
 

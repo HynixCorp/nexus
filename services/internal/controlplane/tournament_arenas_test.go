@@ -30,6 +30,7 @@ func TestTournamentArenaUsesFreshCatalogAndPrivateRoster(t *testing.T) {
 		require.Equal(t, "2", cr.Spec.Settings["game.max-players"])
 		require.EqualValues(t, 14, cr.Spec.MaxPlayers)
 		require.Empty(t, cr.Spec.Fleet)
+		require.True(t, officialGameWorkload(cr))
 		require.True(t, matchesTournamentRoster(cr.Spec.Settings, map[string]bool{a: true, b: true}))
 		require.False(t, matchesTournamentRoster(cr.Spec.Settings, map[string]bool{a: true, viewer: true}))
 		cr.Status.Phase, cr.Status.PodIP, cr.Status.Port = api.PhaseReady, "127.0.0.1", 25571

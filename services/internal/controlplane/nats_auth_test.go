@@ -181,8 +181,13 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 	gameA := credentialServer("game-a", api.KindMinigame, api.PersistenceEphemeral)
 	gameB := credentialServer("game-b", api.KindMinigame, api.PersistenceEphemeral)
 	gameA.Spec.Fleet, gameB.Spec.Fleet = "skywars-solo", "skywars-solo"
+	arena := credentialServer("cup-moderation", api.KindMinigame, api.PersistenceEphemeral)
+	arena.Annotations = map[string]string{managedAnnotation: "true"}
+	arena.Spec.Settings = map[string]string{tournamentArenaSetting: arena.Name}
+	custom := credentialServer("custom-1", api.KindCustomGame, api.PersistenceEphemeral)
+	custom.Spec.OwnerUUID = ownerID
 	limbo := credentialServer("limbo-1", api.KindLimbo, api.PersistenceEphemeral)
-	s, _ := testService(t, lobby, gameA, gameB, limbo)
+	s, _ := testService(t, lobby, gameA, gameB, limbo, arena, custom)
 	s.config.OfficialModeration = false
 	auth, err := NewNATSAuth(ipv4, "$G", keys.signingSeed, keys.curveSeed)
 	must(t, err)
@@ -200,7 +205,7 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 		}},
 	}, Data: map[string][]byte{workload.NATSURLKey: legacyURL}}
 	must(t, s.kube.Create(ctx, legacy))
-	for _, cr := range []*api.MinecraftServer{lobby, gameA, gameB, limbo} {
+	for _, cr := range []*api.MinecraftServer{lobby, gameA, gameB, limbo, arena, custom} {
 		must(t, s.reconcileCredentials(ctx, client.ObjectKeyFromObject(cr)))
 		var secret core.Secret
 		must(t, s.kube.Get(ctx, client.ObjectKey{Namespace: cr.Namespace, Name: "nexus-nats-server-" + cr.Name}, &secret))
@@ -434,24 +439,28 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 	rejected("an anonymous client", ipv4)
 
 	// Moderation-enabled Paper workloads additionally receive punishment and report events.
+	deniedSubscribe(connect(arena.Name), punishmentSubject)
 	stopAuth()
 	s.config.OfficialModeration = true
 	stopAuth, err = s.StartNATSAuth(ctx, control)
 	must(t, err)
 	t.Cleanup(stopAuth)
-	moderated := connect("game-b")
-	punishments, err := moderated.SubscribeSync(punishmentSubject)
-	must(t, err)
-	_, err = moderated.SubscribeSync(reportSubject)
-	must(t, err)
-	must(t, moderated.FlushWithContext(ctx))
-	must(t, bus.Publish(ctx, punishmentSubject, []byte("mute")))
-	if _, err := punishments.NextMsgWithContext(ctx); err != nil {
-		t.Fatalf("moderation event did not reach an enabled game server: %v", err)
+	moderated := connect(arena.Name)
+	for _, subject := range []string{punishmentSubject, reportSubject} {
+		subscription, err := moderated.SubscribeSync(subject)
+		must(t, err)
+		must(t, moderated.FlushWithContext(ctx))
+		must(t, bus.Publish(ctx, subject, []byte("event")))
+		if _, err := subscription.NextMsgWithContext(ctx); err != nil {
+			t.Fatalf("%s did not reach a tournament arena: %v", subject, err)
+		}
 	}
 	deniedSubscribe(moderated, "nexus.moderation.staff-chat")
 	deniedPublish(moderated, punishmentSubject)
 	deniedSubscribe(connect("limbo-1"), punishmentSubject)
+	hosted := connect(custom.Name)
+	deniedSubscribe(hosted, punishmentSubject)
+	deniedSubscribe(hosted, reportSubject)
 	select {
 	case err := <-moderated.violations:
 		t.Fatalf("moderation grant is missing a permission: %v", err)

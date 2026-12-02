@@ -1,5 +1,6 @@
 {{- define "nexus.natsConfig" -}}
 {{- $perServer := .Values.nats.perServer -}}
+{{- $moderation := eq (include "nexus.officialModeration" .) "true" -}}
 port: 4222
 http_port: 8222
 
@@ -56,14 +57,20 @@ authorization {
       }
     },
     {{- if not $perServer.enabled }}
-    { user: agent, password: $NATS_AGENT_PASSWORD,
+    {{- $roles := list "agent" }}
+    {{- if $moderation }}
+    {{- $roles = append $roles "official" }}
+    {{- end }}
+    {{- range $role := $roles }}
+    { user: {{ $role }}, password: $NATS_{{ upper $role }}_PASSWORD,
       permissions: {
         publish: { allow: ["nexus.server.heartbeat.*", "nexus.match.result", "nexus.match.result.*",
           "$JS.API.STREAM.INFO.KV_nexus_servers", "$KV.nexus_servers.*"] },
         # Role changes carry public display data; Paper refreshes permission bundles from them.
-        subscribe: { allow: ["_INBOX.>", "nexus.player.roles", "nexus.progression.*", "nexus.economy.wallet", "nexus.economy.loadout", "nexus.economy.entitlement", "nexus.social.guild-tags"{{ if eq (include "nexus.officialModeration" .) "true" }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
+        subscribe: { allow: ["_INBOX.>", "nexus.player.roles", "nexus.progression.*", "nexus.economy.wallet", "nexus.economy.loadout", "nexus.economy.entitlement", "nexus.social.guild-tags"{{ if eq $role "official" }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
       }
     },
+    {{- end }}
     { user: lobby, password: $NATS_LOBBY_PASSWORD,
       permissions: {
         publish: { allow: [
@@ -74,7 +81,7 @@ authorization {
           "$JS.API.DIRECT.GET.KV_nexus_servers.>", "$JS.API.STREAM.MSG.GET.KV_nexus_servers",
           "$JS.API.DIRECT.GET.KV_nexus_players.>", "$JS.API.STREAM.MSG.GET.KV_nexus_players"
         ] },
-        subscribe: { allow: ["nexus.server.heartbeat.*", "nexus.server.lifecycle", "nexus.seasonal.event.start", "nexus.seasonal.event.end", "nexus.player.assign", "nexus.player.roles", "nexus.progression.*", "nexus.economy.wallet", "nexus.economy.loadout", "nexus.economy.entitlement", "nexus.social.guild-tags", "_INBOX.>"{{ if eq (include "nexus.officialModeration" .) "true" }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
+        subscribe: { allow: ["nexus.server.heartbeat.*", "nexus.server.lifecycle", "nexus.seasonal.event.start", "nexus.seasonal.event.end", "nexus.player.assign", "nexus.player.roles", "nexus.progression.*", "nexus.economy.wallet", "nexus.economy.loadout", "nexus.economy.entitlement", "nexus.social.guild-tags", "_INBOX.>"{{ if $moderation }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
       }
     }
     {{- end }}
