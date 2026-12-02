@@ -1,0 +1,7 @@
+join
+wait 120 chat Block Party \(1/1\)
+wait 8 chat Find .*Concrete!
+fixture arcade-tiles
+wait 16 chat NexusBot02 fell off the dance floor
+wait 6 chat Victory for NexusBot01!
+shutdown 30

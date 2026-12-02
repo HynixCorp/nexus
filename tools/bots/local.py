@@ -25,6 +25,8 @@ from zipfile import BadZipFile, ZipFile
 
 import bedwars_fixture
 
+import arcade_fixture
+
 MODULE = Path(__file__).resolve().parent
 ROOT = MODULE.parents[1]
 BUILD = MODULE / "build"
@@ -59,6 +61,7 @@ SETTINGS.update({
     "tntrun": {"arena.radius": 5, "modes.tntrun.layers": 2, "run.vanish-ticks": 6, "seed": "17"},
     "tnttag": {"arena.radius": 5, "tag.round-ticks": 200, "tag.pass-lock-ticks": 40, "seed": "17"},
 })
+SETTINGS.update(arcade_fixture.SETTINGS)
 # Scenarios whose assertions need more than the default two clients.
 MIN_BOTS = {"spectators": 3, "survival-moderation": 3, "moderation": 3, "tntrun": 3}
 MIN_BOTS["bedwars"] = 4
@@ -326,6 +329,8 @@ def verify_plugin_lifecycle(paper_log):
 def run(name, count, reports, built_plugins, fixture):
     game = {"proxy": "lobby", "equipment": "survival", "survival-moderation": "survival", "survival-managed": "survival",
             "spectators": "uhc", "uhc-host": "uhc", "tntrun": "tntgames", "tnttag": "tntgames"}.get(name, name)
+    if name in arcade_fixture.SETTINGS:
+        game = "arcade"
     proxied, moderated, controlled = name in PROXIED, name == "moderation", name in CONTROLLED
     managed = name == "survival-managed"
     # Moderation runs NexusCore alone: its /report, mute enforcement and events are the subject.
@@ -380,6 +385,8 @@ def run(name, count, reports, built_plugins, fixture):
             overrides.update({"game.mode": "classic", "murdermystery.min-players.classic": str(count)})
         if game == "bedwars":
             overrides.update(bedwars_fixture.OVERRIDES)
+        if game == "arcade":
+            overrides.update(arcade_fixture.configure(name, count))
         fixture["settings"] = overrides
         env.update(NEXUS_GAME_TYPE=game, NEXUS_SETTINGS=json.dumps(overrides))
         if game in ("survival", "bedwars") or name == "uhc-host":
@@ -495,6 +502,11 @@ def run(name, count, reports, built_plugins, fixture):
                     control.set_roles({player: role})
                     proc.stdin.write(f"say E2E fixture granted {role} to {player}\n")
                     proc.stdin.flush()
+            if not staged and game == "arcade":
+                journal = client_log.read_text()
+                if "E2E fixture arcade-tiles" in journal:
+                    arcade_fixture.stage_tiles(proc.stdin, journal, players)
+                    staged = True
             if not staged and name == "tnttag" and "E2E fixture tnttag-place" in client_log.read_text():
                 proc.stdin.write("execute at NexusBot01 run tp NexusBot02 0.5 ~ 0.5\n"
                                  "execute at NexusBot01 run tp NexusBot01 -1.5 ~ 0.5\n")

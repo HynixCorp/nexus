@@ -460,6 +460,23 @@ serverTemplates:
       memoryMB: 1536
       maxPlayers: 24
       placement: {priorityClassName: nexus-minigame}
+  arcade-custom:
+    spec:
+      displayName: Custom Arcade
+      kind: CustomGame
+      gameType: arcade
+      icon: JUKEBOX
+      plugins: [nexus-core.jar, nexus-arcade.jar, nexus-cosmetics.jar]
+      memoryMB: 1536
+      maxPlayers: 24
+      playerCreatable: true
+      requiredPlan: plus
+      defaultVisibility: Private
+      defaultSettings: {game.mode: mixed}
+      options:
+        - {key: game.mode, displayName: Mode, type: enum, defaultValue: mixed, choices: [mixed, blockparty, prophunt, holeinthewall, zombies, paintball, quake, dragonescape]}
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
+      placement: {priorityClassName: nexus-minigame}
   survival-vanilla:
     spec:
       displayName: Vanilla Survival
@@ -544,6 +561,10 @@ serverFleets:
     spec: {templateRef: tntgames, maxReplicas: 3, buffer: 1, settings: {game.mode: pvprun, teams.size: "1"}}
   arcade-mixed:
     spec: {templateRef: arcade, maxReplicas: 3, buffer: 1, settings: {game.mode: mixed, teams.size: "1"}}
+  arcade-blockparty:
+    spec: {templateRef: arcade, maxReplicas: 3, buffer: 0, settings: {game.mode: blockparty, teams.size: "1"}}
+  arcade-prophunt:
+    spec: {templateRef: arcade, maxReplicas: 3, buffer: 0, settings: {game.mode: prophunt, teams.size: "1"}}
 
 nodePools:
   dedicated:

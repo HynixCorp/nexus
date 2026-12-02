@@ -1,0 +1,12 @@
+join
+wait 120 chat Block Party \(1/2\)
+wait 8 chat Find .*Concrete!
+fixture arcade-tiles
+wait 16 chat NexusBot02 fell off the dance floor
+wait 5 chat Block Party winners NexusBot01
+wait 8 chat Prop Hunt \(2/2\)
+wait 8 chat The seekers are loose!
+wait 15 chat Arcade podium
+wait 5 chat #1 NexusBot[0-9]{2} · (8|10) points
+wait 5 chat Victory for NexusBot
+shutdown 30
