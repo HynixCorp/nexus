@@ -1,11 +1,16 @@
 package us.jcedeno.nexus.prison;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Material;
 import org.bukkit.event.block.BlockBreakEvent;
@@ -15,6 +20,7 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockbukkit.mockbukkit.MockBukkit;
+import us.jcedeno.nexus.core.persistence.SnapshotPrepareEvent;
 import us.jcedeno.nexus.proto.v1.ServerKind;
 import us.jcedeno.nexus.testing.FakeNexusApi;
 import us.jcedeno.nexus.testing.PaperExtension;
@@ -64,6 +70,34 @@ class PrisonPaperTest {
         assertThat(m.blocksMined).isOne();
         await(() -> !shaft.cycle.locked());
         assertThat(block.getType().isAir()).isFalse();
+    }
+
+    @Test void snapshotHandlerPersistsPendingLedgerWhilePaperIsRunning() throws Exception {
+        paper.server().addSimpleWorld("world");
+        paper.enable(harness -> FakeNexusApi.install(harness, new FakeNexusApi.Context("prison",
+            ServerKind.SERVER_KIND_PERSISTENT, 10, Optional.empty(), Map.of(
+                "prison.mine.width", "3", "prison.mine.depth", "1", "prison.mine.top-y", "90")), true));
+        var plugin = MockBukkit.loadSimple(PrisonPlugin.class);
+        await(() -> plugin.realm != null);
+        var player = paper.server().addPlayer("Rowan");
+        var miner = plugin.realm.players.get(player.getUniqueId());
+        miner.balance = 91;
+        plugin.realm.changed(miner);
+
+        var event = mock(SnapshotPrepareEvent.class);
+        doAnswer(call -> {
+            Supplier<? extends CompletionStage<?>> checkpoint = call.getArgument(0);
+            checkpoint.get().toCompletableFuture().get(5, TimeUnit.SECONDS);
+            return null;
+        }).when(event).flush(any());
+        plugin.prepareSnapshot(event);
+
+        var reader = new RealmStore(plugin.getDataFolder().toPath().resolve("realm.json"), plugin.getLogger());
+        try {
+            assertThat(reader.load().join().players.get(player.getUniqueId()).balance).isEqualTo(91);
+        } finally {
+            reader.close(null);
+        }
     }
 
     private void await(BooleanSupplier condition) throws Exception {

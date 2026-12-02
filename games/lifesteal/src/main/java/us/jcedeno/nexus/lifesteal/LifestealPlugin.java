@@ -13,6 +13,7 @@ import org.bukkit.event.*;
 import org.bukkit.event.player.*;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.core.persistence.SnapshotPrepareEvent;
 
 /** Seasonal persistent SMP entry point. The realm owns one world generation and one season ledger. */
 public final class LifestealPlugin extends JavaPlugin implements Listener {
@@ -134,6 +135,14 @@ public final class LifestealPlugin extends JavaPlugin implements Listener {
         }
         store.save(season);
     }
+    /** Includes all season changes in an online snapshot. */
+    @EventHandler public void prepareSnapshot(SnapshotPrepareEvent event) {
+        event.flush(() -> {
+            if (!ready()) throw new IllegalStateException("Lifesteal ledger unavailable");
+            return store.checkpointForSnapshot(season);
+        });
+    }
+
     @EventHandler public void admission(AsyncPlayerPreLoginEvent event) {
         if (!admitted || unhealthy) event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, unavailable);
         else if (excluded.contains(event.getUniqueId())) event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_BANNED, eliminated);

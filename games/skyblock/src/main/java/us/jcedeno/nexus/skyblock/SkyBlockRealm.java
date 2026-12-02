@@ -466,10 +466,7 @@ final class SkyBlockRealm implements AutoCloseable {
             committed.forEach(Runnable::run);
         }
         if (writing == null && dirty && (!receipts.isEmpty() || tick % 20 == 0)) {
-            inFlight = List.copyOf(receipts);
-            receipts.clear();
-            dirty = false;
-            writing = store.write(state.snapshot());
+            queueCheckpoint();
         }
         if (!ready()) return;
         if (tick % 20 == 0) {
@@ -478,6 +475,22 @@ final class SkyBlockRealm implements AutoCloseable {
         }
         if (tick % 5 == 0) scan();
         if (!lagging() && tick % 2 == 0) generators();
+    }
+
+    CompletableFuture<Void> checkpointForSnapshot() {
+        if (!ready()) return CompletableFuture.failedFuture(new IllegalStateException("SkyBlock ledger unavailable"));
+        if (dirty) queueCheckpoint();
+        return writing == null ? CompletableFuture.completedFuture(null) : writing;
+    }
+
+    private void queueCheckpoint() {
+        var committed = new ArrayList<>(inFlight);
+        committed.addAll(receipts);
+        inFlight = committed;
+        receipts.clear();
+        dirty = false;
+        var next = store.write(state.snapshot());
+        writing = writing == null ? next : CompletableFuture.allOf(writing, next);
     }
 
     private void generators() {

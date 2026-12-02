@@ -57,13 +57,13 @@ The realm writes seller credit, buyer debit, escrow removal, the delivery and it
 
 Paper owns blocks, biome data and entities. The versioned ledger lives as `nexus-skyblock.json` inside the SkyBlock dimension directory. It holds per-island state and realm-wide market state in a single file so related writes have one commit point. The writer flushes a replacement on a background thread and atomically renames it. Paper disable waits for the last ledger flush. Commands that move items or spend coins confirm after the relevant commit. The server fails closed if an initialized realm is missing its ledger or the ledger cannot be saved safely.
 
-The template retains ten snapshots and disables online periodic archives. The market ledger and Paper player files need a common stopped-server cut. The agent uploads them together after a clean stop or hibernate, and retains its existing offline recovery behavior when restarting on the same pod volume. A node or volume loss can roll the realm back to its last committed S3 archive. Set an idle timeout on the official realm declaration if the realm should hibernate when empty. Keep the complete data directory together for an offline backup or restore. [Agent lifecycle and snapshot recovery](../agent.md)
+The template retains ten snapshots and attempts an online backup every five minutes. NexusCore flushes Paper's world and player files, then SkyBlock checkpoints its ledger and market receipts before the agent captures the local copy. A node or volume loss can roll back changes after the latest committed snapshot. Clean stop and in-pod recovery continue to use offline archives. Set an idle timeout on the official realm declaration to hibernate when empty. [Agent snapshot lifecycle](../agent.md#lifecycle)
 
 A reset allocates a fresh cell and retires access to the previous cell. Old region data remains on disk. A new plot never reuses chunks from a retired plot. Paper loads starter and destination chunks asynchronously. The defaults use a six-chunk view distance and a three-chunk simulation distance. A bounded scan snapshots changed chunks on the main thread and counts standing blocks and machines on background workers. Changes to configured block values are reflected immediately for already tracked materials and when affected chunks next load for newly tracked materials.
 
 ## Session stats
 
-SkyBlock uses NexusCore's `SessionReporter` with the template's explicit `session-results` opt-in. The collector batches increments by UTC minute, subject to proxy-presence admission and the platform's caps. Incomplete windows can be lost on restart. [Session result contract](../realms.md#reporting-session-stats)
+SkyBlock uses NexusCore's `SessionReporter` with the template's explicit `session-results` opt-in. The collector batches increments by UTC minute, subject to proxy-presence admission and the platform's caps. Partial and unacknowledged windows are journaled and replayed within the normal admission window. [Session result contract](../realms.md#reporting-session-stats)
 
 | Key | Authoritative event |
 | --- | --- |
@@ -83,8 +83,15 @@ python3 tools/bots/skyblock_fixture.py --built-plugins
 
 The bot fixture uses prebuilt NexusCore and SkyBlock jars and the bot distribution. It drives two protocol clients through island creation, ten block placements, a member invitation, a challenge and an escrowed auction purchase. It sends Paper a clean console stop and reconnects both clients to the same data directory to verify membership, level, balances and one-time item delivery. Reports are in `tools/bots/build/reports/e2e/skyblock/`.
 
+To exercise the periodic path with a prebuilt agent and a local S3rver installation, run:
+
+```sh
+python3 tools/bots/skyblock_snapshot_fixture.py --agent /path/to/nexus-agent --s3rver /path/to/s3rver
+```
+
+The agent runs locally with a managed Paper heartbeat and uploads to the loopback S3 emulator. Two direct offline clients complete an auction and remain connected while the agent commits a periodic snapshot. The fixture restores that archive into a fresh directory and checks balances, inventory delivery, membership and island blocks with the wake scenario. Reports are in `tools/bots/build/reports/e2e/skyblock-snapshot/`.
+
 ## Promotion candidates
 
-- Agent snapshot coordination that pauses plugin commits, flushes Paper inventories and resumes the realm after the online archive cut.
 - A shared Paper inventory settlement and replay API for persistent-mode escrow and durable reward deliveries.
 - NexusCosmetics slots for visual-only island arrival particles and lobby markers. Island theme cosmetics should use overlays or displays and leave block materials, biome rules and level values intact.

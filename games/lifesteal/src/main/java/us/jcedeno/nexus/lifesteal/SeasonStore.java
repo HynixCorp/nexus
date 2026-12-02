@@ -59,6 +59,13 @@ final class SeasonStore implements AutoCloseable {
         writing = true;
         io.execute(this::flush);
     }
+    CompletableFuture<Void> checkpointForSnapshot(Season state) {
+        String checkpoint = JSON.toJson(state);
+        return CompletableFuture.runAsync(() -> {
+            try { replace(checkpoint); } catch (IOException ex) { throw new UncheckedIOException(ex); }
+        }, io);
+    }
+
     private void flush() {
         while (true) {
             String next;

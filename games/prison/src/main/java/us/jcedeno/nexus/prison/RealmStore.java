@@ -52,14 +52,17 @@ final class RealmStore {
 
     void checkpoint(Realm realm) {
         if (realm.revision == committed || !pending.isDone()) return;
+        pending = checkpointForSnapshot(realm).whenComplete((unused, error) -> {
+            if (error != null) logger.log(Level.SEVERE, "Prison checkpoint failed; will retry", error);
+        });
+    }
+
+    CompletableFuture<Void> checkpointForSnapshot(Realm realm) {
         var changes = realm.drainChanges();
-        pending = CompletableFuture.runAsync(() -> {
+        return CompletableFuture.runAsync(() -> {
             changes.accept(writer);
-            write(writer);
-        }, io)
-            .whenComplete((unused, error) -> {
-                if (error != null) logger.log(Level.SEVERE, "Prison checkpoint failed; will retry", error);
-            });
+            if (writer.revision != committed) write(writer);
+        }, io);
     }
 
     void close(Realm realm) {

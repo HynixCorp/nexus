@@ -24,7 +24,7 @@ Mace melee damage defaults to a 16-point base damage cap. Zero disables the cap.
 
 ## Operating a season
 
-The Lifesteal template packages NexusCore, Lifesteal and NexusCosmetics and retains ten snapshots. Declare each season under the chart's `officialServers` map. For example:
+The Lifesteal template packages NexusCore, Lifesteal and NexusCosmetics and retains ten snapshots, with an online attempt every five minutes. Declare each season under the chart's `officialServers` map. For example:
 
 ```yaml
 officialServers:
@@ -40,7 +40,7 @@ officialServers:
 
 An empty start defaults to first creation. An empty end uses the configured duration (90 days). The store pins dates on creation. The overworld border expands from 2,048 blocks in diameter to 4,096 on day 7 and 8,192 on day 30. Wake computes the current step from elapsed UTC time. Before the start and after the end, visitors spectate. On first wake after the end, the server seals the standings before admitting players.
 
-The plugin stores UUID-keyed hearts, cooldown deadlines, bounty escrow, unpaid winnings, trust lists, stats and standings in `plugins/NexusLifesteal/season.json`. The writer coalesces snapshots, forces temporary file contents, and atomically renames within the data directory. Clean shutdown drains the writer before the agent archives the world. Schema 1 migrates its ledger to schema 2 with chamber placement receipts. An unsupported schema, an unreadable ledger or a different configured season ID closes admission. The agent's committed world snapshot is the recovery boundary after losing the pod or node. Live combat tags and NPCs expire with the server process.
+The plugin stores UUID-keyed hearts, cooldown deadlines, bounty escrow, unpaid winnings, trust lists, stats and standings in `plugins/NexusLifesteal/season.json`. The writer coalesces snapshots, forces temporary file contents, and atomically renames within the data directory. Before an online capture the store checkpoints the current season after Paper has flushed. Clean shutdown drains the writer before the offline archive. Schema 1 migrates its ledger to schema 2 with chamber placement receipts. An unsupported schema, an unreadable ledger or a different configured season ID closes admission. The agent's committed world snapshot is the recovery boundary after losing the pod or node. Live combat tags and NPCs expire with the server process.
 
 To start the next season, close the first season on its configured date, allow its clean snapshot to complete, and retain the old server ID and storage prefix for its hall of fame. Declare a new realm key with a fresh season ID and dates. It receives a new world, inventory, ledger and storage prefix. Changing the ID in an existing realm stops admission. Restore its original ID to reopen it. The platform's realm guide covers retaining and retiring archives. [Official realms](../realms.md)
 

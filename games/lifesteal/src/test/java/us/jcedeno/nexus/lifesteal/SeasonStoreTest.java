@@ -43,6 +43,24 @@ class SeasonStoreTest {
         }
     }
 
+    @Test void onlineCheckpointCommitsTheLatestSeasonAfterQueuedWrites() {
+        Path file = data.resolve("season.json");
+        UUID player = UUID.randomUUID();
+        try (var live = new SeasonStore(file, ex -> fail("write failed", ex));
+             var reader = new SeasonStore(file, ex -> fail("read failed", ex))) {
+            var season = live.open("winter", 1, 9999).join();
+            season.join(player, "Miner", 10, 1);
+            live.save(season);
+            season.members.get(player).hearts = 3;
+            season.bounties.put(player, 15);
+            live.checkpointForSnapshot(season).join();
+
+            var restored = reader.open("winter", 1, 9999).join();
+            assertThat(restored.members.get(player).hearts).isEqualTo(3);
+            assertThat(restored.bounties).containsEntry(player, 15);
+        }
+    }
+
     @Test void migrateVersionOneAndRefuseFutureOrMismatchedLedger() throws Exception {
         Path file = data.resolve("season.json");
         Files.writeString(file, "{\"version\":1,\"id\":\"winter\",\"starts\":1,\"ends\":99}");

@@ -32,6 +32,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.client.progression.ProgressionClient;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.core.identity.PaperPreferences;
+import us.jcedeno.nexus.core.persistence.SnapshotPrepareEvent;
 import us.jcedeno.nexus.core.status.SessionReporter;
 
 /** Persistent Paper realm. Gameplay and balances live exclusively in this server's snapshot. */
@@ -93,6 +94,14 @@ public class PrisonPlugin extends JavaPlugin implements Listener {
                 getServer().getScheduler().runTaskTimer(this, mines::advance, 1, 1);
                 getServer().getScheduler().runTaskTimer(this, () -> store.checkpoint(realm), rules.saveTicks(), rules.saveTicks());
             });
+        });
+    }
+
+    /** Includes uncheckpointed Prison activity in an online snapshot. */
+    @EventHandler public void prepareSnapshot(SnapshotPrepareEvent event) {
+        event.flush(() -> {
+            if (realm == null) throw new IllegalStateException("Prison ledger unavailable");
+            return store.checkpointForSnapshot(realm);
         });
     }
 

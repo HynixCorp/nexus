@@ -39,9 +39,11 @@ Autosell also watches slot zero of `prison.autosell` through PaperPreferences. I
 | `rankups` | One per purchased rank step. |
 | `games_played` | One per joined player session. |
 
-The shared reporter batches UTC minutes, verifies presence on eligible official workloads and enforces window caps. Partial and unacknowledged windows can be lost on shutdown. The stock Prison template opts into session reporting. Admission also requires an official workload and sufficient proxy-observed presence. [Realm contract](../realms.md)
+The shared reporter batches UTC minutes, verifies presence on eligible official workloads and enforces window caps. Partial and unacknowledged windows are journaled and replayed within the normal admission window. The stock Prison template opts into session reporting. Admission also requires an official workload and sufficient proxy-observed presence. [Realm contract](../realms.md)
 
 Ranks, deeds, prestige, upgrades, multipliers and Prison credits are earned inside the realm. There is no conversion from network coins, gems or payments. Catalog requests are alternate pickaxe appearances and prestige-tag colors. Existing projectile trails can decorate Wind Burst through the cosmetics hook.
+
+The template attempts an online backup every five minutes. Prison drains its ledger changes through the serial writer before the agent captures Paper files and the ledger together. [Agent snapshot lifecycle](../agent.md#lifecycle)
 
 ## Verification
 
