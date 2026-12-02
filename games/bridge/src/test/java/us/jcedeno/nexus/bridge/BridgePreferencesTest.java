@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.google.protobuf.ByteString;
 import java.time.LocalDate;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import org.bukkit.NamespacedKey;
@@ -42,12 +43,39 @@ class BridgePreferencesTest {
             kit = new BridgeKit(plugin, settings.kit());
             var preferences = mock(PaperPreferences.class);
             when(preferences.watch(eq(plugin), eq("bridge.hotbar"), any(), any())).thenAnswer(call -> {
-                loaded = call.getArgument(2);
+                BiConsumer<Player, ListPreferencesResponse> callback = call.getArgument(2);
+                loaded = (player, state) -> {
+                    when(watch.snapshot(player)).thenReturn(Optional.of(state));
+                    callback.accept(player, state);
+                };
                 return watch;
             });
             kit.bind(plugin, preferences);
         });
         player = paper.server().addPlayer("Bridge");
+    }
+
+    @Test void entitlementControlsWhichSlotsCanBeSelectedAndSaved() {
+        var state = ListPreferencesResponse.newBuilder().setWritableSlots(4)
+            .addDocuments(document("654321")).addDocuments(document("456789").toBuilder().setSlot(2)).build();
+        loaded.accept(player, state);
+        assertThat(kit.writableSlots(player)).isEqualTo(4);
+        assertThat(kit.select(player, 2)).isTrue();
+        assertThat(kit.layout(player)).isEqualTo("456789");
+        when(watch.save(player, 2, ByteString.copyFromUtf8("987654")))
+            .thenReturn(CompletableFuture.completedFuture(document("987654").toBuilder().setSlot(2).build()));
+        assertThat(kit.save(player, "987654")).isCompleted();
+        assertThat(kit.layout(player)).isEqualTo("987654");
+        assertThat(kit.select(player, 0)).isTrue();
+        assertThat(kit.layout(player)).isEqualTo("654321");
+        assertThat(kit.select(player, 3)).isTrue();
+        assertThat(kit.layout(player)).isEqualTo(BridgeKit.DEFAULT_LAYOUT);
+        assertThat(kit.select(player, 4)).isFalse();
+
+        loaded.accept(player, state.toBuilder().setWritableSlots(1).build());
+        assertThat(kit.selected(player)).isZero();
+        assertThat(kit.select(player, 2)).isFalse();
+        assertThat(kit.layout(player)).isEqualTo("654321");
     }
 
     @Test void migratesLegacyLayoutOnlyWhenNoNetworkDocumentExists() {

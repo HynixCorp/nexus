@@ -37,7 +37,8 @@ bridge:
     requested: '<green>Starting when the arena is ready.'
     cancelled: '<yellow>The host cancelled the countdown.'
   layout:
-    current: '<gray>Hotbar slots <white><slots><gray> · sword, bow, pickaxe, blocks, apples, mutator.'
+    current: '<gray>Layout <slot>/<total> · <white><slots><gray> · sword, bow, pickaxe, blocks, apples, mutator.'
+    invalid-slot: '<red>Choose a layout from 1 to <total>.'
     saved: '<green>Hotbar layout saved.'
     unavailable: '<yellow>Your saved layouts are unavailable. Try again once they load.'
     unsaved: '<yellow>This match will use your new layout. The network save failed.'

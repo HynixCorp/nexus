@@ -1,6 +1,5 @@
 package us.jcedeno.nexus.core.identity;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -9,7 +8,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -36,7 +34,7 @@ final class IdentitySources implements AutoCloseable {
     private final BukkitTask refresh;
 
     interface Display {
-        void update(Player player, Component rank, String guild);
+        void update(Player player, SupporterIdentity supporter, String guild);
     }
 
     static IdentitySources start(JavaPlugin plugin, NexusApi api, Map<String, String> env, Display display) {
@@ -127,15 +125,9 @@ final class IdentitySources implements AutoCloseable {
             entry.rankBusy = false;
             if (failure == null) {
                 entry.rankReady = true;
-                entry.rank = api.messages().parse(value.getSupporter().getPrefix());
-                entry.rankExpires = value.hasSupporterExpiresAt()
-                    ? Instant.ofEpochSecond(value.getSupporterExpiresAt().getSeconds(), value.getSupporterExpiresAt().getNanos())
-                    : null;
+                entry.supporter = SupporterIdentity.from(value, api.messages());
             }
-            if (entry.rankExpires != null && !Instant.now().isBefore(entry.rankExpires)) {
-                entry.rank = Component.empty();
-            }
-            display.update(entry.player, entry.rank, entry.guild);
+            display.update(entry.player, entry.supporter, entry.guild);
             if (entry.rankDirty) {
                 entry.rankDirty = false;
                 refreshRank(entry);
@@ -157,7 +149,7 @@ final class IdentitySources implements AutoCloseable {
                 entry.guildReady = true;
                 entry.guild = value.getTagsCount() == 0 ? "" : value.getTags(0).getTag();
             }
-            display.update(entry.player, entry.rank, entry.guild);
+            display.update(entry.player, entry.supporter, entry.guild);
             if (entry.guildDirty) {
                 entry.guildDirty = false;
                 refreshGuild(entry);
@@ -181,9 +173,8 @@ final class IdentitySources implements AutoCloseable {
 
     private static final class Entry {
         private final Player player;
-        private Component rank = Component.empty();
+        private SupporterIdentity supporter = SupporterIdentity.NONE;
         private String guild = "";
-        private Instant rankExpires;
         private boolean rankReady, guildReady, rankBusy, guildBusy, rankDirty, guildDirty;
 
         private Entry(Player player) {

@@ -44,7 +44,7 @@ Build Battle should use the client directly for its group scope. After a version
 
 | Scope | Files that adopt it |
 | --- | --- |
-| `bridge.hotbar` | `games/bridge/src/main/java/us/jcedeno/nexus/bridge/BridgePlugin.java` registers the watch, `BridgeKit.java` reads the cached layout and validates the six slots, and `BridgeMatch.java` reports the save result from the layout command. |
+| `bridge.hotbar` | `/bridge layout` shows the active save slot. In the lobby, use `/bridge layout slot <number>` to choose a writable layout for the current connection. `/bridge layout set <digits>` and `/bridge layout reset` save to the selected slot. Bridge validates each layout and falls back to slot 1 if the selected slot becomes unavailable. |
 | `duels.kit.<kit>` | `games/duels/src/main/java/us/jcedeno/nexus/duels/HotbarLayouts.java` adds the preference-backed implementation, and `DuelsPlugin.java` injects it. `LayoutEditor.java` can report async save results and show the writable slots. |
 | `bedwars.quickbuy` | `games/bedwars/src/main/java/us/jcedeno/nexus/bedwars/BedWarsShops.java` loads and writes the ordered offer IDs. `BedWarsMatch.java` owns the shop instance and can bind the watch to its lifecycle. |
 | `buildbattle.recent-themes` | `games/buildbattle/src/main/java/us/jcedeno/nexus/buildbattle/ThemeHistory.java` implements the group read and merge, and `BuildMatch.java` supplies the result to the theme deck when the async read completes. |

@@ -1,5 +1,6 @@
 package us.jcedeno.nexus.bridge;
 
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
@@ -62,6 +63,8 @@ public final class BridgePlugin extends JavaPlugin {
                 .then(Commands.literal("start").executes(context -> match.start(player(context))))
                 .then(Commands.literal("cancel").executes(context -> match.cancel(player(context))));
             var layout = Commands.literal("layout").executes(context -> match.layout(player(context), null))
+                .then(Commands.literal("slot").then(Commands.argument("number", IntegerArgumentType.integer(1))
+                    .executes(context -> match.selectLayout(player(context), IntegerArgumentType.getInteger(context, "number")))))
                 .then(Commands.literal("reset").executes(context -> match.layout(player(context), BridgeKit.DEFAULT_LAYOUT)))
                 .then(Commands.literal("set").then(Commands.argument("slots", StringArgumentType.word())
                     .executes(context -> match.layout(player(context), StringArgumentType.getString(context, "slots")))));

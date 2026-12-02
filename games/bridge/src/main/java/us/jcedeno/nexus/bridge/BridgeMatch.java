@@ -276,6 +276,7 @@ final class BridgeMatch {
     }
 
     void left(Player player) {
+        kit.quit(player);
         api.sidebars().hide(player);
     }
 
@@ -399,15 +400,25 @@ final class BridgeMatch {
 
     int layout(Player player, String value) {
         if (value == null) {
-            return tell(player, "bridge.layout.current", Placeholder.unparsed("slots", kit.layout(player)));
+            return tell(player, "bridge.layout.current", number("slot", kit.selected(player) + 1),
+                number("total", Math.max(1, kit.writableSlots(player))), Placeholder.unparsed("slots", kit.layout(player)));
         }
         if (!pregame()) return tell(player, "bridge.layout.locked");
         if (!BridgeKit.validLayout(value)) return tell(player, "bridge.layout.invalid");
-        if (!kit.loaded(player)) return tell(player, "bridge.layout.unavailable");
+        if (kit.writableSlots(player) == 0) return tell(player, "bridge.layout.unavailable");
         Schedulers.onMain(session.plugin(), kit.save(player, value), (saved, failure) -> {
             if (player.isOnline()) tell(player, failure == null ? "bridge.layout.saved" : "bridge.layout.unsaved");
         });
         return 1;
+    }
+
+    int selectLayout(Player player, int slot) {
+        if (!pregame()) return tell(player, "bridge.layout.locked");
+        if (kit.writableSlots(player) == 0) return tell(player, "bridge.layout.unavailable");
+        if (!kit.select(player, slot - 1)) {
+            return tell(player, "bridge.layout.invalid-slot", number("total", kit.writableSlots(player)));
+        }
+        return layout(player, null);
     }
 
     private List<Component> sidebar(Player viewer) {

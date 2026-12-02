@@ -124,6 +124,7 @@ NexusCore applies each player's [network role](../../docs/roles.md) permission b
 - **Changes.** A `nexus.player.roles` event re-reads the player's roles, and every online player is re-read every `roles.refresh-seconds`, so a missed event heals. The attachment is replaced and the player's command list refreshed, without a relog.
 - **Other attachments.** Only NexusCore's attachment is replaced or removed. NexusSurvival's world owner and admin grants, or any other plugin's attachment, keep working alongside it.
 - **Display.** `RoleDisplay` puts the highest display role's prefix before the player's name with the `roles.display-name` message (`<role><name>`). In chat it decorates the name given to the installed renderer, so a game's chat format keeps working. In the tab list it sets the name only while that is still the plain player name, so a game that colours the list by team keeps control.
+- **Supporter colour.** The identity composer reads the active economy entitlement through the existing asynchronous identity refresh. Its chat name colour is a fallback for the installed renderer and the viewer's equipped cosmetic colour. Staff and game-team formatting retain priority.
 - **Override.** `plugins/NexusCore/roles.json` renames roles, changes prefixes and adds or removes nodes. A malformed override is logged and the canonical catalog is used.
 
 | Key | Default | Purpose |

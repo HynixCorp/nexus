@@ -3,6 +3,7 @@ package us.jcedeno.nexus.core.identity;
 import static net.kyori.adventure.text.minimessage.tag.resolver.Placeholder.component;
 import static net.kyori.adventure.text.minimessage.tag.resolver.Placeholder.unparsed;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -39,11 +40,15 @@ final class IdentityFormat {
         return List.copyOf(result);
     }
 
-    record Tags(Component role, Component rank, String guild) {
-        static final Tags EMPTY = new Tags(Component.empty(), Component.empty(), "");
+    record Tags(Component role, boolean staff, SupporterIdentity supporter, String guild) {
+        static final Tags EMPTY = new Tags(Component.empty(), false, SupporterIdentity.NONE, "");
 
         Tags withoutRole() {
-            return new Tags(Component.empty(), rank, guild);
+            return new Tags(Component.empty(), staff, supporter, guild);
+        }
+
+        Component rank() {
+            return supporter.at(Instant.now()).prefix();
         }
     }
 

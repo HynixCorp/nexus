@@ -1,6 +1,7 @@
 package us.jcedeno.nexus.core.identity;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -89,11 +90,11 @@ public final class PaperIdentity implements Listener, AutoCloseable {
     /** Updates the visible role after the permission bundle has been reconciled. */
     public void role(Player player, RoleDefinition role) {
         Component prefix = role == null ? Component.empty() : messages.parse(role.prefix());
-        update(player, old -> new IdentityFormat.Tags(prefix, old.rank(), old.guild()));
+        update(player, old -> new IdentityFormat.Tags(prefix, role != null && role.staff(), old.supporter(), old.guild()));
     }
 
-    void remote(Player player, Component rank, String guild) {
-        update(player, old -> new IdentityFormat.Tags(old.role(), rank, guild));
+    void remote(Player player, SupporterIdentity supporter, String guild) {
+        update(player, old -> new IdentityFormat.Tags(old.role(), old.staff(), supporter, guild));
     }
 
     private void update(Player player, Function<IdentityFormat.Tags, IdentityFormat.Tags> change) {
@@ -109,13 +110,18 @@ public final class PaperIdentity implements Listener, AutoCloseable {
     public void onChat(AsyncChatEvent event) {
         if (!chat) return;
         UUID id = event.getPlayer().getUniqueId();
-        var visible = visible(id, roleChat);
+        var identity = tags.getOrDefault(id, IdentityFormat.Tags.EMPTY);
+        var visible = roleChat ? identity : identity.withoutRole();
         var provider = cosmetics;
         if (provider == null && visible.equals(IdentityFormat.Tags.EMPTY)) return;
         var previous = event.renderer();
         event.renderer((source, name, content, viewer) -> {
             var style = style(provider, id, viewer);
-            if (gameTeams.contains(id)) style = new IdentityCosmetics.Style(null, style.title());
+            if (gameTeams.contains(id)) {
+                style = new IdentityCosmetics.Style(null, style.title());
+            } else if (style.nameColor() == null && !identity.staff() && visible.role().equals(Component.empty())) {
+                style = new IdentityCosmetics.Style(identity.supporter().at(Instant.now()).chatColor(), style.title());
+            }
             return previous.render(source, format.name(viewer, name, visible, style),
                 provider == null ? content : provider.message(id, viewer, content), viewer);
         });

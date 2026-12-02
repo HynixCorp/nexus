@@ -26,9 +26,12 @@ final class BridgeKit {
     private static final int ARROW_SLOT = 9;
     private final BridgeSettings.Kit settings;
     private final NamespacedKey legacyKey;
-    private final Map<UUID, String> layouts = new HashMap<>();
-    private final Map<UUID, String> savedLayouts = new HashMap<>();
+    private final Map<Slot, String> edits = new HashMap<>();
+    private final Map<UUID, ListPreferencesResponse> saved = new HashMap<>();
+    private final Map<UUID, Integer> selections = new HashMap<>();
     private PaperPreferences.Watch watch;
+
+    private record Slot(UUID player, int index) {}
 
     BridgeKit(Plugin plugin, BridgeSettings.Kit settings) {
         this.settings = settings;
@@ -47,35 +50,69 @@ final class BridgeKit {
 
     private void loaded(Player player, ListPreferencesResponse state) {
         var id = player.getUniqueId();
-        var saved = state.getDocumentsList().stream().filter(doc -> doc.getSlot() == 0).findFirst();
-        savedLayouts.remove(id);
-        if (saved.isPresent()) {
-            String value = saved.orElseThrow().getData().toStringUtf8();
-            if (validLayout(value)) {
-                savedLayouts.put(id, value);
-                player.getPersistentDataContainer().remove(legacyKey);
-            }
-        } else {
+        saved.put(id, state);
+        if (selected(player) >= state.getWritableSlots()) selections.remove(id);
+        var first = state.getDocumentsList().stream().filter(doc -> doc.getSlot() == 0).findFirst();
+        if (first.isPresent() && validLayout(first.orElseThrow().getData().toStringUtf8())) {
+            player.getPersistentDataContainer().remove(legacyKey);
+        } else if (first.isEmpty() && state.getWritableSlots() > 0) {
             String old = legacy(player);
-            if (old != null && !layouts.containsKey(id)) save(player, old);
+            if (old != null && !edits.containsKey(new Slot(id, 0))) save(player, 0, old);
         }
     }
 
-    boolean loaded(Player player) {
-        return watch == null || watch.snapshot(player).isPresent();
+    int writableSlots(Player player) {
+        return watch == null ? 1 : watch.snapshot(player).map(ListPreferencesResponse::getWritableSlots).orElse(0);
+    }
+
+    int selected(Player player) {
+        return selections.getOrDefault(player.getUniqueId(), 0);
+    }
+
+    boolean select(Player player, int slot) {
+        if (slot < 0 || slot >= writableSlots(player)) return false;
+        selections.put(player.getUniqueId(), slot);
+        return true;
+    }
+
+    void quit(Player player) {
+        if (watch == null) return;
+        var id = player.getUniqueId();
+        selections.remove(id);
+        saved.remove(id);
+        edits.keySet().removeIf(slot -> slot.player().equals(id));
     }
 
     String layout(Player player) {
-        String current = layouts.get(player.getUniqueId());
-        if (current == null) current = watch == null ? legacy(player) : savedLayouts.get(player.getUniqueId());
-        return current == null ? DEFAULT_LAYOUT : current;
+        var id = player.getUniqueId();
+        int slot = selected(player);
+        String edited = edits.get(new Slot(id, slot));
+        if (edited != null) return edited;
+        if (watch == null) {
+            String old = legacy(player);
+            return old == null ? DEFAULT_LAYOUT : old;
+        }
+        var state = saved.get(id);
+        return state == null ? DEFAULT_LAYOUT : state.getDocumentsList().stream()
+            .filter(doc -> doc.getSlot() == slot)
+            .map(doc -> doc.getData().toStringUtf8())
+            .filter(BridgeKit::validLayout)
+            .findFirst().orElse(DEFAULT_LAYOUT);
     }
 
     CompletableFuture<?> save(Player player, String value) {
-        layouts.put(player.getUniqueId(), value);
+        int slot = selected(player);
+        if (slot >= writableSlots(player) || !validLayout(value)) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid layout or preference slot"));
+        }
+        return save(player, slot, value);
+    }
+
+    private CompletableFuture<?> save(Player player, int slot, String value) {
+        edits.put(new Slot(player.getUniqueId(), slot), value);
         if (watch == null) return CompletableFuture.completedFuture(null);
-        return watch.save(player, 0, ByteString.copyFromUtf8(value)).thenAccept(saved -> {
-            if (player.isOnline()) player.getPersistentDataContainer().remove(legacyKey);
+        return watch.save(player, slot, ByteString.copyFromUtf8(value)).thenAccept(receipt -> {
+            if (slot == 0 && player.isOnline()) player.getPersistentDataContainer().remove(legacyKey);
         });
     }
 

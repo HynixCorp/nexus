@@ -3,6 +3,7 @@ package us.jcedeno.nexus.core.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -22,6 +23,8 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import us.jcedeno.nexus.client.roles.RoleCatalog;
 import us.jcedeno.nexus.core.roles.RoleDisplay;
 import us.jcedeno.nexus.core.text.Messages;
+import us.jcedeno.nexus.proto.v1.EconomyEntitlements;
+import us.jcedeno.nexus.proto.v1.SupporterPerks;
 import us.jcedeno.nexus.testing.PaperExtension;
 
 class PaperIdentityTest {
@@ -49,7 +52,7 @@ class PaperIdentityTest {
         var subject = paper.server().addPlayer("Staff");
         var viewer = paper.server().addPlayer("Viewer");
         identity.role(subject, RoleCatalog.defaults().role("moderator").orElseThrow());
-        identity.remote(subject, Component.text("[Lantern] "), "EG");
+        identity.remote(subject, supporter("gold"), "EG");
         identity.updateDisplays();
         assertThat(PLAIN.serialize(subject.playerListName())).isEqualTo("MOD [Lantern] Staff [EG]");
         var nameTag = subject.getScoreboard().getEntryTeam(subject.getName());
@@ -89,12 +92,53 @@ class PaperIdentityTest {
         var subject = paper.server().addPlayer("Staff");
         var viewer = paper.server().addPlayer("Hidden");
         identity.role(subject, RoleCatalog.defaults().role("helper").orElseThrow());
-        identity.remote(subject, Component.text("[Lantern] "), "ignored");
+        identity.remote(subject, new SupporterIdentity(Component.text("[Lantern] "), null, null), "ignored");
         var name = Component.text("Staff ");
         assertThat(PLAIN.serialize(render(subject, viewer, name))).isEqualTo("[Lantern] Staff HELPER : hi");
-        identity.remote(subject, Component.empty(), "");
+        identity.remote(subject, SupporterIdentity.NONE, "");
         identity.role(subject, null);
         assertThat(PLAIN.serialize(render(subject, viewer, Component.text("Staff")))).isEqualTo("Staff: hi");
+    }
+
+    @Test void supporterChatColorFollowsActiveEntitlementAndRespectsFormatting() {
+        start(IdentityFormat.DEFAULT_ORDER);
+        var subject = paper.server().addPlayer("Supporter");
+        var viewer = paper.server().addPlayer("Hidden");
+        var cosmeticsViewer = paper.server().addPlayer("Visible");
+        var plain = Component.text("Supporter");
+        var aqua = supporter("aqua");
+        identity.remote(subject, aqua, "");
+        identity.updateDisplays();
+        assertThat(textWithin(render(subject, viewer, plain), "Supporter").color()).isEqualTo(NamedTextColor.AQUA);
+        assertThat(textWithin(render(subject, cosmeticsViewer, plain), "Supporter").color()).isEqualTo(NamedTextColor.LIGHT_PURPLE);
+        assertThat(textWithin(subject.playerListName(), "Supporter").color()).isNull();
+        assertThat(textWithin(render(subject, viewer, plain.color(NamedTextColor.RED)), "Supporter").color())
+            .isEqualTo(NamedTextColor.RED);
+
+        var board = subject.getScoreboard();
+        board.getEntryTeam(subject.getName()).removeEntry(subject.getName());
+        board.registerNewTeam("game").addEntry(subject.getName());
+        identity.updateDisplays();
+        assertThat(textWithin(render(subject, viewer, plain), "Supporter").color()).isNull();
+        board.getTeam("game").unregister();
+        identity.updateDisplays();
+
+        identity.role(subject, RoleCatalog.defaults().role("helper").orElseThrow());
+        assertThat(textWithin(render(subject, viewer, plain), "Supporter").color()).isNull();
+        identity.role(subject, null);
+        identity.remote(subject, new SupporterIdentity(aqua.prefix(), aqua.chatColor(), Instant.EPOCH), "");
+        assertThat(PLAIN.serialize(render(subject, viewer, plain))).isEqualTo("Supporter: hi");
+        assertThat(textWithin(render(subject, viewer, plain), "Supporter").color()).isNull();
+        identity.remote(subject, supporter("gold"), "");
+        assertThat(textWithin(render(subject, viewer, plain), "Supporter").color()).isEqualTo(NamedTextColor.GOLD);
+        identity.remote(subject, SupporterIdentity.from(EconomyEntitlements.getDefaultInstance(), new FormatMessages()), "");
+        assertThat(textWithin(render(subject, viewer, plain), "Supporter").color()).isNull();
+    }
+
+    private static SupporterIdentity supporter(String color) {
+        return SupporterIdentity.from(EconomyEntitlements.newBuilder()
+            .setSupporter(SupporterPerks.newBuilder().setPrefix("[Lantern] ").setChatColor(color))
+            .build(), new FormatMessages());
     }
 
     private Component render(Player subject, Player viewer, Component name) {
