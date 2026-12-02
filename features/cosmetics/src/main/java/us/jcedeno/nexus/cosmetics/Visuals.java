@@ -25,7 +25,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 final class Visuals {
-    private record Shown(Display entity, Player owner, String itemId, boolean preview, boolean hat, long expires,
+    private record Shown(Display entity, Player owner, String itemId, boolean preview, long expires,
                          Set<Player> viewers) {}
 
     private final Plugin plugin;
@@ -128,7 +128,7 @@ final class Visuals {
 
     private static Location companionPosition(Player owner, boolean hat) {
         if (hat) {
-            return owner.getEyeLocation().add(0, .32, 0).setRotation(owner.getYaw(), 0);
+            return owner.getEyeLocation().add(0, .48, 0).setRotation(owner.getYaw(), 0);
         }
         Location at = owner.getLocation();
         double yaw = Math.toRadians(at.getYaw());
@@ -159,8 +159,7 @@ final class Visuals {
             entity.setTeleportDuration(preview ? 0 : settings.followTicks());
             configure.accept(entity);
         });
-        return new Shown(display, owner, item.id(), preview,
-            item.model() != null && item.model().style() == Catalog.DisplayStyle.HAT, expires, new HashSet<>());
+        return new Shown(display, owner, item.id(), preview, expires, new HashSet<>());
     }
 
     private static boolean loaded(Location at) {
@@ -181,7 +180,7 @@ final class Visuals {
             return;
         }
         for (Player viewer : at.getNearbyPlayers(settings.viewDistance())) {
-            if (viewer != shown.owner() || !shown.hat()) show(shown, viewer, at);
+            show(shown, viewer, at);
         }
     }
 

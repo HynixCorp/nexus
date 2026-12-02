@@ -41,7 +41,7 @@ The shipped [visual catalog](../features/cosmetics/src/main/resources/catalog.ym
 
 In standalone mode, all catalog items are available and equips last for the lifetime of the plugin. On managed Paper, the economy Java client reads `GetInventory`, `GetLoadout`, and `GetEntitlements` asynchronously at join and on a staggered refresh interval. NATS `nexus.economy.loadout` and `nexus.economy.entitlement` invalidate the affected online player's cache. A failed ownership read leaves the affected player with vanilla visuals until refresh succeeds. Managed game credentials require the player's current server presence. The chart's `auth.gameServerReads` provides that credential to games. External NATS deployments need both subjects in the relevant workload subscription permissions.
 
-The wardrobe refreshes offers from `ListCatalog`. Set the HTTPS dashboard origin through `cosmetics.store-base-url` in the ServerTemplate's `spec.settings`, `NEXUS_STORE_BASE_URL` when launching Paper directly, or `store-base-url` in `plugins/NexusCosmetics/config.yml`, in that order. The wardrobe opens `/store/<product-id>` on that origin for listed offers.
+The wardrobe refreshes offers from `ListCatalog`. Set the HTTPS dashboard origin through `cosmetics.store-base-url` in the ServerTemplate's `spec.defaultSettings`, `NEXUS_STORE_BASE_URL` when launching Paper directly, or `store-base-url` in `plugins/NexusCosmetics/config.yml`, in that order. The wardrobe opens `/store/<product-id>` on that origin for listed offers.
 
 ## Performance
 
