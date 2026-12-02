@@ -278,7 +278,35 @@ func (f *fixture) start(ctx context.Context) (func(), error) {
 		return cleanup, fmt.Errorf("wait for %d server projections: %w", f.servers, err)
 	}
 	fmt.Fprintf(os.Stderr, "load fixture ready: PID %d, %d servers, %d workers\n", cmd.Process.Pid, f.servers, f.workers)
+	sample, stop := context.WithCancel(ctx)
+	sampled := make(chan struct{})
+	go func() {
+		defer close(sampled)
+		sampleProcess(sample, cmd.Process.Pid, filepath.Join(f.report, "controlplane-process.tsv"))
+	}()
+	cleanups = append(cleanups, func() { stop(); <-sampled })
 	return cleanup, nil
+}
+
+func sampleProcess(ctx context.Context, pid int, path string) {
+	file, err := os.Create(path)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sample control-plane process:", err)
+		return
+	}
+	defer file.Close()
+	fmt.Fprintln(file, "epoch_ms\trss_kib\tcpu_pct")
+	_ = poll(ctx, time.Second, func() (bool, error) {
+		raw, err := exec.CommandContext(ctx, "ps", "-o", "rss=,pcpu=", "-p", fmt.Sprint(pid)).Output()
+		if err != nil {
+			return false, err
+		}
+		fields := strings.Fields(string(raw))
+		if len(fields) == 2 {
+			fmt.Fprintf(file, "%d\t%s\t%s\n", time.Now().UnixMilli(), fields[0], fields[1])
+		}
+		return false, nil
+	})
 }
 
 func loopback() (string, error) {

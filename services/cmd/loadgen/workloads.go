@@ -135,6 +135,21 @@ func (f *fixture) infrastructure(ctx context.Context, output *json.Encoder) erro
 			return err
 		}
 	}
+	observed, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := poll(observed, 25*time.Millisecond, func() (bool, error) {
+		view, err := f.queueAPI.GetQueues(observed, request(&v1.GetQueuesRequest{}, f.proxy))
+		if err != nil {
+			return false, err
+		}
+		var open int
+		for _, queue := range view.Msg.Queues {
+			open += int(queue.OpenServers)
+		}
+		return open == min(f.servers, 500), nil
+	}); err != nil {
+		return fmt.Errorf("wait for control plane to observe the heartbeat burst: %w", err)
+	}
 	if err := f.measure(ctx, output, "heartbeats.queue_view", f.operations, 0, func(_ int) error {
 		_, err := f.queueAPI.GetQueues(ctx, request(&v1.GetQueuesRequest{}, f.proxy))
 		return err
@@ -283,27 +298,53 @@ func resultID(i int) string { return fmt.Sprintf("load-result-%08d", i) }
 
 func (f *fixture) purchaseAndGift(ctx context.Context, output *json.Encoder) error {
 	currency := v1.EconomyCurrency_ECONOMY_CURRENCY_COINS
-	const product = "ember-burst"
-	count := max(f.workers, 4)
-	buyers := make([]*v1.PlayerRef, count)
+	catalog, err := f.economy.ListCatalog(ctx, request(&v1.ListCatalogRequest{}, f.admin))
+	if err != nil {
+		return err
+	}
+	var products []*v1.EconomyProduct
+	for _, product := range catalog.Msg.Products {
+		if product.Kind == v1.EconomyProductKind_ECONOMY_PRODUCT_KIND_COSMETIC && product.Giftable &&
+			product.GetPrice().GetCoins() > 0 && product.GetRequirements().GetSupporterRankId() == "" &&
+			len(product.GetRequirements().GetOwnedItemIds()) == 0 {
+			products = append(products, product)
+		}
+	}
+	if len(products) == 0 {
+		return errors.New("no giftable coin cosmetics in the load catalog")
+	}
+	const payerCount = 4
+	var buyers [payerCount]*v1.PlayerRef
+	var debited int64
+	offer := products[0]
+	balance := int64(f.operations)*offer.GetPrice().GetCoins() + 1000
+	for _, product := range products {
+		balance += product.GetPrice().GetCoins()
+	}
 	for i := range buyers {
 		buyers[i] = ref(500000 + i)
 		_, err := f.economy.AdjustEconomyBalance(ctx, request(&v1.AdjustEconomyBalanceRequest{
-			PlayerUuid: buyers[i].Uuid, Currency: currency, Delta: int64(1000 + 200*f.operations), Reason: "load fixture",
+			PlayerUuid: buyers[i].Uuid, Currency: currency, Delta: balance, Reason: "load fixture",
 			IdempotencyKey: fmt.Sprintf("fund-%d", i)}, f.admin))
 		if err != nil {
 			return err
 		}
 	}
-	if err := f.measure(ctx, output, "economy.purchase_contended", f.operations, 0, func(i int) error {
-		buyer := buyers[i%count]
-		// Repeated requests contend on the same wallet and idempotency key.
+	buy := func(i int) error {
+		buyer, product := buyers[i%payerCount], products[i/payerCount]
 		resp, err := f.economy.PurchaseProduct(ctx, request(&v1.PurchaseProductRequest{PlayerUuid: buyer.Uuid,
-			ProductId: product, Currency: currency, IdempotencyKey: fmt.Sprintf("buy-%s", buyer.Uuid)}, f.admin))
-		if err == nil && resp.Msg.Purchase == nil {
-			return errors.New("missing purchase receipt")
+			ProductId: product.Id, Currency: currency, IdempotencyKey: fmt.Sprintf("buy-%d", i), ExpectedProduct: product}, f.admin))
+		if err == nil && resp.Msg.GetPurchase().GetAmount() != product.GetPrice().GetCoins() {
+			return errors.New("purchase receipt amount differs from the offer")
 		}
 		return err
+	}
+	buyCount := min(payerCount*len(products), f.operations)
+	if err := f.measure(ctx, output, "economy.purchase_contended", buyCount, 0, buy); err != nil {
+		return err
+	}
+	if err := f.measure(ctx, output, "economy.purchase_replay", f.operations, 0, func(i int) error {
+		return buy(i % buyCount)
 	}); err != nil {
 		return err
 	}
@@ -311,22 +352,25 @@ func (f *fixture) purchaseAndGift(ctx context.Context, output *json.Encoder) err
 		recipient := ref(600000 + i)
 		// All transactions debit the same giver, with different gifts and recipients.
 		resp, err := f.economy.GiftProduct(ctx, request(&v1.GiftProductRequest{
-			PlayerUuid: buyers[0].Uuid, RecipientUuid: recipient.Uuid, ProductId: product, Currency: currency,
-			IdempotencyKey: fmt.Sprintf("gift-%d", i)}, f.admin))
-		if err == nil && resp.Msg.Purchase == nil {
-			return errors.New("missing gift receipt")
+			PlayerUuid: buyers[0].Uuid, RecipientUuid: recipient.Uuid, ProductId: offer.Id, Currency: currency,
+			IdempotencyKey: fmt.Sprintf("gift-%d", i), ExpectedProduct: offer}, f.admin))
+		if err == nil && resp.Msg.GetPurchase().GetAmount() != offer.GetPrice().GetCoins() {
+			return errors.New("gift receipt amount differs from the offer")
 		}
 		return err
 	}); err != nil {
 		return err
 	}
+	for i := 0; i < buyCount; i += payerCount {
+		debited += products[i/payerCount].GetPrice().GetCoins()
+	}
+	debited += int64(f.operations) * offer.GetPrice().GetCoins()
 	wallet, err := f.economy.GetWallet(ctx, request(&v1.GetWalletRequest{PlayerUuid: buyers[0].Uuid}, f.admin))
 	if err != nil {
 		return err
 	}
-	expect := int64(1000 + 200*f.operations - 150*(1+f.operations))
-	if wallet.Msg.GetWallet().GetCoins() != expect {
-		return fmt.Errorf("hot wallet has %d coins, expected %d", wallet.Msg.GetWallet().GetCoins(), expect)
+	if wallet.Msg.GetWallet().GetCoins() != balance-debited {
+		return fmt.Errorf("hot wallet has %d coins, expected %d", wallet.Msg.GetWallet().GetCoins(), balance-debited)
 	}
 	return nil
 }
