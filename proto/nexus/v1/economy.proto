@@ -198,6 +198,8 @@ message GiftProductRequest {
   EconomyCurrency currency = 3;
   string idempotency_key = 4;
   string recipient_uuid = 5;
+  // If supplied, a new gift must match the catalog entry the giver reviewed.
+  EconomyProduct expected_product = 6;
 }
 message GiftProductResponse {
   EconomyPurchase purchase = 1;

@@ -22,6 +22,7 @@ import (
 // WorkloadGuard validates a current backing CR and checks player presence.
 type WorkloadGuard interface {
 	CurrentWorkload(context.Context, platform.Claims) bool
+	GameReadWorkload(context.Context, platform.Claims) (game, group string, allowed bool)
 	PlayerOnWorkload(platform.Claims, string) bool
 }
 
@@ -134,22 +135,40 @@ func authorize(ctx context.Context, guard WorkloadGuard, claims platform.Claims,
 		return denied
 	}
 	switch claims.Role {
-	case "player", "lobby", "proxy", "admin":
+	case "player", "proxy", "admin":
 		return nil
+	case "lobby":
+		if claims.ServerUID == "" {
+			return nil
+		}
+		return authorizeWorkloadPlayer(guard, claims, message, denied)
 	case "server":
 		switch procedure {
 		case nexusv1connect.EconomyServiceGetWalletProcedure, nexusv1connect.EconomyServiceGetInventoryProcedure,
 			nexusv1connect.EconomyServiceGetLoadoutProcedure, nexusv1connect.EconomyServiceGetEntitlementsProcedure:
-			p := normalizeUUID(message.(playerRequest).GetPlayerUuid())
-			if p == "" {
-				return connect.NewError(connect.CodeInvalidArgument, errInvalid)
-			}
-			if guard != nil && (claims.ServerUID != "" || guard.CurrentWorkload(ctx, claims)) && guard.PlayerOnWorkload(claims, p) {
-				return nil
+			if guard != nil && claims.ServerUID != "" {
+				if _, _, allowed := guard.GameReadWorkload(ctx, claims); allowed {
+					return authorizeWorkloadPlayer(guard, claims, message, denied)
+				}
 			}
 		}
 	}
 	return denied
+}
+
+func authorizeWorkloadPlayer(guard WorkloadGuard, claims platform.Claims, message any, denied error) error {
+	request, ok := message.(playerRequest)
+	if !ok {
+		return denied
+	}
+	id := normalizeUUID(request.GetPlayerUuid())
+	if id == "" {
+		return connect.NewError(connect.CodeInvalidArgument, errInvalid)
+	}
+	if guard == nil || !guard.PlayerOnWorkload(claims, id) {
+		return denied
+	}
+	return nil
 }
 
 func rpcFailure(ctx context.Context, log *slog.Logger, err error) error {
@@ -348,7 +367,10 @@ func (s *rpc) GiftProduct(ctx context.Context, req *connect.Request[v1.GiftProdu
 		return nil, errInvalid
 	}
 	product := req.Msg
-	p, w, err := s.purchaseVirtual(ctx, virtualPurchase{Payer: id, Recipient: recipient, Product: product.ProductId, Key: product.IdempotencyKey, Currency: product.Currency})
+	p, w, err := s.purchaseVirtual(ctx, virtualPurchase{
+		Payer: id, Recipient: recipient, Product: product.ProductId, Key: product.IdempotencyKey,
+		Currency: product.Currency, Expected: product.ExpectedProduct,
+	})
 	if err != nil {
 		return nil, err
 	}

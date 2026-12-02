@@ -78,6 +78,6 @@ export async function buildCheckout(input: {
   if (input.method === "stripe") return { method: "createEconomyCheckout", request: base, referral } as const;
   const request = { ...base, currency: input.method };
   return recipientUuid
-    ? { method: "giftProduct", request: { ...request, recipientUuid }, referral } as const
+    ? { method: "giftProduct", request: { ...request, recipientUuid, expectedProduct: input.product }, referral } as const
     : { method: "purchaseProduct", request: { ...request, expectedProduct: input.product }, referral } as const;
 }

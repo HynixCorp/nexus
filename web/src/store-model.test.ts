@@ -52,7 +52,8 @@ test("wallet gifts resolve the Minecraft name and keep the selected currency and
     return "recipient";
   });
   assert.deepEqual(request, { method: "giftProduct",
-    request: { productId: "aurora-crown", currency: EconomyCurrency.GEMS, idempotencyKey: "test-checkout", recipientUuid: "recipient" },
+    request: { productId: "aurora-crown", currency: EconomyCurrency.GEMS, idempotencyKey: "test-checkout",
+      recipientUuid: "recipient", expectedProduct: intent.product },
     referral: { code: "QUARTZ" } });
   await assert.rejects(buildCheckout({ ...intent, recipient: "CedarFox" }, async () => "buyer"), /different Minecraft player/);
   await assert.rejects(buildCheckout({ ...intent, recipient: "Unknown" }, async () => undefined), /could not be found/);
