@@ -148,6 +148,15 @@ func (m *memoryTx) top(b board, limit int) ([]score, error) {
 	return result[:min(limit, len(result))], err
 }
 
+func (m *memoryTx) hasScores(b board) (bool, error) {
+	for k := range m.scores {
+		if k.Board == b {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (m *memoryTx) myRank(b board, actor string) (*score, error) {
 	result, err := m.ranked(b, actor)
 	for _, value := range result {

@@ -22,6 +22,11 @@ func TestWebEconomyAdminReads(t *testing.T) {
 	eachStore(t, func(t *testing.T, store Store) {
 		s := fixture(t, store)
 		ctx := t.Context()
+		for _, product := range s.config.products {
+			if product.Id == "gems-1100" {
+				product.AvailableFrom = timestamppb.New(s.now().Add(time.Hour))
+			}
+		}
 		require.NoError(t, s.Grant(ctx, GrantRequest{
 			PlayerUUID: bob, Source: "test", IdempotencyKey: "initial", Reason: "Test purchases", Coins: 5000,
 		}))
@@ -80,14 +85,21 @@ func TestWebEconomyAdminReads(t *testing.T) {
 				history := connect.NewRequest(&v1.ListEconomyPurchasesRequest{PlayerUuid: bob})
 				signedIn(payouts.Header())
 				signedIn(history.Header())
+				catalog := connect.NewRequest(&v1.ListCatalogRequest{IncludeUnavailable: true})
+				signedIn(catalog.Header())
+				listed, catalogErr := client.ListCatalog(ctx, catalog)
 				_, reportErr := client.GetCreatorPayouts(ctx, payouts)
 				result, historyErr := client.ListEconomyPurchases(ctx, history)
 				if test.admin {
+					require.NoError(t, catalogErr)
+					require.Equal(t, "no-store", listed.Header().Get("Cache-Control"))
+					require.True(t, hasCatalogProduct(listed.Msg, "gems-1100"))
 					require.NoError(t, reportErr)
 					require.NoError(t, historyErr)
 					require.Len(t, result.Msg.Purchases, 1)
 					require.Equal(t, purchase.Id, result.Msg.Purchases[0].Id)
 				} else {
+					require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(catalogErr), catalogErr)
 					require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(reportErr), reportErr)
 					require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(historyErr), historyErr)
 				}
@@ -126,5 +138,36 @@ func TestWebEconomyAdminReads(t *testing.T) {
 		operator.Header().Set("Authorization", credential("admin", "admin:operator"))
 		_, err = client.GetCreatorPayouts(ctx, operator)
 		require.NoError(t, err)
+		for _, test := range []struct {
+			name, credential string
+			include          bool
+			code             connect.Code
+		}{
+			{"public catalog", "", false, 0},
+			{"anonymous include", "", true, connect.CodePermissionDenied},
+			{"lobby include", credential("lobby", "server:lobby"), true, connect.CodePermissionDenied},
+			{"operator include", credential("admin", "admin:operator"), true, 0},
+		} {
+			t.Run(test.name, func(t *testing.T) {
+				req := connect.NewRequest(&v1.ListCatalogRequest{IncludeUnavailable: test.include})
+				req.Header().Set("Authorization", test.credential)
+				res, err := client.ListCatalog(ctx, req)
+				if test.code != 0 {
+					require.Equal(t, test.code, connect.CodeOf(err), err)
+					return
+				}
+				require.NoError(t, err)
+				require.Equal(t, test.include, hasCatalogProduct(res.Msg, "gems-1100"))
+			})
+		}
 	})
+}
+
+func hasCatalogProduct(catalog *v1.ListCatalogResponse, id string) bool {
+	for _, product := range catalog.Products {
+		if product.Id == id {
+			return true
+		}
+	}
+	return false
 }

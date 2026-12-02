@@ -32,6 +32,12 @@ func (s *Service) GetProgressionLeaderboard(ctx context.Context, req *connect.Re
 		if err != nil {
 			return err
 		}
+		// Games can publish new stat keys. Resolve a board against the score
+		// index before doing a ranked read for a caller-supplied key.
+		known, err := tx.hasScores(b)
+		if err != nil || !known {
+			return err
+		}
 		top, err := s.top(tx, b, at)
 		if err != nil {
 			return err
@@ -127,8 +133,8 @@ func (s *Service) top(tx transaction, b board, at time.Time) ([]score, error) {
 		return saved.scores, nil
 	}
 	result, err := tx.top(b, maxTop)
-	if err != nil {
-		return nil, err
+	if err != nil || len(result) == 0 {
+		return result, err
 	}
 	s.cache.mu.Lock()
 	defer s.cache.mu.Unlock()

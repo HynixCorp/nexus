@@ -91,8 +91,9 @@ func (s *Service) Handler(key ed25519.PublicKey, guard WorkloadGuard, log *slog.
 			if err != nil {
 				err = rpcFailure(ctx, log, err)
 			}
+			catalog, _ := req.Any().(*v1.ListCatalogRequest)
 			if err == nil && (procedure == nexusv1connect.EconomyServiceGetCreatorPayoutsProcedure ||
-				procedure == nexusv1connect.EconomyServiceListEconomyPurchasesProcedure) {
+				procedure == nexusv1connect.EconomyServiceListEconomyPurchasesProcedure || catalog.GetIncludeUnavailable()) {
 				response.Header().Set("Cache-Control", "no-store")
 			}
 			return response, err
@@ -109,6 +110,9 @@ func needsEconomyReadAdmin(procedure string, message any, browser string) bool {
 		target := normalizeUUID(request.PlayerUuid)
 		return target != "" && target != browser
 	}
+	if request, ok := message.(*v1.ListCatalogRequest); ok {
+		return request.IncludeUnavailable
+	}
 	return false
 }
 
@@ -121,7 +125,11 @@ func authorize(ctx context.Context, guard WorkloadGuard, claims platform.Claims,
 	denied := connect.NewError(connect.CodePermissionDenied, errors.New("role cannot access this economy operation"))
 	switch procedure {
 	case nexusv1connect.EconomyServiceListCatalogProcedure:
-		return nil
+		if !message.(*v1.ListCatalogRequest).IncludeUnavailable ||
+			claims.Role == "admin" && claims.ServerUID == "" || canReadEconomyAdmin(ctx) {
+			return nil
+		}
+		return denied
 	case nexusv1connect.EconomyServiceGetCreatorPayoutsProcedure:
 		if claims.Role == "admin" || canReadEconomyAdmin(ctx) {
 			return nil

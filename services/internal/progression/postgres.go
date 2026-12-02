@@ -162,6 +162,13 @@ const boardPredicate = `s.period=$1 AND s.metric=$2 AND s.bucket=$3 AND s.game=$
 const joinPlayer = ` JOIN progression_documents p ON p.kind='player' AND p.player=s.player AND p.id='' `
 const visible = `NOT (p.data->>'Private')::boolean`
 
+func (p postgresTx) hasScores(b board) (bool, error) {
+	var found bool
+	err := p.tx.QueryRow(p.ctx, `SELECT EXISTS(SELECT 1 FROM progression_scores s WHERE `+boardPredicate+`)`,
+		int32(b.Period), int32(b.Metric), b.Bucket, b.Game, b.Key).Scan(&found)
+	return found, err
+}
+
 func (p postgresTx) top(b board, limit int) ([]score, error) {
 	rows, err := p.tx.Query(p.ctx, `SELECT s.player,p.data->>'Name',s.value
 		FROM progression_scores s`+joinPlayer+`WHERE `+boardPredicate+` AND `+visible+

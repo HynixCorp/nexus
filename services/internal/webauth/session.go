@@ -121,7 +121,13 @@ func (s *Service) sameOrigin(header http.Header) bool {
 func (s *Service) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case nexusv1connect.SocialServiceGetGuildLeaderboardProcedure, nexusv1connect.ProgressionServiceGetBattlePassProcedure:
+		case nexusv1connect.GrowthServiceLinkDiscordProcedure:
+			bucket, _ := clientBuckets(s.clientIP(r.RemoteAddr, r.Header))
+			r = r.WithContext(context.WithValue(r.Context(), publicClientKey{}, bucket))
+		case nexusv1connect.SocialServiceGetGuildLeaderboardProcedure,
+			nexusv1connect.ProgressionServiceGetBattlePassProcedure,
+			nexusv1connect.ProgressionServiceGetProgressionProfileProcedure,
+			nexusv1connect.ProgressionServiceGetProgressionLeaderboardProcedure:
 			if r.Header.Get("Authorization") == "" {
 				bucket, _ := clientBuckets(s.clientIP(r.RemoteAddr, r.Header))
 				r = r.WithContext(context.WithValue(r.Context(), publicClientKey{}, bucket))

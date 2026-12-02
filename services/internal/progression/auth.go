@@ -50,11 +50,8 @@ func (s *Service) authenticate(key ed25519.PublicKey, guard WorkloadGuard, gameS
 			if err != nil {
 				return nil, err
 			}
-			if req.Spec().Procedure == nexusv1connect.ProgressionServiceGetBattlePassProcedure &&
-				req.Header().Get("Authorization") == "" {
-				if err := s.passPreviewReads.Allow(ctx, req.Peer().Addr, s.now()); err != nil {
-					return nil, err
-				}
+			if err := s.limitRead(ctx, req, who); err != nil {
+				return nil, err
 			}
 			response, err := next(context.WithValue(ctx, callerKey{}, who), req)
 			var rpc *connect.Error
@@ -75,6 +72,25 @@ func (s *Service) authenticate(key ed25519.PublicKey, guard WorkloadGuard, gameS
 			return response, err
 		}
 	}
+}
+
+func (s *Service) limitRead(ctx context.Context, req connect.AnyRequest, who caller) error {
+	var limiter *webauth.PublicReadLimiter
+	switch req.Spec().Procedure {
+	case nexusv1connect.ProgressionServiceGetBattlePassProcedure:
+		if who.role == "web" {
+			return s.passSessionReads.AllowClient(who.player, s.now())
+		}
+		limiter = &s.passPreviewReads
+	case nexusv1connect.ProgressionServiceGetProgressionProfileProcedure:
+		limiter = &s.profileReads
+	case nexusv1connect.ProgressionServiceGetProgressionLeaderboardProcedure:
+		limiter = &s.leaderboardReads
+	}
+	if limiter == nil || who.role != "" {
+		return nil
+	}
+	return limiter.Allow(ctx, req.Peer().Addr, s.now())
 }
 
 func (s *Service) caller(ctx context.Context, req connect.AnyRequest, key ed25519.PublicKey, guard WorkloadGuard, gameServerReads bool) (caller, error) {

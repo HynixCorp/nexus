@@ -21,8 +21,9 @@ type PublicReadLimiter struct {
 	clients map[string]int
 }
 
-// Allow accounts for a request without a trusted service bearer credential.
-func (l *PublicReadLimiter) Allow(ctx context.Context, peer string, now time.Time) error {
+// ClientBucket returns the rate-limit identity obtained from trusted forwarding
+// metadata when Middleware resolved it, or from the direct peer otherwise.
+func ClientBucket(ctx context.Context, peer string) string {
 	client, known := ctx.Value(publicClientKey{}).(string)
 	if !known {
 		host, _, err := net.SplitHostPort(peer)
@@ -32,6 +33,16 @@ func (l *PublicReadLimiter) Allow(ctx context.Context, peer string, now time.Tim
 		ip, _ := netip.ParseAddr(host)
 		client, _ = clientBuckets(ip.Unmap())
 	}
+	return client
+}
+
+// Allow accounts for a request from the client's network bucket.
+func (l *PublicReadLimiter) Allow(ctx context.Context, peer string, now time.Time) error {
+	return l.AllowClient(ClientBucket(ctx, peer), now)
+}
+
+// AllowClient accounts for a request from an already verified client identity.
+func (l *PublicReadLimiter) AllowClient(client string, now time.Time) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	minute := now.Unix() / 60

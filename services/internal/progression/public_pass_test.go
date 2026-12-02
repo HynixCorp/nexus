@@ -2,6 +2,8 @@ package progression
 
 import (
 	"crypto/ed25519"
+	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -10,6 +12,7 @@ import (
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/HynixCorp/nexus/services/internal/platform"
+	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 )
@@ -37,7 +40,22 @@ func TestAnonymousBattlePassPreview(t *testing.T) {
 		lobby, err := platform.SignToken(private, platform.Claims{Role: "lobby", Subject: "server:test"})
 		require.NoError(t, err)
 		_, handler := s.Handler(key, nil, false, nil)
-		server := httptest.NewServer(handler)
+		_, webKey, err := ed25519.GenerateKey(nil)
+		require.NoError(t, err)
+		const origin = "http://localhost"
+		auth, err := webauth.New(webauth.Config{SigningKey: webKey, ServiceKey: key, Origin: origin, Store: webauth.NewMemoryStore()})
+		require.NoError(t, err)
+		issue := connect.NewRequest(&v1.CreateLinkCodeRequest{Player: &v1.PlayerRef{Uuid: alice, Name: "Alice"}})
+		issue.Header().Set("Authorization", "Bearer "+lobby)
+		code, err := auth.CreateLinkCode(ctx, issue)
+		require.NoError(t, err)
+		redeem := connect.NewRequest(&v1.RedeemLinkCodeRequest{Code: code.Msg.Code})
+		redeem.Header().Set("Origin", origin)
+		session, err := auth.RedeemLinkCode(ctx, redeem)
+		require.NoError(t, err)
+		cookies := (&http.Response{Header: session.Header()}).Cookies()
+		require.NotEmpty(t, cookies)
+		server := httptest.NewServer(auth.Middleware(handler))
 		t.Cleanup(server.Close)
 		client := nexusv1connect.NewProgressionServiceClient(server.Client(), server.URL)
 
@@ -88,8 +106,73 @@ func TestAnonymousBattlePassPreview(t *testing.T) {
 		}
 		_, err = client.GetBattlePass(ctx, connect.NewRequest(&v1.GetBattlePassRequest{}))
 		require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err), err)
+		for i := 1; i <= 19; i++ {
+			for range 60 {
+				require.NoError(t, s.passPreviewReads.AllowClient(fmt.Sprintf("192.0.2.%d", i), *now))
+			}
+		}
+		require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(s.passPreviewReads.AllowClient("192.0.2.100", *now)))
+		signedIn := connect.NewRequest(&v1.GetBattlePassRequest{})
+		signedIn.Header().Set("Origin", origin)
+		signedIn.Header().Set("Cookie", cookies[0].Name+"="+cookies[0].Value)
+		personal, err := client.GetBattlePass(ctx, signedIn)
+		require.NoError(t, err)
+		require.EqualValues(t, 12345, personal.Msg.Progress.Xp)
+		require.True(t, personal.Msg.Progress.PremiumUnlocked)
 		*now = now.Add(time.Minute)
 		_, err = client.GetBattlePass(ctx, connect.NewRequest(&v1.GetBattlePassRequest{}))
 		require.NoError(t, err)
+	})
+}
+
+func TestAnonymousProgressionReadLimits(t *testing.T) {
+	eachStore(t, func(t *testing.T, store Store) {
+		s, _, now := testService(t, store, nil)
+		pub, key, err := ed25519.GenerateKey(nil)
+		require.NoError(t, err)
+		auth, err := webauth.New(webauth.Config{SigningKey: key, ServiceKey: pub, Origin: "http://localhost",
+			Store: webauth.NewMemoryStore(), TrustedProxyCIDRs: "127.0.0.1"})
+		require.NoError(t, err)
+		require.NoError(t, store.write(t.Context(), func(tx transaction) error {
+			return save(tx, "player", alice, "", player{Name: "Alice"})
+		}))
+		_, handler := s.Handler(nil, nil, false, nil)
+		server := httptest.NewServer(auth.Middleware(handler))
+		t.Cleanup(server.Close)
+		client := nexusv1connect.NewProgressionServiceClient(server.Client(), server.URL)
+		for _, test := range []struct {
+			name string
+			read func(int, string) error
+		}{
+			{"profile", func(_ int, ip string) error {
+				req := connect.NewRequest(&v1.GetProgressionProfileRequest{PlayerUuid: alice})
+				req.Header().Set("X-Forwarded-For", ip)
+				_, err := client.GetProgressionProfile(t.Context(), req)
+				return err
+			}},
+			{"leaderboard", func(i int, ip string) error {
+				req := connect.NewRequest(&v1.GetProgressionLeaderboardRequest{
+					GameType: fmt.Sprintf("random-%d", i), StatKey: fmt.Sprintf("stat_%d", i), ActorUuid: alice,
+				})
+				req.Header().Set("X-Forwarded-For", ip)
+				out, err := client.GetProgressionLeaderboard(t.Context(), req)
+				if err == nil {
+					require.Empty(t, out.Msg.Entries)
+					require.Nil(t, out.Msg.MyRank)
+				}
+				return err
+			}},
+		} {
+			t.Run(test.name, func(t *testing.T) {
+				for i := range 60 {
+					require.NoError(t, test.read(i, "192.0.2.4"))
+				}
+				require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(test.read(61, "192.0.2.4")))
+				require.NoError(t, test.read(62, "192.0.2.5"))
+				*now = now.Add(time.Minute)
+				require.NoError(t, test.read(63, "192.0.2.4"))
+			})
+		}
+		require.Empty(t, s.cache.entries)
 	})
 }

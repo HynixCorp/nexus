@@ -23,6 +23,9 @@ type Economy interface {
 // Service owns progression ingestion, leaderboard queries and personal rewards.
 type Service struct {
 	passPreviewReads webauth.PublicReadLimiter
+	passSessionReads webauth.PublicReadLimiter
+	profileReads     webauth.PublicReadLimiter
+	leaderboardReads webauth.PublicReadLimiter
 	store            Store
 	config           Config
 	economy          Economy
