@@ -1,0 +1,40 @@
+join ordered
+fixture arena
+wait 20 chat Lifesteal arena ready
+fight 50 chat NexusBot02 has been eliminated
+command lifesteal status
+wait 10 chat active · 2 hearts
+actor 2
+command lifesteal status
+wait 10 chat active · 0 hearts
+actor 1
+fixture totem
+wait 10 chat Revival Totem ready
+command lifesteal revive NexusBot02
+wait 10 chat NexusBot02 has been revived
+actor 2
+command lifesteal status
+wait 10 chat active · 1 hearts
+actor 1
+fixture body-stage
+wait 10 chat Body test ready
+pause 3
+actor 2
+fixture combat-quit
+wait 10 disconnect Testing combat body
+actor 1
+wait 10 body-added .+
+pause 1
+fixture body-kill
+wait 10 chat NexusBot02 has been eliminated
+command lifesteal status
+wait 10 chat active · 2 hearts
+actor 2
+rejoin
+command lifesteal status
+wait 10 chat active · 0 hearts
+actor 1
+fixture final-totem
+wait 10 chat Final totem ready
+command lifesteal revive NexusBot02
+wait 10 chat NexusBot02 has been revived

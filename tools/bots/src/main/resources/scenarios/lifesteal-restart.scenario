@@ -1,0 +1,10 @@
+join ordered
+command lifesteal status
+wait 10 chat active · 2 hearts
+command lifesteal stats
+wait 10 chat kills=1 .* eliminations=1 .* revives=2 .* games_played=2
+actor 2
+command lifesteal status
+wait 10 chat active · 1 hearts
+command lifesteal stats
+wait 10 chat deaths=2 .* hearts_lost=2
