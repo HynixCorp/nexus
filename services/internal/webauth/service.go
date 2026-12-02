@@ -30,9 +30,11 @@ import (
 )
 
 const (
-	linkAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-	linkTTL      = 5 * time.Minute
-	oauthTTL     = 10 * time.Minute
+	linkAlphabet   = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+	linkTTL        = 5 * time.Minute
+	linkProof      = "link:v2:"
+	lobbyLinkLimit = 60
+	oauthTTL       = 10 * time.Minute
 )
 
 var playerName = regexp.MustCompile(`^[A-Za-z0-9_]{1,16}$`)
@@ -46,7 +48,9 @@ type Config struct {
 	// Logger receives configuration warnings; nil uses slog.Default.
 	Logger *slog.Logger
 	// ValidateLinkIssuer checks the backing workload for scoped lobby tokens.
-	ValidateLinkIssuer                       func(context.Context, platform.Claims) bool
+	ValidateLinkIssuer func(context.Context, platform.Claims) bool
+	// PlayerOnLobby checks that the proxy currently places the player on the issuing lobby.
+	PlayerOnLobby                            func(platform.Claims, string) bool
 	Origin                                   string
 	SigningKey                               ed25519.PrivateKey
 	ServiceKey                               ed25519.PublicKey
@@ -191,7 +195,12 @@ func (s *Service) CompleteMicrosoftLogin(ctx context.Context, req *connect.Reque
 	return response, err
 }
 
-// CreateLinkCode issues an in-game link code only to a trusted lobby or proxy.
+type linkChallenge struct {
+	Player *v1.PlayerRef
+	Issuer string
+}
+
+// CreateLinkCode issues an in-game link code to a bound lobby or trusted proxy.
 func (s *Service) CreateLinkCode(ctx context.Context, req *connect.Request[v1.CreateLinkCodeRequest]) (*connect.Response[v1.CreateLinkCodeResponse], error) {
 	bearer := strings.Fields(req.Header().Get("Authorization"))
 	if len(bearer) != 2 || !strings.EqualFold(bearer[0], "Bearer") {
@@ -204,17 +213,25 @@ func (s *Service) CreateLinkCode(ctx context.Context, req *connect.Request[v1.Cr
 	if claims.Role != "lobby" && claims.Role != "proxy" {
 		return nil, rpcError(connect.CodePermissionDenied, "only lobbies and proxies can issue codes")
 	}
-	if claims.ServerUID != "" && (s.config.ValidateLinkIssuer == nil || !s.config.ValidateLinkIssuer(ctx, claims)) {
+	if claims.Role == "lobby" && (claims.ServerUID == "" || s.config.ValidateLinkIssuer == nil || !s.config.ValidateLinkIssuer(ctx, claims)) {
 		return nil, rpcError(connect.CodeUnauthenticated, "lobby credential has no active MinecraftServer")
 	}
 	player, err := normalizeTrustedPlayer(req.Msg.Player.GetUuid(), req.Msg.Player.GetName())
 	if err != nil {
 		return nil, rpcError(connect.CodeInvalidArgument, "a valid Minecraft player is required")
 	}
+	if claims.Role == "lobby" {
+		if s.config.PlayerOnLobby == nil || !s.config.PlayerOnLobby(claims, player.Uuid) {
+			return nil, rpcError(connect.CodePermissionDenied, "player is not on this lobby")
+		}
+		if err := s.limit(ctx, "link-issue-lobby:"+claims.Subject, time.Minute, lobbyLinkLimit); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.limit(ctx, "link-issue:"+player.Uuid, linkTTL, 1); err != nil {
 		return nil, err
 	}
-	value, err := json.Marshal(player)
+	value, err := json.Marshal(linkChallenge{Player: player, Issuer: claims.Subject})
 	if err != nil {
 		return nil, storageError()
 	}
@@ -226,7 +243,7 @@ func (s *Service) CreateLinkCode(ctx context.Context, req *connect.Request[v1.Cr
 		for i, n := range code {
 			code[i] = linkAlphabet[n&31]
 		}
-		stored, err := s.config.Store.Put(ctx, s.proofKey("link:", string(code[:])), value, now, expires)
+		stored, err := s.config.Store.Put(ctx, s.proofKey(linkProof, string(code[:])), value, now, expires)
 		if err != nil {
 			return nil, storageError()
 		}
@@ -254,16 +271,19 @@ func (s *Service) RedeemLinkCode(ctx context.Context, req *connect.Request[v1.Re
 	if err := s.limit(ctx, "link-redeem", time.Minute, 60); err != nil {
 		return nil, err
 	}
-	value, err := s.config.Store.Take(ctx, s.proofKey("link:", code), s.now())
+	value, err := s.config.Store.Take(ctx, s.proofKey(linkProof, code), s.now())
 	if err != nil {
 		return nil, storageError()
 	}
-	var player v1.PlayerRef
-	if value == nil || json.Unmarshal(value, &player) != nil {
+	var challenge linkChallenge
+	if value == nil || json.Unmarshal(value, &challenge) != nil || challenge.Player == nil {
 		return nil, rpcError(connect.CodeUnauthenticated, "link code expired or invalid")
 	}
 	response := connect.NewResponse(&v1.RedeemLinkCodeResponse{})
-	response.Msg.Session, err = s.setSession(response.Header(), &player)
+	response.Msg.Session, err = s.setSession(response.Header(), challenge.Player)
+	if err == nil {
+		s.log.InfoContext(ctx, "browser session created from link code", "player", challenge.Player.Uuid, "issuer", challenge.Issuer)
+	}
 	return response, err
 }
 

@@ -99,9 +99,9 @@ func request[T any](msg *T, authorize func(http.Header)) *connect.Request[T] {
 func browser(t *testing.T, auth *webauth.Service, key ed25519.PrivateKey) func(http.Header) {
 	t.Helper()
 	const origin = "http://localhost"
-	lobby := credential(t, key, "lobby", "server:lobby", "")
+	proxy := credential(t, key, "proxy", "proxy:test", "")
 	issue := request(&v1.CreateLinkCodeRequest{Player: &v1.PlayerRef{Uuid: here, Name: "Tester"}},
-		func(h http.Header) { h.Set("Authorization", lobby) })
+		func(h http.Header) { h.Set("Authorization", proxy) })
 	issued, err := auth.CreateLinkCode(t.Context(), issue)
 	require.NoError(t, err)
 	redeem := request(&v1.RedeemLinkCodeRequest{Code: issued.Msg.Code}, func(h http.Header) { h.Set("Origin", origin) })

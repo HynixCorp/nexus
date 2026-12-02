@@ -120,6 +120,7 @@ func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Se
 	auth := webauth.ConfigFromEnv(webKey, key, challenges)
 	auth.Logger = log
 	auth.ValidateLinkIssuer = service.IsCurrentWebLinkIssuer
+	auth.PlayerOnLobby = service.PlayerOnWorkload
 	ext.auth, err = webauth.New(auth)
 	if err != nil {
 		return ext, err

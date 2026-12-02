@@ -61,7 +61,7 @@ func TestGrowthBrowserAndOperatorAuthorization(t *testing.T) {
 		return "Bearer " + token
 	}
 	issue := connect.NewRequest(&v1.CreateLinkCodeRequest{Player: &v1.PlayerRef{Uuid: firstPlayer, Name: "Tester"}})
-	issue.Header().Set("Authorization", credential("lobby"))
+	issue.Header().Set("Authorization", credential("proxy"))
 	issued, err := authClient.CreateLinkCode(ctx, issue)
 	if err != nil {
 		t.Fatal(err)

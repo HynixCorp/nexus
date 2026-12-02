@@ -213,13 +213,23 @@ func TestLinkCodeAndSession(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, key := testService(t, "http://unused.invalid")
+			s.config.ValidateLinkIssuer = func(_ context.Context, claims platform.Claims) bool {
+				return claims.ServerUID == "lobby-incarnation"
+			}
+			s.config.PlayerOnLobby = func(claims platform.Claims, id string) bool {
+				return claims.Subject == "server:lobby-1" && id == playerUUID
+			}
 			now := time.Now().Truncate(time.Second)
 			fakeNow := atomic.Int64{}
 			fakeNow.Store(now.Unix())
 			s.now = func() time.Time { return time.Unix(fakeNow.Load(), 0) }
 			client := authClient(t, s)
 			req := connect.NewRequest(&v1.CreateLinkCodeRequest{Player: &v1.PlayerRef{Uuid: playerUUID, Name: "PlayerName"}})
-			token, err := platform.SignToken(key, platform.Claims{Role: tc.role, Subject: tc.subject, ExpiresAt: now.Add(time.Hour).Unix()})
+			claims := platform.Claims{Role: tc.role, Subject: tc.subject, ExpiresAt: now.Add(time.Hour).Unix()}
+			if tc.role == "lobby" {
+				claims.ServerUID = "lobby-incarnation"
+			}
+			token, err := platform.SignToken(key, claims)
 			if err != nil {
 				t.Fatal(err)
 			}

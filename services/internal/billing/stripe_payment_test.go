@@ -84,10 +84,10 @@ func newStripePaymentTest(t *testing.T, endpoint string, econ economy.Store, bil
 		SigningKey: browserKey, ServiceKey: public, Origin: origin, Store: webauth.NewMemoryStore(),
 	})
 	require.NoError(t, err)
-	lobbyToken, err := platform.SignToken(secret, platform.Claims{Subject: "server:lobby", Role: "lobby"})
+	proxyToken, err := platform.SignToken(secret, platform.Claims{Subject: "proxy:test", Role: "proxy"})
 	require.NoError(t, err)
 	issue := connect.NewRequest(&v1.CreateLinkCodeRequest{Player: &v1.PlayerRef{Uuid: testPlayer, Name: "Buyer"}})
-	issue.Header().Set("Authorization", "Bearer "+lobbyToken)
+	issue.Header().Set("Authorization", "Bearer "+proxyToken)
 	code, err := browser.CreateLinkCode(t.Context(), issue)
 	require.NoError(t, err)
 	redeem := connect.NewRequest(&v1.RedeemLinkCodeRequest{Code: code.Msg.Code})

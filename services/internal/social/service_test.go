@@ -351,7 +351,7 @@ func TestWebSocialSessionOverridesActor(t *testing.T) {
 	require.NoError(t, err)
 	login := nexusv1connect.NewAuthServiceClient(client, server.URL)
 	issued, err := login.CreateLinkCode(t.Context(), authorized(&v1.CreateLinkCodeRequest{
-		Player: f.directory.players[alexID].Player}, f.credential(t, "lobby", "server:lobby-one")))
+		Player: f.directory.players[alexID].Player}, f.credential(t, "proxy", "proxy:test")))
 	require.NoError(t, err)
 	redeem := connect.NewRequest(&v1.RedeemLinkCodeRequest{Code: issued.Msg.Code})
 	redeem.Header().Set("Origin", origin)
