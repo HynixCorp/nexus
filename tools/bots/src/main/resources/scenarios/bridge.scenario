@@ -1,5 +1,5 @@
-# Red starts at x -17.5. Use the north/south lane edge to pass Blue's cage and enter the goal.
-join 500
+# The first entrant starts on Red at x -17.5. Use the lane edge to pass Blue's cage and enter the goal.
+join ordered
 wait 120 subtitle Cages open in [0-9]+s
 wait 10 chat The cages are open!
 move 5 0 0.8

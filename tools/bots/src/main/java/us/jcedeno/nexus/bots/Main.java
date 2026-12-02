@@ -118,11 +118,13 @@ public final class Main {
             String arg = words.length > 1 ? words[1] : "";
             switch (words[0]) {
                 case "join" -> {
-                    int spacing = arg.isEmpty() ? 0 : Integer.parseInt(arg);
+                    boolean ordered = arg.equals("ordered");
+                    int spacing = arg.isEmpty() || ordered ? 0 : Integer.parseInt(arg);
                     if (spacing < 0 || spacing > 10_000) throw new IllegalArgumentException("Join spacing must be 0–10000 ms");
                     for (var bot : bots) {
                         if (bot != witness && spacing > 0) Thread.sleep(spacing);
                         bot.session.connect(false);
+                        if (ordered) await(45, () -> bot.ready, true);
                     }
                     await(45, () -> bots.stream().allMatch(b -> b.ready), true);
                     return bots.size() + " acknowledged spawns";
