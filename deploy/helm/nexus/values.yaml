@@ -616,7 +616,9 @@ serverTemplates:
       plugins: [nexus-core.jar, nexus-skyblock.jar, nexus-cosmetics.jar, nexus-guard.jar]
       memoryMB: 3072
       maxPlayers: 100
-      persistence: {mode: Snapshot, retainSnapshots: 10}
+      defaultVisibility: Public
+      # Paper must be stopped so the market ledger and player inventory checkpoints share the archive cut.
+      persistence: {mode: Snapshot, retainSnapshots: 10, backupIntervalSeconds: 0}
       placement: {priorityClassName: nexus-minigame}
   prison:
     annotations: {nexus.jcedeno.us/session-results: enabled}
