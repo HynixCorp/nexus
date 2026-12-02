@@ -1,0 +1,57 @@
+quick-buy: [wool, stone-sword, chain-armour, shears, golden-apple, fireball, tnt, end-stone, pickaxe-1, axe-1, bow, arrow, speed, pearl, glass]
+items:
+  wool: {category: blocks, material: WHITE_WOOL, amount: 16, currency: IRON_INGOT, price: 4, kind: TEAM_WOOL}
+  terracotta: {category: blocks, material: TERRACOTTA, amount: 16, currency: IRON_INGOT, price: 12}
+  glass: {category: blocks, material: GLASS, amount: 4, currency: IRON_INGOT, price: 12, kind: TEAM_GLASS}
+  end-stone: {category: blocks, material: END_STONE, amount: 12, currency: IRON_INGOT, price: 24}
+  wood: {category: blocks, material: OAK_PLANKS, amount: 16, currency: GOLD_INGOT, price: 4}
+  obsidian: {category: blocks, material: OBSIDIAN, amount: 4, currency: EMERALD, price: 4}
+  stone-sword: {category: combat, material: STONE_SWORD, currency: IRON_INGOT, price: 10, kind: SWORD}
+  iron-sword: {category: combat, material: IRON_SWORD, currency: GOLD_INGOT, price: 7, kind: SWORD}
+  diamond-sword: {category: combat, material: DIAMOND_SWORD, currency: EMERALD, price: 4, kind: SWORD}
+  chain-armour: {category: combat, material: CHAINMAIL_BOOTS, currency: IRON_INGOT, price: 40, kind: ARMOUR, tier: 1, leggings: CHAINMAIL_LEGGINGS}
+  iron-armour: {category: combat, material: IRON_BOOTS, currency: GOLD_INGOT, price: 12, kind: ARMOUR, tier: 2, leggings: IRON_LEGGINGS}
+  diamond-armour: {category: combat, material: DIAMOND_BOOTS, currency: EMERALD, price: 6, kind: ARMOUR, tier: 3, leggings: DIAMOND_LEGGINGS}
+  bow: {category: combat, material: BOW, currency: GOLD_INGOT, price: 12}
+  power-bow: {category: combat, material: BOW, currency: GOLD_INGOT, price: 20, enchantment: power, level: 1}
+  punch-bow: {category: combat, material: BOW, currency: EMERALD, price: 6, enchantment: punch, level: 1}
+  arrow: {category: combat, material: ARROW, amount: 6, currency: GOLD_INGOT, price: 2}
+  mace: {category: combat, material: MACE, currency: EMERALD, price: 6, mutator: mace-mayhem}
+  shears: {category: tools, material: SHEARS, currency: IRON_INGOT, price: 20, kind: SHEARS}
+  pickaxe-1: {category: tools, material: WOODEN_PICKAXE, currency: IRON_INGOT, price: 10, kind: PICKAXE, tier: 1, enchantment: efficiency, level: 1}
+  pickaxe-2: {category: tools, material: IRON_PICKAXE, currency: IRON_INGOT, price: 10, kind: PICKAXE, tier: 2, enchantment: efficiency, level: 2}
+  pickaxe-3: {category: tools, material: GOLDEN_PICKAXE, currency: GOLD_INGOT, price: 3, kind: PICKAXE, tier: 3, enchantment: efficiency, level: 3}
+  pickaxe-4: {category: tools, material: DIAMOND_PICKAXE, currency: GOLD_INGOT, price: 6, kind: PICKAXE, tier: 4, enchantment: efficiency, level: 3}
+  axe-1: {category: tools, material: WOODEN_AXE, currency: IRON_INGOT, price: 10, kind: AXE, tier: 1, enchantment: efficiency, level: 1}
+  axe-2: {category: tools, material: STONE_AXE, currency: IRON_INGOT, price: 10, kind: AXE, tier: 2, enchantment: efficiency, level: 1}
+  axe-3: {category: tools, material: IRON_AXE, currency: GOLD_INGOT, price: 3, kind: AXE, tier: 3, enchantment: efficiency, level: 2}
+  axe-4: {category: tools, material: DIAMOND_AXE, currency: GOLD_INGOT, price: 6, kind: AXE, tier: 4, enchantment: efficiency, level: 3}
+  speed: {category: potions, material: POTION, currency: EMERALD, price: 1, effect: speed, duration: 45, amplifier: 1}
+  jump: {category: potions, material: POTION, currency: EMERALD, price: 1, effect: jump_boost, duration: 45, amplifier: 4}
+  invisibility: {category: potions, material: POTION, currency: EMERALD, price: 2, effect: invisibility, duration: 30}
+  golden-apple: {category: utility, material: GOLDEN_APPLE, currency: GOLD_INGOT, price: 3}
+  fireball: {category: utility, material: FIRE_CHARGE, currency: IRON_INGOT, price: 40, kind: FIREBALL}
+  tnt: {category: utility, material: TNT, currency: GOLD_INGOT, price: 4, kind: TNT}
+  pearl: {category: utility, material: ENDER_PEARL, currency: EMERALD, price: 4}
+  water: {category: utility, material: WATER_BUCKET, currency: GOLD_INGOT, price: 3}
+  sponge: {category: utility, material: SPONGE, amount: 4, currency: GOLD_INGOT, price: 3}
+  tower: {category: utility, material: CHEST, currency: IRON_INGOT, price: 24, kind: TOWER}
+  bridge-egg: {category: utility, material: EGG, currency: EMERALD, price: 1, kind: BRIDGE_EGG}
+  magic-milk: {category: utility, material: MILK_BUCKET, currency: GOLD_INGOT, price: 4, kind: MILK}
+  wind-charge: {category: utility, material: WIND_CHARGE, amount: 4, currency: IRON_INGOT, price: 12, mutator: wind-rush}
+  breeze-rod: {category: utility, material: BREEZE_ROD, currency: IRON_INGOT, price: 8, kind: BREEZE_ROD, mutator: wind-rush}
+  ominous-key: {category: utility, material: OMINOUS_TRIAL_KEY, currency: EMERALD, price: 2, mutator: vault-raid}
+upgrades:
+  sharpened: {material: IRON_SWORD, solo: [4], other: [8]}
+  reinforced: {material: IRON_CHESTPLATE, solo: [2, 4, 8, 16], other: [5, 10, 20, 30]}
+  miner: {material: GOLDEN_PICKAXE, solo: [2, 4], other: [4, 6]}
+  forge: {material: FURNACE, solo: [2, 4, 6, 8], other: [4, 8, 12, 16]}
+  heal: {material: BEACON, solo: [1], other: [3]}
+  dragon: {material: DRAGON_HEAD, solo: [5], other: [5]}
+traps:
+  # Price by occupied queue slots. Additional slots use the last configured price.
+  prices: [1, 2, 4]
+  alarm: {material: REDSTONE_TORCH, seconds: 10}
+  blind: {material: TRIPWIRE_HOOK, seconds: 8}
+  counter: {material: FEATHER, seconds: 15}
+  fatigue: {material: IRON_PICKAXE, seconds: 10}

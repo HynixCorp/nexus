@@ -1,0 +1,66 @@
+game:
+  countdown-seconds: 12
+  disconnect-grace-seconds: 45
+  kill-credit-seconds: 10
+  recycle-seconds: 15
+
+bedwars:
+  minimum:
+    solo: 2
+    doubles: 4
+    fours: 8
+  arena:
+    height: 80
+    build-above-floor: 24
+    build-below-floor: 24
+    void-below-floor: 34
+    team-radius: 54
+    diamond-radius: 33
+    base-size: 8
+    diamond-size: 3
+    mid-size: 12
+    island-depth: 4
+    spawn-offset: -3
+    bed-offset: 4
+    generator-offset: -6
+    shop-offset: 1
+    shop-side-offset: 5
+    crafter-offset: -3
+    emerald-spread: 6
+    spectator-height: 8
+    spawn-radius: 1
+    shop-radius: 2
+    generator-radius: 1
+    border-padding: 24
+    blocks-per-tick: 768
+  respawn-seconds: 5
+  respawn-protection-seconds: 3
+  sudden-death-seconds: 1320
+  dragons-seconds: 1440
+  dragon-attack-seconds: 8
+  time-limit-seconds: 1740
+  shout-cooldown-seconds: 15
+  trap-queue-size: 3
+  trap-trigger-radius: 9
+  iron: {forge-seconds: [2, 1, 1, 1, 1], cap: 48}
+  gold: {forge-seconds: [8, 6, 4, 4, 2], cap: 12}
+  forge-emerald: {forge-seconds: [0, 0, 0, 40, 25], cap: 4}
+  diamond: {seconds: [30, 22, 15], tier-at: [360, 900], cap: 8}
+  emerald: {seconds: [60, 45, 30], tier-at: [540, 1080], cap: 6}
+  utility:
+    fireball-speed-percent: 130
+    fireball-yield: 2
+    tnt-fuse-ticks: 60
+    tnt-yield: 4
+    milk-seconds: 30
+    bridge-egg-ticks: 24
+    tower-height: 5
+    tower-radius: 1
+  mutator: weekly
+  mutator-epoch: '2026-11-30'
+  rotation: [wind-rush, mace-mayhem, vault-raid, crafter-forge]
+  mutators:
+    wind-rush: {fall-multiplier: 0.4}
+    mace-mayhem: {shop-unlock-seconds: 1320}
+    vault-raid: {vault-distance: 5, count: 2, loot-table: 'minecraft:chests/trial_chambers/reward_ominous'}
+    crafter-forge: {craft-seconds: 10, material: IRON_INGOT, ingredient-count: 9, result: IRON_BLOCK}

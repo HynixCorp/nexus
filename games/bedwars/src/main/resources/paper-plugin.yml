@@ -1,0 +1,15 @@
+name: NexusBedWars
+version: '${version}'
+main: us.jcedeno.nexus.bedwars.BedWarsPlugin
+api-version: '26.3'
+description: 'Bed Wars with team upgrades and weekly mutators'
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  nexus.bedwars.host:
+    description: Manage a custom Bed Wars lobby alongside its owner
+    default: op
