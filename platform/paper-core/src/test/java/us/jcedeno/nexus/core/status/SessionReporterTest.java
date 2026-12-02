@@ -2,6 +2,8 @@ package us.jcedeno.nexus.core.status;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -10,8 +12,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import org.bukkit.event.server.PluginDisableEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockbukkit.mockbukkit.MockBukkit;
 import us.jcedeno.nexus.client.NexusRpcException;
 import us.jcedeno.nexus.proto.v1.SessionResult;
 import us.jcedeno.nexus.testing.PaperExtension;
@@ -85,6 +90,69 @@ class SessionReporterTest {
         advance(clock, 10);
         advance(clock, 30);
         assertThat(sent).hasSize(1);
+    }
+
+    @TempDir Path data;
+
+    @Test
+    void replaysPartialAndUnacknowledgedWindowsAndPreservesIdempotencyKeys() throws Exception {
+        var clock = new TestClock();
+        var player = UUID.randomUUID();
+        var plugin = MockBukkit.createMockPlugin("original");
+        Path file = data.resolve("session-results.bin");
+        var outbox = new SessionJournal(file, Runnable::run);
+        var original = new ArrayList<SessionResult>();
+        var reporter = new SessionReporter(plugin, result -> {
+            original.add(result);
+            return new CompletableFuture<>();
+        }, clock, true, outbox);
+        reporter.add(player, "kills", 60);
+        advance(clock, 1);
+        Path snapshot = Files.copy(file, Files.createDirectory(data.resolve("restored")).resolve("session-results.bin"));
+
+        paper.server().getPluginManager().disablePlugin(plugin);
+        var restored = MockBukkit.createMockPlugin("restored");
+        var replayed = new ArrayList<SessionResult>();
+        // A lost acknowledgment simulates a report already committed by the server.
+        var unacknowledged = new SessionReporter(restored, result -> {
+            original.add(result);
+            return new CompletableFuture<>();
+        }, clock, true, new SessionJournal(snapshot, Runnable::run));
+        unacknowledged.add(player, "kills", 9);
+        advance(clock, 64);
+        advance(clock, 1);
+        advance(clock, 1);
+        assertThat(original).hasSize(1);
+        var first = original.getFirst();
+        assertThat(first.getWindowStart().getSeconds()).isEqualTo(TestClock.START.getEpochSecond());
+        assertThat(first.getStatsOrThrow(player.toString()).getDeltasOrThrow("kills")).isEqualTo(64);
+
+        Path crashCopy = Files.copy(snapshot, Files.createDirectory(data.resolve("crashed")).resolve("session-results.bin"));
+        paper.server().getPluginManager().disablePlugin(restored);
+        var restarted = MockBukkit.createMockPlugin("restarted");
+        new SessionReporter(restarted, result -> {
+            replayed.add(result);
+            return CompletableFuture.completedFuture(null);
+        }, clock, true, new SessionJournal(crashCopy, Runnable::run));
+        advance(clock, 1);
+        advance(clock, 1);
+        advance(clock, 1);
+        assertThat(replayed).containsExactly(first);
+        assertThat(new SessionJournal(crashCopy, Runnable::run).load().join()).isEmpty();
+    }
+
+    @Test
+    void disableFlushesTheCurrentWindowBeforeTheFirstScheduledCheckpoint() {
+        var clock = new TestClock();
+        var plugin = MockBukkit.createMockPlugin("shutdown");
+        var player = UUID.randomUUID();
+        var outbox = new SessionJournal(data.resolve("session-results.bin"), Runnable::run);
+        var reporter = new SessionReporter(plugin, ignored -> new CompletableFuture<>(), clock, true, outbox);
+        reporter.add(player, "wins", 2);
+        // Real Paper fires this event before disabling the plugin.
+        paper.server().getPluginManager().callEvent(new PluginDisableEvent(plugin));
+        assertThat(outbox.load().join()).singleElement().satisfies(result ->
+            assertThat(result.getStatsOrThrow(player.toString()).getDeltasOrThrow("wins")).isEqualTo(2));
     }
 
     private void advance(TestClock clock, int seconds) {
