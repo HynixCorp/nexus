@@ -1,0 +1,44 @@
+name: Control-plane load smoke
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: load
+          POSTGRES_USER: load
+          POSTGRES_PASSWORD: load
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd "pg_isready -U load -d load"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: services/go.mod
+          cache-dependency-path: services/go.sum
+      - name: Run the PostgreSQL and JetStream smoke profile
+        env:
+          LOAD_DATABASE_URL: postgres://load:load@127.0.0.1:5432/load?sslmode=disable
+          LOAD_REPORT_DIR: ${{ runner.temp }}/nexus-load
+        run: tools/load/run.sh smoke
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: nexus-load-smoke
+          path: ${{ runner.temp }}/nexus-load
+          if-no-files-found: warn

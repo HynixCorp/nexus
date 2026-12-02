@@ -44,6 +44,7 @@ func TestDevModeFlagValidation(t *testing.T) {
 	}{
 		{name: "postgres store", args: []string{"--kube=false"}, want: "requires --store=memory"},
 		{name: "explicit postgres", args: []string{"--kube=false", "--store=postgres"}, want: "requires --store=memory"},
+		{name: "implicit store", args: []string{"--kube=false", "--database-url=postgres://load@localhost/load"}, want: "requires --store=memory"},
 		{name: "env postgres", env: "false", want: "requires --store=memory"},
 		{name: "catalog with kubernetes", args: []string{"--store=memory", "--static-catalog=/tmp/catalog"}, want: "only valid with --kube=false"},
 		{name: "per-server NATS", args: []string{"--kube=false", "--store=memory", "--nats-workload-url=nats://nats:4222",
@@ -58,6 +59,9 @@ func TestDevModeFlagValidation(t *testing.T) {
 				t.Fatalf("parseConfig(%v) with NEXUS_KUBE=%q = %v, want %q", test.args, test.env, err, test.want)
 			}
 		})
+	}
+	if cfg, err := parseConfig([]string{"--kube=false", "--store=postgres", "--database-url=postgres://load@localhost/load"}); err != nil || cfg.kube || cfg.store != "postgres" {
+		t.Fatalf("explicit PostgreSQL development mode = kube %v store %q, %v", cfg.kube, cfg.store, err)
 	}
 	t.Setenv("NEXUS_KUBE", "false")
 	t.Setenv("NEXUS_STATIC_CATALOG", "/srv/catalog")

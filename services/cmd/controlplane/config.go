@@ -80,7 +80,7 @@ func parseConfig(args []string) (config, error) {
 	fs.BoolVar(&cfg.PaperModeration, "paper-moderation", cfg.PaperModeration, "issue tokens and moderation event grants to Paper workloads that enforce moderation")
 	fs.StringVar(&cfg.s3Endpoint, "s3-endpoint", os.Getenv("NEXUS_S3_ENDPOINT"), "MinIO endpoint for snapshot credential issuance")
 	fs.StringVar(&cfg.s3Bucket, "s3-bucket", os.Getenv("NEXUS_S3_BUCKET"), "bucket for the MinIO snapshot policy")
-	fs.BoolVar(&cfg.kube, "kube", kube, "use the Kubernetes API; false starts the single-process development mode (requires --store=memory)")
+	fs.BoolVar(&cfg.kube, "kube", kube, "use the Kubernetes API; false starts the single-process development mode")
 	fs.StringVar(&cfg.staticCatalog, "static-catalog", os.Getenv("NEXUS_STATIC_CATALOG"), "development mode only: ServerTemplate, MinecraftServer and ServerFleet YAML file or directory")
 
 	durations := []struct {
@@ -135,7 +135,7 @@ func parseConfig(args []string) (config, error) {
 	if cfg.natsWorkloadURL != "" && (cfg.natsSystemURL == "") == (cfg.natsSystemURLFile == "") {
 		return cfg, errors.New("per-server NATS credentials need exactly one system-account URL or URL file")
 	}
-	if err := cfg.validateDevMode(); err != nil {
+	if err := cfg.validateDevMode(configured["store"] && configured["database-url"]); err != nil {
 		return cfg, err
 	}
 	if cfg.apiAddr == "" || cfg.metricsAddr == "" || cfg.nats == "" {
@@ -144,10 +144,9 @@ func parseConfig(args []string) (config, error) {
 	return cfg, nil
 }
 
-// validateDevMode keeps the Kubernetes-free development mode away from
-// anything durable or shared: it needs the memory store, and it refuses the
-// integrations that only make sense against a cluster.
-func (cfg config) validateDevMode() error {
+// validateDevMode requires an explicit DSN for development with PostgreSQL,
+// and refuses integrations that need a Kubernetes cluster.
+func (cfg config) validateDevMode(explicitDatabase bool) error {
 	if cfg.kube {
 		if cfg.staticCatalog != "" {
 			return errors.New("--static-catalog is only valid with --kube=false")
@@ -155,8 +154,8 @@ func (cfg config) validateDevMode() error {
 		return nil
 	}
 	switch {
-	case cfg.store != "memory":
-		return errors.New("--kube=false is a development mode and requires --store=memory")
+	case cfg.store == "postgres" && !explicitDatabase:
+		return errors.New("--kube=false requires --store=memory or explicit --store=postgres and --database-url")
 	case cfg.natsWorkloadURL != "":
 		return errors.New("per-server NATS credentials need Kubernetes and cannot be used with --kube=false")
 	case cfg.snapshotMode != "disabled":
