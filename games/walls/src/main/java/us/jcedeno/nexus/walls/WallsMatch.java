@@ -166,7 +166,7 @@ final class WallsMatch {
         }
         if (combat && (tick - opened) % 20 == 0) {
             basin.shrink(tick - opened);
-            for (int side : Set.copyOf(cores)) if (!basin.world.getWorldBorder().isInside(basin.core(side).getLocation().add(.5, 0, .5)))
+            for (int side : Set.copyOf(cores)) if (!basin.world.getWorldBorder().isInside(basin.core(side).getLocation().clone().add(.5, 0, .5)))
                 removeCore(side, null);
         }
     }

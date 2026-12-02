@@ -33,7 +33,7 @@ final class Basin {
         return at(team, h, BasinGenerator.SURFACE + 1, h);
     }
 
-    Location spawn(int team) { return core(team).getLocation().add(.5, 0, (team & 2) == 0 ? 2.5 : -1.5); }
+    Location spawn(int team) { return core(team).getLocation().clone().add(.5, 0, (team & 2) == 0 ? 2.5 : -1.5); }
     Block barrel(int team) { return core(team).getRelative(3, 0, 0); }
 
     void stock(int team) {
