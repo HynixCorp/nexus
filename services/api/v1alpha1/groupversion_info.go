@@ -5,15 +5,35 @@
 package v1alpha1
 
 import (
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"sigs.k8s.io/controller-runtime/pkg/scheme"
 )
 
 var (
-	GroupVersion  = schema.GroupVersion{Group: "nexus.jcedeno.us", Version: "v1alpha1"}
-	SchemeBuilder = &scheme.Builder{GroupVersion: GroupVersion}
-	AddToScheme   = SchemeBuilder.AddToScheme
+	// GroupVersion identifies the Nexus CRD API.
+	GroupVersion = schema.GroupVersion{Group: "nexus.jcedeno.us", Version: "v1alpha1"}
+	// SchemeBuilder collects the group's types as each types file registers them.
+	SchemeBuilder = &schemeBuilder{}
+	// AddToScheme adds every registered Nexus type to a scheme.
+	AddToScheme = SchemeBuilder.AddToScheme
 )
+
+// schemeBuilder replaces controller-runtime's deprecated scheme.Builder so the API
+// package depends only on apimachinery.
+type schemeBuilder struct{ objects []runtime.Object }
+
+// Register adds API types to the group. Types files call it from init.
+func (b *schemeBuilder) Register(objects ...runtime.Object) {
+	b.objects = append(b.objects, objects...)
+}
+
+// AddToScheme adds the registered types and the group's metav1 types to s.
+func (b *schemeBuilder) AddToScheme(s *runtime.Scheme) error {
+	s.AddKnownTypes(GroupVersion, b.objects...)
+	metav1.AddToGroupVersion(s, GroupVersion)
+	return nil
+}
 
 // Well-known labels, annotations and taints shared by operator, control plane, agent and autoscaler.
 const (

@@ -21,7 +21,8 @@ metadata:
   labels:{{ include "nexus.labels" . | nindent 4 }}
 data:
   nats.conf: |-
-    {{- include "nexus.natsConfig" . | nindent 4 }}
+    {{- /* nindent pads blank lines; strip that so the rendered manifest passes yamllint. */}}
+    {{- regexReplaceAll "(?m)[ \t]+$" (include "nexus.natsConfig" . | nindent 4) "" }}
 ---
 apiVersion: apps/v1
 kind: StatefulSet

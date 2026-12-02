@@ -14,6 +14,7 @@ import (
 
 	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
 	madmin "github.com/minio/madmin-go/v3"
+	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
 type minioAdmin interface {
@@ -49,7 +50,10 @@ func NewMinIOSnapshotIssuer(endpoint, bucket string, admin SnapshotCredentials) 
 	if !bucketName.MatchString(bucket) || admin.AccessKeyID == "" || admin.SecretAccessKey == "" {
 		return nil, errors.New("MinIO issuer needs a valid bucket and administrative credentials")
 	}
-	resource, err := madmin.New(address.Host, admin.AccessKeyID, admin.SecretAccessKey, address.Scheme == "https")
+	resource, err := madmin.NewWithOptions(address.Host, &madmin.Options{
+		Creds:  credentials.NewStaticV4(admin.AccessKeyID, admin.SecretAccessKey, ""),
+		Secure: address.Scheme == "https",
+	})
 	if err != nil {
 		return nil, fmt.Errorf("create MinIO administrator: %w", err)
 	}
