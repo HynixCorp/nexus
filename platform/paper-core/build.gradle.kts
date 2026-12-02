@@ -10,6 +10,8 @@ dependencies {
     implementation(libs.configurate.yaml)
     compileOnly(libs.gson)
     implementation(libs.caffeine)
+    // MockBukkit fixture (PaperExtension) for integration tests of Bukkit-facing services.
+    testImplementation(project(":platform:testing"))
 }
 
 tasks.shadowJar {

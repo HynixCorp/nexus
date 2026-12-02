@@ -7,6 +7,9 @@ nexus:
     status: "<prefix><primary><state></primary> <gray>· Players <online>/<max> · Open slots <slots> · Draining <draining></gray>"
     reload: "<prefix><success>Language bundles reloaded.</success>"
     reload-failed: "<prefix><error>Could not reload language bundles.</error>"
+    roles-reloaded: "<prefix><success>Role catalog reloaded and reapplied to online players.</success>"
+    roles-reload-failed: "<prefix><error>Could not reload roles.json:</error> <gray><reason></gray>"
+    roles-off: "<prefix><gray>Network role permissions are off on this server.</gray>"
     description: "Show Nexus server information"
   menu:
     previous: "<primary>Previous page</primary>"
@@ -36,3 +39,6 @@ moderation:
       chat: "<accent>Chat abuse</accent>"
       griefing: "<accent>Griefing</accent>"
       other: "<accent>Other</accent>"
+roles:
+  # <role> is the role's prefix from the catalog, <name> the player's name.
+  display-name: "<role><name>"

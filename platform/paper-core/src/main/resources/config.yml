@@ -10,3 +10,16 @@ moderation:
   mute-fail-closed: false
   mute-refresh-seconds: 5
   report-chat-lines: 10
+# Network roles (owner, admin, senior_moderator, moderator, helper, media, host, builder) grant the permission
+# bundles in the role catalog. Add roles.json to this plugin's folder to rename roles or adjust their nodes
+# (see docs/roles.md). Managed servers need a control-plane credential; NEXUS_ROLES_ENABLED overrides enabled.
+roles:
+  enabled: true
+  # How long a login waits for the player's roles before continuing; the bundle is applied when they arrive.
+  login-wait-millis: 1500
+  # Every online player's roles are re-read on this interval, in case a role change event was missed.
+  refresh-seconds: 60
+  display:
+    # Show the highest display role's prefix before the name in chat and the tab list.
+    chat: true
+    tab-list: true

@@ -26,6 +26,7 @@ import us.jcedeno.nexus.core.gui.Dialogs;
 import us.jcedeno.nexus.core.gui.InventoryMenus;
 import us.jcedeno.nexus.core.gui.MenuService;
 import us.jcedeno.nexus.core.moderation.PaperModeration;
+import us.jcedeno.nexus.core.roles.PaperRoles;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
 import us.jcedeno.nexus.core.sidebar.ScoreboardSidebars;
 import us.jcedeno.nexus.core.sidebar.SidebarService;
@@ -48,6 +49,7 @@ public final class NexusCorePlugin extends JavaPlugin {
     private RuntimeApi api;
     private ScheduledTask heartbeat;
     private PaperModeration moderation;
+    private PaperRoles roles;
 
     @Override
     public void onLoad() {
@@ -70,6 +72,7 @@ public final class NexusCorePlugin extends JavaPlugin {
         identify.thenAccept(runtime::applyIdentity);
         registerCommands();
         moderation = PaperModeration.start(this, api, environment);
+        roles = PaperRoles.start(this, api, environment);
         if (!standalone) {
             runtime.status.installAdmissionGate(this, runtime.messages.translate(getServer().getConsoleSender(), "nexus.draining"));
             heartbeat = getServer().getAsyncScheduler().runAtFixedRate(this, ignored ->
@@ -84,6 +87,9 @@ public final class NexusCorePlugin extends JavaPlugin {
         });
         stop("moderation", () -> {
             if (moderation != null) moderation.close();
+        });
+        stop("network roles", () -> {
+            if (roles != null) roles.close();
         });
         stop("service registration", () -> getServer().getServicesManager().unregisterAll(this));
         stop("runtime services", () -> {
@@ -117,7 +123,8 @@ public final class NexusCorePlugin extends JavaPlugin {
                 .executes(context -> status(context.getSource().getSender()))
                 .then(Commands.literal("debug").executes(context -> status(context.getSource().getSender())));
             var reload = Commands.literal("reload").requires(CommandSupport.permission("nexus.reload"))
-                .then(Commands.literal("lang").executes(context -> reloadLang(context.getSource().getSender())));
+                .then(Commands.literal("lang").executes(context -> reloadLang(context.getSource().getSender())))
+                .then(Commands.literal("roles").executes(context -> reloadRoles(context.getSource().getSender())));
             var root = Commands.literal("nexus").executes(context -> info(context.getSource().getSender()))
                 .then(info).then(status).then(reload).build();
             String description = PlainTextComponentSerializer.plainText()
@@ -156,6 +163,22 @@ public final class NexusCorePlugin extends JavaPlugin {
             api.messages.send(sender, failure == null ? "nexus.command.reload" : "nexus.command.reload-failed");
         });
         return 1;
+    }
+
+    private int reloadRoles(CommandSender sender) {
+        if (roles == null) {
+            api.messages.send(sender, "nexus.command.roles-off");
+            return 0;
+        }
+        try {
+            roles.reloadCatalog();
+            api.messages.send(sender, "nexus.command.roles-reloaded");
+            return 1;
+        } catch (java.io.IOException | IllegalArgumentException invalid) {
+            getLogger().warning("Could not reload roles.json: " + invalid.getMessage());
+            api.messages.send(sender, "nexus.command.roles-reload-failed", unparsed("reason", String.valueOf(invalid.getMessage())));
+            return 0;
+        }
     }
 
     private final class RuntimeApi implements NexusApi, AutoCloseable {
