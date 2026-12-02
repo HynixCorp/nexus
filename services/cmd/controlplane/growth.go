@@ -127,7 +127,7 @@ func growthReadCredential(key ed25519.PrivateKey) connect.UnaryInterceptorFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			now := time.Now()
 			token, err := platform.SignToken(key, platform.Claims{
-				Subject: "lobby:growth", Role: "lobby", IssuedAt: now.Unix(), ExpiresAt: now.Add(time.Minute).Unix(),
+				Subject: "proxy:growth", Role: "proxy", IssuedAt: now.Unix(), ExpiresAt: now.Add(time.Minute).Unix(),
 			})
 			if err != nil {
 				return nil, err

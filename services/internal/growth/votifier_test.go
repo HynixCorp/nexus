@@ -1,12 +1,18 @@
 package growth
 
 import (
+	"bufio"
 	"bytes"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"net"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 )
@@ -74,4 +80,85 @@ func TestVotifierV1RSAAndSender(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestVotifierTCPResigningReplay(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	now := time.Now()
+	site := VoteSite{ID: "example", Service: "Example", DisplayName: "Example", URL: "https://example.com/vote",
+		token: []byte("known-votifier-token"), CooldownMinutes: 60, RewardCoins: 10}
+	config := DefaultConfig()
+	config.VoteSites = []VoteSite{site}
+	grant := grants{}
+	service := testService(t, NewMemoryStore(), config, Dependencies{Granter: grant}, &now)
+	ctx := t.Context()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 2 {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			service.receiveVote(ctx, conn, map[string]VoteSite{site.Service: site})
+		}
+	}()
+	var prior string
+	for range 2 {
+		challenge := sendV2Vote(t, listener.Addr().String(), site, now)
+		if prior == challenge {
+			t.Fatal("Votifier reused its challenge")
+		}
+		prior = challenge
+	}
+	<-done
+	drain(t, service)
+	if len(grant) != 1 {
+		t.Fatalf("re-signing one timestamp earned %d rewards", len(grant))
+	}
+}
+
+func sendV2Vote(t *testing.T, address string, site VoteSite, at time.Time) string {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", address, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(conn)
+	greeting, err := reader.ReadString('\n')
+	fields := strings.Fields(greeting)
+	if err != nil || len(fields) != 3 || fields[0] != "VOTIFIER" || fields[1] != "2" {
+		t.Fatalf("greeting %q: %v", greeting, err)
+	}
+	challenge := fields[2]
+	payload, err := json.Marshal(map[string]any{"serviceName": site.Service, "username": "SamplePlayer",
+		"uuid": firstPlayer, "address": "192.0.2.1", "timestamp": at.Unix(), "challenge": challenge})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := hmac.New(sha256.New, site.token)
+	mac.Write(payload)
+	message, err := json.Marshal(map[string]string{"payload": string(payload), "signature": base64.StdEncoding.EncodeToString(mac.Sum(nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	packet := binary.BigEndian.AppendUint16(nil, v2Magic)
+	packet = binary.BigEndian.AppendUint16(packet, uint16(len(message)))
+	packet = append(packet, message...)
+	if _, err := conn.Write(packet); err != nil {
+		t.Fatal(err)
+	}
+	response, err := reader.ReadString('\n')
+	if err != nil || strings.TrimSpace(response) != `{"status":"ok"}` {
+		t.Fatalf("acceptance %q: %v", response, err)
+	}
+	return challenge
 }

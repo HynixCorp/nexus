@@ -135,6 +135,8 @@ func (s *Service) receiveVote(ctx context.Context, conn net.Conn, sites map[stri
 		return
 	}
 	if binary.BigEndian.Uint16(first) == v2Magic {
+		// Peek leaves the magic in the buffer. The decoder starts at the length.
+		_, _ = reader.Discard(2)
 		vote, err := readV2(reader, challenge, sites)
 		if err == nil {
 			err = s.acceptVote(ctx, vote)
