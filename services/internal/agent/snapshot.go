@@ -189,53 +189,92 @@ func archiveData(ctx context.Context, data *os.Root, output io.Writer) error {
 			}
 			return nil
 		}
+		return archiveEntry(ctx, archive, data, name, entry, &budget)
+	})
+	return errors.Join(walkErr, archive.Close(), compressed.Close())
+}
+
+// archiveEntry writes one directory or regular file. A regular file is opened first and its header
+// comes from the open descriptor, so a plugin that atomically replaces the file mid-walk cannot make
+// the archive copy the old size's worth of bytes from the new file. A file that vanishes between
+// listing and opening (a plugin's staging file) is skipped.
+func archiveEntry(ctx context.Context, archive *tar.Writer, data *os.Root, name string, entry fs.DirEntry,
+	budget *archiveBudget) error {
+	if _, err := archivePath(name); err != nil {
+		return err
+	}
+	if entry.IsDir() {
 		info, err := entry.Info()
 		if err != nil {
 			return err
 		}
-		header, err := tar.FileInfoHeader(info, "")
+		header, err := archiveHeader(info, name)
 		if err != nil {
 			return err
 		}
-		header.Name, header.Uid, header.Gid = name, 0, 0
-		header.Uname, header.Gname = "", ""
-		if _, err := archivePath(name); err != nil {
+		return archive.WriteHeader(header)
+	}
+	if name == paperGlobal {
+		info, err := entry.Info()
+		if err != nil {
 			return err
 		}
-		if name == paperGlobal {
-			// Every server shares the proxy credential. Restore regenerates this key from the pod Secret.
-			raw, err := readConfigFile(data, name)
-			if err != nil {
-				return err
-			}
-			raw, err = mergeYAML(raw, []yamlSetting{{"proxies.velocity.secret", "", true}})
-			if err != nil {
-				return err
-			}
-			header.Size = int64(len(raw))
-			if err := budget.add(header.Size); err != nil {
-				return err
-			}
-			if err := archive.WriteHeader(header); err != nil {
-				return err
-			}
-			_, err = io.Copy(archive, bytes.NewReader(raw))
+		header, err := archiveHeader(info, name)
+		if err != nil {
 			return err
 		}
+		// Every server shares the proxy credential. Restore regenerates this key from the pod Secret.
+		raw, err := readConfigFile(data, name)
+		if err != nil {
+			return err
+		}
+		raw, err = mergeYAML(raw, []yamlSetting{{"proxies.velocity.secret", "", true}})
+		if err != nil {
+			return err
+		}
+		header.Size = int64(len(raw))
 		if err := budget.add(header.Size); err != nil {
 			return err
 		}
-		if err := archive.WriteHeader(header); err != nil || entry.IsDir() {
+		if err := archive.WriteHeader(header); err != nil {
 			return err
 		}
-		body, err := data.Open(name)
-		if err != nil {
-			return err
-		}
-		_, err = io.CopyN(archive, contextReader{ctx, body}, header.Size)
+		_, err = io.Copy(archive, bytes.NewReader(raw))
+		return err
+	}
+	body, err := data.Open(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	info, err := body.Stat()
+	if err != nil || !info.Mode().IsRegular() {
 		return errors.Join(err, body.Close())
-	})
-	return errors.Join(walkErr, archive.Close(), compressed.Close())
+	}
+	header, err := archiveHeader(info, name)
+	if err == nil {
+		err = budget.add(header.Size)
+	}
+	if err == nil {
+		err = archive.WriteHeader(header)
+	}
+	if err == nil {
+		_, err = io.CopyN(archive, contextReader{ctx, body}, header.Size)
+	}
+	return errors.Join(err, body.Close())
+}
+
+// archiveHeader builds a reproducible tar header for name: no owner identity, root-relative path.
+func archiveHeader(info fs.FileInfo, name string) (*tar.Header, error) {
+	header, err := tar.FileInfoHeader(info, "")
+	if err != nil {
+		return nil, err
+	}
+	header.Name, header.Uid, header.Gid = name, 0, 0
+	header.Uname, header.Gname = "", ""
+	return header, nil
 }
 
 func excludedFromSnapshot(name string) bool {
