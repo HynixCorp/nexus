@@ -14,13 +14,15 @@ if cluster_exists; then
   k3d cluster delete "$cluster"
 fi
 if docker buildx inspect "nexus-$tag" >/dev/null 2>&1; then
+  # The builder belongs to this run. Removing it reclaims its entire cache.
   docker buildx rm "nexus-$tag"
 fi
 for component in "${components[@]}"; do
-  image="nexus.local/nexus-$component:$tag"
-  if docker image inspect "$image" >/dev/null 2>&1; then
-    docker image rm "$image"
-  fi
+  for image in "nexus.local/nexus-$component:$tag" "nexus.local/nexus-$component:$tag-upgrade"; do
+    if docker image inspect "$image" >/dev/null 2>&1; then
+      docker image rm "$image"
+    fi
+  done
 done
 if [[ -s "$state/superseded-image-ids" ]]; then
   while IFS= read -r image; do

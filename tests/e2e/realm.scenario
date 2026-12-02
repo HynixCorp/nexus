@@ -1,0 +1,18 @@
+join ordered
+wait 25 chat Use /is to manage your island
+command is lobby
+wait 25 chat SkyBlock lobby
+command is create
+wait 30 chat Island created
+wait 20 chat Island #1
+command is claim
+wait 12 chat Received 8 × CARROT
+command is claim
+wait 12 chat Received 16 × COBBLESTONE
+# Ensure the bot spends a full UTC minute on SkyBlock around the placement.
+pause 60
+move 0 0 2
+place-floor 1 1 0
+place-floor 1 -1 0
+pause 60
+pause 15

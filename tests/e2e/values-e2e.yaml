@@ -6,17 +6,31 @@ operator:
   resources:
     requests: {cpu: 50m, memory: 64Mi}
 proxy:
+  onlineMode: false
   env:
     - {name: JDK_JAVA_OPTIONS, value: "-XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xmx160m"}
   resources:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {memory: 352Mi}
 nats:
+  perServer: {enabled: true}
   storage: {size: 1Gi}
   resources:
     requests: {cpu: 50m, memory: 32Mi}
 minio:
   storage: {size: 2Gi}
+hosting:
+  enabled: true
+  policy:
+    plans:
+      free: {pluginSlots: 1}
+economy:
+  config:
+    matchRewards:
+      skyblock: {participation: 7, win: 0, minimumSeconds: 45}
+tournaments:
+  maxArenas: 1
+  joinTimeout: 35s
 serverTemplates:
   lobby:
     spec: &warm-world
@@ -27,6 +41,14 @@ serverTemplates:
         - {source: "configmap://nexus-e2e-world/bukkit.yml", path: bukkit.yml, initialOnly: true}
   fightclub:
     spec: *warm-world
+  duels:
+    spec: *warm-world
+  skyblock:
+    spec:
+      memoryMB: 1024
+      jvmFlags: *jvm
+      files: *world-files
+      persistence: {backupIntervalSeconds: 60}
   survival-vanilla:
     spec:
       memoryMB: 896
@@ -38,8 +60,17 @@ serverTemplates:
         - {key: wakeOnJoin, displayName: Wake on player join, type: bool, defaultValue: "true"}
 serverFleets:
   lobby:
-    spec: {maxReplicas: 2, scaleDownDelaySeconds: 15}
+    spec: {maxReplicas: 1, scaleDownDelaySeconds: 15}
   # Paused at install: run.sh warms FightClub after the lobby check (one Paper JVM at a time).
   fightclub-solo:
     enabled: true
-    spec: {minReplicas: 0, maxReplicas: 0, buffer: 0, scaleDownDelaySeconds: 15}
+    spec:
+      minReplicas: 0
+      maxReplicas: 0
+      buffer: 0
+      scaleDownDelaySeconds: 15
+      settings:
+        fightclub.countdown-seconds: "6"
+        fightclub.duel-seconds: "36"
+        fightclub.sudden-death-seconds: "5"
+        game.recycle-seconds: "25"

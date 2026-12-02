@@ -4,6 +4,7 @@ metadata:
   name: nexus-e2e
 # One node keeps the fixture within a shared Docker Desktop VM: a second k3s node costs
 # another kubelet/containerd and another copy of every imported image.
+# up.sh imposes the node container's memory limit.
 servers: 1
 agents: 0
 image: rancher/k3s:v1.35.10-k3s1

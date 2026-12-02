@@ -1,0 +1,13 @@
+# Route through the public lobby and queue. Let the final go to adjudication
+# so the result qualifies for the economy duration floor without timing combat.
+join ordered
+wait 30 sidebar NEXUS / LOBBY
+command party queue fightclub solo
+wait 20 chat Queue joined
+actor 2
+wait 30 sidebar NEXUS / LOBBY
+command party queue fightclub solo
+wait 20 chat Queue joined
+wait 45 title Starting in [0-9]+s
+wait 30 any Round 1
+wait 90 title ^Champion · NexusBot[0-9]{2}$

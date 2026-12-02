@@ -1,0 +1,6 @@
+join ordered
+wait 25 chat Use /is to manage your island
+command is info
+wait 15 chat 1 residents · OWNER
+command is home
+wait 25 chat Island #1

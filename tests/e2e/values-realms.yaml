@@ -1,0 +1,8 @@
+officialServers:
+  skyblock-1:
+    enabled: true
+    memoryMB: 1024
+    idleTimeoutSeconds: 600
+serverFleets:
+  lobby:
+    spec: {minReplicas: 0, maxReplicas: 0, buffer: 0}

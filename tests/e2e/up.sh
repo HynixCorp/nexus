@@ -27,19 +27,34 @@ if cluster_exists; then require_cluster_owner; fi
 exec > >(tee "$artifacts/up.log") 2>&1
 trap 'result=$?; if (( result != 0 )); then diagnostics; fi' EXIT
 
-check_disk
+# Disable any base chart fleet apart from the two tested here, including fleets
+# added to the chart after this fixture was written.
+helm template nexus deploy/helm/nexus --show-only templates/server-resources.yaml |
+  awk 'BEGIN {print "serverFleets:"}
+    /^kind: ServerFleet$/ {fleet=1; next}
+    fleet && /^  name: / {
+      if ($2 != "lobby" && $2 != "fightclub-solo") print "  " $2 ": {enabled: false}"
+      fleet=0
+    }' >"$state/fleets.yaml"
+
 if [[ $# == 0 ]]; then
-  (cd services && go build -o "$state/nexusctl" ./cmd/nexusctl)
-  ./gradlew --no-daemon --max-workers=2 --console=plain pluginJars
+  wait_for_host
+  git rev-parse HEAD >"$artifacts/build-head.txt"
+  git status --short >"$artifacts/build-status.txt"
+  (cd services && go build -p 2 -o "$state/nexusctl" ./cmd/nexusctl)
+  ./gradlew --no-daemon --max-workers=2 --console=plain pluginJars :tools:bots:installDist
 
   # Scope the BuildKit container and its cache to this run.
   if ! docker buildx inspect "nexus-$tag" >/dev/null 2>&1; then
-    docker buildx create --name "nexus-$tag" --driver docker-container >/dev/null
+    printf '[worker.oci]\n  max-parallelism = 2\n' >"$state/buildkit.toml"
+    docker buildx create --name "nexus-$tag" --driver docker-container \
+      --driver-opt memory=2500m --driver-opt cpu-period=100000 --driver-opt cpu-quota=200000 \
+      --buildkitd-config "$state/buildkit.toml" >/dev/null
   fi
 fi
 [[ -x "$state/nexusctl" ]] || die "Missing E2E CLI. Run up.sh without --reuse-images."
 build_image() {
-  check_disk
+  wait_for_host
   docker buildx build --builder "nexus-$tag" --load --platform linux/arm64 "$@"
 }
 images=()
@@ -56,17 +71,7 @@ for component in "${components[@]}"; do
       controlplane|operator)
         build_image -t "$image" -f deploy/docker/services/Dockerfile --build-arg "SERVICE=$component" . ;;
       paper)
-        paper_dockerfile=deploy/docker/paper-runtime/Dockerfile
-        # Workaround (see Findings): the agent imports internal/platform/workload, which the
-        # runtime Dockerfile does not copy into its build stage. Patch a private copy if needed.
-        if ! grep -q 'services/internal/platform' "$paper_dockerfile"; then
-          printf 'WARN %s omits services/internal/platform; building from a patched copy.\n' "$paper_dockerfile"
-          awk '{print} $0 == "COPY services/internal/agent ./internal/agent" {print "COPY services/internal/platform ./internal/platform"}' \
-            "$paper_dockerfile" >"$state/paper-runtime.Dockerfile"
-          grep -q 'services/internal/platform' "$state/paper-runtime.Dockerfile" || die "Could not patch $paper_dockerfile."
-          paper_dockerfile="$state/paper-runtime.Dockerfile"
-        fi
-        build_image -t "$image" -f "$paper_dockerfile" . ;;
+        build_image -t "$image" -f deploy/docker/paper-runtime/Dockerfile . ;;
       velocity)
         build_image -t "$image" -f deploy/docker/velocity/Dockerfile . ;;
       minio)
@@ -78,11 +83,15 @@ for component in "${components[@]}"; do
   images+=("$image")
 done
 
-check_disk
+if [[ $# == 0 ]]; then
+  docker buildx stop "nexus-$tag"
+fi
+wait_for_host
 if cluster_exists; then
   k3d cluster start "$cluster" --wait --timeout 3m
 else
-  k3d cluster create --config "$e2e/k3d.yaml" --runtime-label "nexus.e2e.owner=$tag@server:0" \
+  k3d cluster create --config "$e2e/k3d.yaml" --servers-memory "${node_memory}m" \
+    --runtime-label "nexus.e2e.owner=$tag@server:0" \
     ${cluster_args[@]+"${cluster_args[@]}"} --wait --timeout 3m
 fi
 k3d kubeconfig get "$cluster" >"$KUBECONFIG.tmp"
@@ -113,12 +122,22 @@ secret nexus-jwt --from-file="private-key.pem=$state/jwt.pem"
 secret nexus-runtime --from-file="NEXUS_VELOCITY_SECRET=$state/forwarding"
 secret nexus-proxy-token --from-file="NEXUS_TOKEN=$state/proxy-token"
 secret nexus-postgres --from-file="dsn=$state/postgres-dsn" --from-file="password=$state/postgres-password"
-for role in controlplane proxy agent lobby; do
+for role in controlplane proxy; do
   random_file "nats-$role-password"
   printf 'nats://%s:%s@nexus-nats:4222' "$role" "$(cat "$state/nats-$role-password")" >"$state/nats-$role-url"
   secret "nexus-nats-$role" --from-file="NEXUS_NATS_URL=$state/nats-$role-url" \
     --from-file="password=$state/nats-$role-password"
 done
+if [[ ! -s "$state/nats-auth-values.yaml" ]]; then
+  docker run --rm --network none --user 0:0 --mount "type=bind,source=$state,target=/fixture" \
+    "nexus.local/nexus-controlplane:$tag" nats-keys /fixture/nats-auth |
+    awk -F= 'BEGIN {print "nats:\n  perServer:"}
+      $1 == "nats.perServer.issuer" {print "    issuer: " $2}
+      $1 == "nats.perServer.xkey" {print "    xkey: " $2}' >"$state/nats-auth-values.yaml.tmp"
+  mv "$state/nats-auth-values.yaml.tmp" "$state/nats-auth-values.yaml"
+fi
+secret nexus-nats-workload-auth --from-file="account.seed=$state/nats-auth/account.seed" \
+  --from-file="curve.seed=$state/nats-auth/curve.seed"
 for entry in nexus-minio-admin:minio nexus-snapshot-reader:snapshot nexus-template-reader:template; do
   name=${entry%%:*}
   credential=${entry##*:}
@@ -131,9 +150,7 @@ done
 k apply -f deploy/local/postgres-k3d.yaml
 k apply -f "$e2e/world.yaml"
 k rollout status statefulset/nexus-local-postgres --timeout=180s
-helm upgrade --install nexus deploy/helm/nexus --namespace "$namespace" --skip-crds \
-  --wait --wait-for-jobs --timeout 6m -f deploy/helm/nexus/values-dev.yaml -f "$e2e/values-e2e.yaml" \
-  --set-string "global.imageTag=$tag" --set-string "minio.image=nexus.local/nexus-minio:$tag"
+helm_release "$tag"
 if (( rebuilt )); then
   # Same tag, new image: restart Helm workloads and recreate idle fleet members on the new build.
   for deployment in nexus-controlplane nexus-operator nexus-proxy; do

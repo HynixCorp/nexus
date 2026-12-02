@@ -1,0 +1,9 @@
+join ordered
+wait 30 sidebar NEXUS / LOBBY
+command nexus info
+wait 15 chat \(lobby-[a-z0-9]+, lobby, .*\) · Managed
+pause 60
+pause 60
+pause 60
+command nexus info
+wait 15 chat \(lobby-[a-z0-9]+, lobby, .*\) · Managed

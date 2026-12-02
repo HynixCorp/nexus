@@ -7,13 +7,7 @@ require kubectl curl jq python3 docker openssl uuidgen
 load_state
 [[ -s "$KUBECONFIG" ]] || die "Run up.sh before run.sh."
 wake_method="${NEXUS_E2E_WAKE:-ping}"
-# On a shared Docker Desktop VM only one Paper JVM fits beside the platform. By default the run
-# is serial: the E2E values start FightClub paused, scenario A checks the lobby and then FightClub
-# one at a time, survival runs with both fleets paused and is deleted before the lobby backfill
-# check. NEXUS_E2E_SERIAL=0 keeps both fleets warm throughout and adds the two-lobby scale-up check
-# (needs roughly 3 GiB free in the Docker VM).
-serial="${NEXUS_E2E_SERIAL:-1}"
-lobby_spec='{"spec":{"minReplicas":1,"maxReplicas":2,"buffer":1}}'
+lobby_spec='{"spec":{"minReplicas":1,"maxReplicas":1,"buffer":1}}'
 fightclub_spec='{"spec":{"minReplicas":0,"maxReplicas":1,"buffer":1}}'
 paused_spec='{"spec":{"minReplicas":0,"maxReplicas":0,"buffer":0}}'
 [[ "$wake_method" == ping || "$wake_method" == api ]] || die "NEXUS_E2E_WAKE must be ping or api."
@@ -96,6 +90,17 @@ cli() {
   NEXUS_TOKEN="$admin_token" "$state/nexusctl" -url "$control_url" -o json "$@"
 }
 
+rpc() {
+  control || return
+  curl --fail-with-body --silent --show-error --max-time 10 "$control_url/nexus.v1.$1" \
+    -H "Authorization: Bearer $admin_token" -H 'Content-Type: application/json' \
+    -H 'Connect-Protocol-Version: 1' --data-binary "$2"
+}
+
+sql() {
+  k exec nexus-local-postgres-0 -- psql -XAt -v ON_ERROR_STOP=1 -U nexus -d nexus -c "$1"
+}
+
 resources() {
   local stage=$1
   {
@@ -143,20 +148,13 @@ platform() {
   http "$forwarded_url/jsz?accounts=true&streams=true" >"$artifacts/nats-jsz.json" || return
   jq -e '[.. | objects | .name // empty] | index("KV_nexus_servers") != null and index("KV_nexus_players") != null' \
     "$artifacts/nats-jsz.json" >/dev/null || return
-  if [[ "$serial" == 1 ]]; then
-    warm_fleet lobby 1 || return
-    resources lobby-ready
-    pause_fleet lobby || return
-    k patch serverfleet fightclub-solo --type merge -p "$fightclub_spec" || return
-    warm_fleet fightclub-solo 1 || return
-    resources fightclub-ready
-    pause_fleet fightclub-solo || return
-  else
-    k patch serverfleet fightclub-solo --type merge -p "$fightclub_spec" || return
-    warm_fleet lobby 1 || return
-    warm_fleet fightclub-solo 1 || return
-    resources fleet-ready
-  fi
+  warm_fleet lobby 1 || return
+  resources lobby-ready
+  pause_fleet lobby || return
+  k patch serverfleet fightclub-solo --type merge -p "$fightclub_spec" || return
+  warm_fleet fightclub-solo 1 || return
+  resources fightclub-ready
+  pause_fleet fightclub-solo
 }
 
 warm_fleet() {
@@ -206,7 +204,6 @@ server_ready() {
 create_survival() {
   local nonce slug actor created start template
   control || return
-  admin_token=$("$state/nexusctl" tokens mint -role admin -id e2e -ttl 1h -key "$state/jwt.pem") || return
   nonce=$(openssl rand -hex 4) || return
   actor=$(uuidgen | tr '[:upper:]' '[:lower:]') || return
   slug="e2e-survival-$nonce"
@@ -226,7 +223,7 @@ create_survival() {
 
   # Capture short-lived phases and their retirement IDs in API watch order. kubectl's watch printer
   # passes output through a tabwriter, so use a non-whitespace field separator.
-  kubectl -n "$namespace" get minecraftserver "$server" --watch -o go-template='{{with .status}}{{.phase}}{{end}}{{"|"}}{{with .metadata.annotations}}{{index . "nexus.jcedeno.us/retirement-id"}}{{end}}{{"\n"}}' \
+  kubectl -n "$namespace" get minecraftserver "$server" --watch -o go-template='{{with .status}}{{.phase}}{{end}}|{{with .metadata.annotations}}{{index . "nexus.jcedeno.us/retirement-id"}}{{end}}|{{.metadata.generation}}|{{with .status}}{{range .conditions}}{{if eq .type "RetirementConfirmed"}}{{.status}}|{{.observedGeneration}}{{end}}{{end}}{{end}}{{"\n"}}' \
     >"$trace" 2>"$artifacts/survival-watch.log" &
   pids+=("$!")
   control || return
@@ -263,7 +260,7 @@ mc() {
 }
 
 hibernate() {
-  local retirement_id key size pod
+  local retirement_id key size pod digest
   wait_until "$((idle + 120))" 'idle hibernation (no StopServer call)' has_phase Hibernated || return
   survival_hibernated=1
   printf 'Survival hibernated %ss after first observed Ready (configured idle %ss)\n' \
@@ -289,6 +286,8 @@ hibernate() {
   wait_until 30 'RetirementConfirmed=True for the current generation' retirement_confirmed || return
   mc stat --json "test/nexus/$key" >"$artifacts/archive-stat.json" || return
   jq -e --argjson size "$size" '.status == "success" and .size == $size' "$artifacts/archive-stat.json" >/dev/null || return
+  digest=$(mc cat "test/nexus/$key" | openssl dgst -sha256 -r) || return
+  jq -e --arg digest "${digest%% *}" '.sha256 == $digest' "$artifacts/latest.json" >/dev/null || return
   printf 'Verified MinIO final receipt for pod %s, retirement %s, archive %s (%s bytes)\n' \
     "$original_uid" "$retirement_id" "$key" "$size"
   resources survival-hibernated
@@ -328,9 +327,7 @@ running_requested() {
 
 fleet() {
   local first old_uid backfill new_uid start
-  if [[ "$serial" == 1 ]]; then
-    k patch serverfleet lobby --type merge -p "$lobby_spec" || return
-  fi
+  k patch serverfleet lobby --type merge -p "$lobby_spec" || return
   wait_until 420 'lobby ready before disruption' fleet_status lobby 1 || return
   first=$(check_fleet_member lobby) || return
   old_uid=$(k get pod "$first" -o jsonpath='{.metadata.uid}') || return
@@ -343,32 +340,22 @@ fleet() {
   [[ "$backfill" != "$first" && "$new_uid" != "$old_uid" ]] || return
   printf 'Lobby backfill took %ss (%s → %s)\n' "$((SECONDS - start))" "$first" "$backfill"
   resources lobby-backfilled
-  [[ "$serial" == 1 ]] && return 0
-  k patch serverfleet lobby --type merge -p '{"spec":{"buffer":2}}' || return
-  start=$SECONDS
-  local scale_result=0
-  wait_until 300 'two ready, joinable lobby replicas after scaling up' fleet_status lobby 2 || scale_result=1
-  printf 'Lobby scale-up observation took %ss\n' "$((SECONDS - start))"
-  k patch serverfleet lobby --type merge -p '{"spec":{"buffer":1}}' || return
-  start=$SECONDS
-  wait_until 180 'one ready, joinable lobby replica after scaling down' fleet_status lobby 1 || return
-  printf 'Lobby scale-down took %ss\n' "$((SECONDS - start))"
-  fleet_status fightclub-solo 1 || return
-  resources fleet-scaled-down
-  return "$scale_result"
 }
 
 delete_survival() {
   local start=$SECONDS
   cli servers delete "$server" >"$artifacts/delete.json" || return
-  wait_until 300 'survival MinecraftServer and pod deleted' survival_gone || return
-  printf 'Survival world deleted in %ss\n' "$((SECONDS - start))"
+  wait_until 300 'survival MinecraftServer and pod deleted' resource_gone "$server" || return
+  wait_until 180 'durable snapshot cleanup completion' snapshot_cleanup_done || return
+  mc ls --recursive --versions --json test/nexus >"$artifacts/purge-objects.jsonl" || return
+  jq -es --arg prefix "servers/$server/" 'all(.[];
+    .status == "success" and (.key | startswith($prefix) | not))' "$artifacts/purge-objects.jsonl" >/dev/null || return
+  printf 'Survival world and all object versions deleted in %ss\n' "$((SECONDS - start))"
   resources survival-deleted
 }
 
-survival_gone() {
-  [[ -z "$(k get minecraftserver "$server" --ignore-not-found -o name)" &&
-     -z "$(k get pod "$server" --ignore-not-found -o name)" ]]
+snapshot_cleanup_done() {
+  [[ "$(sql "SELECT group_id FROM snapshot_cleanups WHERE id = '$server'")" == done ]]
 }
 
 lobby_backfilled() {
@@ -390,12 +377,19 @@ scenario() {
   return 1
 }
 
-scenario 'A platform, broker buckets and warm fleets' platform || true
+# Shared scenario helpers use the live cluster and the same control-plane client.
+source "$e2e/hosting.sh"
+source "$e2e/network.sh"
+
+admin_token=$("$state/nexusctl" tokens mint -role admin -id e2e -ttl 1h -key "$state/jwt.pem")
+scenario 'A platform, broker buckets and warm fleets' platform || exit 1
 scenario 'B create survival, ResolveHost and Velocity MOTD' create_survival || true
 if [[ "${survival_seeded:-0}" == 1 ]]; then
   scenario 'C idle hibernation, final receipt and pod removal' hibernate || true
   if [[ "${survival_hibernated:-0}" == 1 ]]; then
-    scenario 'D wake, restore marker and Velocity MOTD' wake || true
+    if scenario 'D wake, restore marker and Velocity MOTD' wake; then
+      scenario 'H install catalog plugin and restore a pinned world backup' hosting || true
+    fi
   else
     printf 'SKIP D wake (server did not reach Hibernated)\n'
   fi
@@ -403,8 +397,15 @@ else
   printf 'SKIP C idle hibernation and D wake (server did not reach Ready with the marker)\n'
 fi
 if [[ -n "${server:-}" ]]; then
-  scenario 'D2 delete survival world' delete_survival || true
+  scenario 'D2 delete survival world and purge snapshots' delete_survival || exit 1
 fi
-scenario 'E lobby backfill (and scale up/down unless serial)' fleet || true
+scenario 'E lobby backfill' fleet || true
+scenario 'F headless client joins the lobby through Velocity' "$e2e/bot.sh" || true
+scenario 'I fleet match reaches progression and pays each wallet once' match || true
+pause_fleet fightclub-solo
+scenario 'J two-player cup provisions a private arena' tournament || true
+scenario 'K Helm image tag upgrade and client continuity' upgrade || true
+pause_fleet lobby
+scenario 'G official SkyBlock, occupied online backup, session rewards and restart' realm || true
 printf 'E2E checks finished in %ss\n' "$((SECONDS - started))"
 exit "$failed"

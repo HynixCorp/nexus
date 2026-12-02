@@ -10,6 +10,7 @@ namespace=nexus
 crds=(minecraftservers.nexus.jcedeno.us servertemplates.nexus.jcedeno.us
       serverfleets.nexus.jcedeno.us nodepools.nexus.jcedeno.us)
 components=(controlplane operator paper velocity minio)
+node_memory=3328
 
 die() {
   printf '%s\n' "$*" >&2
@@ -24,8 +25,36 @@ require() {
 
 check_disk() {
   local available
-  available=$(df -Pk ~ | awk 'NR == 2 {print $4}')
-  [[ "$available" -ge $((6 * 1024 * 1024)) ]] || die "Fewer than 6 GiB available. Stopping before a disk-heavy step."
+  available=$(df -Pk "$root" | awk 'NR == 2 {print $4}')
+  [[ "$available" -ge $((12 * 1024 * 1024)) ]] ||
+    die "Fewer than 12 GiB available. Stopping before a disk-heavy step."
+}
+
+wait_for_host() {
+  local load memory
+  check_disk
+  memory=$(docker info --format '{{.MemTotal}}')
+  [[ "$memory" -ge $(((node_memory + 1024) * 1024 * 1024)) ]] ||
+    die "Docker VM has $memory bytes. Reserve ${node_memory} MiB for k3s and 1024 MiB for Docker."
+  printf 'Docker VM memory: %s bytes. k3s node cap: %s MiB.\n' "$memory" "$node_memory"
+  load=$(sysctl -n vm.loadavg) || return
+  while awk '$2 > 14 {exit 0} {exit 1}' <<<"$load"; do
+    printf 'Waiting for one-minute host load to fall below 14: %s\n' "$load"
+    sleep 20
+    check_disk
+    load=$(sysctl -n vm.loadavg) || return
+  done
+  printf 'Host load %s permits a build or cluster operation.\n' "$load"
+  check_disk
+}
+
+helm_release() {
+  local image_tag=$1
+  shift
+  helm upgrade --install nexus "$root/deploy/helm/nexus" --namespace "$namespace" --skip-crds \
+    --wait --wait-for-jobs --timeout 6m -f "$root/deploy/helm/nexus/values-dev.yaml" \
+    -f "$state/fleets.yaml" -f "$e2e/values-e2e.yaml" -f "$state/nats-auth-values.yaml" \
+    --set-string "global.imageTag=$image_tag" --set-string "minio.image=nexus.local/nexus-minio:$tag" "$@"
 }
 
 cluster_exists() {
@@ -51,7 +80,7 @@ k() {
 
 diagnostics() {
   local directory="$artifacts/diagnostics"
-  [[ -s "$KUBECONFIG" ]] || return 0
+  [[ -s "${KUBECONFIG:-}" ]] || return 0
   mkdir -p "$directory"
   k get nodes,pods,svc,pvc -o wide >"$directory/resources.txt" 2>&1 || true
   k get minecraftservers,serverfleets -o yaml >"$directory/lifecycle.yaml" 2>&1 || true
