@@ -1,0 +1,15 @@
+name: NexusRaces
+version: '${version}'
+main: us.jcedeno.nexus.races.RacesPlugin
+api-version: '26.3'
+description: Procedural Dropper, Deathrun, Parkour, and Boat Races
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
+permissions:
+  nexus.races.host:
+    description: Manage a custom Races lobby alongside its owner
+    default: op

@@ -1,0 +1,38 @@
+game:
+  mode: dropper
+  min-players: 2
+  max-players: 16
+  countdown-seconds: 8
+  disconnect-grace-seconds: 20
+  recycle-seconds: 12
+races:
+  seed: 173
+  limit-seconds: 180
+  finish-window-seconds: 25
+  afk-seconds: 45
+  afk-warning-seconds: 10
+  build-blocks-per-tick: 1024
+  dropper:
+    shafts: 3
+  deathrun:
+    sections: 8
+    rounds: 3
+    trappers: 2
+    intermission-seconds: 5
+    trap-active-ticks: 50
+    trap-cooldown-ticks: 140
+    arrow-speed: 1.5
+    gust-speed: 1.0
+  parkour:
+    sections: 6
+    wind-horizontal: 0.66
+    wind-vertical: 1.0
+  boat:
+    laps: 3
+    item-cooldown-ticks: 120
+    item-weights: {boost: 1, gust: 1, slow: 1}
+    boost-speed: 0.6
+    gust-speed: 0.42
+    gust-radius: 5
+    slow-trap-ticks: 140
+    slow-multiplier: 0.35
