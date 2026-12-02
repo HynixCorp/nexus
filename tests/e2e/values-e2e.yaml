@@ -35,6 +35,9 @@ serverTemplates:
   lobby:
     spec: &warm-world
       memoryMB: 896
+      resources:
+        requests: {memory: 896Mi}
+        limits: {memory: 896Mi}
       jvmFlags: &jvm ["-XX:ActiveProcessorCount=2", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1"]
       files: &world-files
         - {source: "configmap://nexus-e2e-world/server.properties", path: server.properties, initialOnly: true}
