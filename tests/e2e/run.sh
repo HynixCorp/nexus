@@ -202,7 +202,7 @@ server_ready() {
 }
 
 create_survival() {
-  local nonce slug actor created start template
+  local nonce slug created start template
   control || return
   nonce=$(openssl rand -hex 4) || return
   actor=$(uuidgen | tr '[:upper:]' '[:lower:]') || return
@@ -286,7 +286,9 @@ hibernate() {
   # The control plane stops charging quota only once the operator confirms retirement for this generation.
   wait_until 30 'RetirementConfirmed=True for the current generation' retirement_confirmed || return
   mc stat --json "test/nexus/$key" >"$artifacts/archive-stat.json" || return
-  jq -e --argjson size "$size" '.status == "success" and .size == $size' "$artifacts/archive-stat.json" >/dev/null || return
+  jq -es --arg name "${key##*/}" --argjson size "$size" \
+    'any(.[]; .status == "success" and .name == $name and .size == $size)' \
+    "$artifacts/archive-stat.json" >/dev/null || return
   digest=$(mc cat "test/nexus/$key" | openssl dgst -sha256 -r) || return
   jq -e --arg digest "${digest%% *}" '.sha256 == $digest' "$artifacts/latest.json" >/dev/null || return
   printf 'Verified MinIO final receipt for pod %s, retirement %s, archive %s (%s bytes)\n' \

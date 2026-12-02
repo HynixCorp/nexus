@@ -24,20 +24,25 @@ wallet_coins() {
 }
 
 match() {
-  local first second
+  local first second first_balance second_balance match_server
   first=$(bot_uuid NexusBot01) || return
   second=$(bot_uuid NexusBot02) || return
+  first_balance=$(wallet_coins "$first") || return
+  second_balance=$(wallet_coins "$second") || return
   k patch serverfleet fightclub-solo --type merge -p "$fightclub_spec" || return
   warm_fleet fightclub-solo 1 || return
+  match_server=$(check_fleet_member fightclub-solo) || return
   resources live-match-ready
   "$bots" scenario e2e-fleet-match --host 127.0.0.1 --bots 2 --script "$e2e/fleet-match.scenario" \
     --report "$artifacts/fleet-match-bots.json" || return
-  wait_until 60 'verified FightClub result in stats, progression and economy' match_credited "$first" "$second"
+  wait_until 60 'verified FightClub result in stats, progression and economy' \
+    match_credited "$match_server" "$first" "$second" "$first_balance" "$second_balance"
 }
 
 match_credited() {
-  local first=$1 second=$2 result id result_id winner board accounts award player
-  result=$(sql "SELECT document FROM match_results WHERE group_id = 'fightclub'") || return
+  local id=$1 first=$2 second=$3 first_balance=$4 second_balance=$5
+  local result result_id winner board accounts award player baseline
+  result=$(sql "SELECT document FROM match_results WHERE group_id = 'fightclub' AND document->>'server_id' = '$id'") || return
   [[ -n "$result" ]] || return 1
   jq -es --arg first "$first" --arg second "$second" '
     length == 1 and (.[0] | (.server_id | startswith("fightclub-solo-")) and
@@ -45,7 +50,6 @@ match_credited() {
       ([.participants[].uuid] | sort) == ([$first,$second] | sort) and (.winners | length) == 1))' \
     <<<"$result" >/dev/null || return
   printf '%s\n' "$result" >"$artifacts/fleet-match-result.json"
-  id=$(jq -er '.server_id' <<<"$result") || return
   result_id=$(jq -er '.result.result_id' <<<"$result") || return
   [[ "$result_id" =~ ^[0-9a-f-]{36}$ ]] || return
   winner=$(jq -er '.result.winners[0].uuid' <<<"$result") || return
@@ -59,8 +63,10 @@ match_credited() {
   for player in "$first" "$second"; do
     award=15
     if [[ "$player" == "$winner" ]]; then award=35; fi
+    baseline=$first_balance
+    if [[ "$player" == "$second" ]]; then baseline=$second_balance; fi
     grep -Fx "$player|1|$award" <<<"$accounts" >/dev/null || return
-    [[ "$(wallet_coins "$player")" == "$award" ]] || return
+    [[ "$(wallet_coins "$player")" == "$((baseline + award))" ]] || return
   done
   printf '%s\n' "$accounts" | tee "$artifacts/fleet-match-payouts.tsv"
   printf 'Verified FightClub result %s on %s and one payout per wallet\n' "$result_id" "$id"

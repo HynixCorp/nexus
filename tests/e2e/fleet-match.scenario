@@ -1,6 +1,7 @@
 # Route through the public lobby and queue. Let the final go to adjudication
 # so the result qualifies for the economy duration floor without timing combat.
-join ordered
+# Both clients share one source IP. Space their logins past Velocity's rate limit.
+join 5000
 wait 30 sidebar NEXUS / LOBBY
 command party queue fightclub solo
 wait 20 chat Queue joined
