@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func TestOnlinePrunePreservesPinnedHostingActivation(t *testing.T) {
@@ -21,7 +23,7 @@ func TestOnlinePrunePreservesPinnedHostingActivation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := storage.put(ctx, store.bucket, store.prefix+"/points/restore-point.json", pin); err != nil {
+	if err := storage.put(ctx, store.bucket, store.prefix+"/points/"+uuid.NewString()+".json", pin); err != nil {
 		t.Fatal(err)
 	}
 	expired, err := store.save(ctx, root, now.Add(time.Second))
