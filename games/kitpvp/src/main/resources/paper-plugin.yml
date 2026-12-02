@@ -1,0 +1,11 @@
+name: NexusKitPvP
+version: '${version}'
+main: us.jcedeno.nexus.kitpvp.KitPvPPlugin
+api-version: '26.3'
+description: Always-open KitPvP and free-for-all arenas
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true

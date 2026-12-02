@@ -1,0 +1,92 @@
+kitpvp:
+  spawn-protection-seconds: 3
+  combat-log-seconds: 12
+  opponent-cooldown-seconds: 600
+  bounty-streak: 5
+  bounty-items:
+    - {material: golden_apple, amount: 2}
+  streak-rewards:
+    '3':
+      - {material: golden_apple, amount: 1}
+    '5':
+      - {material: wind_charge, amount: 4}
+    '10':
+      - {material: mace}
+  event-rotation-seconds: 3600
+  event-pulse-ticks: 100
+  events:
+    mace_madness:
+      items:
+        - {material: mace}
+        - {material: wind_charge, amount: 4}
+    low_gravity:
+      levitation-ticks: 24
+    breeze_storm:
+      items:
+        - {material: wind_charge, amount: 2}
+  arena:
+    world: kitpvp_arena
+    floor-y: 64
+    radius: 36
+    spawn-rise: 8
+    spawn-radius: 4
+    sumo-radius: 10
+    rooms: [classic, mace, axe, bow, sumo]
+    zones:
+      - {surface: polished_andesite, cover: stone_bricks}
+      - {surface: moss_block, cover: mossy_stone_bricks}
+      - {surface: cut_red_sandstone, cover: red_sandstone}
+      - {surface: oxidized_cut_copper, cover: weathered_cut_copper}
+  default-kit: classic
+  kits:
+    classic:
+      mastery-kills: [10, 50, 150]
+      appearance-unlock-kills: 25
+      items:
+        '0': {material: iron_sword}
+        '1': {material: golden_apple}
+      armor:
+        head: {material: iron_helmet}
+        chest: {material: iron_chestplate}
+        legs: {material: iron_leggings}
+        feet: {material: iron_boots}
+    mace:
+      mastery-kills: [10, 50, 150]
+      appearance-unlock-kills: 25
+      items:
+        '0': {material: mace}
+        '1': {material: wind_charge, amount: 8}
+        '2': {material: stone_sword}
+      armor:
+        chest: {material: iron_chestplate}
+        legs: {material: chainmail_leggings}
+        feet: {material: iron_boots}
+    axe:
+      mastery-kills: [10, 50, 150]
+      appearance-unlock-kills: 25
+      items:
+        '0': {material: iron_axe}
+        '1': {material: shield}
+        '2': {material: golden_apple}
+      armor:
+        head: {material: iron_helmet}
+        chest: {material: iron_chestplate}
+        legs: {material: iron_leggings}
+        feet: {material: iron_boots}
+    bow:
+      mastery-kills: [10, 50, 150]
+      appearance-unlock-kills: 25
+      items:
+        '0': {material: bow}
+        '1': {material: stone_sword}
+        '2': {material: arrow, amount: 32}
+      armor:
+        head: {material: chainmail_helmet}
+        chest: {material: iron_chestplate}
+        legs: {material: chainmail_leggings}
+        feet: {material: iron_boots}
+    sumo:
+      mastery-kills: [10, 50, 150]
+      appearance-unlock-kills: 25
+      items:
+        '0': {material: stick, enchants: {knockback: 1}}
