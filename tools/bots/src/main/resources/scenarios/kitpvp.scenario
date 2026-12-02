@@ -1,0 +1,60 @@
+# The managed fixture starts a staging server and an official KitPvP workload.
+join ordered
+actor 1
+command server e2e-kitpvp
+wait 20 chat Jump from spawn to fight
+command kitpvp kits
+wait 10 menu KitPvP Kits
+click 0
+wait 10 menu Classic Kit
+close
+command kitpvp layout classic 102345678
+wait 10 chat Layout saved
+command kitpvp layout classic
+wait 5 chat 102345678
+command kitpvp layout classic reset
+wait 10 chat Layout saved
+actor 2
+command server e2e-kitpvp
+wait 20 chat Jump from spawn to fight
+actor 3
+command server e2e-kitpvp
+wait 20 chat Jump from spawn to fight
+actor 1
+mark
+fixture first
+wait 85 chat KitPvP first ready
+fight 15 chat NexusBot02 was defeated by NexusBot01
+fixture second
+wait 10 chat KitPvP second ready
+fight 15 chat NexusBot03 was defeated by NexusBot01
+wait 5 chat Killstreak 2!
+wait 5 sidebar .*Streak.*2
+fixture reward
+wait 5 chat KitPvP wind charge awarded
+fixture repeat
+wait 10 chat KitPvP repeat ready
+fight 15 chat NexusBot02 was defeated by NexusBot01
+wait 5 chat opponent is on cooldown for rewards
+fixture tag
+wait 10 chat KitPvP tag ready
+actor 2
+leave
+actor 1
+wait 8 chat NexusBot02 left during combat
+actor 2
+rejoin
+command server e2e-kitpvp
+wait 20 chat Jump from spawn to fight
+wait 8 actionbar Spawn protection
+actor 1
+mark
+fixture persisted
+wait 95 chat KitPvP session stats verified
+command kitpvp top
+wait 10 chat All-time kills
+wait 10 chat #1 NexusBot01 2
+command kitpvp arena sumo
+wait 10 position ^\(680\.5,
+command kitpvp kit classic
+wait 5 chat This arena uses a fixed kit

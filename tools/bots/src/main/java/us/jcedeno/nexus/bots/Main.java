@@ -133,6 +133,12 @@ public final class Main {
                     actor = Integer.parseInt(arg) - 1;
                     return bots.get(actor).name;
                 }
+                case "leave" -> {
+                    witness.close();
+                    await(10, () -> witness.disconnect != null, false);
+                    offline.add(witness.name);
+                    return witness.name + " disconnected";
+                }
                 case "rejoin", "reject" -> {
                     if (witness.disconnect == null) throw new IllegalStateException("Expected disconnected client");
                     Thread.sleep(3500);
