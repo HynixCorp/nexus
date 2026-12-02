@@ -1,5 +1,17 @@
 {{- if .Values.proxy.enabled }}
 {{- $proxy := .Values.proxy }}
+{{- $bedrock := .Values.bedrock }}
+{{- if $bedrock.enabled }}
+  {{- if not $proxy.onlineMode }}
+    {{- fail "bedrock.enabled requires proxy.onlineMode" }}
+  {{- end }}
+  {{- if or (lt (int $bedrock.port) 1024) (gt (int $bedrock.port) 65535) (eq (int $bedrock.port) 25565) (eq (int $bedrock.port) 9090) }}
+    {{- fail "bedrock.port must be 1024–65535 and distinct from the Java and metrics ports" }}
+  {{- end }}
+  {{- if not (has $bedrock.usernamePrefix (list "." "+" "~" "!")) }}
+    {{- fail "bedrock.usernamePrefix must be one of . + ~ !" }}
+  {{- end }}
+{{- end }}
 {{- if not (has $proxy.kind (list "Deployment" "DaemonSet")) }}
 {{- fail "proxy.kind must be Deployment or DaemonSet" }}
 {{- end }}
@@ -80,6 +92,16 @@ spec:
             - name: NEXUS_VELOCITY_ONLINE_MODE
               value: "false"
             {{- end }}
+            {{- if $bedrock.enabled }}
+            - name: NEXUS_BEDROCK_ENABLED
+              value: "true"
+            - name: NEXUS_BEDROCK_PORT
+              value: {{ $bedrock.port | quote }}
+            - name: NEXUS_BEDROCK_PREFIX
+              value: {{ $bedrock.usernamePrefix | quote }}
+            - name: NEXUS_BEDROCK_ADVERTISE_ADDRESSES
+              value: {{ $bedrock.advertiseAddresses | quote }}
+            {{- end }}
             {{- with $proxy.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -90,6 +112,22 @@ spec:
               hostPort: 25565
               {{- end }}
             - {name: metrics, containerPort: 9090}
+            {{- if $bedrock.enabled }}
+            - name: bedrock-game
+              containerPort: {{ $bedrock.port }}
+              protocol: UDP
+              {{- if $proxy.hostPort }}
+              hostPort: {{ $bedrock.port }}
+              {{- end }}
+            - name: bedrock-signal
+              containerPort: {{ $bedrock.port }}
+              protocol: TCP
+              {{- if $proxy.hostPort }}
+              hostPort: {{ $bedrock.port }}
+              {{- end }}
+          volumeMounts:
+            - {name: floodgate, mountPath: /run/nexus/floodgate, readOnly: true}
+            {{- end }}
           startupProbe:
             tcpSocket: {port: minecraft}
             failureThreshold: 30
@@ -105,6 +143,13 @@ spec:
             capabilities:
               drop: [ALL]
           resources:{{ toYaml $proxy.resources | nindent 12 }}
+      {{- if $bedrock.enabled }}
+      volumes:
+        - name: floodgate
+          secret:
+            secretName: {{ required "bedrock.existingSecret is required" $bedrock.existingSecret | quote }}
+            items: [{key: key.pem, path: key.pem}]
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -123,6 +168,28 @@ spec:
   selector:{{ $selector | nindent 4 }}
   ports:
     - {name: minecraft, port: 25565, targetPort: minecraft}
+{{- if $bedrock.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-bedrock
+  namespace: {{ .Release.Namespace }}
+  labels:{{ $selector | nindent 4 }}
+  {{- if and (not $proxy.hostPort) $proxy.service.annotations }}
+  annotations:{{ toYaml $proxy.service.annotations | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ ternary "ClusterIP" $proxy.service.type $proxy.hostPort }}
+  {{- if and (not $proxy.hostPort) (has $proxy.service.type (list "LoadBalancer" "NodePort")) }}
+  externalTrafficPolicy: Local
+  {{- end }}
+  sessionAffinity: ClientIP
+  selector:{{ $selector | nindent 4 }}
+  ports:
+    - {name: bedrock-game, port: {{ $bedrock.port }}, targetPort: bedrock-game, protocol: UDP}
+    - {name: bedrock-signal, port: {{ $bedrock.port }}, targetPort: bedrock-signal, protocol: TCP}
+{{- end }}
 ---
 apiVersion: v1
 kind: Service

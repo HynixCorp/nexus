@@ -229,6 +229,15 @@ proxy:
     maxReplicas: 6
     targetCPUUtilization: 70
 
+bedrock:
+  enabled: false
+  port: 19132
+  usernamePrefix: "." # One of . + ~ !
+  # Provision this Secret with 16 raw random bytes in key.pem before enabling crossplay.
+  existingSecret: nexus-floodgate
+  # Optional comma-separated public addresses advertised for WebRTC, e.g. bedrock.example.com:19132.
+  advertiseAddresses: ""
+
 postgres:
   # Required even with CNPG. The control plane uses the supplied DSN as-is.
   dsnSecret: {name: nexus-postgres, key: dsn}

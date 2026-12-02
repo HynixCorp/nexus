@@ -9,3 +9,6 @@
 !deploy/docker/velocity/
 !deploy/docker/velocity/entrypoint.sh
 !deploy/docker/velocity/velocity.toml
+!deploy/docker/velocity/download-bedrock.sh
+!deploy/docker/velocity/bedrock.sh
+!deploy/docker/velocity/THIRD-PARTY-NOTICES.txt

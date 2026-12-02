@@ -35,4 +35,13 @@ unset NEXUS_VELOCITY_SECRET VELOCITY_FORWARDING_SECRET
 
 mkdir -p plugins
 ln -sfnT /opt/nexus/nexus-proxy.jar plugins/nexus-proxy.jar
-exec java -Duser.home=/data -XX:MaxRAMPercentage=80.0 -jar /opt/nexus/velocity.jar "$@"
+bedrock_advertise=
+case "${NEXUS_BEDROCK_ENABLED:-false}" in
+    true)
+        /usr/local/bin/nexus-bedrock
+        bedrock_advertise=${NEXUS_BEDROCK_ADVERTISE_ADDRESSES:-} ;;
+    false) rm -f plugins/nexus-geyser.jar plugins/nexus-floodgate.jar ;;
+    *) echo "NEXUS_BEDROCK_ENABLED must be true or false" >&2; exit 1 ;;
+esac
+exec java -Duser.home=/data ${bedrock_advertise:+"-DgeyserAdvertiseAddresses=$bedrock_advertise"} \
+    -XX:MaxRAMPercentage=80.0 -jar /opt/nexus/velocity.jar "$@"
