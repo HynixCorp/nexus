@@ -1,0 +1,233 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+service HostingService {
+  rpc GetHosting(GetHostingRequest) returns (GetHostingResponse);
+  rpc SetHostedPlugin(SetHostedPluginRequest) returns (SetHostedPluginResponse);
+  rpc GetHostingConsole(GetHostingConsoleRequest) returns (GetHostingConsoleResponse);
+  rpc RunHostingCommand(RunHostingCommandRequest) returns (RunHostingCommandResponse);
+  rpc ListHostingSnapshots(ListHostingSnapshotsRequest) returns (ListHostingSnapshotsResponse);
+  rpc ChangeHostingSnapshot(ChangeHostingSnapshotRequest) returns (ChangeHostingSnapshotResponse);
+  rpc DownloadHostingSnapshot(DownloadHostingSnapshotRequest) returns (DownloadHostingSnapshotResponse);
+  rpc BeginHostingUpload(BeginHostingUploadRequest) returns (BeginHostingUploadResponse);
+  rpc ImportHostingUpload(ImportHostingUploadRequest) returns (ImportHostingUploadResponse);
+}
+
+// AgentHostingService is available only to the current runtime of a managed world.
+service AgentHostingService {
+  rpc GetHostingBoot(GetHostingBootRequest) returns (GetHostingBootResponse);
+  rpc ReportHostingBoot(ReportHostingBootRequest) returns (ReportHostingBootResponse);
+}
+
+message HostingLimits {
+  int32 plugin_slots = 1;
+  int32 restore_points = 2;
+  int64 upload_bytes = 3;
+  bool console = 4;
+}
+
+message HostedPluginRelease {
+  string version = 1;
+  string source_url = 2;
+  string sha256 = 3;
+}
+
+message HostedPlugin {
+  string id = 1;
+  string name = 2;
+  string minimum_plan = 3;
+  string compatibility = 4;
+  repeated HostedPluginRelease releases = 5;
+  string desired_version = 6;
+  string active_version = 7;
+  bool available = 8;
+  string error = 9;
+}
+
+message GetHostingRequest {
+  string id = 1;
+  string actor_uuid = 2;
+}
+
+message GetHostingResponse {
+  string name = 1;
+  bool owner = 2;
+  HostingLimits limits = 3;
+  repeated HostedPlugin plugins = 4;
+  HostingJob job = 5;
+  bool console_online = 6;
+  repeated string console_commands = 7;
+}
+
+message SetHostedPluginRequest {
+  string id = 1;
+  string actor_uuid = 2;
+  string plugin_id = 3;
+  // Empty removes the plugin. A selected version must exist in the catalog.
+  string version = 4;
+}
+
+message SetHostedPluginResponse {}
+
+message GetHostingConsoleRequest {
+  string id = 1;
+  string actor_uuid = 2;
+  string cursor = 3;
+}
+
+message GetHostingConsoleResponse {
+  repeated string lines = 1;
+  string cursor = 2;
+}
+
+message RunHostingCommandRequest {
+  string id = 1;
+  string actor_uuid = 2;
+  string command = 3;
+}
+
+message RunHostingCommandResponse {}
+
+message HostingSnapshot {
+  string id = 1;
+  int64 size_bytes = 2;
+  google.protobuf.Timestamp created_at = 3;
+  bool restore_point = 4;
+  bool restorable = 5;
+  bool rollback = 6;
+}
+
+message ListHostingSnapshotsRequest {
+  string id = 1;
+  string actor_uuid = 2;
+}
+
+message ListHostingSnapshotsResponse {
+  repeated HostingSnapshot snapshots = 1;
+}
+
+enum HostingSnapshotAction {
+  HOSTING_SNAPSHOT_ACTION_UNSPECIFIED = 0;
+  HOSTING_SNAPSHOT_ACTION_CREATE_POINT = 1;
+  HOSTING_SNAPSHOT_ACTION_DELETE_POINT = 2;
+  HOSTING_SNAPSHOT_ACTION_RESTORE = 3;
+}
+
+message ChangeHostingSnapshotRequest {
+  string id = 1;
+  string actor_uuid = 2;
+  HostingSnapshotAction action = 3;
+  string snapshot_id = 4;
+}
+
+message ChangeHostingSnapshotResponse {
+  HostingJob job = 1;
+}
+
+message DownloadHostingSnapshotRequest {
+  string id = 1;
+  string actor_uuid = 2;
+  string snapshot_id = 3;
+}
+
+message DownloadHostingSnapshotResponse {
+  string url = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message BeginHostingUploadRequest {
+  string id = 1;
+  string actor_uuid = 2;
+  int64 size_bytes = 3;
+}
+
+message BeginHostingUploadResponse {
+  string upload_id = 1;
+  string url = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message ImportHostingUploadRequest {
+  string id = 1;
+  string actor_uuid = 2;
+  string upload_id = 3;
+}
+
+message ImportHostingUploadResponse {
+  HostingJob job = 1;
+}
+
+enum HostingJobPhase {
+  HOSTING_JOB_PHASE_UNSPECIFIED = 0;
+  HOSTING_JOB_PHASE_STOPPING = 1;
+  HOSTING_JOB_PHASE_PREPARING = 2;
+  HOSTING_JOB_PHASE_STARTING = 3;
+  HOSTING_JOB_PHASE_COMPLETE = 4;
+  HOSTING_JOB_PHASE_FAILED = 5;
+}
+
+message HostingJob {
+  string id = 1;
+  HostingJobPhase phase = 2;
+  string error = 3;
+}
+
+message HostingPluginInstall {
+  string id = 1;
+  HostedPluginRelease release = 2;
+}
+
+message HostingSnapshotRef {
+  string key = 1;
+  int64 size_bytes = 2;
+  string sha256 = 3;
+  google.protobuf.Timestamp created_at = 4;
+}
+
+message GetHostingBootRequest {
+  string id = 1;
+  string pod_uid = 2;
+}
+
+message HostingActivation {
+  string job_id = 1;
+  HostingSnapshotRef snapshot = 2;
+  string upload_key = 3;
+  string upload_etag = 4;
+  int64 upload_bytes = 5;
+}
+
+message GetHostingBootResponse {
+  repeated HostingPluginInstall plugins = 1;
+  HostingActivation activation = 2;
+}
+
+message ReportHostingBootRequest {
+  string id = 1;
+  string pod_uid = 2;
+  map<string, string> plugins = 3;
+  string job_id = 4;
+  bool activation_failed = 5;
+  map<string, string> plugin_errors = 6;
+}
+
+message ReportHostingBootResponse {}
+
+// Agent console messages go over a server-scoped broker subscription.
+message HostingConsoleRequest {
+  string pod_uid = 1;
+  string cursor = 2;
+  string command = 3;
+}
+
+message HostingConsoleReply {
+  repeated string lines = 1;
+  string cursor = 2;
+  string error = 3;
+}

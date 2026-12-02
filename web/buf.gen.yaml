@@ -6,6 +6,7 @@ inputs:
       - ../proto/nexus/v1/common.proto
       - ../proto/nexus/v1/economy.proto
       - ../proto/nexus/v1/growth.proto
+      - ../proto/nexus/v1/hosting.proto
       - ../proto/nexus/v1/matchmaking.proto
       - ../proto/nexus/v1/player.proto
       - ../proto/nexus/v1/preferences.proto
