@@ -1,42 +1,60 @@
 # Kubernetes lifecycle E2E
 
-Use Docker Desktop on Apple Silicon with at least 6 GiB of free host disk, Java 25, Go 1.27, k3d, Helm, kubectl, OpenSSL, curl, jq, Python 3 and `uuidgen`. The cluster is a single k3s node. Leave TCP 25565 free on loopback. Nexus accepts the Minecraft server EULA when the agent prepares the game pods.
+Use Docker Desktop on Apple Silicon with Java 25, Go 1.27, k3d, Helm, kubectl, OpenSSL, curl, jq, Python 3 and `uuidgen`. Leave TCP 25565 free on loopback. Nexus accepts the Minecraft server EULA when the agent prepares the game pods.
 
-From the repository root:
+Start a fresh suite from the repository root. The wrapper tears down the stack on success, failure or interruption.
 
 ```sh
-brew install k3d helm
-tests/e2e/up.sh          # build arm64 images, create k3d, install the chart, wait for a warm lobby
-tests/e2e/run.sh         # scenarios A–E
-tests/e2e/bot.sh         # optional scenario F: a headless client joins through Velocity
-tests/e2e/down.sh        # delete the cluster, this run's images, BuildKit instance and credentials
+tests/e2e/all.sh
 ```
 
-If k3d fails because Docker's default bridge pools are full, choose a subnet unused by Docker, the host and Kubernetes, then retry with the images from the previous attempt. `up.sh` without `--reuse-images` on an existing stack rebuilds every image under the run's tag. It records the replaced image IDs for `down.sh`, restarts the Helm workloads and recreates idle fleet members on the new build.
+For interactive diagnosis, `tests/e2e/up.sh` builds the images and installs the release, `tests/e2e/run.sh` runs the scenarios, and `tests/e2e/down.sh` tears down the fixture. `tests/e2e/bot.sh` can rerun the lobby join alone while the lobby fleet is warm. Use a fresh cluster to rerun the full suite because the payout assertions refer to its recorded results and balances.
+
+If Docker's automatic bridge pools are full, choose a subnet unused by Docker, the host and Kubernetes. A manual `up.sh` retains its images for retry with `--reuse-images`.
 
 ```sh
 NEXUS_E2E_SUBNET=10.126.42.0/24 tests/e2e/up.sh --reuse-images
 ```
 
-The stack uses arm64 images built from the checkout, the Helm development values plus [E2E overrides](../tests/e2e/values-e2e.yaml), the local Postgres manifest and the chart's authenticated NATS and MinIO. The [world fixture](../tests/e2e/world.yaml) seeds flat worlds with an explicitly open whitelist. The survival template uses a 120-second idle deadline and disables periodic snapshots, so the test can identify the final offline save.
+The harness builds the repository's arm64 control-plane, operator, Paper, Velocity and MinIO images. It installs the development chart with [fixture values](../tests/e2e/values-e2e.yaml), PostgreSQL, per-server NATS credentials and per-world MinIO credentials. Only the lobby and FightClub fleets are enabled. The foreground game servers use [flat worlds](../tests/e2e/world.yaml) to contain tick and memory pressure. The agent supplies its normal whitelist defaults, and `proxy.onlineMode: false` allows local protocol clients through the standard Velocity entrypoint.
 
-### Memory budget
+### Resource budget
 
-The fixture is sized for a Docker Desktop VM shared with other projects. In the recorded runs, other containers held about 4.6 GiB of the 7.75 GiB VM, which left roughly 2 GiB for Nexus. k3s plus the platform pods use about 1 GiB, and one Paper server peaks at about 830 MiB. Only one Paper JVM fits at a time. By default `run.sh` is therefore serial. The FightClub fleet is installed paused (`maxReplicas: 0`), and scenario A checks the lobby, pauses it, warms FightClub, then pauses that too. The survival world runs alone and is deleted before the lobby is restored for the backfill check. With about 3 GiB free in the VM, `NEXUS_E2E_SERIAL=0` keeps both fleets warm and adds the two-lobby scale-up/down check.
+The harness waits for the host's one-minute load to reach 14 or lower before building images or creating the cluster. It checks for at least 12 GiB of free host disk before each disk-heavy step. Leave headroom above that floor for cold image builds and k3d imports. Runs 4 and 5 used up to 8 GiB of additional host disk.
+
+Reserve 4.25 GiB of available Docker VM memory. The single k3s node container has a 3.25 GiB cap. Its control plane includes two replicas to answer per-server broker logins. Velocity's heap is 160 MiB. The lobby, FightClub, Duels and host-world containers use 896 MiB each. SkyBlock uses 1024 MiB. The suite runs one Paper server at a time except for the queued FightClub match and the cup arena provision, when a lobby shares the node. These caps are fixture values. The image build uses a private 2500 MiB BuildKit instance and stops it before starting k3s.
+
+The wrapper deletes the owned k3d cluster, its tagged Nexus images, the dedicated BuildKit instance and its cache, and the local fixture credentials. Run logs, harness and bot reports, MinIO receipts, Kubernetes traces and diagnostics stay under ignored `tests/e2e/run/`.
 
 ### Scenarios
 
-| | Assertions |
+| Scenario | Assertions |
 | --- | --- |
-| A | CRDs established. Control-plane `/readyz`, operator `/healthz` and `/readyz`. NATS JetStream reports `KV_nexus_servers` and `KV_nexus_players`. Lobby fleet and FightClub fleet each report one Ready, joinable replica whose pod passes the agent readiness probe. |
-| B | Mint an admin token offline with `nexusctl tokens mint`. `nexusctl servers create` a public survival world with a fresh slug, then set its MOTD with `UpdateServer`. Wait for Ready, write a marker into `/data`, run `servers resolve -ping <slug>.play.localhost`, and send a Minecraft status ping with that virtual host to the ServiceLB on `127.0.0.1:25565`. The description must be the display name and MOTD. |
-| C | No StopServer call. The operator's idle decision must reach Hibernated via Hibernating, recorded by a `kubectl --watch` trace. MinIO `latest.json` must name the original pod UID, the retirement ID from the trace and `kind=final`, with a `.tar.zst` key, a SHA-256 and a size that match the archive object and `status.lastSnapshot`. The pod must be gone and `RetirementConfirmed=True` for the current generation. |
-| D | Status ping the hostname (`NEXUS_E2E_WAKE=api` uses `servers start` instead). Desired state becomes Running, the trace shows Restoring, a new pod UID becomes Ready, `/data/e2e-marker` holds the value written in B, and the Velocity MOTD is back. |
-| D2 | `nexusctl servers delete`. The MinecraftServer and pod disappear. |
-| E | Delete the Ready lobby's MinecraftServer. A different lobby with a new pod UID becomes Ready and joinable. With `NEXUS_E2E_SERIAL=0`, also scale the buffer to two and back to one. |
-| F | `bot.sh` temporarily overrides the proxy command to start from an offline-mode copy of `velocity.toml` and rolls it back on exit. One `tools/bots` client connects to `127.0.0.1:25565`, must receive the `NEXUS / LOBBY` sidebar, and `/nexus info` must report a managed lobby. |
+| A Platform and fleets | CRDs established, control plane and operator ready, and the server and player JetStream KV buckets present. Each of the lobby and FightClub fleets reaches one Ready, joinable replica. |
+| B Survival boot and host route | Create a public world via `nexusctl`, update its MOTD, write a marker to `/data` and check the dedicated hostname using ResolveHost and a Minecraft status ping through Velocity. |
+| C Idle retirement | Let the 120-second idle timer fire. Watch Hibernating and Hibernated, compare the final receipt's retiring pod UID and retirement ID, hash and size, and check `RetirementConfirmed=True` for the current generation with the pod gone. |
+| D Wake and restore | Status-ping the dedicated hostname. Check that a new pod UID restores the marker and serves the same MOTD. The optional `NEXUS_E2E_WAKE=api` exercises `servers start`. |
+| H Hosting v2 | Select the bundled PatPat release for the hosted world, pin a manual restore point and verify that the reboot activated the catalog digest and enabled the plugin. Change the marker, restore the point and verify the original marker and the activation job ID. Both hosting jobs must retire the old pod with a matching final receipt and confirmation for its generation. |
+| D2 Delete and purge | Delete the world, wait for the MinecraftServer and pod to disappear and the cleanup record to reach `done`, then verify that MinIO lists no object versions under the world's prefix. |
+| E Lobby backfill | Delete the lobby's MinecraftServer, then check for a Ready, joinable replacement with a different server ID and pod UID. |
+| F Join through Velocity | Join the public edge as a protocol client and confirm the lobby sidebar and the managed identity reported by `/nexus info`. |
+| I Verified fleet match | Queue two clients into official FightClub. Let the final run to the timer so it clears the reward floor. Verify the result, progression board and one journal posting for each linked wallet (35 coins for the winner, 15 for the other entrant). |
+| J Two-player tournament | Open a solo Duels cup, enter and check in both identities, and verify its private arena, roster and Ready pod. Observe its retirement after the no-show deadline. This scenario covers provisioning and retirement. |
+| K Helm upgrade | Retag the existing image contents, roll Helm with the changed tag and confirm new control-plane and proxy revisions while keeping the lobby pod. Observe the original client's connection and verify a fresh lobby join after rollout. The test records the exact client error if the connection closes during the rollout. |
+| G Official SkyBlock and session result | [Enable the realm declaratively](../tests/e2e/values-realms.yaml), join through its hostname, create an island and place blocks. Verify an online backup commit from the occupied pod, a signed session receipt and corresponding progression and wallet updates. Stop and restart the realm, then verify a new pod UID, the restored marker and the same island owner on rejoin. |
 
-Each scenario prints PASS or FAIL. The runner continues after failures where possible and exits nonzero for any failed assertion. Logs, diagnostics, the phase trace, resource samples, the MinIO receipt and bot reports stay in ignored `tests/e2e/run/`.
+The runner reports PASS or FAIL for each attempted scenario. It stops when a failed prerequisite would prevent a later scenario from running within the node's budget.
+
+## Run 6 · 2026-12-02
+
+The full-suite command exited during preflight. Verbatim output:
+
+```text
+Fewer than 12 GiB available. Stopping before a disk-heavy step.
+No E2E stack owned by this checkout.
+```
+
+The host showed about 7.1 GiB free disk and a one-minute load of 51.81 shortly before the attempt. Docker Desktop reported 8,319,373,312 bytes of VM memory and 11 CPUs. The Go build cache occupied 2.8 GiB with other Go builds active, so clearing it alone would still have left less than 12 GiB. All cluster scenarios remain pending for this run. No cluster, images, builder or fixture credentials were created.
 
 ## Results · 2026-12-01
 
