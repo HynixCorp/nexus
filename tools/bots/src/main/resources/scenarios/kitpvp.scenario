@@ -59,3 +59,8 @@ command kitpvp arena sumo
 wait 10 position ^\(680\.5,
 command kitpvp kit classic
 wait 5 chat This arena uses a fixed kit
+command kitpvp arena main
+wait 10 position ^\(0\.5,
+pause 32
+command kitpvp style classic
+wait 5 chat Kit appearance updated

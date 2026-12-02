@@ -171,7 +171,8 @@ def run(reports, prebuilt):
         settings = ROOT / "games/kitpvp/src/main/resources/config.yml"
         source = settings.read_text().replace("    '3':\n      - {material: golden_apple, amount: 1}",
                                               "    '2':\n      - {material: wind_charge, amount: 2}")
-        # Streaks still require distinct opponents. The fixture shortens only the first reward threshold.
+        # Two distinct opponents suffice for the first reward and the Classic appearance in this fixture.
+        source = source.replace("appearance-unlock-kills: 25", "appearance-unlock-kills: 2", 1)
         (config / "config.yml").write_text(re.sub(r"(?ms)^  events:\n.*?(?=^  arena:)", "  events: {}\n", source))
         password = secrets.token_hex(24)
         rcon_port = port()

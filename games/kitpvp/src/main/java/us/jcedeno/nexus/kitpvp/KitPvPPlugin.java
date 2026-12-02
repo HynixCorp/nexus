@@ -24,8 +24,8 @@ public final class KitPvPPlugin extends JavaPlugin {
         var rules = KitRules.load(config, settings);
         var arena = new Arena(this, section(config, "kitpvp.arena"), rules.kits().keySet());
         var reporter = SessionReporter.start(this);
-        var match = new KitMatch(this, api, arena, rules, Clock.systemUTC(), reporter::add);
         if (!api.standalone()) progression = ProgressionClient.fromEnvironment(System.getenv());
+        var match = new KitMatch(this, api, arena, rules, Clock.systemUTC(), reporter::add, progression);
         getServer().getPluginManager().registerEvents(new KitPlayerEvents(match), this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS,
             event -> event.registrar().register("kitpvp", new KitCommands(match, progression)));

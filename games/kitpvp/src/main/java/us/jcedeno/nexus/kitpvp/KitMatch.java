@@ -20,6 +20,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
+import us.jcedeno.nexus.client.progression.ProgressionClient;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
 import us.jcedeno.nexus.game.loot.ItemRoll;
@@ -36,15 +37,18 @@ final class KitMatch {
     private final CombatStats stats;
     private final ArenaEvents events;
     private final Clock clock;
+    private final ProgressionClient progression;
     private final RandomGenerator random = RandomGenerator.getDefault();
     private long ticks;
 
-    KitMatch(Plugin plugin, NexusApi api, Arena arena, KitRules rules, Clock clock, CombatStats.Sink sink) {
+    KitMatch(Plugin plugin, NexusApi api, Arena arena, KitRules rules, Clock clock, CombatStats.Sink sink,
+             ProgressionClient progression) {
         this.plugin = plugin;
         this.api = api;
         this.arena = arena;
         this.rules = rules;
         this.clock = clock;
+        this.progression = progression;
         combat = new Combat(rules);
         stats = new CombatStats(clock, sink);
         layouts = new KitLayouts(plugin, api.standalone(), rules.kits().keySet());
@@ -253,12 +257,11 @@ final class KitMatch {
 
     private void loadMastery(Combat.Fighter fighter) {
         fighter.nextProfileRead = ticks + 600;
-        if (api.standalone()) return;
-        Schedulers.onMain(plugin, api.controlPlane().getStats(fighter.id().toString(), "kitpvp"), (result, error) -> {
+        if (progression == null) return;
+        Schedulers.onMain(plugin, progression.getProfile(fighter.id(), fighter.id()), (result, error) -> {
             if (error != null || fighter(fighter.player) != fighter) return;
-            var counts = new HashMap<String, Long>();
-            result.getStatsList().forEach(stat -> counts.put(stat.getKey(), stat.getValue()));
-            fighter.mastery = Map.copyOf(counts);
+            fighter.mastery = result.getGamesList().stream().filter(game -> game.getGameType().equals("kitpvp")).findFirst()
+                .map(game -> Map.copyOf(game.getLifetimeMap())).orElseGet(Map::of);
         });
     }
 
