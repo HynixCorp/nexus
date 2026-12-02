@@ -1,0 +1,11 @@
+name: NexusCosmetics
+version: '${version}'
+main: us.jcedeno.nexus.cosmetics.CosmeticsPlugin
+api-version: '26.3'
+description: 'Player wardrobe and visual-only cosmetics for Nexus'
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true

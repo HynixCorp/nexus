@@ -1,0 +1,20 @@
+# Absolute HTTPS dashboard origin. Per-server cosmetics.store-base-url and NEXUS_STORE_BASE_URL
+# can also provide this setting. The wardrobe builds /store/<product-id> links on that origin.
+store-base-url: ""
+performance:
+  minimum-tps: 17.5
+  view-distance: 32
+  particles-per-player-per-tick: 36
+  particles-per-tick: 240
+  displays-per-player: 2
+  displays-total: 24
+  display-spawns-per-tick: 3
+  tracked-projectiles: 96
+  projectiles-per-player: 8
+timing:
+  effect-frame-ticks: 6
+  follow-ticks: 3
+  victory-frame-ticks: 12
+  preview-ticks: 48
+economy:
+  refresh-seconds: 45
