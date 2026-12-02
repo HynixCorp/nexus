@@ -434,12 +434,13 @@ func (x *ProgressionSeason) GetEndsAt() *timestamppb.Timestamp {
 }
 
 type ProgressionGameStats struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	GameType      string                 `protobuf:"bytes,1,opt,name=game_type,json=gameType,proto3" json:"game_type,omitempty"`
-	Lifetime      map[string]int64       `protobuf:"bytes,2,rep,name=lifetime,proto3" json:"lifetime,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	Season        map[string]int64       `protobuf:"bytes,3,rep,name=season,proto3" json:"season,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState      `protogen:"open.v1"`
+	GameType       string                      `protobuf:"bytes,1,opt,name=game_type,json=gameType,proto3" json:"game_type,omitempty"`
+	Lifetime       map[string]int64            `protobuf:"bytes,2,rep,name=lifetime,proto3" json:"lifetime,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	Season         map[string]int64            `protobuf:"bytes,3,rep,name=season,proto3" json:"season,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	ModeWinstreaks []*ProgressionModeWinstreak `protobuf:"bytes,4,rep,name=mode_winstreaks,json=modeWinstreaks,proto3" json:"mode_winstreaks,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ProgressionGameStats) Reset() {
@@ -493,6 +494,89 @@ func (x *ProgressionGameStats) GetSeason() map[string]int64 {
 	return nil
 }
 
+func (x *ProgressionGameStats) GetModeWinstreaks() []*ProgressionModeWinstreak {
+	if x != nil {
+		return x.ModeWinstreaks
+	}
+	return nil
+}
+
+type ProgressionModeWinstreak struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	Mode                   string                 `protobuf:"bytes,1,opt,name=mode,proto3" json:"mode,omitempty"`
+	CurrentWinstreak       int64                  `protobuf:"varint,2,opt,name=current_winstreak,json=currentWinstreak,proto3" json:"current_winstreak,omitempty"`
+	BestWinstreak          int64                  `protobuf:"varint,3,opt,name=best_winstreak,json=bestWinstreak,proto3" json:"best_winstreak,omitempty"`
+	SeasonCurrentWinstreak int64                  `protobuf:"varint,4,opt,name=season_current_winstreak,json=seasonCurrentWinstreak,proto3" json:"season_current_winstreak,omitempty"`
+	SeasonBestWinstreak    int64                  `protobuf:"varint,5,opt,name=season_best_winstreak,json=seasonBestWinstreak,proto3" json:"season_best_winstreak,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *ProgressionModeWinstreak) Reset() {
+	*x = ProgressionModeWinstreak{}
+	mi := &file_nexus_v1_progression_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProgressionModeWinstreak) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProgressionModeWinstreak) ProtoMessage() {}
+
+func (x *ProgressionModeWinstreak) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_progression_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProgressionModeWinstreak.ProtoReflect.Descriptor instead.
+func (*ProgressionModeWinstreak) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ProgressionModeWinstreak) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *ProgressionModeWinstreak) GetCurrentWinstreak() int64 {
+	if x != nil {
+		return x.CurrentWinstreak
+	}
+	return 0
+}
+
+func (x *ProgressionModeWinstreak) GetBestWinstreak() int64 {
+	if x != nil {
+		return x.BestWinstreak
+	}
+	return 0
+}
+
+func (x *ProgressionModeWinstreak) GetSeasonCurrentWinstreak() int64 {
+	if x != nil {
+		return x.SeasonCurrentWinstreak
+	}
+	return 0
+}
+
+func (x *ProgressionModeWinstreak) GetSeasonBestWinstreak() int64 {
+	if x != nil {
+		return x.SeasonBestWinstreak
+	}
+	return 0
+}
+
 type ProgressionAchievement struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -504,7 +588,7 @@ type ProgressionAchievement struct {
 
 func (x *ProgressionAchievement) Reset() {
 	*x = ProgressionAchievement{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[4]
+	mi := &file_nexus_v1_progression_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -516,7 +600,7 @@ func (x *ProgressionAchievement) String() string {
 func (*ProgressionAchievement) ProtoMessage() {}
 
 func (x *ProgressionAchievement) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[4]
+	mi := &file_nexus_v1_progression_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -529,7 +613,7 @@ func (x *ProgressionAchievement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProgressionAchievement.ProtoReflect.Descriptor instead.
 func (*ProgressionAchievement) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{4}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ProgressionAchievement) GetId() string {
@@ -569,7 +653,7 @@ type ProgressionRank struct {
 
 func (x *ProgressionRank) Reset() {
 	*x = ProgressionRank{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[5]
+	mi := &file_nexus_v1_progression_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -581,7 +665,7 @@ func (x *ProgressionRank) String() string {
 func (*ProgressionRank) ProtoMessage() {}
 
 func (x *ProgressionRank) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[5]
+	mi := &file_nexus_v1_progression_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -594,7 +678,7 @@ func (x *ProgressionRank) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProgressionRank.ProtoReflect.Descriptor instead.
 func (*ProgressionRank) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{5}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ProgressionRank) GetGameType() string {
@@ -661,7 +745,7 @@ type ProgressionProfile struct {
 
 func (x *ProgressionProfile) Reset() {
 	*x = ProgressionProfile{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[6]
+	mi := &file_nexus_v1_progression_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -673,7 +757,7 @@ func (x *ProgressionProfile) String() string {
 func (*ProgressionProfile) ProtoMessage() {}
 
 func (x *ProgressionProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[6]
+	mi := &file_nexus_v1_progression_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -686,7 +770,7 @@ func (x *ProgressionProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProgressionProfile.ProtoReflect.Descriptor instead.
 func (*ProgressionProfile) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{6}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ProgressionProfile) GetPlayer() *PlayerRef {
@@ -750,7 +834,7 @@ type GetProgressionProfileRequest struct {
 
 func (x *GetProgressionProfileRequest) Reset() {
 	*x = GetProgressionProfileRequest{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[7]
+	mi := &file_nexus_v1_progression_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -762,7 +846,7 @@ func (x *GetProgressionProfileRequest) String() string {
 func (*GetProgressionProfileRequest) ProtoMessage() {}
 
 func (x *GetProgressionProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[7]
+	mi := &file_nexus_v1_progression_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -775,7 +859,7 @@ func (x *GetProgressionProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProgressionProfileRequest.ProtoReflect.Descriptor instead.
 func (*GetProgressionProfileRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{7}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetProgressionProfileRequest) GetPlayerUuid() string {
@@ -801,7 +885,7 @@ type GetProgressionProfileResponse struct {
 
 func (x *GetProgressionProfileResponse) Reset() {
 	*x = GetProgressionProfileResponse{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[8]
+	mi := &file_nexus_v1_progression_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -813,7 +897,7 @@ func (x *GetProgressionProfileResponse) String() string {
 func (*GetProgressionProfileResponse) ProtoMessage() {}
 
 func (x *GetProgressionProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[8]
+	mi := &file_nexus_v1_progression_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -826,7 +910,7 @@ func (x *GetProgressionProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProgressionProfileResponse.ProtoReflect.Descriptor instead.
 func (*GetProgressionProfileResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{8}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetProgressionProfileResponse) GetProfile() *ProgressionProfile {
@@ -846,7 +930,7 @@ type SetProgressionPrivacyRequest struct {
 
 func (x *SetProgressionPrivacyRequest) Reset() {
 	*x = SetProgressionPrivacyRequest{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[9]
+	mi := &file_nexus_v1_progression_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -858,7 +942,7 @@ func (x *SetProgressionPrivacyRequest) String() string {
 func (*SetProgressionPrivacyRequest) ProtoMessage() {}
 
 func (x *SetProgressionPrivacyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[9]
+	mi := &file_nexus_v1_progression_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -871,7 +955,7 @@ func (x *SetProgressionPrivacyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProgressionPrivacyRequest.ProtoReflect.Descriptor instead.
 func (*SetProgressionPrivacyRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{9}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SetProgressionPrivacyRequest) GetActorUuid() string {
@@ -896,7 +980,7 @@ type SetProgressionPrivacyResponse struct {
 
 func (x *SetProgressionPrivacyResponse) Reset() {
 	*x = SetProgressionPrivacyResponse{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[10]
+	mi := &file_nexus_v1_progression_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -908,7 +992,7 @@ func (x *SetProgressionPrivacyResponse) String() string {
 func (*SetProgressionPrivacyResponse) ProtoMessage() {}
 
 func (x *SetProgressionPrivacyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[10]
+	mi := &file_nexus_v1_progression_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -921,7 +1005,7 @@ func (x *SetProgressionPrivacyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProgressionPrivacyResponse.ProtoReflect.Descriptor instead.
 func (*SetProgressionPrivacyResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{10}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{11}
 }
 
 type GetProgressionLeaderboardRequest struct {
@@ -931,7 +1015,7 @@ type GetProgressionLeaderboardRequest struct {
 	// Required for STAT and RATING. LEVEL is network-wide.
 	GameType string `protobuf:"bytes,3,opt,name=game_type,json=gameType,proto3" json:"game_type,omitempty"`
 	StatKey  string `protobuf:"bytes,4,opt,name=stat_key,json=statKey,proto3" json:"stat_key,omitempty"`
-	// Required for RATING.
+	// Required for RATING. Optional for current_winstreak or best_winstreak stats.
 	Mode string `protobuf:"bytes,5,opt,name=mode,proto3" json:"mode,omitempty"`
 	// Optional for SEASON. Defaults to the active season.
 	SeasonId string `protobuf:"bytes,6,opt,name=season_id,json=seasonId,proto3" json:"season_id,omitempty"`
@@ -945,7 +1029,7 @@ type GetProgressionLeaderboardRequest struct {
 
 func (x *GetProgressionLeaderboardRequest) Reset() {
 	*x = GetProgressionLeaderboardRequest{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[11]
+	mi := &file_nexus_v1_progression_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -957,7 +1041,7 @@ func (x *GetProgressionLeaderboardRequest) String() string {
 func (*GetProgressionLeaderboardRequest) ProtoMessage() {}
 
 func (x *GetProgressionLeaderboardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[11]
+	mi := &file_nexus_v1_progression_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -970,7 +1054,7 @@ func (x *GetProgressionLeaderboardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProgressionLeaderboardRequest.ProtoReflect.Descriptor instead.
 func (*GetProgressionLeaderboardRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{11}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetProgressionLeaderboardRequest) GetPeriod() ProgressionPeriod {
@@ -1040,7 +1124,7 @@ type ProgressionLeaderboardEntry struct {
 
 func (x *ProgressionLeaderboardEntry) Reset() {
 	*x = ProgressionLeaderboardEntry{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[12]
+	mi := &file_nexus_v1_progression_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1052,7 +1136,7 @@ func (x *ProgressionLeaderboardEntry) String() string {
 func (*ProgressionLeaderboardEntry) ProtoMessage() {}
 
 func (x *ProgressionLeaderboardEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[12]
+	mi := &file_nexus_v1_progression_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1065,7 +1149,7 @@ func (x *ProgressionLeaderboardEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProgressionLeaderboardEntry.ProtoReflect.Descriptor instead.
 func (*ProgressionLeaderboardEntry) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{12}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ProgressionLeaderboardEntry) GetPlayer() *PlayerRef {
@@ -1099,7 +1183,7 @@ type GetProgressionLeaderboardResponse struct {
 
 func (x *GetProgressionLeaderboardResponse) Reset() {
 	*x = GetProgressionLeaderboardResponse{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[13]
+	mi := &file_nexus_v1_progression_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1111,7 +1195,7 @@ func (x *GetProgressionLeaderboardResponse) String() string {
 func (*GetProgressionLeaderboardResponse) ProtoMessage() {}
 
 func (x *GetProgressionLeaderboardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[13]
+	mi := &file_nexus_v1_progression_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1124,7 +1208,7 @@ func (x *GetProgressionLeaderboardResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetProgressionLeaderboardResponse.ProtoReflect.Descriptor instead.
 func (*GetProgressionLeaderboardResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{13}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetProgressionLeaderboardResponse) GetEntries() []*ProgressionLeaderboardEntry {
@@ -1163,7 +1247,7 @@ type ProgressionQuest struct {
 
 func (x *ProgressionQuest) Reset() {
 	*x = ProgressionQuest{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[14]
+	mi := &file_nexus_v1_progression_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1175,7 +1259,7 @@ func (x *ProgressionQuest) String() string {
 func (*ProgressionQuest) ProtoMessage() {}
 
 func (x *ProgressionQuest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[14]
+	mi := &file_nexus_v1_progression_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1188,7 +1272,7 @@ func (x *ProgressionQuest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProgressionQuest.ProtoReflect.Descriptor instead.
 func (*ProgressionQuest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{14}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ProgressionQuest) GetId() string {
@@ -1293,7 +1377,7 @@ type GetQuestsRequest struct {
 
 func (x *GetQuestsRequest) Reset() {
 	*x = GetQuestsRequest{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[15]
+	mi := &file_nexus_v1_progression_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1305,7 +1389,7 @@ func (x *GetQuestsRequest) String() string {
 func (*GetQuestsRequest) ProtoMessage() {}
 
 func (x *GetQuestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[15]
+	mi := &file_nexus_v1_progression_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1318,7 +1402,7 @@ func (x *GetQuestsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetQuestsRequest.ProtoReflect.Descriptor instead.
 func (*GetQuestsRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{15}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetQuestsRequest) GetActorUuid() string {
@@ -1344,7 +1428,7 @@ type GetQuestsResponse struct {
 
 func (x *GetQuestsResponse) Reset() {
 	*x = GetQuestsResponse{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[16]
+	mi := &file_nexus_v1_progression_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1356,7 +1440,7 @@ func (x *GetQuestsResponse) String() string {
 func (*GetQuestsResponse) ProtoMessage() {}
 
 func (x *GetQuestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[16]
+	mi := &file_nexus_v1_progression_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1369,7 +1453,7 @@ func (x *GetQuestsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetQuestsResponse.ProtoReflect.Descriptor instead.
 func (*GetQuestsResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{16}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetQuestsResponse) GetQuests() []*ProgressionQuest {
@@ -1389,7 +1473,7 @@ type RerollQuestRequest struct {
 
 func (x *RerollQuestRequest) Reset() {
 	*x = RerollQuestRequest{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[17]
+	mi := &file_nexus_v1_progression_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1401,7 +1485,7 @@ func (x *RerollQuestRequest) String() string {
 func (*RerollQuestRequest) ProtoMessage() {}
 
 func (x *RerollQuestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[17]
+	mi := &file_nexus_v1_progression_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1414,7 +1498,7 @@ func (x *RerollQuestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RerollQuestRequest.ProtoReflect.Descriptor instead.
 func (*RerollQuestRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{17}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RerollQuestRequest) GetActorUuid() string {
@@ -1440,7 +1524,7 @@ type RerollQuestResponse struct {
 
 func (x *RerollQuestResponse) Reset() {
 	*x = RerollQuestResponse{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[18]
+	mi := &file_nexus_v1_progression_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1452,7 +1536,7 @@ func (x *RerollQuestResponse) String() string {
 func (*RerollQuestResponse) ProtoMessage() {}
 
 func (x *RerollQuestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[18]
+	mi := &file_nexus_v1_progression_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1465,7 +1549,7 @@ func (x *RerollQuestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RerollQuestResponse.ProtoReflect.Descriptor instead.
 func (*RerollQuestResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{18}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RerollQuestResponse) GetQuest() *ProgressionQuest {
@@ -1485,7 +1569,7 @@ type ClaimQuestRequest struct {
 
 func (x *ClaimQuestRequest) Reset() {
 	*x = ClaimQuestRequest{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[19]
+	mi := &file_nexus_v1_progression_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1497,7 +1581,7 @@ func (x *ClaimQuestRequest) String() string {
 func (*ClaimQuestRequest) ProtoMessage() {}
 
 func (x *ClaimQuestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[19]
+	mi := &file_nexus_v1_progression_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1510,7 +1594,7 @@ func (x *ClaimQuestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimQuestRequest.ProtoReflect.Descriptor instead.
 func (*ClaimQuestRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{19}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ClaimQuestRequest) GetActorUuid() string {
@@ -1536,7 +1620,7 @@ type ClaimQuestResponse struct {
 
 func (x *ClaimQuestResponse) Reset() {
 	*x = ClaimQuestResponse{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[20]
+	mi := &file_nexus_v1_progression_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1548,7 +1632,7 @@ func (x *ClaimQuestResponse) String() string {
 func (*ClaimQuestResponse) ProtoMessage() {}
 
 func (x *ClaimQuestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[20]
+	mi := &file_nexus_v1_progression_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1561,7 +1645,7 @@ func (x *ClaimQuestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimQuestResponse.ProtoReflect.Descriptor instead.
 func (*ClaimQuestResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{20}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ClaimQuestResponse) GetQuest() *ProgressionQuest {
@@ -1585,7 +1669,7 @@ type BattlePassTier struct {
 
 func (x *BattlePassTier) Reset() {
 	*x = BattlePassTier{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[21]
+	mi := &file_nexus_v1_progression_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1597,7 +1681,7 @@ func (x *BattlePassTier) String() string {
 func (*BattlePassTier) ProtoMessage() {}
 
 func (x *BattlePassTier) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[21]
+	mi := &file_nexus_v1_progression_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1610,7 +1694,7 @@ func (x *BattlePassTier) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattlePassTier.ProtoReflect.Descriptor instead.
 func (*BattlePassTier) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{21}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *BattlePassTier) GetTier() int32 {
@@ -1667,7 +1751,7 @@ type BattlePassProgress struct {
 
 func (x *BattlePassProgress) Reset() {
 	*x = BattlePassProgress{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[22]
+	mi := &file_nexus_v1_progression_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1679,7 +1763,7 @@ func (x *BattlePassProgress) String() string {
 func (*BattlePassProgress) ProtoMessage() {}
 
 func (x *BattlePassProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[22]
+	mi := &file_nexus_v1_progression_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1692,7 +1776,7 @@ func (x *BattlePassProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattlePassProgress.ProtoReflect.Descriptor instead.
 func (*BattlePassProgress) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{22}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *BattlePassProgress) GetSeason() *ProgressionSeason {
@@ -1734,7 +1818,7 @@ type GetBattlePassRequest struct {
 
 func (x *GetBattlePassRequest) Reset() {
 	*x = GetBattlePassRequest{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[23]
+	mi := &file_nexus_v1_progression_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1746,7 +1830,7 @@ func (x *GetBattlePassRequest) String() string {
 func (*GetBattlePassRequest) ProtoMessage() {}
 
 func (x *GetBattlePassRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[23]
+	mi := &file_nexus_v1_progression_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1759,7 +1843,7 @@ func (x *GetBattlePassRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBattlePassRequest.ProtoReflect.Descriptor instead.
 func (*GetBattlePassRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{23}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetBattlePassRequest) GetActorUuid() string {
@@ -1785,7 +1869,7 @@ type GetBattlePassResponse struct {
 
 func (x *GetBattlePassResponse) Reset() {
 	*x = GetBattlePassResponse{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[24]
+	mi := &file_nexus_v1_progression_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1797,7 +1881,7 @@ func (x *GetBattlePassResponse) String() string {
 func (*GetBattlePassResponse) ProtoMessage() {}
 
 func (x *GetBattlePassResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[24]
+	mi := &file_nexus_v1_progression_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1810,7 +1894,7 @@ func (x *GetBattlePassResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBattlePassResponse.ProtoReflect.Descriptor instead.
 func (*GetBattlePassResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{24}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetBattlePassResponse) GetProgress() *BattlePassProgress {
@@ -1832,7 +1916,7 @@ type ClaimBattlePassRewardRequest struct {
 
 func (x *ClaimBattlePassRewardRequest) Reset() {
 	*x = ClaimBattlePassRewardRequest{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[25]
+	mi := &file_nexus_v1_progression_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1844,7 +1928,7 @@ func (x *ClaimBattlePassRewardRequest) String() string {
 func (*ClaimBattlePassRewardRequest) ProtoMessage() {}
 
 func (x *ClaimBattlePassRewardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[25]
+	mi := &file_nexus_v1_progression_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1857,7 +1941,7 @@ func (x *ClaimBattlePassRewardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimBattlePassRewardRequest.ProtoReflect.Descriptor instead.
 func (*ClaimBattlePassRewardRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{25}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ClaimBattlePassRewardRequest) GetActorUuid() string {
@@ -1897,7 +1981,7 @@ type ClaimBattlePassRewardResponse struct {
 
 func (x *ClaimBattlePassRewardResponse) Reset() {
 	*x = ClaimBattlePassRewardResponse{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[26]
+	mi := &file_nexus_v1_progression_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1909,7 +1993,7 @@ func (x *ClaimBattlePassRewardResponse) String() string {
 func (*ClaimBattlePassRewardResponse) ProtoMessage() {}
 
 func (x *ClaimBattlePassRewardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[26]
+	mi := &file_nexus_v1_progression_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1922,7 +2006,7 @@ func (x *ClaimBattlePassRewardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimBattlePassRewardResponse.ProtoReflect.Descriptor instead.
 func (*ClaimBattlePassRewardResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{26}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ClaimBattlePassRewardResponse) GetTier() *BattlePassTier {
@@ -1942,7 +2026,7 @@ type StartProgressionSeasonRequest struct {
 
 func (x *StartProgressionSeasonRequest) Reset() {
 	*x = StartProgressionSeasonRequest{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[27]
+	mi := &file_nexus_v1_progression_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1954,7 +2038,7 @@ func (x *StartProgressionSeasonRequest) String() string {
 func (*StartProgressionSeasonRequest) ProtoMessage() {}
 
 func (x *StartProgressionSeasonRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[27]
+	mi := &file_nexus_v1_progression_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1967,7 +2051,7 @@ func (x *StartProgressionSeasonRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartProgressionSeasonRequest.ProtoReflect.Descriptor instead.
 func (*StartProgressionSeasonRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{27}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *StartProgressionSeasonRequest) GetSeason() *ProgressionSeason {
@@ -1986,7 +2070,7 @@ type StartProgressionSeasonResponse struct {
 
 func (x *StartProgressionSeasonResponse) Reset() {
 	*x = StartProgressionSeasonResponse{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[28]
+	mi := &file_nexus_v1_progression_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1998,7 +2082,7 @@ func (x *StartProgressionSeasonResponse) String() string {
 func (*StartProgressionSeasonResponse) ProtoMessage() {}
 
 func (x *StartProgressionSeasonResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[28]
+	mi := &file_nexus_v1_progression_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2011,7 +2095,7 @@ func (x *StartProgressionSeasonResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartProgressionSeasonResponse.ProtoReflect.Descriptor instead.
 func (*StartProgressionSeasonResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{28}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *StartProgressionSeasonResponse) GetSeason() *ProgressionSeason {
@@ -2030,7 +2114,7 @@ type EndProgressionSeasonRequest struct {
 
 func (x *EndProgressionSeasonRequest) Reset() {
 	*x = EndProgressionSeasonRequest{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[29]
+	mi := &file_nexus_v1_progression_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2042,7 +2126,7 @@ func (x *EndProgressionSeasonRequest) String() string {
 func (*EndProgressionSeasonRequest) ProtoMessage() {}
 
 func (x *EndProgressionSeasonRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[29]
+	mi := &file_nexus_v1_progression_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2055,7 +2139,7 @@ func (x *EndProgressionSeasonRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndProgressionSeasonRequest.ProtoReflect.Descriptor instead.
 func (*EndProgressionSeasonRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{29}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *EndProgressionSeasonRequest) GetSeasonId() string {
@@ -2074,7 +2158,7 @@ type EndProgressionSeasonResponse struct {
 
 func (x *EndProgressionSeasonResponse) Reset() {
 	*x = EndProgressionSeasonResponse{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[30]
+	mi := &file_nexus_v1_progression_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2086,7 +2170,7 @@ func (x *EndProgressionSeasonResponse) String() string {
 func (*EndProgressionSeasonResponse) ProtoMessage() {}
 
 func (x *EndProgressionSeasonResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[30]
+	mi := &file_nexus_v1_progression_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2099,7 +2183,7 @@ func (x *EndProgressionSeasonResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndProgressionSeasonResponse.ProtoReflect.Descriptor instead.
 func (*EndProgressionSeasonResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{30}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *EndProgressionSeasonResponse) GetSeason() *ProgressionSeason {
@@ -2121,7 +2205,7 @@ type GrantProgressionXpRequest struct {
 
 func (x *GrantProgressionXpRequest) Reset() {
 	*x = GrantProgressionXpRequest{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[31]
+	mi := &file_nexus_v1_progression_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2133,7 +2217,7 @@ func (x *GrantProgressionXpRequest) String() string {
 func (*GrantProgressionXpRequest) ProtoMessage() {}
 
 func (x *GrantProgressionXpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[31]
+	mi := &file_nexus_v1_progression_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2146,7 +2230,7 @@ func (x *GrantProgressionXpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantProgressionXpRequest.ProtoReflect.Descriptor instead.
 func (*GrantProgressionXpRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{31}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GrantProgressionXpRequest) GetPlayerUuid() string {
@@ -2186,7 +2270,7 @@ type GrantProgressionXpResponse struct {
 
 func (x *GrantProgressionXpResponse) Reset() {
 	*x = GrantProgressionXpResponse{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[32]
+	mi := &file_nexus_v1_progression_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2198,7 +2282,7 @@ func (x *GrantProgressionXpResponse) String() string {
 func (*GrantProgressionXpResponse) ProtoMessage() {}
 
 func (x *GrantProgressionXpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[32]
+	mi := &file_nexus_v1_progression_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2211,7 +2295,7 @@ func (x *GrantProgressionXpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantProgressionXpResponse.ProtoReflect.Descriptor instead.
 func (*GrantProgressionXpResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{32}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *GrantProgressionXpResponse) GetLevel() *ProgressionLevel {
@@ -2232,7 +2316,7 @@ type ResetProgressionRequest struct {
 
 func (x *ResetProgressionRequest) Reset() {
 	*x = ResetProgressionRequest{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[33]
+	mi := &file_nexus_v1_progression_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2244,7 +2328,7 @@ func (x *ResetProgressionRequest) String() string {
 func (*ResetProgressionRequest) ProtoMessage() {}
 
 func (x *ResetProgressionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[33]
+	mi := &file_nexus_v1_progression_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2257,7 +2341,7 @@ func (x *ResetProgressionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetProgressionRequest.ProtoReflect.Descriptor instead.
 func (*ResetProgressionRequest) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{33}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ResetProgressionRequest) GetPlayerUuid() string {
@@ -2289,7 +2373,7 @@ type ResetProgressionResponse struct {
 
 func (x *ResetProgressionResponse) Reset() {
 	*x = ResetProgressionResponse{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[34]
+	mi := &file_nexus_v1_progression_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2301,7 +2385,7 @@ func (x *ResetProgressionResponse) String() string {
 func (*ResetProgressionResponse) ProtoMessage() {}
 
 func (x *ResetProgressionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[34]
+	mi := &file_nexus_v1_progression_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2314,7 +2398,7 @@ func (x *ResetProgressionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetProgressionResponse.ProtoReflect.Descriptor instead.
 func (*ResetProgressionResponse) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{34}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{35}
 }
 
 // Binary protobuf on nexus.progression.level, nexus.progression.quest,
@@ -2336,7 +2420,7 @@ type ProgressionEvent struct {
 
 func (x *ProgressionEvent) Reset() {
 	*x = ProgressionEvent{}
-	mi := &file_nexus_v1_progression_proto_msgTypes[35]
+	mi := &file_nexus_v1_progression_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2348,7 +2432,7 @@ func (x *ProgressionEvent) String() string {
 func (*ProgressionEvent) ProtoMessage() {}
 
 func (x *ProgressionEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nexus_v1_progression_proto_msgTypes[35]
+	mi := &file_nexus_v1_progression_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2361,7 +2445,7 @@ func (x *ProgressionEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProgressionEvent.ProtoReflect.Descriptor instead.
 func (*ProgressionEvent) Descriptor() ([]byte, []int) {
-	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{35}
+	return file_nexus_v1_progression_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ProgressionEvent) GetId() string {
@@ -2445,17 +2529,24 @@ const file_nexus_v1_progression_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x127\n" +
 	"\tstarts_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bstartsAt\x123\n" +
-	"\aends_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x06endsAt\"\xb9\x02\n" +
+	"\aends_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x06endsAt\"\x86\x03\n" +
 	"\x14ProgressionGameStats\x12\x1b\n" +
 	"\tgame_type\x18\x01 \x01(\tR\bgameType\x12H\n" +
 	"\blifetime\x18\x02 \x03(\v2,.nexus.v1.ProgressionGameStats.LifetimeEntryR\blifetime\x12B\n" +
-	"\x06season\x18\x03 \x03(\v2*.nexus.v1.ProgressionGameStats.SeasonEntryR\x06season\x1a;\n" +
+	"\x06season\x18\x03 \x03(\v2*.nexus.v1.ProgressionGameStats.SeasonEntryR\x06season\x12K\n" +
+	"\x0fmode_winstreaks\x18\x04 \x03(\v2\".nexus.v1.ProgressionModeWinstreakR\x0emodeWinstreaks\x1a;\n" +
 	"\rLifetimeEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a9\n" +
 	"\vSeasonEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"_\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xf0\x01\n" +
+	"\x18ProgressionModeWinstreak\x12\x12\n" +
+	"\x04mode\x18\x01 \x01(\tR\x04mode\x12+\n" +
+	"\x11current_winstreak\x18\x02 \x01(\x03R\x10currentWinstreak\x12%\n" +
+	"\x0ebest_winstreak\x18\x03 \x01(\x03R\rbestWinstreak\x128\n" +
+	"\x18season_current_winstreak\x18\x04 \x01(\x03R\x16seasonCurrentWinstreak\x122\n" +
+	"\x15season_best_winstreak\x18\x05 \x01(\x03R\x13seasonBestWinstreak\"_\n" +
 	"\x16ProgressionAchievement\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x12\n" +
@@ -2652,7 +2743,7 @@ func file_nexus_v1_progression_proto_rawDescGZIP() []byte {
 }
 
 var file_nexus_v1_progression_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_nexus_v1_progression_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_nexus_v1_progression_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_nexus_v1_progression_proto_goTypes = []any{
 	(ProgressionPeriod)(0),                    // 0: nexus.v1.ProgressionPeriod
 	(ProgressionMetric)(0),                    // 1: nexus.v1.ProgressionMetric
@@ -2662,110 +2753,112 @@ var file_nexus_v1_progression_proto_goTypes = []any{
 	(*ProgressionLevel)(nil),                  // 5: nexus.v1.ProgressionLevel
 	(*ProgressionSeason)(nil),                 // 6: nexus.v1.ProgressionSeason
 	(*ProgressionGameStats)(nil),              // 7: nexus.v1.ProgressionGameStats
-	(*ProgressionAchievement)(nil),            // 8: nexus.v1.ProgressionAchievement
-	(*ProgressionRank)(nil),                   // 9: nexus.v1.ProgressionRank
-	(*ProgressionProfile)(nil),                // 10: nexus.v1.ProgressionProfile
-	(*GetProgressionProfileRequest)(nil),      // 11: nexus.v1.GetProgressionProfileRequest
-	(*GetProgressionProfileResponse)(nil),     // 12: nexus.v1.GetProgressionProfileResponse
-	(*SetProgressionPrivacyRequest)(nil),      // 13: nexus.v1.SetProgressionPrivacyRequest
-	(*SetProgressionPrivacyResponse)(nil),     // 14: nexus.v1.SetProgressionPrivacyResponse
-	(*GetProgressionLeaderboardRequest)(nil),  // 15: nexus.v1.GetProgressionLeaderboardRequest
-	(*ProgressionLeaderboardEntry)(nil),       // 16: nexus.v1.ProgressionLeaderboardEntry
-	(*GetProgressionLeaderboardResponse)(nil), // 17: nexus.v1.GetProgressionLeaderboardResponse
-	(*ProgressionQuest)(nil),                  // 18: nexus.v1.ProgressionQuest
-	(*GetQuestsRequest)(nil),                  // 19: nexus.v1.GetQuestsRequest
-	(*GetQuestsResponse)(nil),                 // 20: nexus.v1.GetQuestsResponse
-	(*RerollQuestRequest)(nil),                // 21: nexus.v1.RerollQuestRequest
-	(*RerollQuestResponse)(nil),               // 22: nexus.v1.RerollQuestResponse
-	(*ClaimQuestRequest)(nil),                 // 23: nexus.v1.ClaimQuestRequest
-	(*ClaimQuestResponse)(nil),                // 24: nexus.v1.ClaimQuestResponse
-	(*BattlePassTier)(nil),                    // 25: nexus.v1.BattlePassTier
-	(*BattlePassProgress)(nil),                // 26: nexus.v1.BattlePassProgress
-	(*GetBattlePassRequest)(nil),              // 27: nexus.v1.GetBattlePassRequest
-	(*GetBattlePassResponse)(nil),             // 28: nexus.v1.GetBattlePassResponse
-	(*ClaimBattlePassRewardRequest)(nil),      // 29: nexus.v1.ClaimBattlePassRewardRequest
-	(*ClaimBattlePassRewardResponse)(nil),     // 30: nexus.v1.ClaimBattlePassRewardResponse
-	(*StartProgressionSeasonRequest)(nil),     // 31: nexus.v1.StartProgressionSeasonRequest
-	(*StartProgressionSeasonResponse)(nil),    // 32: nexus.v1.StartProgressionSeasonResponse
-	(*EndProgressionSeasonRequest)(nil),       // 33: nexus.v1.EndProgressionSeasonRequest
-	(*EndProgressionSeasonResponse)(nil),      // 34: nexus.v1.EndProgressionSeasonResponse
-	(*GrantProgressionXpRequest)(nil),         // 35: nexus.v1.GrantProgressionXpRequest
-	(*GrantProgressionXpResponse)(nil),        // 36: nexus.v1.GrantProgressionXpResponse
-	(*ResetProgressionRequest)(nil),           // 37: nexus.v1.ResetProgressionRequest
-	(*ResetProgressionResponse)(nil),          // 38: nexus.v1.ResetProgressionResponse
-	(*ProgressionEvent)(nil),                  // 39: nexus.v1.ProgressionEvent
-	nil,                                       // 40: nexus.v1.ProgressionGameStats.LifetimeEntry
-	nil,                                       // 41: nexus.v1.ProgressionGameStats.SeasonEntry
-	(*timestamppb.Timestamp)(nil),             // 42: google.protobuf.Timestamp
-	(*PlayerRef)(nil),                         // 43: nexus.v1.PlayerRef
+	(*ProgressionModeWinstreak)(nil),          // 8: nexus.v1.ProgressionModeWinstreak
+	(*ProgressionAchievement)(nil),            // 9: nexus.v1.ProgressionAchievement
+	(*ProgressionRank)(nil),                   // 10: nexus.v1.ProgressionRank
+	(*ProgressionProfile)(nil),                // 11: nexus.v1.ProgressionProfile
+	(*GetProgressionProfileRequest)(nil),      // 12: nexus.v1.GetProgressionProfileRequest
+	(*GetProgressionProfileResponse)(nil),     // 13: nexus.v1.GetProgressionProfileResponse
+	(*SetProgressionPrivacyRequest)(nil),      // 14: nexus.v1.SetProgressionPrivacyRequest
+	(*SetProgressionPrivacyResponse)(nil),     // 15: nexus.v1.SetProgressionPrivacyResponse
+	(*GetProgressionLeaderboardRequest)(nil),  // 16: nexus.v1.GetProgressionLeaderboardRequest
+	(*ProgressionLeaderboardEntry)(nil),       // 17: nexus.v1.ProgressionLeaderboardEntry
+	(*GetProgressionLeaderboardResponse)(nil), // 18: nexus.v1.GetProgressionLeaderboardResponse
+	(*ProgressionQuest)(nil),                  // 19: nexus.v1.ProgressionQuest
+	(*GetQuestsRequest)(nil),                  // 20: nexus.v1.GetQuestsRequest
+	(*GetQuestsResponse)(nil),                 // 21: nexus.v1.GetQuestsResponse
+	(*RerollQuestRequest)(nil),                // 22: nexus.v1.RerollQuestRequest
+	(*RerollQuestResponse)(nil),               // 23: nexus.v1.RerollQuestResponse
+	(*ClaimQuestRequest)(nil),                 // 24: nexus.v1.ClaimQuestRequest
+	(*ClaimQuestResponse)(nil),                // 25: nexus.v1.ClaimQuestResponse
+	(*BattlePassTier)(nil),                    // 26: nexus.v1.BattlePassTier
+	(*BattlePassProgress)(nil),                // 27: nexus.v1.BattlePassProgress
+	(*GetBattlePassRequest)(nil),              // 28: nexus.v1.GetBattlePassRequest
+	(*GetBattlePassResponse)(nil),             // 29: nexus.v1.GetBattlePassResponse
+	(*ClaimBattlePassRewardRequest)(nil),      // 30: nexus.v1.ClaimBattlePassRewardRequest
+	(*ClaimBattlePassRewardResponse)(nil),     // 31: nexus.v1.ClaimBattlePassRewardResponse
+	(*StartProgressionSeasonRequest)(nil),     // 32: nexus.v1.StartProgressionSeasonRequest
+	(*StartProgressionSeasonResponse)(nil),    // 33: nexus.v1.StartProgressionSeasonResponse
+	(*EndProgressionSeasonRequest)(nil),       // 34: nexus.v1.EndProgressionSeasonRequest
+	(*EndProgressionSeasonResponse)(nil),      // 35: nexus.v1.EndProgressionSeasonResponse
+	(*GrantProgressionXpRequest)(nil),         // 36: nexus.v1.GrantProgressionXpRequest
+	(*GrantProgressionXpResponse)(nil),        // 37: nexus.v1.GrantProgressionXpResponse
+	(*ResetProgressionRequest)(nil),           // 38: nexus.v1.ResetProgressionRequest
+	(*ResetProgressionResponse)(nil),          // 39: nexus.v1.ResetProgressionResponse
+	(*ProgressionEvent)(nil),                  // 40: nexus.v1.ProgressionEvent
+	nil,                                       // 41: nexus.v1.ProgressionGameStats.LifetimeEntry
+	nil,                                       // 42: nexus.v1.ProgressionGameStats.SeasonEntry
+	(*timestamppb.Timestamp)(nil),             // 43: google.protobuf.Timestamp
+	(*PlayerRef)(nil),                         // 44: nexus.v1.PlayerRef
 }
 var file_nexus_v1_progression_proto_depIdxs = []int32{
-	42, // 0: nexus.v1.ProgressionSeason.starts_at:type_name -> google.protobuf.Timestamp
-	42, // 1: nexus.v1.ProgressionSeason.ends_at:type_name -> google.protobuf.Timestamp
-	40, // 2: nexus.v1.ProgressionGameStats.lifetime:type_name -> nexus.v1.ProgressionGameStats.LifetimeEntry
-	41, // 3: nexus.v1.ProgressionGameStats.season:type_name -> nexus.v1.ProgressionGameStats.SeasonEntry
-	43, // 4: nexus.v1.ProgressionProfile.player:type_name -> nexus.v1.PlayerRef
-	5,  // 5: nexus.v1.ProgressionProfile.level:type_name -> nexus.v1.ProgressionLevel
-	7,  // 6: nexus.v1.ProgressionProfile.games:type_name -> nexus.v1.ProgressionGameStats
-	8,  // 7: nexus.v1.ProgressionProfile.achievements:type_name -> nexus.v1.ProgressionAchievement
-	9,  // 8: nexus.v1.ProgressionProfile.ranks:type_name -> nexus.v1.ProgressionRank
-	10, // 9: nexus.v1.GetProgressionProfileResponse.profile:type_name -> nexus.v1.ProgressionProfile
-	0,  // 10: nexus.v1.GetProgressionLeaderboardRequest.period:type_name -> nexus.v1.ProgressionPeriod
-	1,  // 11: nexus.v1.GetProgressionLeaderboardRequest.metric:type_name -> nexus.v1.ProgressionMetric
-	43, // 12: nexus.v1.ProgressionLeaderboardEntry.player:type_name -> nexus.v1.PlayerRef
-	16, // 13: nexus.v1.GetProgressionLeaderboardResponse.entries:type_name -> nexus.v1.ProgressionLeaderboardEntry
-	16, // 14: nexus.v1.GetProgressionLeaderboardResponse.my_rank:type_name -> nexus.v1.ProgressionLeaderboardEntry
-	0,  // 15: nexus.v1.ProgressionQuest.period:type_name -> nexus.v1.ProgressionPeriod
-	42, // 16: nexus.v1.ProgressionQuest.expires_at:type_name -> google.protobuf.Timestamp
-	4,  // 17: nexus.v1.ProgressionQuest.reward:type_name -> nexus.v1.ProgressionReward
-	18, // 18: nexus.v1.GetQuestsResponse.quests:type_name -> nexus.v1.ProgressionQuest
-	18, // 19: nexus.v1.RerollQuestResponse.quest:type_name -> nexus.v1.ProgressionQuest
-	18, // 20: nexus.v1.ClaimQuestResponse.quest:type_name -> nexus.v1.ProgressionQuest
-	4,  // 21: nexus.v1.BattlePassTier.free_reward:type_name -> nexus.v1.ProgressionReward
-	4,  // 22: nexus.v1.BattlePassTier.premium_reward:type_name -> nexus.v1.ProgressionReward
-	6,  // 23: nexus.v1.BattlePassProgress.season:type_name -> nexus.v1.ProgressionSeason
-	25, // 24: nexus.v1.BattlePassProgress.tiers:type_name -> nexus.v1.BattlePassTier
-	26, // 25: nexus.v1.GetBattlePassResponse.progress:type_name -> nexus.v1.BattlePassProgress
-	2,  // 26: nexus.v1.ClaimBattlePassRewardRequest.track:type_name -> nexus.v1.BattlePassTrack
-	25, // 27: nexus.v1.ClaimBattlePassRewardResponse.tier:type_name -> nexus.v1.BattlePassTier
-	6,  // 28: nexus.v1.StartProgressionSeasonRequest.season:type_name -> nexus.v1.ProgressionSeason
-	6,  // 29: nexus.v1.StartProgressionSeasonResponse.season:type_name -> nexus.v1.ProgressionSeason
-	6,  // 30: nexus.v1.EndProgressionSeasonResponse.season:type_name -> nexus.v1.ProgressionSeason
-	5,  // 31: nexus.v1.GrantProgressionXpResponse.level:type_name -> nexus.v1.ProgressionLevel
-	3,  // 32: nexus.v1.ProgressionEvent.kind:type_name -> nexus.v1.ProgressionEventKind
-	42, // 33: nexus.v1.ProgressionEvent.at:type_name -> google.protobuf.Timestamp
-	5,  // 34: nexus.v1.ProgressionEvent.level:type_name -> nexus.v1.ProgressionLevel
-	18, // 35: nexus.v1.ProgressionEvent.quest:type_name -> nexus.v1.ProgressionQuest
-	8,  // 36: nexus.v1.ProgressionEvent.achievement:type_name -> nexus.v1.ProgressionAchievement
-	11, // 37: nexus.v1.ProgressionService.GetProgressionProfile:input_type -> nexus.v1.GetProgressionProfileRequest
-	13, // 38: nexus.v1.ProgressionService.SetProgressionPrivacy:input_type -> nexus.v1.SetProgressionPrivacyRequest
-	15, // 39: nexus.v1.ProgressionService.GetProgressionLeaderboard:input_type -> nexus.v1.GetProgressionLeaderboardRequest
-	19, // 40: nexus.v1.ProgressionService.GetQuests:input_type -> nexus.v1.GetQuestsRequest
-	21, // 41: nexus.v1.ProgressionService.RerollQuest:input_type -> nexus.v1.RerollQuestRequest
-	23, // 42: nexus.v1.ProgressionService.ClaimQuest:input_type -> nexus.v1.ClaimQuestRequest
-	27, // 43: nexus.v1.ProgressionService.GetBattlePass:input_type -> nexus.v1.GetBattlePassRequest
-	29, // 44: nexus.v1.ProgressionService.ClaimBattlePassReward:input_type -> nexus.v1.ClaimBattlePassRewardRequest
-	31, // 45: nexus.v1.ProgressionService.StartProgressionSeason:input_type -> nexus.v1.StartProgressionSeasonRequest
-	33, // 46: nexus.v1.ProgressionService.EndProgressionSeason:input_type -> nexus.v1.EndProgressionSeasonRequest
-	35, // 47: nexus.v1.ProgressionService.GrantProgressionXp:input_type -> nexus.v1.GrantProgressionXpRequest
-	37, // 48: nexus.v1.ProgressionService.ResetProgression:input_type -> nexus.v1.ResetProgressionRequest
-	12, // 49: nexus.v1.ProgressionService.GetProgressionProfile:output_type -> nexus.v1.GetProgressionProfileResponse
-	14, // 50: nexus.v1.ProgressionService.SetProgressionPrivacy:output_type -> nexus.v1.SetProgressionPrivacyResponse
-	17, // 51: nexus.v1.ProgressionService.GetProgressionLeaderboard:output_type -> nexus.v1.GetProgressionLeaderboardResponse
-	20, // 52: nexus.v1.ProgressionService.GetQuests:output_type -> nexus.v1.GetQuestsResponse
-	22, // 53: nexus.v1.ProgressionService.RerollQuest:output_type -> nexus.v1.RerollQuestResponse
-	24, // 54: nexus.v1.ProgressionService.ClaimQuest:output_type -> nexus.v1.ClaimQuestResponse
-	28, // 55: nexus.v1.ProgressionService.GetBattlePass:output_type -> nexus.v1.GetBattlePassResponse
-	30, // 56: nexus.v1.ProgressionService.ClaimBattlePassReward:output_type -> nexus.v1.ClaimBattlePassRewardResponse
-	32, // 57: nexus.v1.ProgressionService.StartProgressionSeason:output_type -> nexus.v1.StartProgressionSeasonResponse
-	34, // 58: nexus.v1.ProgressionService.EndProgressionSeason:output_type -> nexus.v1.EndProgressionSeasonResponse
-	36, // 59: nexus.v1.ProgressionService.GrantProgressionXp:output_type -> nexus.v1.GrantProgressionXpResponse
-	38, // 60: nexus.v1.ProgressionService.ResetProgression:output_type -> nexus.v1.ResetProgressionResponse
-	49, // [49:61] is the sub-list for method output_type
-	37, // [37:49] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	43, // 0: nexus.v1.ProgressionSeason.starts_at:type_name -> google.protobuf.Timestamp
+	43, // 1: nexus.v1.ProgressionSeason.ends_at:type_name -> google.protobuf.Timestamp
+	41, // 2: nexus.v1.ProgressionGameStats.lifetime:type_name -> nexus.v1.ProgressionGameStats.LifetimeEntry
+	42, // 3: nexus.v1.ProgressionGameStats.season:type_name -> nexus.v1.ProgressionGameStats.SeasonEntry
+	8,  // 4: nexus.v1.ProgressionGameStats.mode_winstreaks:type_name -> nexus.v1.ProgressionModeWinstreak
+	44, // 5: nexus.v1.ProgressionProfile.player:type_name -> nexus.v1.PlayerRef
+	5,  // 6: nexus.v1.ProgressionProfile.level:type_name -> nexus.v1.ProgressionLevel
+	7,  // 7: nexus.v1.ProgressionProfile.games:type_name -> nexus.v1.ProgressionGameStats
+	9,  // 8: nexus.v1.ProgressionProfile.achievements:type_name -> nexus.v1.ProgressionAchievement
+	10, // 9: nexus.v1.ProgressionProfile.ranks:type_name -> nexus.v1.ProgressionRank
+	11, // 10: nexus.v1.GetProgressionProfileResponse.profile:type_name -> nexus.v1.ProgressionProfile
+	0,  // 11: nexus.v1.GetProgressionLeaderboardRequest.period:type_name -> nexus.v1.ProgressionPeriod
+	1,  // 12: nexus.v1.GetProgressionLeaderboardRequest.metric:type_name -> nexus.v1.ProgressionMetric
+	44, // 13: nexus.v1.ProgressionLeaderboardEntry.player:type_name -> nexus.v1.PlayerRef
+	17, // 14: nexus.v1.GetProgressionLeaderboardResponse.entries:type_name -> nexus.v1.ProgressionLeaderboardEntry
+	17, // 15: nexus.v1.GetProgressionLeaderboardResponse.my_rank:type_name -> nexus.v1.ProgressionLeaderboardEntry
+	0,  // 16: nexus.v1.ProgressionQuest.period:type_name -> nexus.v1.ProgressionPeriod
+	43, // 17: nexus.v1.ProgressionQuest.expires_at:type_name -> google.protobuf.Timestamp
+	4,  // 18: nexus.v1.ProgressionQuest.reward:type_name -> nexus.v1.ProgressionReward
+	19, // 19: nexus.v1.GetQuestsResponse.quests:type_name -> nexus.v1.ProgressionQuest
+	19, // 20: nexus.v1.RerollQuestResponse.quest:type_name -> nexus.v1.ProgressionQuest
+	19, // 21: nexus.v1.ClaimQuestResponse.quest:type_name -> nexus.v1.ProgressionQuest
+	4,  // 22: nexus.v1.BattlePassTier.free_reward:type_name -> nexus.v1.ProgressionReward
+	4,  // 23: nexus.v1.BattlePassTier.premium_reward:type_name -> nexus.v1.ProgressionReward
+	6,  // 24: nexus.v1.BattlePassProgress.season:type_name -> nexus.v1.ProgressionSeason
+	26, // 25: nexus.v1.BattlePassProgress.tiers:type_name -> nexus.v1.BattlePassTier
+	27, // 26: nexus.v1.GetBattlePassResponse.progress:type_name -> nexus.v1.BattlePassProgress
+	2,  // 27: nexus.v1.ClaimBattlePassRewardRequest.track:type_name -> nexus.v1.BattlePassTrack
+	26, // 28: nexus.v1.ClaimBattlePassRewardResponse.tier:type_name -> nexus.v1.BattlePassTier
+	6,  // 29: nexus.v1.StartProgressionSeasonRequest.season:type_name -> nexus.v1.ProgressionSeason
+	6,  // 30: nexus.v1.StartProgressionSeasonResponse.season:type_name -> nexus.v1.ProgressionSeason
+	6,  // 31: nexus.v1.EndProgressionSeasonResponse.season:type_name -> nexus.v1.ProgressionSeason
+	5,  // 32: nexus.v1.GrantProgressionXpResponse.level:type_name -> nexus.v1.ProgressionLevel
+	3,  // 33: nexus.v1.ProgressionEvent.kind:type_name -> nexus.v1.ProgressionEventKind
+	43, // 34: nexus.v1.ProgressionEvent.at:type_name -> google.protobuf.Timestamp
+	5,  // 35: nexus.v1.ProgressionEvent.level:type_name -> nexus.v1.ProgressionLevel
+	19, // 36: nexus.v1.ProgressionEvent.quest:type_name -> nexus.v1.ProgressionQuest
+	9,  // 37: nexus.v1.ProgressionEvent.achievement:type_name -> nexus.v1.ProgressionAchievement
+	12, // 38: nexus.v1.ProgressionService.GetProgressionProfile:input_type -> nexus.v1.GetProgressionProfileRequest
+	14, // 39: nexus.v1.ProgressionService.SetProgressionPrivacy:input_type -> nexus.v1.SetProgressionPrivacyRequest
+	16, // 40: nexus.v1.ProgressionService.GetProgressionLeaderboard:input_type -> nexus.v1.GetProgressionLeaderboardRequest
+	20, // 41: nexus.v1.ProgressionService.GetQuests:input_type -> nexus.v1.GetQuestsRequest
+	22, // 42: nexus.v1.ProgressionService.RerollQuest:input_type -> nexus.v1.RerollQuestRequest
+	24, // 43: nexus.v1.ProgressionService.ClaimQuest:input_type -> nexus.v1.ClaimQuestRequest
+	28, // 44: nexus.v1.ProgressionService.GetBattlePass:input_type -> nexus.v1.GetBattlePassRequest
+	30, // 45: nexus.v1.ProgressionService.ClaimBattlePassReward:input_type -> nexus.v1.ClaimBattlePassRewardRequest
+	32, // 46: nexus.v1.ProgressionService.StartProgressionSeason:input_type -> nexus.v1.StartProgressionSeasonRequest
+	34, // 47: nexus.v1.ProgressionService.EndProgressionSeason:input_type -> nexus.v1.EndProgressionSeasonRequest
+	36, // 48: nexus.v1.ProgressionService.GrantProgressionXp:input_type -> nexus.v1.GrantProgressionXpRequest
+	38, // 49: nexus.v1.ProgressionService.ResetProgression:input_type -> nexus.v1.ResetProgressionRequest
+	13, // 50: nexus.v1.ProgressionService.GetProgressionProfile:output_type -> nexus.v1.GetProgressionProfileResponse
+	15, // 51: nexus.v1.ProgressionService.SetProgressionPrivacy:output_type -> nexus.v1.SetProgressionPrivacyResponse
+	18, // 52: nexus.v1.ProgressionService.GetProgressionLeaderboard:output_type -> nexus.v1.GetProgressionLeaderboardResponse
+	21, // 53: nexus.v1.ProgressionService.GetQuests:output_type -> nexus.v1.GetQuestsResponse
+	23, // 54: nexus.v1.ProgressionService.RerollQuest:output_type -> nexus.v1.RerollQuestResponse
+	25, // 55: nexus.v1.ProgressionService.ClaimQuest:output_type -> nexus.v1.ClaimQuestResponse
+	29, // 56: nexus.v1.ProgressionService.GetBattlePass:output_type -> nexus.v1.GetBattlePassResponse
+	31, // 57: nexus.v1.ProgressionService.ClaimBattlePassReward:output_type -> nexus.v1.ClaimBattlePassRewardResponse
+	33, // 58: nexus.v1.ProgressionService.StartProgressionSeason:output_type -> nexus.v1.StartProgressionSeasonResponse
+	35, // 59: nexus.v1.ProgressionService.EndProgressionSeason:output_type -> nexus.v1.EndProgressionSeasonResponse
+	37, // 60: nexus.v1.ProgressionService.GrantProgressionXp:output_type -> nexus.v1.GrantProgressionXpResponse
+	39, // 61: nexus.v1.ProgressionService.ResetProgression:output_type -> nexus.v1.ResetProgressionResponse
+	50, // [50:62] is the sub-list for method output_type
+	38, // [38:50] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_progression_proto_init() }
@@ -2780,7 +2873,7 @@ func file_nexus_v1_progression_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexus_v1_progression_proto_rawDesc), len(file_nexus_v1_progression_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   38,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

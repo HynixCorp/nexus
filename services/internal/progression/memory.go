@@ -23,6 +23,7 @@ type pendingDelivery struct {
 type memoryTx struct {
 	docs     map[documentKey]json.RawMessage
 	scores   map[scoreKey]scoreChange
+	outcomes map[outcomeKey]storedOutcome
 	outbox   map[string]pendingDelivery
 	revision int64
 }
@@ -36,7 +37,7 @@ type memoryStore struct {
 func NewMemoryStore() Store {
 	return &memoryStore{state: memoryTx{
 		docs: make(map[documentKey]json.RawMessage), scores: make(map[scoreKey]scoreChange),
-		outbox: make(map[string]pendingDelivery),
+		outbox: make(map[string]pendingDelivery), outcomes: make(map[outcomeKey]storedOutcome),
 	}}
 }
 
@@ -55,7 +56,10 @@ func (s *memoryStore) write(ctx context.Context, apply func(transaction) error) 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	tx := &memoryTx{maps.Clone(s.state.docs), maps.Clone(s.state.scores), maps.Clone(s.state.outbox), s.state.revision}
+	tx := &memoryTx{
+		docs: maps.Clone(s.state.docs), scores: maps.Clone(s.state.scores), outcomes: maps.Clone(s.state.outcomes),
+		outbox: maps.Clone(s.state.outbox), revision: s.state.revision,
+	}
 	if err := apply(tx); err != nil {
 		return err
 	}
@@ -88,6 +92,7 @@ func (m *memoryTx) reset(player string) error {
 		return k.Player == player && k.Kind != "player" && k.Kind != "receipt" && k.Kind != "audit"
 	})
 	maps.DeleteFunc(m.scores, func(k scoreKey, _ scoreChange) bool { return k.Player == player })
+	m.removeOutcomes(player)
 	return nil
 }
 

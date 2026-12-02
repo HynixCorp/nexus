@@ -12,7 +12,7 @@ Progression uses the unary Connect service in [progression.proto](../proto/nexus
 | Free and premium tier progress and rewards | `GetBattlePass`, `ClaimBattlePassReward` |
 | Operator season and player management | `StartProgressionSeason`, `EndProgressionSeason`, `GrantProgressionXp`, `ResetProgression` |
 
-Periods use UTC calendar days, Monday-start weeks, calendar months, explicit seasons, and all time. UUID breaks score ties. Stat boards require a game and stat key. Rating boards require a game and ranked mode. Level boards are network-wide. A season board defaults to the active season. Personal reward claims are keyed by quest assignment or season/tier/track and can be retried. Premium claims require the matching economy entitlement. The starter season is `season-1`.
+Periods use UTC calendar days, Monday-start weeks, calendar months, explicit seasons, and all time. UUID breaks score ties. Stat boards require a game and stat key. Winstreak boards also take an optional mode. Rating boards require a game and ranked mode. Level boards are network-wide. A season board defaults to the active season. Personal reward claims are keyed by quest assignment or season/tier/track and can be retried. Premium claims require the matching economy entitlement. The starter season is `season-1`.
 
 Game results carry signed, additive snake_case counters in `MatchResult.stats`. Games document their counters in `docs/games/<game>.md`. New counters flow through aggregates without a migration. Results are delivered on `nexus.match.result.<server-id>` or the legacy `nexus.match.result` and deduplicated by server and result ID. Modes containing `ranked` signal ranked play.
 
@@ -29,6 +29,12 @@ XP credits come from configured stat weights. The daily soft cap applies per XP 
 Each configured game and the network have one daily and one weekly quest assignment per player. Each comes from its own pool and remains stable for the period. Players can reroll an incomplete assignment once for free when the pool has an alternative. The replacement starts at zero and counts matches reported after the reroll time. Claims are accepted before the quest expires and retries return the saved receipt. Completed pass tiers stay claimable by explicit season ID after the season ends. The economy service delivers claims using deterministic idempotency keys. Claim success means the receipt was saved and delivery can proceed independently.
 
 Achievements evaluate configured thresholds against lifetime counters, including existing totals when a definition is added. The profile shows the highest unlocked tier for each achievement. Profile visibility is enforced when reading the profile and each public board. With `auth.gameServerReads`, a live game workload can read a connected player's private profile by supplying the same target and actor UUID.
+
+## Winstreaks
+
+Progression derives `current_winstreak` and `best_winstreak` from the participant and winner lists. A winning participant adds one win. A loss or draw resets their current streak. Every match updates the game-wide streak and, when the result names a mode, that mode's independent streak. Game-wide lifetime and season values appear in the profile stat maps. Profiles also include `mode_winstreaks` with lifetime and current-season values. Stat leaderboards accept either key and an optional mode. Calendar and season boards start their streaks at the period boundary.
+
+Match outcomes are ordered by the event's UTC timestamp at microsecond precision, then by the stable deduplication key derived from server and result ID. When an older result arrives, progression recalculates the affected scopes and periods in that order. A late loss can correct the recorded best streak downward. Match retries keep the original outcome. Games should send ordinary additive stat deltas and leave the two derived streak keys to progression.
 
 ## Ranked queues and leaderboards
 

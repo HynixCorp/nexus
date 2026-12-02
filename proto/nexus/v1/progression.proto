@@ -51,6 +51,15 @@ message ProgressionGameStats {
   string game_type = 1;
   map<string, int64> lifetime = 2;
   map<string, int64> season = 3;
+  repeated ProgressionModeWinstreak mode_winstreaks = 4;
+}
+
+message ProgressionModeWinstreak {
+  string mode = 1;
+  int64 current_winstreak = 2;
+  int64 best_winstreak = 3;
+  int64 season_current_winstreak = 4;
+  int64 season_best_winstreak = 5;
 }
 
 message ProgressionAchievement {
@@ -116,7 +125,7 @@ message GetProgressionLeaderboardRequest {
   // Required for STAT and RATING. LEVEL is network-wide.
   string game_type = 3;
   string stat_key = 4;
-  // Required for RATING.
+  // Required for RATING. Optional for current_winstreak or best_winstreak stats.
   string mode = 5;
   // Optional for SEASON. Defaults to the active season.
   string season_id = 6;

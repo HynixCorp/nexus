@@ -18,6 +18,9 @@ import (
 
 var errInvalidMatch = errors.New("invalid progression match result")
 
+const matchReceiptVersion = 2
+const legacyMatchReceipt = "true"
+
 type match struct {
 	ID, Game, Mode string
 	At             time.Time
@@ -41,7 +44,7 @@ func parseMatch(event *v1.MatchResultEvent) (match, error) {
 		return match{}, errInvalidMatch
 	}
 	m := match{
-		ID: stableID(event.ServerId, r.ResultId), Game: r.GameType, Mode: r.Mode, At: event.At.AsTime(), Duration: r.DurationSeconds,
+		ID: stableID(event.ServerId, r.ResultId), Game: r.GameType, Mode: r.Mode, At: event.At.AsTime().Truncate(time.Microsecond), Duration: r.DurationSeconds,
 		Participants: make(map[string]string), Winners: make(map[string]bool), Stats: make(map[string]map[string]int64),
 	}
 	if r.ResultId == "" {
@@ -80,7 +83,7 @@ func parseMatch(event *v1.MatchResultEvent) (match, error) {
 		}
 		deltas := make(map[string]int64, len(stats.GetDeltas()))
 		for key, value := range stats.GetDeltas() {
-			if statPattern.MatchString(key) {
+			if statPattern.MatchString(key) && !isStreak(key) {
 				deltas[key] = value
 			}
 		}
@@ -101,8 +104,8 @@ func (s *Service) ingest(ctx context.Context, event *v1.MatchResultEvent, eligib
 		return err
 	}
 	return s.store.write(ctx, func(tx transaction) error {
-		_, duplicate, err := load[bool](tx, "match", "", m.ID)
-		if err != nil || duplicate {
+		receipt, err := tx.get(documentKey{Kind: "match", ID: m.ID})
+		if err != nil || receipt != nil {
 			return err
 		}
 		active, err := seasonAt(tx, m.At)
@@ -149,13 +152,20 @@ func (s *Service) ingest(ctx context.Context, event *v1.MatchResultEvent, eligib
 		if err := tx.changeScores(scores); err != nil {
 			return err
 		}
-		return save(tx, "match", "", m.ID, true)
+		return save(tx, "match", "", m.ID, matchReceiptVersion)
 	})
 }
 
 func (s *Service) playerMatch(tx transaction, m match, active season, rule XPRule, qualifies, notify bool,
 	id string, p *player, scores []scoreChange,
 ) ([]scoreChange, error) {
+	if _, participated := m.Participants[id]; participated {
+		var err error
+		scores, err = streakMatch(tx, m, active, id, scores)
+		if err != nil {
+			return nil, err
+		}
+	}
 	deltas := m.Stats[id]
 	if len(deltas) == 0 {
 		return scores, nil

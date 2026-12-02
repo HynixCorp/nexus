@@ -78,6 +78,9 @@ func (s *Service) profile(tx transaction, id string, p player, at time.Time) (*v
 			profile.Ranks = append(profile.Ranks, s.config.Ranked.proto(ranked, at))
 		}
 	}
+	if err := profileWinstreaks(tx, id, active.ID, games); err != nil {
+		return nil, err
+	}
 	for _, game := range slices.Sorted(maps.Keys(games)) {
 		profile.Games = append(profile.Games, games[game])
 	}

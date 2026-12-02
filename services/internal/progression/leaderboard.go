@@ -74,8 +74,14 @@ func boardFor(tx transaction, msg *v1.GetProgressionLeaderboardRequest, at time.
 	switch b.Metric {
 	case statMetric:
 		b.Key = msg.StatKey
-		if !labelPattern.MatchString(b.Game) || !statPattern.MatchString(b.Key) || msg.Mode != "" {
+		if !labelPattern.MatchString(b.Game) || !statPattern.MatchString(b.Key) {
 			return b, invalid("a game and stat key are required")
+		}
+		if msg.Mode != "" {
+			if !labelPattern.MatchString(msg.Mode) || !isStreak(msg.StatKey) {
+				return b, invalid("only streak stat leaderboards support a mode")
+			}
+			b.Key = streakScoreKey(msg.StatKey, msg.Mode)
 		}
 	case ratingMetric:
 		b.Key = msg.Mode

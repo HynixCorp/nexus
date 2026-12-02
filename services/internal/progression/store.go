@@ -44,6 +44,8 @@ type transaction interface {
 	keys(kind string, after documentKey, limit int) ([]documentKey, error)
 	getPlayers(kind, id string, players []string) (map[string]rank, error)
 	reset(player string) error
+	insertOutcome(player, game, mode string, outcome streakOutcome) (bool, error)
+	streakHistory(player, game, mode string, from, until time.Time) ([]streakOutcome, error)
 	changeScores([]scoreChange) error
 	top(board, int) ([]score, error)
 	myRank(board, string) (*score, error)

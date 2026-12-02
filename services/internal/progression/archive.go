@@ -17,6 +17,9 @@ import (
 // consumer handles the retained tail, where the game can still earn rewards.
 const matchArchiveLag = 7 * 24 * time.Hour
 
+// Version two also fills the streak projection for already-ingested results.
+const matchArchiveMigration = "match-archive-v2"
+
 type archiveCursor struct {
 	Before time.Time
 	LastID string
@@ -50,12 +53,12 @@ func (s *Service) backfillArchive(ctx context.Context, pool *pgxpool.Pool, log *
 	err := s.store.write(ctx, func(tx transaction) error {
 		var found bool
 		var err error
-		cursor, found, err = load[archiveCursor](tx, "migration", "", "match-archive")
+		cursor, found, err = load[archiveCursor](tx, "migration", "", matchArchiveMigration)
 		if err != nil || found {
 			return err
 		}
 		cursor.Before = s.now().Add(-matchArchiveLag)
-		return save(tx, "migration", "", "match-archive", cursor)
+		return save(tx, "migration", "", matchArchiveMigration, cursor)
 	})
 	if err != nil {
 		return err
@@ -73,7 +76,7 @@ func (s *Service) backfillArchive(ctx context.Context, pool *pgxpool.Pool, log *
 		}
 		cursor.Done = len(rows) == 0
 		if err := s.store.write(ctx, func(tx transaction) error {
-			return save(tx, "migration", "", "match-archive", cursor)
+			return save(tx, "migration", "", matchArchiveMigration, cursor)
 		}); err != nil {
 			return err
 		}
@@ -95,13 +98,56 @@ func (s *Service) archivedMatch(ctx context.Context, before time.Time, row archi
 		log.WarnContext(ctx, "ignoring malformed archived match", "id", row.ID)
 		return nil
 	}
-	if !event.At.IsValid() || !event.At.AsTime().Before(before) {
+	if !event.At.IsValid() {
 		return nil
 	}
-	err := s.ingest(ctx, event, false, false)
+	var err error
+	if event.At.AsTime().Before(before) {
+		err = s.ingest(ctx, event, false, false)
+	}
+	if err == nil {
+		err = s.seedArchivedStreaks(ctx, event)
+	}
 	if errors.Is(err, errInvalidMatch) {
 		log.WarnContext(ctx, "ignoring invalid archived match", "id", row.ID)
 		return nil
 	}
 	return err
+}
+
+func (s *Service) seedArchivedStreaks(ctx context.Context, event *v1.MatchResultEvent) error {
+	m, err := parseMatch(event)
+	if err != nil {
+		return err
+	}
+	return s.store.write(ctx, func(tx transaction) error {
+		receipt, err := tx.get(documentKey{Kind: "match", ID: m.ID})
+		if err != nil || string(receipt) != legacyMatchReceipt {
+			// Live ingestion still owns any recent result without a receipt
+			// and may apply its XP, quests and rank.
+			return err
+		}
+		active, err := seasonAt(tx, m.At)
+		if err != nil {
+			return err
+		}
+		var scores []scoreChange
+		for id := range m.Participants {
+			p, _, err := load[player](tx, "player", id, "")
+			if err != nil {
+				return err
+			}
+			if !p.ResetAt.IsZero() && !m.At.After(p.ResetAt) {
+				continue
+			}
+			scores, err = streakMatch(tx, m, active, id, scores)
+			if err != nil {
+				return err
+			}
+		}
+		if err := tx.changeScores(scores); err != nil {
+			return err
+		}
+		return save(tx, "match", "", m.ID, matchReceiptVersion)
+	})
 }
