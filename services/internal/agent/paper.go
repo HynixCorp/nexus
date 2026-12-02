@@ -26,11 +26,12 @@ type paperProcess interface {
 }
 
 type javaProcess struct {
-	cmd     *exec.Cmd
-	stdin   *os.File
-	console *paperConsole
-	exited  chan struct{}
-	waitErr error
+	cmd       *exec.Cmd
+	stdin     *os.File
+	commandMu sync.Mutex
+	console   *paperConsole
+	exited    chan struct{}
+	waitErr   error
 }
 
 func startPaper(cfg Config, args []string, relayActive bool) (*javaProcess, error) {
@@ -105,6 +106,8 @@ func javaArguments(cfg Config, args []string) []string {
 }
 
 func (p *javaProcess) command(ctx context.Context, command string) error {
+	p.commandMu.Lock()
+	defer p.commandMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}

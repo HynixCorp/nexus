@@ -14,6 +14,7 @@ import (
 	pb "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
+	"golang.org/x/time/rate"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -102,6 +103,7 @@ func serveWorldConsole(ctx context.Context, cfg Config, service *localService, p
 	}
 	id := cfg.Identity.ServerId
 	conn := service.events.conn
+	logRequests := rate.NewLimiter(8, 16)
 	sub, err := conn.Subscribe("nexus.hosting.console."+id, func(msg *nats.Msg) {
 		replyID, ok := strings.CutPrefix(msg.Reply, "nexus.hosting.reply."+id+".")
 		if !ok || len(msg.Data) > 2048 {
@@ -119,7 +121,11 @@ func serveWorldConsole(ctx context.Context, cfg Config, service *localService, p
 		case !service.isReady() || ctx.Err() != nil:
 			response = &pb.HostingConsoleReply{Error: "world is not ready"}
 		case request.Command == "":
-			response = process.console.hosting.read(request.Cursor)
+			if logRequests.Allow() {
+				response = process.console.hosting.read(request.Cursor)
+			} else {
+				response = &pb.HostingConsoleReply{Error: "rate limited"}
+			}
 		case len(request.Command) > 128 || !consoleSafe.MatchString(request.Command):
 			response = &pb.HostingConsoleReply{Error: "command refused"}
 		default:

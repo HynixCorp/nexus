@@ -32,7 +32,6 @@ type hostingState struct {
 	PluginErrors map[string]string
 	Desired      map[string]string
 	Active       map[string]string
-	ActivePod    string
 	Job          *hostingJob
 	Upload       *hostingUpload
 	Commands     []time.Time
@@ -381,7 +380,7 @@ func (s *Service) ReportHostingBoot(ctx context.Context, req *connect.Request[v1
 		if err != nil {
 			return err
 		}
-		state.Active, state.ActivePod = msg.Plugins, msg.PodUid
+		state.Active = msg.Plugins
 		state.PluginErrors = make(map[string]string, len(msg.PluginErrors))
 		for id := range msg.PluginErrors {
 			if validLabel(id) {

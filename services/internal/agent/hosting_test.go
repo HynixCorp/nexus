@@ -16,6 +16,8 @@ import (
 	"time"
 
 	pb "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestHostingPluginChecksum(t *testing.T) {
@@ -182,5 +184,53 @@ func TestHostingSnapshotRetentionKeepsPins(t *testing.T) {
 	m, err := s.latest(t.Context())
 	if err != nil || m.HostingOperation != "job" {
 		t.Fatalf("activation receipt = %#v, %v", m, err)
+	}
+}
+
+func TestHostedRestoreReplacesOfflineData(t *testing.T) {
+	ctx := t.Context()
+	storage, _ := testStore(5)
+	storage.recordHistory = true
+	oldData := testRoot(t)
+	newData := testRoot(t)
+	testWrite(t, oldData, "world/version", "selected")
+	testWrite(t, newData, "world/version", "current")
+	testWrite(t, newData, "world/current-only", "removed on restore")
+	now := time.Now()
+	target, err := storage.save(ctx, oldData, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := storage.save(ctx, newData, now.Add(time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := &pb.ReportHostingBootRequest{}
+	r := runtime{data: newData, store: storage, hosting: &hostingBootClient{report: report}}
+	operation := &pb.HostingActivation{
+		JobId: uuid.NewString(),
+		Snapshot: &pb.HostingSnapshotRef{
+			Key: target.Key, SizeBytes: target.Size, Sha256: target.SHA256, CreatedAt: timestamppb.New(target.CreatedAt),
+		},
+	}
+	applied, err := r.prepareHostedActivation(ctx, operation, current)
+	if err != nil || !applied || report.ActivationFailed {
+		t.Fatalf("applied = %v, report = %v, error = %v", applied, report, err)
+	}
+	assertFile(t, newData, "world/version", "selected")
+	if _, err := newData.Stat("world/current-only"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("previous-only data survived replacement")
+	}
+	latest, err := storage.latest(ctx)
+	if err != nil || latest.Key != current.Key {
+		t.Fatal("offline staging altered the current committed manifest")
+	}
+	committed, err := storage.saveWithActivation(ctx, newData, now.Add(2*time.Second), receipt{}, operation.JobId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied, err = r.prepareHostedActivation(ctx, operation, committed)
+	if err != nil || applied {
+		t.Fatalf("committed restore was replayed: %v, %v", applied, err)
 	}
 }

@@ -63,7 +63,13 @@ func (s *Service) consoleRequest(ctx context.Context, a hostingAccess, req *v1.H
 		return nil, rpcError(connect.CodeUnavailable, "the world agent did not acknowledge the request")
 	}
 	out := new(v1.HostingConsoleReply)
-	if len(reply.Data) > 128<<10 || proto.Unmarshal(reply.Data, out) != nil || out.Error != "" {
+	if len(reply.Data) > 128<<10 || proto.Unmarshal(reply.Data, out) != nil {
+		return nil, rpcError(connect.CodeUnavailable, "the world console is unavailable")
+	}
+	if out.Error == "rate limited" {
+		return nil, rpcError(connect.CodeResourceExhausted, "world console log rate limit reached")
+	}
+	if out.Error != "" {
 		return nil, rpcError(connect.CodeUnavailable, "the world console is unavailable")
 	}
 	return out, nil
