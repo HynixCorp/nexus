@@ -1,0 +1,3 @@
+rules:
+  scenarios: windwalker,trialrun,craftersban
+allowlist: []

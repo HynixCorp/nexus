@@ -24,6 +24,9 @@ public final class UhcPlugin extends JavaPlugin {
     public void onEnable() {
         NexusApi api = NexusApi.get();
         saveDefaultConfig();
+        if (!getDataFolder().toPath().resolve("presets/modern.yml").toFile().isFile()) {
+            saveResource("presets/modern.yml", false);
+        }
         api.messages().registerBundle(this);
         boolean official = !api.standalone() && api.context().kind() == ServerKind.SERVER_KIND_MINIGAME;
         var rules = UhcSettings.load(getConfig(), api.context().settings(), api.context().maxPlayers(), official,

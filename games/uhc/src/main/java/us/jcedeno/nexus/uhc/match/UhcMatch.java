@@ -53,6 +53,7 @@ import us.jcedeno.nexus.uhc.scenario.ScenarioContext;
 import us.jcedeno.nexus.uhc.scenario.ScenarioManager;
 import us.jcedeno.nexus.uhc.scenario.UhcPlayerReadyEvent;
 import us.jcedeno.nexus.uhc.scenario.impl.Moles;
+import us.jcedeno.nexus.uhc.scenario.impl.TrialRun;
 import us.jcedeno.nexus.uhc.scenario.impl.UhcRun;
 import us.jcedeno.nexus.uhc.team.Backpacks;
 import us.jcedeno.nexus.uhc.ui.Announcer;
@@ -63,11 +64,12 @@ import us.jcedeno.nexus.uhc.world.ScatterGeometry.Point;
 import us.jcedeno.nexus.uhc.world.ScatterSearch;
 import us.jcedeno.nexus.uhc.world.WorldJournal;
 import us.jcedeno.nexus.uhc.world.WorldPreparation;
+import us.jcedeno.nexus.game.assignment.MatchAssignments;
 
 /** Owns UHC gameplay from lobby admission through world cleanup. */
 public final class UhcMatch implements ScenarioContext, AutoCloseable {
     private static final GameDefinition DEFINITION = new GameDefinition("uhc", "<red>Ultra Hardcore", 2, 300,
-            List.of("solo", "duos", "teams-3", "teams-4", "teams-5", "teams-6", "teams-7", "teams-8",
+            List.of("solo", "modern", "duos", "teams-3", "teams-4", "teams-5", "teams-6", "teams-7", "teams-8",
                     "teams-9", "teams-10", "red-vs-blue"));
     private final Plugin plugin;
     private final NexusApi api;
@@ -76,6 +78,8 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
     private final Announcer announcer;
     private final UhcSession session;
     private final ScenarioManager scenarios;
+    private final QueuedParties parties = new QueuedParties();
+    private final MatchAssignments assignments;
     private final CombatBodies bodies;
     private final GoldenHeads heads;
     private final Backpacks backpacks = new Backpacks();
@@ -135,6 +139,12 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                 ? api.context().ownerUuid().orElse("") : "";
         whitelistOn = rules.enabled(WHITELIST);
         session = new UhcSession(plugin, api, rules, DEFINITION, this::endNormally);
+        assignments = !api.standalone() && api.context().kind() == ServerKind.SERVER_KIND_MINIGAME
+            ? MatchAssignments.listen(plugin, api.context(), api.context().setting("game.mode").orElse(session.mode()),
+                arrival -> {
+                    if (!stage.locked()) parties.arrive(arrival);
+                })
+            : null;
         bodies = new CombatBodies();
         heads = new GoldenHeads(this);
         scenarios = new ScenarioManager(this);
@@ -471,6 +481,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
 
     /** Captures the disconnect snapshot before session state and inventory change. */
     public void quit(Player player) {
+        parties.leave(player.getUniqueId());
         UUID id = player.getUniqueId();
         Arrival arrival = arrivals.remove(id);
         release(player);
@@ -494,8 +505,13 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         if (stage != LOBBY) return Optional.of("host.stage-blocked");
         if (api.status().drainRequested()) return Optional.of("host.draining");
         if (session.contenders() < rules.number(MIN_PLAYERS)) return Optional.of("host.roster-blocked");
+        if (!hasQueuedOpponents()) return Optional.of("host.need-opposing-party");
         if (scenarios.enabled("moles") && rules.teamSize() < 2) return Optional.of("host.moles-teams");
         return Optional.empty();
+    }
+
+    private boolean hasQueuedOpponents() {
+        return parties.hasOpponents(session.alive().stream().map(Participant::uuid).toList(), rules.teamSize());
     }
 
     /** Starts a countdown if enough participants are present and the server is accepting a match. */
@@ -664,6 +680,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         drops.addAll(finalBackpack(victim));
         new UhcDeathLootEvent(this, position, victim, killer, drops).callEvent();
         session.eliminate(victim, killer == null ? EliminationCause.ENVIRONMENT : EliminationCause.KILLED);
+
         checkpointDirty = true;
     }
 
@@ -766,7 +783,10 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                         session.configure(rules);
                     }
                     worlds = new MatchWorlds(plugin, lobby, rules, journal);
-                    preparation = new WorldPreparation(worlds, rules);
+                    preparation = scenarios.enabled("trialrun")
+                            ? new WorldPreparation(worlds, rules,
+                                    ((TrialRun) scenarios.find("trialrun").orElseThrow())::prepare)
+                            : new WorldPreparation(worlds, rules);
                     switchTo(PREPARING);
                     text.broadcast("world.preparing");
                 } else if (ticks % 20 == 0 || ticks == 1) {
@@ -781,9 +801,11 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                 } else if (api.status().drainRequested()) {
                     finish(List.of(), false);
                 } else if (preparation.tick()) {
-                    if (session.contenders() < rules.number(MIN_PLAYERS)) {
+                    if (session.contenders() < rules.number(MIN_PLAYERS) || !hasQueuedOpponents()) {
                         if (worlds.unload()) returnToLobby();
                     } else {
+                        parties.assign(session.teams(), session.alive().stream().map(Participant::uuid).toList(),
+                            rules.teamMode() == UhcSettings.TeamMode.RED_VS_BLUE);
                         session.teams().autoAssign();
                         var participants = List.copyOf(session.alive());
                         scatter = new ScatterBatch(worlds.overworld(), rules, participants);
@@ -955,6 +977,9 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
 
     private void finish(Collection<Participant> winners, boolean announce) {
         announceResult = announce;
+        if (started() && scenarios.enabledCount() > 0) {
+            winners.forEach(winner -> session.stat(winner.uuid(), "scenario_wins", 1));
+        }
         session.end(winners);
     }
 
@@ -1138,6 +1163,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
 
     @Override
     public void close() {
+        if (assignments != null) assignments.close();
         session.logPendingResult();
         try {
             checkpoint();

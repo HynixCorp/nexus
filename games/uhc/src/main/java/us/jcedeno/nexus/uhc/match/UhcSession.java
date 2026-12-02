@@ -140,7 +140,11 @@ public final class UhcSession implements GameSession {
 
     @Override public Plugin plugin() { return plugin; }
     @Override public GameDefinition definition() { return definition; }
-    @Override public String mode() { return rules.modeId(); }
+    @Override public String mode() {
+        String rulesMode = rules.modeId();
+        return rulesMode.equals("solo") && api.context().setting("game.mode").filter("modern"::equals).isPresent()
+                ? "modern" : rulesMode;
+    }
     @Override public Phase currentPhase() { return phase; }
     @Override public GameState state() { return phase == null ? GAME_STATE_UNSPECIFIED : phase.gameState(); }
     @Override public long phaseTicks() { return phaseTicks; }
@@ -345,12 +349,16 @@ public final class UhcSession implements GameSession {
             if (entrant.state == SPECTATING) continue;
             result.addParticipants(entrant.ref());
             if (!rules.enabled(Rule.STATELESS)) {
-                result.putStats(entrant.uuid.toString(), StatDeltas.newBuilder()
-                        .putAllDeltas(entrant.stats)
+                var deltas = StatDeltas.newBuilder().putAllDeltas(entrant.stats)
                         .putDeltas("damage_dealt", (long) entrant.damageDealt)
                         .putDeltas("damage_taken", (long) entrant.damageTaken)
                         .putDeltas("seconds_played", entrant.timePlayed() / 20)
-                        .putDeltas("matches_played", 1).build());
+                        .putDeltas("matches_played", 1);
+                if (started) {
+                    deltas.putDeltas("games_played", 1);
+                    if (!awarded.isEmpty() && !awarded.contains(entrant)) deltas.putDeltas("losses", 1);
+                }
+                result.putStats(entrant.uuid.toString(), deltas.build());
             }
         }
         awarded.forEach(p -> result.addWinners(roster.get(p.uuid()).ref()));
@@ -442,7 +450,7 @@ public final class UhcSession implements GameSession {
                 case "damage_dealt" -> (long) damageDealt;
                 case "damage_taken" -> (long) damageTaken;
                 case "seconds_played" -> timePlayed() / 20;
-                case "matches_played" -> started && state != SPECTATING ? 1 : 0;
+                case "matches_played", "games_played" -> started && state != SPECTATING ? 1 : 0;
                 default -> stats.getOrDefault(key, 0L);
             };
         }

@@ -55,6 +55,7 @@ public final class OreAlerts implements Listener {
         String coords = block.getX() + ", " + block.getY() + ", " + block.getZ();
         send("ore.mined", "player", player.getName(), "ore", ore, "coords", coords);
         if (ore.equals("diamond")) {
+            match.session().stat(player.getUniqueId(), "diamonds_mined", 1);
             long now = match.elapsedSeconds();
             int window = match.rules().number(ORE_WINDOW);
             int threshold = match.rules().number(ORE_ALERT);

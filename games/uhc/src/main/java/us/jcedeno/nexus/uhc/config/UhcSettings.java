@@ -95,7 +95,11 @@ public final class UhcSettings {
         constrainMinimum(defaults, capacity);
         UhcSettings baseline = new UhcSettings(defaults, capacity);
         var merged = new EnumMap<>(defaults);
-        applyMode(merged, overrides.getOrDefault("game.mode", ""));
+        String mode = overrides.getOrDefault("game.mode", "");
+        applyMode(merged, mode);
+        if (mode.equalsIgnoreCase("modern")) {
+            merged.put(SCENARIOS, SCENARIOS.parse(config.getString("modern-scenarios", "")));
+        }
         for (Rule rule : Rule.values()) {
             String raw = overrides.get("uhc." + rule.key());
             if (raw != null) {
@@ -125,7 +129,7 @@ public final class UhcSettings {
     private static void applyMode(Map<Rule, String> values, String raw) {
         String mode = raw.toLowerCase(Locale.ROOT);
         switch (mode) {
-            case "solo", "ffa" -> values.put(TEAM_MODE, "ffa");
+            case "solo", "ffa", "modern" -> values.put(TEAM_MODE, "ffa");
             case "red-vs-blue" -> values.put(TEAM_MODE, "red-vs-blue");
             case "duos", "doubles", "trios", "squads" -> {
                 values.put(TEAM_MODE, "random");

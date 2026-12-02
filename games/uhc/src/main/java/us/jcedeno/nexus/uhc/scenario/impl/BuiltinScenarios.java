@@ -58,6 +58,9 @@ public final class BuiltinScenarios {
                 new VengefulSpirits(),
                 new VeinMiner(),
                 new Webcage(),
-                new XPHunter());
+                new XPHunter(),
+                new WindWalker(),
+                new TrialRun(),
+                new CraftersBan());
     }
 }

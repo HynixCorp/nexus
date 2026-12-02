@@ -107,6 +107,7 @@ uhc:
     ready: "<green>Ready to start"
     stage-blocked: "<red>Start is available in the lobby."
     roster-blocked: "<red>Waiting for more players."
+    need-opposing-party: '<yellow>Waiting for a player outside the queued party.'
     moles-teams: "<red>Moles requires teams of at least two players."
     draining: "<red>This server is preparing to shut down."
     debug-tick: "<gold><stage> <gray>• TPS <white><tps> <gray>• MSPT <white><mspt> <gray>• UHC tick mean/max <white><mean>/<max> ms"

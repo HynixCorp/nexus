@@ -12,7 +12,7 @@ Each match creates a new seeded overworld plus any enabled dimensions. Pregenera
 
 Every rule below is a YAML key in `plugins/NexusUHC/config.yml`. Prefix it with `uhc.` to set it as a Nexus server setting, for example `uhc.pvp-seconds=900`. The server applies the bundled YAML, then `game.mode`, then explicit `uhc.*` overrides. An invalid value logs a warning and keeps the previous one. Hosts change the same keys with `/uhc set <key> <value>` or the `/host` editor while the lobby is open. The Default column is the bundled value.
 
-Queue modes accept `solo`, `duos`, `teams-2` through `teams-10`, and `red-vs-blue`. The effective player cap also respects Nexus capacity. Managed official minigames default `auto-start` to `true`. Custom games and standalone servers start manually. Match timings count seconds from the end of scatter. Border sizes are diameters. Rates are integer percentages.
+Queue modes accept `solo`, `modern`, `duos`, `teams-2` through `teams-10`, and `red-vs-blue`. The effective player cap also respects Nexus capacity. Managed official minigames default `auto-start` to `true`. Custom games and standalone servers start manually. Match timings count seconds from the end of scatter. Border sizes are diameters. Rates are integer percentages.
 
 ### Lobby and teams
 
@@ -28,6 +28,18 @@ Queue modes accept `solo`, `duos`, `teams-2` through `teams-10`, and `red-vs-blu
 | `practice` | `false` | `true`, `false` | Lobby PvP with an iron sword and food. |
 | `whitelist` | `false` | `true`, `false` | Whitelist state at boot. `/wl` changes it at runtime. |
 | `backpacks` | `false` | `true`, `false` | Shared `/bp` storage for teams of two or more. |
+
+### Modern scenarios
+
+The `modern` fleet and **Custom UHC** mode enable Wind Walker, Trial Run, and Crafter’s Ban. The same selection is bundled as the `modern` host preset. Hosts can choose the scenarios individually in the scenario menu or save their own combination.
+
+| Scenario | Rule |
+| --- | --- |
+| Wind Walker (`windwalker`) | Ender pearls turn into an equal number of wind charges. |
+| Trial Run (`trialrun`) | A copper marker near center marks a seed-positioned chamber with a breeze trial spawner and a trial-key vault. Choose before starting the countdown. |
+| Crafter’s Ban (`craftersban`) | Personal grids and crafting tables are disabled. Contenders start with a crafter and stone buttons. Choose before starting the countdown. |
+
+In official team queues, parties that fit the selected team size are kept together when the roster locks.
 
 ### Timeline
 
@@ -262,3 +274,32 @@ Compared source at `1b75c48` (Noobsters), `b14bf68` (Monad), and `e7f0704` (Mund
 | Configurable materials and restrictions | Implemented. Natural regeneration, absorption, heads, horses, beds, tridents, villager trading, item burning, potions with a tier cap, strength, apple/flint rates and scenario options. | Noobsters `ConfigCommand`. |
 | Enabled scenarios and death loot | Implemented. 49 built-in scenarios. Common legacy rules include CutClean, Limitations, NoClean, NineSlots, Timber, GoneFishing, and Timebomb. The specialty modes Moles, UHC Run and Vengeful Spirits are included. | Noobsters `gamemodes`; Monad `scenarios/impl`. |
 | Match infrastructure | Replaced. Nexus owns routing, reporting and recycling through platform APIs. The old Condor, MongoDB and Redis integration is not ported. | Noobsters `condor` and README. |
+
+## Stats
+
+| Key | Delta |
+| --- | --- |
+| `games_played` | One for each entrant when a started match finishes, including a draw. |
+| `wins` | One for each member of the winning side. |
+| `losses` | One for each entrant outside the winning side in a decided match. |
+| `kills` | Eliminations credited to the most recent eligible attacker. |
+| `deaths` | Entrant eliminations, including forfeits. |
+| `assists` | Eliminations credited to other recent eligible attackers. |
+| `damage_dealt` | Whole Minecraft health points dealt in eligible combat. |
+| `matches_played` | Legacy alias for games_played. |
+| `damage_taken` | Whole Minecraft health points taken in eligible combat. |
+| `seconds_played` | Whole seconds spent on the active roster. |
+| `projectile_shots` | Bow and crossbow shots and thrown tridents. |
+| `projectile_hits` | Eligible arrow or trident hits on an opponent. |
+| `hostile_mob_kills` | Hostile mobs killed by the entrant. |
+| `passive_mob_kills` | Non-hostile mobs killed by the entrant. |
+| `diamonds_mined` | Naturally generated diamond ore blocks mined. |
+| `diamonds` | Legacy alias for diamonds_mined. |
+| `gold` | Naturally generated gold ore blocks mined, including Nether gold. |
+| `golden_apples_eaten` | Golden and enchanted golden apples consumed. |
+| `gapples_eaten` | Legacy alias for golden_apples_eaten. |
+| `enchanted_gapples_eaten` | Enchanted golden apples consumed. |
+| `heads_eaten` | UHC golden heads consumed. |
+| `scenario_wins` | One for a win with any scenario enabled at match end. |
+
+The `statless` option suppresses deltas for the match.

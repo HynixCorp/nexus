@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.HeightMap;
@@ -20,6 +21,7 @@ public final class WorldPreparation {
     private static final int COLUMNS_PER_TICK = 12;
     private final MatchWorlds worlds;
     private final UhcSettings rules;
+    private final Predicate<Location> centerFeature;
     private final List<CompletableFuture<Chunk>> generation = new ArrayList<>();
     private final Map<Long, CompletableFuture<Chunk>> centerChunks = new HashMap<>();
     private final int firstChunk;
@@ -35,7 +37,13 @@ public final class WorldPreparation {
 
     /** Creates a preparation task without requesting any chunks yet. */
     public WorldPreparation(MatchWorlds worlds, UhcSettings rules) {
+        this(worlds, rules, center -> true);
+    }
+
+    /** Adds a tick-paced center feature before allowing scatter. */
+    public WorldPreparation(MatchWorlds worlds, UhcSettings rules, Predicate<Location> centerFeature) {
         this.worlds = worlds;
+        this.centerFeature = centerFeature;
         this.rules = rules;
         admissionPerTick = rules.number(PREGEN_IN_FLIGHT);
         double radius = rules.number(BORDER_START) / 2.0;
@@ -133,7 +141,9 @@ public final class WorldPreparation {
             flatten(world, x, z);
         }
         if (columns == total) {
-            worlds.center(new Location(world, 0.5, floor + 1, 0.5));
+            var center = new Location(world, 0.5, floor + 1, 0.5);
+            if (!centerFeature.test(center)) return;
+            worlds.center(center);
             centerChunks.values().forEach(f -> f.join().removePluginChunkTicket(worlds.plugin()));
             centerReady = true;
         }

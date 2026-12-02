@@ -1,5 +1,7 @@
 package us.jcedeno.nexus.uhc.combat;
 
+import us.jcedeno.nexus.core.NexusApi;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
 import static us.jcedeno.nexus.uhc.config.Rule.*;
 
 import com.destroystokyo.paper.event.player.PlayerLaunchProjectileEvent;
@@ -285,6 +287,13 @@ public final class MatchRules implements Listener {
         if (match.frozen(player) || (type == Material.TRIDENT && !match.rules().enabled(TRIDENTS))
                 || ((type == Material.SPLASH_POTION || type == Material.LINGERING_POTION) && blockedPotion(event.getItemStack()))) {
             event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void projectileCosmetic(ProjectileLaunchEvent event) {
+        if (event.getEntity().getShooter() instanceof Player player && match.playing(player) && !match.frozen(player)) {
+            NexusApi.get().cosmetics().projectile(player, event.getEntity());
         }
     }
 
