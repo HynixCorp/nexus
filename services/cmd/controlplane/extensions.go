@@ -15,17 +15,20 @@ import (
 	"github.com/HynixCorp/nexus/services/internal/agent"
 	"github.com/HynixCorp/nexus/services/internal/billing"
 	cp "github.com/HynixCorp/nexus/services/internal/controlplane"
+	"github.com/HynixCorp/nexus/services/internal/economy"
 	"github.com/HynixCorp/nexus/services/internal/moderation"
 	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
 	"golang.org/x/sync/errgroup"
 )
 
 type extensions struct {
 	service         *cp.Service
 	moderation      moderation.Store
+	economy         *economy.Service
 	auth            *webauth.Service
 	billing         *billing.Service
 	pruneChallenges func(context.Context, time.Time) error
@@ -55,6 +58,10 @@ func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Se
 			return ext, err
 		}
 		ext.moderation = store
+	}
+	ext.economy, err = configureEconomy(ctx, pool)
+	if err != nil {
+		return ext, err
 	}
 	origin := os.Getenv("NEXUS_WEB_ORIGIN")
 	stripe, err := billing.StripeConfigFromEnv(origin)
@@ -105,10 +112,14 @@ func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Se
 			return ext, err
 		}
 		stripe.Logger = log
+		stripe.Economy = ext.economy
 		payments, err = billing.NewStripe(stripe, store)
 		if err != nil {
 			return ext, err
 		}
+	}
+	if checkout, ok := payments.(economy.CheckoutProvider); ok {
+		ext.economy.UseCheckout(checkout)
 	}
 	ext.billing = billing.NewService(payments)
 	ext.webKey = webKey
@@ -122,6 +133,9 @@ func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced
 	mux.Handle("/", service.Handler(key, synced))
 	path, handler := moderation.NewHandler(ext.moderation, key, log, service, ext.moderationOptions...)
 	mux.Handle(path, service.GuardModerationRPC(key, handler))
+	if ext.economy != nil {
+		mux.Handle(ext.economy.Handler(key, service, log))
+	}
 	if ext.auth == nil {
 		return mux
 	}
@@ -131,7 +145,11 @@ func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced
 	return ext.auth.Middleware(mux)
 }
 
-func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.NATSBus, log *slog.Logger) {
+func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.NATSBus, conn *nats.Conn, log *slog.Logger) {
+	if ext.economy != nil {
+		group.Go(func() error { return ext.economy.RunMatchRewards(ctx, conn, log) })
+		group.Go(func() error { return ext.economy.RunMaintenance(ctx, bus, log) })
+	}
 	group.Go(func() error { return moderation.RunEvents(ctx, ext.moderation, bus, log) })
 	group.Go(func() error { return ext.service.RunSnapshotCleanup(ctx) })
 	if ext.pruneChallenges == nil {

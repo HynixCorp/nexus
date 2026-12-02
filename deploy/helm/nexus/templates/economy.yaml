@@ -1,0 +1,12 @@
+{{- define "nexus.economyConfig" -}}
+{{- $defaults := .Files.Get "economy/default.yaml" | fromYaml -}}
+{{- mergeOverwrite $defaults .Values.economy.config | toYaml -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nexus.fullname" . }}-economy
+  namespace: {{ .Release.Namespace }}
+data:
+  catalog.yaml: |
+    {{- include "nexus.economyConfig" . | nindent 4 }}

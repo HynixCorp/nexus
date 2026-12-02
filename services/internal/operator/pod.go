@@ -31,7 +31,7 @@ const inputHash = domain + "server-input-hash"
 type PodConfig struct {
 	// PerServerNATS mounts each server's own broker Secret instead of a role Secret.
 	// PaperModeration marks Paper workloads that enforce moderation and hold a token.
-	PerServerNATS, PaperModeration                                                                  bool
+	PerServerNATS, PaperModeration, GameServerReads                                                 bool
 	CredentialWait                                                                                  time.Duration
 	LobbyNATSSecret, SnapshotWriterSecret, TemplateReaderSecret                                     string
 	Secret, ControlPlaneURL, NATSURL, NATSSecret, NATSKey, S3Endpoint, S3Bucket, S3Region, DataSize string
@@ -200,10 +200,10 @@ func runtimeEnv(s api.MinecraftServerSpec, t *api.ServerTemplate, c PodConfig, l
 }
 
 // mountsToken reports whether the pod receives the server's control-plane
-// token: every Lobby and Persistent pod, and game pods that enforce moderation.
+// token: Lobby and Persistent pods, and game pods with read or moderation access.
 func mountsToken(s api.MinecraftServerSpec, c PodConfig) bool {
 	return s.Kind == api.KindLobby || s.Kind == api.KindPersistent ||
-		workload.TokenRole(s.Kind, s.OwnerUUID, c.PaperModeration) != ""
+		workload.ControlTokenRole(s.Kind, s.OwnerUUID, c.PaperModeration, c.GameServerReads) != ""
 }
 
 func buildPod(server *api.MinecraftServer, t *api.ServerTemplate, c PodConfig) (*core.Pod, error) {

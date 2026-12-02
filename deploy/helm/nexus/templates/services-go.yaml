@@ -25,8 +25,16 @@ spec:
   template:
     metadata:
       labels:{{ $selector | nindent 8 }}
+      {{- if eq $name "controlplane" }}
+      annotations:
+        checksum/economy: {{ include "nexus.economyConfig" $ | sha256sum }}
+        {{- with $config.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- else }}
       {{- with $config.podAnnotations }}
       annotations:{{ toYaml . | nindent 8 }}
+      {{- end }}
       {{- end }}
     spec:
       serviceAccountName: {{ $resource }}
@@ -73,6 +81,8 @@ spec:
             - name: NEXUS_LEASE_NAME
               value: {{ $resource | quote }}
             - {name: NEXUS_PAPER_MODERATION, value: {{ $.Values.auth.paperModeration | quote }}}
+            - {name: NEXUS_GAME_SERVER_READS, value: {{ $.Values.auth.gameServerReads | quote }}}
+            - {name: NEXUS_ECONOMY_CONFIG, value: /var/run/nexus/economy/catalog.yaml}
             - {name: NEXUS_WORKLOAD_TOKEN_TTL, value: {{ $.Values.auth.workloadTokenTTL | quote }}}
             {{- with $.Values.nats.perServer }}
             {{- if .enabled }}
@@ -150,6 +160,7 @@ spec:
             {{- else if eq $name "operator" }}
             - {name: NEXUS_NATS_PER_SERVER, value: {{ $.Values.nats.perServer.enabled | quote }}}
             - {name: NEXUS_PAPER_MODERATION, value: {{ $.Values.auth.paperModeration | quote }}}
+            - {name: NEXUS_GAME_SERVER_READS, value: {{ $.Values.auth.gameServerReads | quote }}}
             {{- if not $.Values.nats.perServer.enabled }}
             - {name: NEXUS_NATS_SECRET, value: {{ include "nexus.natsSecret" (dict "root" $ "role" "agent") | quote }}}
             - {name: NEXUS_LOBBY_NATS_SECRET, value: {{ include "nexus.natsSecret" (dict "root" $ "role" "lobby") | quote }}}
@@ -176,6 +187,7 @@ spec:
             {{- end }}
           {{- if eq $name "controlplane" }}
           volumeMounts:
+            - {name: economy, mountPath: /var/run/nexus/economy, readOnly: true}
             - {name: signing, mountPath: /var/run/nexus/signing, readOnly: true}
             {{- if $.Values.nats.perServer.enabled }}
             - {name: nats-auth, mountPath: /var/run/nexus/nats-auth, readOnly: true}
@@ -198,6 +210,9 @@ spec:
             periodSeconds: 10
       {{- if eq $name "controlplane" }}
       volumes:
+        - name: economy
+          configMap:
+            name: {{ include "nexus.fullname" $ }}-economy
         - name: signing
           secret:
             secretName: {{ include "nexus.jwtSecret" $ | quote }}

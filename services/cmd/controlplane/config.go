@@ -51,6 +51,13 @@ func parseConfig(args []string) (config, error) {
 		}
 		cfg.PaperModeration = enabled
 	}
+	if value := os.Getenv("NEXUS_GAME_SERVER_READS"); value != "" {
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return cfg, errors.New("NEXUS_GAME_SERVER_READS must be a boolean")
+		}
+		cfg.GameServerReads = enabled
+	}
 	fs := flag.NewFlagSet("controlplane", flag.ContinueOnError)
 	fs.StringVar(&cfg.apiAddr, "addr", platform.Env("NEXUS_CONTROLPLANE_ADDR", ":8080"), "Connect and probe listen address")
 	fs.StringVar(&cfg.metricsAddr, "metrics-addr", platform.Env("NEXUS_METRICS_ADDR", ":9090"), "Prometheus listen address")

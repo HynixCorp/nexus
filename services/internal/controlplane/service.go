@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/HynixCorp/nexus/services/internal/platform"
+	"github.com/HynixCorp/nexus/services/internal/platform/workload"
 	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
@@ -24,6 +26,7 @@ import (
 type Config struct {
 	Namespace       string
 	PaperModeration bool
+	GameServerReads bool
 	PlayDomain      string
 	PingCooldown    time.Duration
 	DefaultBootTime time.Duration
@@ -119,8 +122,13 @@ func (s *Service) GuardModerationRPC(publicKey ed25519.PublicKey, next http.Hand
 		if len(token) == 2 && strings.EqualFold(token[0], "Bearer") {
 			claims, err := platform.VerifyToken(publicKey, token[1], s.now())
 			if err == nil && claims.ServerUID != "" {
-				if !s.isCurrentServerCredential(r.Context(), claims) {
+				kind, current := s.currentWorkload(r.Context(), claims)
+				if !current {
 					http.Error(w, "service credential has no active MinecraftServer", http.StatusUnauthorized)
+					return
+				}
+				if workload.IsGameServer(kind) && !s.config.PaperModeration {
+					http.Error(w, "game workload credentials have no moderation scope", http.StatusForbidden)
 					return
 				}
 				switch r.URL.Path {
@@ -224,12 +232,37 @@ func (s *Service) interceptor(publicKey ed25519.PublicKey) connect.UnaryIntercep
 			if !procedureAllowed(claims, procedure, req.Any()) {
 				return nil, rpcError(connect.CodePermissionDenied, "service role cannot perform this action")
 			}
-			if claims.ServerUID != "" && !s.isCurrentServerCredential(request, claims) {
-				return nil, rpcError(connect.CodeUnauthenticated, "service credential has no active MinecraftServer")
+			if claims.ServerUID != "" {
+				kind, current := s.currentWorkload(request, claims)
+				if !current {
+					return nil, rpcError(connect.CodeUnauthenticated, "service credential has no active MinecraftServer")
+				}
+				if err := s.checkGameWorkload(kind, claims, procedure, req.Any()); err != nil {
+					return nil, err
+				}
 			}
 			return next(context.WithValue(request, identityKey{}, claims), req)
 		}
 	}
+}
+
+func (s *Service) checkGameWorkload(kind api.ServerKind, claims platform.Claims, procedure string, message any) error {
+	if !s.config.GameServerReads || !workload.IsGameServer(kind) {
+		return nil
+	}
+	if procedure == nexusv1connect.PlayerServiceGetPlayerRolesProcedure {
+		for _, raw := range message.(*v1.GetPlayerRolesRequest).GetUuids() {
+			id, err := playerID(raw)
+			if err != nil {
+				return err
+			}
+			if !s.PlayerOnWorkload(claims, id) {
+				return rpcError(connect.CodePermissionDenied, "player is not on this game server")
+			}
+		}
+		return nil
+	}
+	return rpcError(connect.CodePermissionDenied, "game workload credentials are limited to player reads")
 }
 
 func procedureAllowed(claims platform.Claims, procedure string, message any) bool {

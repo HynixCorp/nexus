@@ -419,7 +419,7 @@ func serve(ctx context.Context, cfg config, service *cp.Service, catalog informe
 			if system != nil {
 				workers.Go(func() error { return service.RunNATSRevocation(leader, system) })
 			}
-			extensions.start(leader, workers, bus, log)
+			extensions.start(leader, workers, bus, conn, log)
 			return workers.Wait()
 		})
 	})

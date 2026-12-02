@@ -543,7 +543,7 @@ func ownedCredential(secret *core.Secret, owner *api.MinecraftServer) bool {
 
 // credentialRole returns the token role issued to the server's workload, if any.
 func (s *Service) credentialRole(cr *api.MinecraftServer) string {
-	return workload.TokenRole(cr.Spec.Kind, cr.Spec.OwnerUUID, s.config.PaperModeration)
+	return workload.ControlTokenRole(cr.Spec.Kind, cr.Spec.OwnerUUID, s.config.PaperModeration, s.config.GameServerReads)
 }
 
 func tokenGenerationOf(cr *api.MinecraftServer) int64 {
@@ -558,38 +558,55 @@ func tokenGenerationOf(cr *api.MinecraftServer) int64 {
 // for a live workload: the same MinecraftServer incarnation, a pod that can
 // hold it, and a revocation generation that has not been retired.
 func (s *Service) isCurrentServerCredential(ctx context.Context, claims platform.Claims) bool {
-	id := strings.TrimPrefix(claims.Subject, "server:")
-	if !strings.HasPrefix(claims.Subject, "server:") || !validLabel(id) {
-		return false
+	_, valid := s.currentWorkload(ctx, claims)
+	return valid
+}
+
+func (s *Service) currentWorkload(ctx context.Context, claims platform.Claims) (api.ServerKind, bool) {
+	id, ok := strings.CutPrefix(claims.Subject, "server:")
+	if !ok || !validLabel(id) {
+		return "", false
 	}
 	var cr api.MinecraftServer
 	key := client.ObjectKey{Namespace: s.config.Namespace, Name: id}
 	lookup := s.catalog.Get(ctx, key, &cr)
 	if s.unboundWorkloadToken(lookup) {
-		return true
+		return "", true
 	}
-	if lookup != nil || s.credentialRole(&cr) != claims.Role ||
+	if lookup != nil || claims.ServerUID == "" || s.credentialRole(&cr) != claims.Role ||
 		!cr.DeletionTimestamp.IsZero() || string(cr.UID) != claims.ServerUID {
-		return false
+		return "", false
 	}
 	switch cr.Status.Phase {
 	case api.PhaseHibernated, api.PhaseTerminated:
-		// The pod that held the token is gone.
-		return false
+		return "", false
 	}
 	current := tokenGenerationOf(&cr)
 	switch {
 	case current == 0:
 		// Issuance has not adopted this server yet: only pre-generation tokens exist.
-		return claims.Generation == 0
+		return cr.Spec.Kind, claims.Generation == 0
 	case claims.Generation == current:
-		return claims.ExpiresAt != 0
+		return cr.Spec.Kind, claims.ExpiresAt != 0
 	case claims.Generation == current-1:
 		until, err := time.Parse(time.RFC3339, cr.Annotations[tokenPreviousUntil])
-		return err == nil && s.now().Before(until)
+		return cr.Spec.Kind, err == nil && s.now().Before(until)
 	default:
-		return false
+		return "", false
 	}
+}
+
+// CurrentWorkload verifies the MinecraftServer incarnation and revocation
+// generation of an authenticated workload.
+func (s *Service) CurrentWorkload(ctx context.Context, claims platform.Claims) bool {
+	return s.isCurrentServerCredential(ctx, claims)
+}
+
+// PlayerOnWorkload confirms the proxy's fresh player location matches the
+// authenticated workload's server ID.
+func (s *Service) PlayerOnWorkload(claims platform.Claims, player string) bool {
+	id, ok := strings.CutPrefix(claims.Subject, "server:")
+	return ok && validLabel(id) && s.bus != nil && s.bus.PlayerServer(player) == id
 }
 
 // IsCurrentWebLinkIssuer validates the backing workload for a bound lobby credential.

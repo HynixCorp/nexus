@@ -11,6 +11,8 @@ auth:
   # Minigame and CustomGame pods then receive NEXUS_MODERATION_ENABLED, a
   # server-scoped control-plane token and the two moderation event subjects.
   paperModeration: false
+  # Read a connected player’s cosmetics, wallet, roles and progression from game pods.
+  gameServerReads: true
   # Lifetime of issued workload tokens. The control plane renews the stored
   # token at half of this; the pod agent reloads it without a restart.
   workloadTokenTTL: 24h
@@ -48,6 +50,12 @@ auth:
     # pods and trusts its DNS name, so only the dashboard pod path is trusted.
     # Example: {app.kubernetes.io/name: nexus-dashboard}
     trustedProxyPodSelector: {}
+
+# Overrides for the bundled economy catalog. To extend or replace the product
+# list, supply economy.config.products. Stripe Price IDs and referral codes
+# are installation-specific and empty by default.
+economy:
+  config: {}
 
 controlplane:
   replicas: 1

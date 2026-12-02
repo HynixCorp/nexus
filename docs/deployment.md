@@ -84,7 +84,7 @@ With `networkPolicy.enabled`, the bundled broker admits the release's control pl
 
 ### Workload tokens
 
-The control plane issues `nexus-token-<id>` to every Lobby and player-owned Persistent server. With `auth.paperModeration: true` it also issues a server-scoped `server` token to Minigame and CustomGame servers, which the operator mounts only in that case. That token can read its own server and call the two enforcement RPCs, `GetActivePunishments` and `CreateReport`.
+The control plane issues `nexus-token-<id>` to every Lobby and player-owned Persistent server. The chart defaults `auth.gameServerReads` to true and issues a renewable, server-scoped token to Minigame and CustomGame workloads. Their tokens allow player-facing economy, role and progression reads for players whose current proxy location is that server. `auth.paperModeration: true` independently enables the existing enforcement RPCs, `GetActivePunishments` and `CreateReport`, and their event subscriptions. [Economy scope and catalog](economy.md)
 
 - A token lasts `auth.workloadTokenTTL` (`NEXUS_WORKLOAD_TOKEN_TTL`, default `24h`, minimum `10m`). The control plane writes a renewed token to the Secret once half of that has elapsed.
 - The operator projects the Secret as a file. The agent relays Paper's control-plane requests on `127.0.0.1:9100` and signs each one with the newest token, so a running pod picks up a renewal within the kubelet's Secret sync period. No restart is needed.

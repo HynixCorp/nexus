@@ -58,3 +58,17 @@ func TokenRole(kind api.ServerKind, ownerUUID string, paperModeration bool) stri
 		return ""
 	}
 }
+
+// IsGameServer reports whether a workload runs an official or custom game.
+func IsGameServer(kind api.ServerKind) bool {
+	return kind == api.KindMinigame || kind == api.KindCustomGame
+}
+
+// ControlTokenRole includes the game read credential when the installation
+// enables it. Its RPC authorization is checked against the live server kind.
+func ControlTokenRole(kind api.ServerKind, ownerUUID string, paperModeration, gameServerReads bool) string {
+	if gameServerReads && IsGameServer(kind) {
+		return "server"
+	}
+	return TokenRole(kind, ownerUUID, paperModeration)
+}
