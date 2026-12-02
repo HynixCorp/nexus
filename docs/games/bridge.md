@@ -10,6 +10,8 @@ Two teams race across a narrow lane to dive into the enemy goal. Reach five goal
 | 2v2 | `doubles` | `doubles-ranked` |
 | 4v4 | `fours` | `fours-ranked` |
 
+The stock chart rotates mutators in casual queues and pins Classic Bridge in ranked queues. Ranked capacity starts on demand.
+
 Official queues start with a full roster by default. Use `/team` to form a group before the match. Bridge balances two sides and preserves as many premade teammate pairs as the roster allows. Friendly fire is disabled. Late arrivals spectate with `/spec`. A disconnect reserves your team slot for 20 seconds. A whole side forfeits when its last reservation expires.
 
 **Custom The Bridge** is a Plus template. Choose the team size, goals to win, mutator and visibility in the creation form. Select **Private** and add members to restrict admission. The owner or a player with `nexus.bridge.host` can use `/bridge host start` and `/bridge host cancel`. Custom games wait for the host and can start with two or more players, balanced within the selected team size.
