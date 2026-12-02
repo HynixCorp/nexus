@@ -1,0 +1,267 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "google/protobuf/timestamp.proto";
+import "nexus/v1/common.proto";
+import "nexus/v1/matchmaking.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+enum SocialPrivacy {
+  SOCIAL_PRIVACY_UNSPECIFIED = 0;
+  SOCIAL_PRIVACY_EVERYONE = 1;
+  SOCIAL_PRIVACY_FRIENDS = 2;
+  SOCIAL_PRIVACY_NOBODY = 3;
+}
+
+message SocialSettings {
+  // Friend requests support EVERYONE and NOBODY. Default EVERYONE.
+  SocialPrivacy friend_requests = 1;
+  SocialPrivacy private_messages = 2;
+  optional bool friend_notifications = 3;
+}
+
+message SocialPlayer {
+  PlayerRef player = 1;
+  bool online = 2;
+  // Location is omitted if the viewer cannot access the server.
+  string server_id = 3;
+  string game_type = 4;
+  bool joinable = 5;
+}
+
+message GetFriendsRequest { string actor_uuid = 1; }
+message GetFriendsResponse {
+  repeated SocialPlayer friends = 1;
+  repeated PlayerRef incoming = 2;
+  repeated PlayerRef outgoing = 3;
+  repeated PlayerRef blocked = 4;
+  SocialSettings settings = 5;
+}
+
+enum FriendAction {
+  FRIEND_ACTION_UNSPECIFIED = 0;
+  FRIEND_ACTION_REQUEST = 1;
+  FRIEND_ACTION_ACCEPT = 2;
+  FRIEND_ACTION_DENY = 3;
+  FRIEND_ACTION_REMOVE = 4;
+  FRIEND_ACTION_BLOCK = 5;
+  FRIEND_ACTION_UNBLOCK = 6;
+  FRIEND_ACTION_JOIN = 7;
+}
+
+message ChangeFriendRequest {
+  string actor_uuid = 1;
+  FriendAction action = 2;
+  // Known Minecraft UUID or name.
+  string target = 3;
+}
+message ChangeFriendResponse {}
+
+message UpdateSocialSettingsRequest {
+  string actor_uuid = 1;
+  // Unspecified enums and absent booleans leave saved values untouched.
+  SocialSettings settings = 2;
+}
+message UpdateSocialSettingsResponse { SocialSettings settings = 1; }
+
+message SendSocialMessageRequest {
+  string actor_uuid = 1;
+  // Known Minecraft UUID or name. Empty replies to the most recent correspondent.
+  string target = 2;
+  string text = 3;
+}
+message SendSocialMessageResponse {
+  PlayerRef recipient = 1;
+  string evidence_ref = 2;
+}
+
+message SocialInvitation {
+  string group_id = 1;
+  PlayerRef sender = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message SocialParty {
+  string id = 1;
+  PlayerRef leader = 2;
+  // Leader first, followed by the other members in join order.
+  repeated PlayerRef members = 3;
+  int32 size_limit = 4;
+}
+
+message GetSocialPartyRequest { string actor_uuid = 1; }
+message GetSocialPartyResponse {
+  SocialParty party = 1;
+  repeated SocialInvitation invitations = 2;
+}
+
+enum SocialPartyAction {
+  SOCIAL_PARTY_ACTION_UNSPECIFIED = 0;
+  SOCIAL_PARTY_ACTION_CREATE = 1;
+  SOCIAL_PARTY_ACTION_INVITE = 2;
+  SOCIAL_PARTY_ACTION_ACCEPT = 3;
+  SOCIAL_PARTY_ACTION_DENY = 4;
+  SOCIAL_PARTY_ACTION_KICK = 5;
+  SOCIAL_PARTY_ACTION_PROMOTE = 6;
+  SOCIAL_PARTY_ACTION_LEAVE = 7;
+  SOCIAL_PARTY_ACTION_DISBAND = 8;
+  SOCIAL_PARTY_ACTION_WARP = 9;
+  SOCIAL_PARTY_ACTION_CHAT = 10;
+}
+
+message ChangeSocialPartyRequest {
+  string actor_uuid = 1;
+  SocialPartyAction action = 2;
+  // Minecraft UUID/name for invite, kick or promote. Party ID for accept or deny.
+  string target = 3;
+  string text = 4;
+}
+message ChangeSocialPartyResponse { SocialParty party = 1; }
+
+message EnqueueSocialPartyRequest {
+  string actor_uuid = 1;
+  string game_type = 2;
+  string mode = 3;
+  string region = 4;
+}
+message EnqueueSocialPartyResponse { EnqueueResponse ticket = 1; }
+
+enum GuildRole {
+  GUILD_ROLE_UNSPECIFIED = 0;
+  GUILD_ROLE_MEMBER = 1;
+  GUILD_ROLE_OFFICER = 2;
+  GUILD_ROLE_MASTER = 3;
+}
+
+message GuildMember {
+  PlayerRef player = 1;
+  GuildRole role = 2;
+}
+
+message SocialGuild {
+  string id = 1;
+  string name = 2;
+  string tag = 3;
+  string motd = 4;
+  int64 xp = 5;
+  int64 level = 6;
+  repeated GuildMember members = 7;
+}
+
+message GetSocialGuildRequest { string actor_uuid = 1; }
+message GetSocialGuildResponse {
+  SocialGuild guild = 1;
+  repeated SocialInvitation invitations = 2;
+  // Visible to officers and the master.
+  repeated PlayerRef join_requests = 3;
+}
+
+enum SocialGuildAction {
+  SOCIAL_GUILD_ACTION_UNSPECIFIED = 0;
+  SOCIAL_GUILD_ACTION_CREATE = 1;
+  SOCIAL_GUILD_ACTION_INVITE = 2;
+  SOCIAL_GUILD_ACTION_ACCEPT_INVITE = 3;
+  SOCIAL_GUILD_ACTION_DENY_INVITE = 4;
+  SOCIAL_GUILD_ACTION_REQUEST_JOIN = 5;
+  SOCIAL_GUILD_ACTION_APPROVE_JOIN = 6;
+  SOCIAL_GUILD_ACTION_DENY_JOIN = 7;
+  SOCIAL_GUILD_ACTION_KICK = 8;
+  SOCIAL_GUILD_ACTION_PROMOTE = 9;
+  SOCIAL_GUILD_ACTION_DEMOTE = 10;
+  SOCIAL_GUILD_ACTION_TRANSFER = 11;
+  SOCIAL_GUILD_ACTION_LEAVE = 12;
+  SOCIAL_GUILD_ACTION_DISBAND = 13;
+  SOCIAL_GUILD_ACTION_SET_MOTD = 14;
+  SOCIAL_GUILD_ACTION_CHAT = 15;
+}
+
+message ChangeSocialGuildRequest {
+  string actor_uuid = 1;
+  SocialGuildAction action = 2;
+  // Minecraft UUID/name for player actions, guild ID for invite responses,
+  // guild ID/name/tag for a join request.
+  string target = 3;
+  string name = 4;
+  string tag = 5;
+  string text = 6;
+}
+message ChangeSocialGuildResponse { SocialGuild guild = 1; }
+
+message GetGuildLeaderboardRequest {
+  string actor_uuid = 1;
+  int32 limit = 2;
+}
+message GuildLeaderboardEntry {
+  string guild_id = 1;
+  string name = 2;
+  string tag = 3;
+  int64 xp = 4;
+  int64 level = 5;
+  int32 rank = 6;
+}
+message GetGuildLeaderboardResponse { repeated GuildLeaderboardEntry entries = 1; }
+
+message GetGuildTagsRequest { repeated string player_uuids = 1; }
+message GuildTag {
+  string player_uuid = 1;
+  string guild_id = 2;
+  string tag = 3;
+}
+message GetGuildTagsResponse { repeated GuildTag tags = 1; }
+
+enum SocialEventKind {
+  SOCIAL_EVENT_KIND_UNSPECIFIED = 0;
+  SOCIAL_EVENT_KIND_FRIEND_REQUEST = 1;
+  SOCIAL_EVENT_KIND_FRIEND_ACCEPTED = 2;
+  SOCIAL_EVENT_KIND_FRIEND_ONLINE = 3;
+  SOCIAL_EVENT_KIND_FRIEND_OFFLINE = 4;
+  SOCIAL_EVENT_KIND_PRIVATE_MESSAGE = 5;
+  SOCIAL_EVENT_KIND_PARTY_INVITE = 6;
+  SOCIAL_EVENT_KIND_PARTY_CHANGED = 7;
+  SOCIAL_EVENT_KIND_PARTY_CHAT = 8;
+  SOCIAL_EVENT_KIND_PARTY_WARP = 9;
+  SOCIAL_EVENT_KIND_GUILD_INVITE = 10;
+  SOCIAL_EVENT_KIND_GUILD_CHANGED = 11;
+  SOCIAL_EVENT_KIND_GUILD_CHAT = 12;
+  SOCIAL_EVENT_KIND_GUILD_JOIN_REQUEST = 13;
+  SOCIAL_EVENT_KIND_JOIN_FRIEND = 14;
+}
+
+// Control plane publishes on nexus.social.event. Only trusted proxies subscribe.
+message SocialEvent {
+  string id = 1;
+  SocialEventKind kind = 2;
+  PlayerRef actor = 3;
+  repeated string recipient_uuids = 4;
+  string group_id = 5;
+  string text = 6;
+  string server_id = 7;
+  string evidence_ref = 8;
+  google.protobuf.Timestamp created_at = 9;
+  // Present on private messages. Identifies the original recipient for echoes.
+  PlayerRef peer = 10;
+}
+
+message GetSocialEvidenceRequest { string evidence_ref = 1; }
+message GetSocialEvidenceResponse { SocialEvent message = 1; }
+
+// The web session determines the actor. Trusted proxy/lobby callers supply the
+// UUID of their connected player. Guild tags are public display metadata.
+service SocialService {
+  rpc GetFriends(GetFriendsRequest) returns (GetFriendsResponse);
+  rpc ChangeFriend(ChangeFriendRequest) returns (ChangeFriendResponse);
+  rpc UpdateSocialSettings(UpdateSocialSettingsRequest) returns (UpdateSocialSettingsResponse);
+  rpc SendSocialMessage(SendSocialMessageRequest) returns (SendSocialMessageResponse);
+  rpc GetSocialParty(GetSocialPartyRequest) returns (GetSocialPartyResponse);
+  rpc ChangeSocialParty(ChangeSocialPartyRequest) returns (ChangeSocialPartyResponse);
+  rpc EnqueueSocialParty(EnqueueSocialPartyRequest) returns (EnqueueSocialPartyResponse);
+  rpc GetSocialGuild(GetSocialGuildRequest) returns (GetSocialGuildResponse);
+  rpc ChangeSocialGuild(ChangeSocialGuildRequest) returns (ChangeSocialGuildResponse);
+  rpc GetGuildLeaderboard(GetGuildLeaderboardRequest) returns (GetGuildLeaderboardResponse);
+  rpc GetGuildTags(GetGuildTagsRequest) returns (GetGuildTagsResponse);
+  // Direct operator/moderator service credentials only.
+  rpc GetSocialEvidence(GetSocialEvidenceRequest) returns (GetSocialEvidenceResponse);
+}
