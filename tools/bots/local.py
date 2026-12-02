@@ -39,6 +39,7 @@ RUNTIMES = {
 SETTINGS = {
     "bedwars": bedwars_fixture.SETTINGS,
     "lobby": {},
+    "lobby-storefront": {},
     "buildbattle": {"ballot-seconds": 5, "build-seconds": 10, "review-seconds": 5, "podium-seconds": 2},
     "proxy": {},
     "bridge": {"goals-to-win": 2, "cage-seconds": 2, "mutator": "none"},
@@ -329,7 +330,7 @@ def verify_plugin_lifecycle(paper_log):
 
 
 def run(name, count, reports, built_plugins, fixture):
-    game = {"proxy": "lobby", "social": "moderation", "equipment": "survival", "survival-moderation": "survival", "survival-managed": "survival",
+    game = {"lobby-storefront": "lobby", "proxy": "lobby", "social": "moderation", "equipment": "survival", "survival-moderation": "survival", "survival-managed": "survival",
             "spectators": "uhc", "uhc-host": "uhc", "tntrun": "tntgames", "tnttag": "tntgames"}.get(name, name)
     if name in arcade_fixture.SETTINGS:
         game = "arcade"
