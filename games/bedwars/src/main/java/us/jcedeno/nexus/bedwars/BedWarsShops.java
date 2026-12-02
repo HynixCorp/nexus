@@ -51,8 +51,9 @@ final class BedWarsShops {
                 var selected = quick(player);
                 var offers = category == null ? selected.stream().map(catalog::find).toList() : catalog.category(category);
                 int slot = 9;
+                var mutator = match.settings.mutator();
                 for (var offer : offers) {
-                    if (!offer.available(match.settings.mutator(), match.time() / 20) && !editing) continue;
+                    if (!offer.matches(mutator) || (!editing && !offer.available(mutator, match.time() / 20))) continue;
                     var icon = match.gear.item(offer, team.base.colour());
                     decorate(player, icon, offer.kind() == Kind.TEAM_WOOL ? "item.wool" : "item." + offer.id(),
                         offer.currency(), offer.price(), offer.amount(), editing && selected.contains(offer.id()));

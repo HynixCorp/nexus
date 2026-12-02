@@ -38,8 +38,10 @@ final class ShopCatalog {
                  int price, Kind kind, int tier, Material leggings, String mutator, String enchantment,
                  int level, String effect, int duration, int amplifier) {
         boolean available(BedWarsSettings.Mutator active, long elapsed) {
-            return mutator.isBlank() || (mutator.equals(active.id()) && elapsed >= active.shopUnlock());
+            return mutator.isBlank() || (matches(active) && elapsed >= active.shopUnlock());
         }
+
+        boolean matches(BedWarsSettings.Mutator active) { return mutator.isBlank() || mutator.equals(active.id()); }
 
         Material material(ArenaPlan.Colour colour) {
             return switch (kind) {

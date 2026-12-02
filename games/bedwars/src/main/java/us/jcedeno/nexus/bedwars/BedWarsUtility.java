@@ -141,8 +141,6 @@ final class BedWarsUtility {
         device.update(false, false);
     }
 
-    boolean bridgeEgg(Egg egg) { return eggs.containsKey(egg); }
-
     void close() {
         eggs.keySet().forEach(Egg::remove);
         eggs.clear();

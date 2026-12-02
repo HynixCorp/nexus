@@ -11,16 +11,15 @@ import us.jcedeno.nexus.game.world.ChunkLoadQueue;
 /** The block geometry of a Bed Wars arena, assembled off the server thread. */
 final class ArenaPlan {
     enum Colour {
-        RED(DyeColor.RED, "red", "redstone"), BLUE(DyeColor.BLUE, "blue", "lapis"),
-        GREEN(DyeColor.LIME, "green", "emerald"), YELLOW(DyeColor.YELLOW, "yellow", "gold"),
-        AQUA(DyeColor.CYAN, "aqua", "diamond"), PINK(DyeColor.PINK, "light_purple", "amethyst"),
-        WHITE(DyeColor.WHITE, "white", "quartz"), GRAY(DyeColor.GRAY, "gray", "netherite");
+        RED(DyeColor.RED, "redstone"), BLUE(DyeColor.BLUE, "lapis"),
+        GREEN(DyeColor.LIME, "emerald"), YELLOW(DyeColor.YELLOW, "gold"),
+        AQUA(DyeColor.CYAN, "diamond"), PINK(DyeColor.PINK, "amethyst"),
+        WHITE(DyeColor.WHITE, "quartz"), GRAY(DyeColor.GRAY, "netherite");
 
         final DyeColor dye;
-        final String chat;
         final String trim;
 
-        Colour(DyeColor dye, String chat, String trim) { this.dye = dye; this.chat = chat; this.trim = trim; }
+        Colour(DyeColor dye, String trim) { this.dye = dye; this.trim = trim; }
         Material block(String suffix) { return Material.valueOf(dye.name() + "_" + suffix); }
     }
 
