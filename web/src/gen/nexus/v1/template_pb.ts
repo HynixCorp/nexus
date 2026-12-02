@@ -4,7 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Resources, ServerKind } from "./common_pb";
+import type { Resources, ServerKind, Visibility } from "./common_pb";
 import { file_nexus_v1_common } from "./common_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nexus/v1/template.proto.
  */
 export const file_nexus_v1_template: GenFile = /*@__PURE__*/
-  fileDesc("ChduZXh1cy92MS90ZW1wbGF0ZS5wcm90bxIIbmV4dXMudjEirwIKCFRlbXBsYXRlEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIiCgRraW5kGAQgASgOMhQubmV4dXMudjEuU2VydmVyS2luZBIRCglnYW1lX3R5cGUYBSABKAkSDAoEaWNvbhgGIAEoCRIuChFkZWZhdWx0X3Jlc291cmNlcxgHIAEoCzITLm5leHVzLnYxLlJlc291cmNlcxIbChNkZWZhdWx0X21heF9wbGF5ZXJzGAggASgFEikKB29wdGlvbnMYCSADKAsyGC5uZXh1cy52MS5UZW1wbGF0ZU9wdGlvbhIVCg1yZXF1aXJlZF9wbGFuGAogASgJEhgKEHBsYXllcl9jcmVhdGFibGUYCyABKAgimAEKDlRlbXBsYXRlT3B0aW9uEgsKA2tleRgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSDAoEdHlwZRgEIAEoCRIVCg1kZWZhdWx0X3ZhbHVlGAUgASgJEg8KB2Nob2ljZXMYBiADKAkSCwoDbWluGAcgASgFEgsKA21heBgIIAEoBSJKChRMaXN0VGVtcGxhdGVzUmVxdWVzdBITCgt2aWV3ZXJfdXVpZBgBIAEoCRIdChVwbGF5ZXJfY3JlYXRhYmxlX29ubHkYAiABKAgiPgoVTGlzdFRlbXBsYXRlc1Jlc3BvbnNlEiUKCXRlbXBsYXRlcxgBIAMoCzISLm5leHVzLnYxLlRlbXBsYXRlMmMKD1RlbXBsYXRlU2VydmljZRJQCg1MaXN0VGVtcGxhdGVzEh4ubmV4dXMudjEuTGlzdFRlbXBsYXRlc1JlcXVlc3QaHy5uZXh1cy52MS5MaXN0VGVtcGxhdGVzUmVzcG9uc2VCHQoZdXMuamNlZGVuby5uZXh1cy5wcm90by52MVABYgZwcm90bzM", [file_nexus_v1_common]);
+  fileDesc("ChduZXh1cy92MS90ZW1wbGF0ZS5wcm90bxIIbmV4dXMudjEi4QIKCFRlbXBsYXRlEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIiCgRraW5kGAQgASgOMhQubmV4dXMudjEuU2VydmVyS2luZBIRCglnYW1lX3R5cGUYBSABKAkSDAoEaWNvbhgGIAEoCRIuChFkZWZhdWx0X3Jlc291cmNlcxgHIAEoCzITLm5leHVzLnYxLlJlc291cmNlcxIbChNkZWZhdWx0X21heF9wbGF5ZXJzGAggASgFEikKB29wdGlvbnMYCSADKAsyGC5uZXh1cy52MS5UZW1wbGF0ZU9wdGlvbhIVCg1yZXF1aXJlZF9wbGFuGAogASgJEhgKEHBsYXllcl9jcmVhdGFibGUYCyABKAgSMAoSZGVmYXVsdF92aXNpYmlsaXR5GAwgASgOMhQubmV4dXMudjEuVmlzaWJpbGl0eSKYAQoOVGVtcGxhdGVPcHRpb24SCwoDa2V5GAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIMCgR0eXBlGAQgASgJEhUKDWRlZmF1bHRfdmFsdWUYBSABKAkSDwoHY2hvaWNlcxgGIAMoCRILCgNtaW4YByABKAUSCwoDbWF4GAggASgFIkoKFExpc3RUZW1wbGF0ZXNSZXF1ZXN0EhMKC3ZpZXdlcl91dWlkGAEgASgJEh0KFXBsYXllcl9jcmVhdGFibGVfb25seRgCIAEoCCI+ChVMaXN0VGVtcGxhdGVzUmVzcG9uc2USJQoJdGVtcGxhdGVzGAEgAygLMhIubmV4dXMudjEuVGVtcGxhdGUyYwoPVGVtcGxhdGVTZXJ2aWNlElAKDUxpc3RUZW1wbGF0ZXMSHi5uZXh1cy52MS5MaXN0VGVtcGxhdGVzUmVxdWVzdBofLm5leHVzLnYxLkxpc3RUZW1wbGF0ZXNSZXNwb25zZUIdChl1cy5qY2VkZW5vLm5leHVzLnByb3RvLnYxUAFiBnByb3RvMw", [file_nexus_v1_common]);
 
 /**
  * A blueprint players/staff can create servers from (mirrors the ServerTemplate CRD + plan rules).
@@ -80,6 +80,14 @@ export type Template = Message<"nexus.v1.Template"> & {
    * @generated from field: bool player_creatable = 11;
    */
   playerCreatable: boolean;
+
+  /**
+   * Visibility of servers created from this template when the request leaves it unspecified.
+   * Unspecified here means VISIBILITY_UNLISTED.
+   *
+   * @generated from field: nexus.v1.Visibility default_visibility = 12;
+   */
+  defaultVisibility: Visibility;
 };
 
 /**

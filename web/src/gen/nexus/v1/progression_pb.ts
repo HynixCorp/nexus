@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nexus/v1/progression.proto.
  */
 export const file_nexus_v1_progression: GenFile = /*@__PURE__*/
-  fileDesc("ChpuZXh1cy92MS9wcm9ncmVzc2lvbi5wcm90bxIIbmV4dXMudjEiQgoRUHJvZ3Jlc3Npb25SZXdhcmQSDQoFY29pbnMYASABKAMSDAoEZ2VtcxgCIAEoAxIQCghpdGVtX2lkcxgDIAMoCSJcChBQcm9ncmVzc2lvbkxldmVsEg0KBWxldmVsGAEgASgFEhAKCHRvdGFsX3hwGAIgASgDEhAKCGxldmVsX3hwGAMgASgDEhUKDW5leHRfbGV2ZWxfeHAYBCABKAMikQEKEVByb2dyZXNzaW9uU2Vhc29uEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRItCglzdGFydHNfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEisKB2VuZHNfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIoUCChRQcm9ncmVzc2lvbkdhbWVTdGF0cxIRCglnYW1lX3R5cGUYASABKAkSPgoIbGlmZXRpbWUYAiADKAsyLC5uZXh1cy52MS5Qcm9ncmVzc2lvbkdhbWVTdGF0cy5MaWZldGltZUVudHJ5EjoKBnNlYXNvbhgDIAMoCzIqLm5leHVzLnYxLlByb2dyZXNzaW9uR2FtZVN0YXRzLlNlYXNvbkVudHJ5Gi8KDUxpZmV0aW1lRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgDOgI4ARotCgtTZWFzb25FbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAM6AjgBIkgKFlByb2dyZXNzaW9uQWNoaWV2ZW1lbnQSCgoCaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEgwKBHRpZXIYAyABKAUikwEKD1Byb2dyZXNzaW9uUmFuaxIRCglnYW1lX3R5cGUYASABKAkSDAoEbW9kZRgCIAEoCRIRCglzZWFzb25faWQYAyABKAkSDgoGcmF0aW5nGAQgASgFEg8KB21hdGNoZXMYBSABKAUSGQoRcGxhY2VtZW50X21hdGNoZXMYBiABKAUSEAoIZGl2aXNpb24YByABKAkimQIKElByb2dyZXNzaW9uUHJvZmlsZRIjCgZwbGF5ZXIYASABKAsyEy5uZXh1cy52MS5QbGF5ZXJSZWYSKQoFbGV2ZWwYAiABKAsyGi5uZXh1cy52MS5Qcm9ncmVzc2lvbkxldmVsEi0KBWdhbWVzGAMgAygLMh4ubmV4dXMudjEuUHJvZ3Jlc3Npb25HYW1lU3RhdHMSNgoMYWNoaWV2ZW1lbnRzGAQgAygLMiAubmV4dXMudjEuUHJvZ3Jlc3Npb25BY2hpZXZlbWVudBIoCgVyYW5rcxgFIAMoCzIZLm5leHVzLnYxLlByb2dyZXNzaW9uUmFuaxIPCgdwcml2YXRlGAYgASgIEhEKCXNlYXNvbl9pZBgHIAEoCSJHChxHZXRQcm9ncmVzc2lvblByb2ZpbGVSZXF1ZXN0EhMKC3BsYXllcl91dWlkGAEgASgJEhIKCmFjdG9yX3V1aWQYAiABKAkiTgodR2V0UHJvZ3Jlc3Npb25Qcm9maWxlUmVzcG9uc2USLQoHcHJvZmlsZRgBIAEoCzIcLm5leHVzLnYxLlByb2dyZXNzaW9uUHJvZmlsZSJDChxTZXRQcm9ncmVzc2lvblByaXZhY3lSZXF1ZXN0EhIKCmFjdG9yX3V1aWQYASABKAkSDwoHcHJpdmF0ZRgCIAEoCCIfCh1TZXRQcm9ncmVzc2lvblByaXZhY3lSZXNwb25zZSLlAQogR2V0UHJvZ3Jlc3Npb25MZWFkZXJib2FyZFJlcXVlc3QSKwoGcGVyaW9kGAEgASgOMhsubmV4dXMudjEuUHJvZ3Jlc3Npb25QZXJpb2QSKwoGbWV0cmljGAIgASgOMhsubmV4dXMudjEuUHJvZ3Jlc3Npb25NZXRyaWMSEQoJZ2FtZV90eXBlGAMgASgJEhAKCHN0YXRfa2V5GAQgASgJEgwKBG1vZGUYBSABKAkSEQoJc2Vhc29uX2lkGAYgASgJEg0KBWxpbWl0GAcgASgFEhIKCmFjdG9yX3V1aWQYCCABKAkiXwobUHJvZ3Jlc3Npb25MZWFkZXJib2FyZEVudHJ5EiMKBnBsYXllchgBIAEoCzITLm5leHVzLnYxLlBsYXllclJlZhIMCgRyYW5rGAIgASgDEg0KBXZhbHVlGAMgASgDIpMBCiFHZXRQcm9ncmVzc2lvbkxlYWRlcmJvYXJkUmVzcG9uc2USNgoHZW50cmllcxgBIAMoCzIlLm5leHVzLnYxLlByb2dyZXNzaW9uTGVhZGVyYm9hcmRFbnRyeRI2CgdteV9yYW5rGAIgASgLMiUubmV4dXMudjEuUHJvZ3Jlc3Npb25MZWFkZXJib2FyZEVudHJ5Is8CChBQcm9ncmVzc2lvblF1ZXN0EgoKAmlkGAEgASgJEhUKDWRlZmluaXRpb25faWQYAiABKAkSFAoMZGlzcGxheV9uYW1lGAMgASgJEisKBnBlcmlvZBgEIAEoDjIbLm5leHVzLnYxLlByb2dyZXNzaW9uUGVyaW9kEhEKCWdhbWVfdHlwZRgFIAEoCRIMCgRtb2RlGAYgASgJEhAKCHN0YXRfa2V5GAcgASgJEhAKCHByb2dyZXNzGAggASgDEg4KBnRhcmdldBgJIAEoAxIuCgpleHBpcmVzX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgZyZXdhcmQYCyABKAsyGy5uZXh1cy52MS5Qcm9ncmVzc2lvblJld2FyZBIPCgdjbGFpbWVkGAwgASgIEhIKCmNhbl9yZXJvbGwYDSABKAgiOQoQR2V0UXVlc3RzUmVxdWVzdBISCgphY3Rvcl91dWlkGAEgASgJEhEKCWdhbWVfdHlwZRgCIAEoCSI/ChFHZXRRdWVzdHNSZXNwb25zZRIqCgZxdWVzdHMYASADKAsyGi5uZXh1cy52MS5Qcm9ncmVzc2lvblF1ZXN0IjoKElJlcm9sbFF1ZXN0UmVxdWVzdBISCgphY3Rvcl91dWlkGAEgASgJEhAKCHF1ZXN0X2lkGAIgASgJIkAKE1Jlcm9sbFF1ZXN0UmVzcG9uc2USKQoFcXVlc3QYASABKAsyGi5uZXh1cy52MS5Qcm9ncmVzc2lvblF1ZXN0IjkKEUNsYWltUXVlc3RSZXF1ZXN0EhIKCmFjdG9yX3V1aWQYASABKAkSEAoIcXVlc3RfaWQYAiABKAkiPwoSQ2xhaW1RdWVzdFJlc3BvbnNlEikKBXF1ZXN0GAEgASgLMhoubmV4dXMudjEuUHJvZ3Jlc3Npb25RdWVzdCLJAQoOQmF0dGxlUGFzc1RpZXISDAoEdGllchgBIAEoBRITCgtyZXF1aXJlZF94cBgCIAEoAxIwCgtmcmVlX3Jld2FyZBgDIAEoCzIbLm5leHVzLnYxLlByb2dyZXNzaW9uUmV3YXJkEjMKDnByZW1pdW1fcmV3YXJkGAQgASgLMhsubmV4dXMudjEuUHJvZ3Jlc3Npb25SZXdhcmQSFAoMZnJlZV9jbGFpbWVkGAUgASgIEhcKD3ByZW1pdW1fY2xhaW1lZBgGIAEoCCKQAQoSQmF0dGxlUGFzc1Byb2dyZXNzEisKBnNlYXNvbhgBIAEoCzIbLm5leHVzLnYxLlByb2dyZXNzaW9uU2Vhc29uEgoKAnhwGAIgASgDEhgKEHByZW1pdW1fdW5sb2NrZWQYAyABKAgSJwoFdGllcnMYBCADKAsyGC5uZXh1cy52MS5CYXR0bGVQYXNzVGllciI9ChRHZXRCYXR0bGVQYXNzUmVxdWVzdBISCgphY3Rvcl91dWlkGAEgASgJEhEKCXNlYXNvbl9pZBgCIAEoCSJHChVHZXRCYXR0bGVQYXNzUmVzcG9uc2USLgoIcHJvZ3Jlc3MYASABKAsyHC5uZXh1cy52MS5CYXR0bGVQYXNzUHJvZ3Jlc3MifQocQ2xhaW1CYXR0bGVQYXNzUmV3YXJkUmVxdWVzdBISCgphY3Rvcl91dWlkGAEgASgJEhEKCXNlYXNvbl9pZBgCIAEoCRIMCgR0aWVyGAMgASgFEigKBXRyYWNrGAQgASgOMhkubmV4dXMudjEuQmF0dGxlUGFzc1RyYWNrIkcKHUNsYWltQmF0dGxlUGFzc1Jld2FyZFJlc3BvbnNlEiYKBHRpZXIYASABKAsyGC5uZXh1cy52MS5CYXR0bGVQYXNzVGllciJMCh1TdGFydFByb2dyZXNzaW9uU2Vhc29uUmVxdWVzdBIrCgZzZWFzb24YASABKAsyGy5uZXh1cy52MS5Qcm9ncmVzc2lvblNlYXNvbiJNCh5TdGFydFByb2dyZXNzaW9uU2Vhc29uUmVzcG9uc2USKwoGc2Vhc29uGAEgASgLMhsubmV4dXMudjEuUHJvZ3Jlc3Npb25TZWFzb24iMAobRW5kUHJvZ3Jlc3Npb25TZWFzb25SZXF1ZXN0EhEKCXNlYXNvbl9pZBgBIAEoCSJLChxFbmRQcm9ncmVzc2lvblNlYXNvblJlc3BvbnNlEisKBnNlYXNvbhgBIAEoCzIbLm5leHVzLnYxLlByb2dyZXNzaW9uU2Vhc29uImUKGUdyYW50UHJvZ3Jlc3Npb25YcFJlcXVlc3QSEwoLcGxheWVyX3V1aWQYASABKAkSCgoCeHAYAiABKAMSDgoGcmVhc29uGAMgASgJEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJHChpHcmFudFByb2dyZXNzaW9uWHBSZXNwb25zZRIpCgVsZXZlbBgBIAEoCzIaLm5leHVzLnYxLlByb2dyZXNzaW9uTGV2ZWwiVwoXUmVzZXRQcm9ncmVzc2lvblJlcXVlc3QSEwoLcGxheWVyX3V1aWQYASABKAkSDgoGcmVhc29uGAIgASgJEhcKD2lkZW1wb3RlbmN5X2tleRgDIAEoCSIaChhSZXNldFByb2dyZXNzaW9uUmVzcG9uc2UiwwIKEFByb2dyZXNzaW9uRXZlbnQSCgoCaWQYASABKAkSLAoEa2luZBgCIAEoDjIeLm5leHVzLnYxLlByb2dyZXNzaW9uRXZlbnRLaW5kEhMKC3BsYXllcl91dWlkGAMgASgJEiYKAmF0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIpCgVsZXZlbBgFIAEoCzIaLm5leHVzLnYxLlByb2dyZXNzaW9uTGV2ZWwSKQoFcXVlc3QYBiABKAsyGi5uZXh1cy52MS5Qcm9ncmVzc2lvblF1ZXN0EjUKC2FjaGlldmVtZW50GAcgASgLMiAubmV4dXMudjEuUHJvZ3Jlc3Npb25BY2hpZXZlbWVudBIRCglzZWFzb25faWQYCCABKAkSGAoQYmF0dGxlX3Bhc3NfdGllchgJIAEoBSrUAQoRUHJvZ3Jlc3Npb25QZXJpb2QSIgoeUFJPR1JFU1NJT05fUEVSSU9EX1VOU1BFQ0lGSUVEEAASHAoYUFJPR1JFU1NJT05fUEVSSU9EX0RBSUxZEAESHQoZUFJPR1JFU1NJT05fUEVSSU9EX1dFRUtMWRACEh4KGlBST0dSRVNTSU9OX1BFUklPRF9NT05USExZEAMSHQoZUFJPR1JFU1NJT05fUEVSSU9EX1NFQVNPThAEEh8KG1BST0dSRVNTSU9OX1BFUklPRF9BTExfVElNRRAFKpEBChFQcm9ncmVzc2lvbk1ldHJpYxIiCh5QUk9HUkVTU0lPTl9NRVRSSUNfVU5TUEVDSUZJRUQQABIbChdQUk9HUkVTU0lPTl9NRVRSSUNfU1RBVBABEhwKGFBST0dSRVNTSU9OX01FVFJJQ19MRVZFTBACEh0KGVBST0dSRVNTSU9OX01FVFJJQ19SQVRJTkcQAypvCg9CYXR0bGVQYXNzVHJhY2sSIQodQkFUVExFX1BBU1NfVFJBQ0tfVU5TUEVDSUZJRUQQABIaChZCQVRUTEVfUEFTU19UUkFDS19GUkVFEAESHQoZQkFUVExFX1BBU1NfVFJBQ0tfUFJFTUlVTRACKvUBChRQcm9ncmVzc2lvbkV2ZW50S2luZBImCiJQUk9HUkVTU0lPTl9FVkVOVF9LSU5EX1VOU1BFQ0lGSUVEEAASIwofUFJPR1JFU1NJT05fRVZFTlRfS0lORF9MRVZFTF9VUBABEioKJlBST0dSRVNTSU9OX0VWRU5UX0tJTkRfUVVFU1RfQ09NUExFVEVEEAISLworUFJPR1JFU1NJT05fRVZFTlRfS0lORF9BQ0hJRVZFTUVOVF9VTkxPQ0tFRBADEjMKL1BST0dSRVNTSU9OX0VWRU5UX0tJTkRfQkFUVExFX1BBU1NfVElFUl9SRUFDSEVEEAQyhQkKElByb2dyZXNzaW9uU2VydmljZRJoChVHZXRQcm9ncmVzc2lvblByb2ZpbGUSJi5uZXh1cy52MS5HZXRQcm9ncmVzc2lvblByb2ZpbGVSZXF1ZXN0GicubmV4dXMudjEuR2V0UHJvZ3Jlc3Npb25Qcm9maWxlUmVzcG9uc2USaAoVU2V0UHJvZ3Jlc3Npb25Qcml2YWN5EiYubmV4dXMudjEuU2V0UHJvZ3Jlc3Npb25Qcml2YWN5UmVxdWVzdBonLm5leHVzLnYxLlNldFByb2dyZXNzaW9uUHJpdmFjeVJlc3BvbnNlEnQKGUdldFByb2dyZXNzaW9uTGVhZGVyYm9hcmQSKi5uZXh1cy52MS5HZXRQcm9ncmVzc2lvbkxlYWRlcmJvYXJkUmVxdWVzdBorLm5leHVzLnYxLkdldFByb2dyZXNzaW9uTGVhZGVyYm9hcmRSZXNwb25zZRJECglHZXRRdWVzdHMSGi5uZXh1cy52MS5HZXRRdWVzdHNSZXF1ZXN0GhsubmV4dXMudjEuR2V0UXVlc3RzUmVzcG9uc2USSgoLUmVyb2xsUXVlc3QSHC5uZXh1cy52MS5SZXJvbGxRdWVzdFJlcXVlc3QaHS5uZXh1cy52MS5SZXJvbGxRdWVzdFJlc3BvbnNlEkcKCkNsYWltUXVlc3QSGy5uZXh1cy52MS5DbGFpbVF1ZXN0UmVxdWVzdBocLm5leHVzLnYxLkNsYWltUXVlc3RSZXNwb25zZRJQCg1HZXRCYXR0bGVQYXNzEh4ubmV4dXMudjEuR2V0QmF0dGxlUGFzc1JlcXVlc3QaHy5uZXh1cy52MS5HZXRCYXR0bGVQYXNzUmVzcG9uc2USaAoVQ2xhaW1CYXR0bGVQYXNzUmV3YXJkEiYubmV4dXMudjEuQ2xhaW1CYXR0bGVQYXNzUmV3YXJkUmVxdWVzdBonLm5leHVzLnYxLkNsYWltQmF0dGxlUGFzc1Jld2FyZFJlc3BvbnNlEmsKFlN0YXJ0UHJvZ3Jlc3Npb25TZWFzb24SJy5uZXh1cy52MS5TdGFydFByb2dyZXNzaW9uU2Vhc29uUmVxdWVzdBooLm5leHVzLnYxLlN0YXJ0UHJvZ3Jlc3Npb25TZWFzb25SZXNwb25zZRJlChRFbmRQcm9ncmVzc2lvblNlYXNvbhIlLm5leHVzLnYxLkVuZFByb2dyZXNzaW9uU2Vhc29uUmVxdWVzdBomLm5leHVzLnYxLkVuZFByb2dyZXNzaW9uU2Vhc29uUmVzcG9uc2USXwoSR3JhbnRQcm9ncmVzc2lvblhwEiMubmV4dXMudjEuR3JhbnRQcm9ncmVzc2lvblhwUmVxdWVzdBokLm5leHVzLnYxLkdyYW50UHJvZ3Jlc3Npb25YcFJlc3BvbnNlElkKEFJlc2V0UHJvZ3Jlc3Npb24SIS5uZXh1cy52MS5SZXNldFByb2dyZXNzaW9uUmVxdWVzdBoiLm5leHVzLnYxLlJlc2V0UHJvZ3Jlc3Npb25SZXNwb25zZUIdChl1cy5qY2VkZW5vLm5leHVzLnByb3RvLnYxUAFiBnByb3RvMw", [file_google_protobuf_timestamp, file_nexus_v1_common]);
+  fileDesc("ChpuZXh1cy92MS9wcm9ncmVzc2lvbi5wcm90bxIIbmV4dXMudjEiQgoRUHJvZ3Jlc3Npb25SZXdhcmQSDQoFY29pbnMYASABKAMSDAoEZ2VtcxgCIAEoAxIQCghpdGVtX2lkcxgDIAMoCSJcChBQcm9ncmVzc2lvbkxldmVsEg0KBWxldmVsGAEgASgFEhAKCHRvdGFsX3hwGAIgASgDEhAKCGxldmVsX3hwGAMgASgDEhUKDW5leHRfbGV2ZWxfeHAYBCABKAMikQEKEVByb2dyZXNzaW9uU2Vhc29uEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRItCglzdGFydHNfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEisKB2VuZHNfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIsICChRQcm9ncmVzc2lvbkdhbWVTdGF0cxIRCglnYW1lX3R5cGUYASABKAkSPgoIbGlmZXRpbWUYAiADKAsyLC5uZXh1cy52MS5Qcm9ncmVzc2lvbkdhbWVTdGF0cy5MaWZldGltZUVudHJ5EjoKBnNlYXNvbhgDIAMoCzIqLm5leHVzLnYxLlByb2dyZXNzaW9uR2FtZVN0YXRzLlNlYXNvbkVudHJ5EjsKD21vZGVfd2luc3RyZWFrcxgEIAMoCzIiLm5leHVzLnYxLlByb2dyZXNzaW9uTW9kZVdpbnN0cmVhaxovCg1MaWZldGltZUVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoAzoCOAEaLQoLU2Vhc29uRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgDOgI4ASKcAQoYUHJvZ3Jlc3Npb25Nb2RlV2luc3RyZWFrEgwKBG1vZGUYASABKAkSGQoRY3VycmVudF93aW5zdHJlYWsYAiABKAMSFgoOYmVzdF93aW5zdHJlYWsYAyABKAMSIAoYc2Vhc29uX2N1cnJlbnRfd2luc3RyZWFrGAQgASgDEh0KFXNlYXNvbl9iZXN0X3dpbnN0cmVhaxgFIAEoAyJIChZQcm9ncmVzc2lvbkFjaGlldmVtZW50EgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIMCgR0aWVyGAMgASgFIpMBCg9Qcm9ncmVzc2lvblJhbmsSEQoJZ2FtZV90eXBlGAEgASgJEgwKBG1vZGUYAiABKAkSEQoJc2Vhc29uX2lkGAMgASgJEg4KBnJhdGluZxgEIAEoBRIPCgdtYXRjaGVzGAUgASgFEhkKEXBsYWNlbWVudF9tYXRjaGVzGAYgASgFEhAKCGRpdmlzaW9uGAcgASgJIpkCChJQcm9ncmVzc2lvblByb2ZpbGUSIwoGcGxheWVyGAEgASgLMhMubmV4dXMudjEuUGxheWVyUmVmEikKBWxldmVsGAIgASgLMhoubmV4dXMudjEuUHJvZ3Jlc3Npb25MZXZlbBItCgVnYW1lcxgDIAMoCzIeLm5leHVzLnYxLlByb2dyZXNzaW9uR2FtZVN0YXRzEjYKDGFjaGlldmVtZW50cxgEIAMoCzIgLm5leHVzLnYxLlByb2dyZXNzaW9uQWNoaWV2ZW1lbnQSKAoFcmFua3MYBSADKAsyGS5uZXh1cy52MS5Qcm9ncmVzc2lvblJhbmsSDwoHcHJpdmF0ZRgGIAEoCBIRCglzZWFzb25faWQYByABKAkiRwocR2V0UHJvZ3Jlc3Npb25Qcm9maWxlUmVxdWVzdBITCgtwbGF5ZXJfdXVpZBgBIAEoCRISCgphY3Rvcl91dWlkGAIgASgJIk4KHUdldFByb2dyZXNzaW9uUHJvZmlsZVJlc3BvbnNlEi0KB3Byb2ZpbGUYASABKAsyHC5uZXh1cy52MS5Qcm9ncmVzc2lvblByb2ZpbGUiQwocU2V0UHJvZ3Jlc3Npb25Qcml2YWN5UmVxdWVzdBISCgphY3Rvcl91dWlkGAEgASgJEg8KB3ByaXZhdGUYAiABKAgiHwodU2V0UHJvZ3Jlc3Npb25Qcml2YWN5UmVzcG9uc2Ui5QEKIEdldFByb2dyZXNzaW9uTGVhZGVyYm9hcmRSZXF1ZXN0EisKBnBlcmlvZBgBIAEoDjIbLm5leHVzLnYxLlByb2dyZXNzaW9uUGVyaW9kEisKBm1ldHJpYxgCIAEoDjIbLm5leHVzLnYxLlByb2dyZXNzaW9uTWV0cmljEhEKCWdhbWVfdHlwZRgDIAEoCRIQCghzdGF0X2tleRgEIAEoCRIMCgRtb2RlGAUgASgJEhEKCXNlYXNvbl9pZBgGIAEoCRINCgVsaW1pdBgHIAEoBRISCgphY3Rvcl91dWlkGAggASgJIl8KG1Byb2dyZXNzaW9uTGVhZGVyYm9hcmRFbnRyeRIjCgZwbGF5ZXIYASABKAsyEy5uZXh1cy52MS5QbGF5ZXJSZWYSDAoEcmFuaxgCIAEoAxINCgV2YWx1ZRgDIAEoAyKTAQohR2V0UHJvZ3Jlc3Npb25MZWFkZXJib2FyZFJlc3BvbnNlEjYKB2VudHJpZXMYASADKAsyJS5uZXh1cy52MS5Qcm9ncmVzc2lvbkxlYWRlcmJvYXJkRW50cnkSNgoHbXlfcmFuaxgCIAEoCzIlLm5leHVzLnYxLlByb2dyZXNzaW9uTGVhZGVyYm9hcmRFbnRyeSLPAgoQUHJvZ3Jlc3Npb25RdWVzdBIKCgJpZBgBIAEoCRIVCg1kZWZpbml0aW9uX2lkGAIgASgJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRIrCgZwZXJpb2QYBCABKA4yGy5uZXh1cy52MS5Qcm9ncmVzc2lvblBlcmlvZBIRCglnYW1lX3R5cGUYBSABKAkSDAoEbW9kZRgGIAEoCRIQCghzdGF0X2tleRgHIAEoCRIQCghwcm9ncmVzcxgIIAEoAxIOCgZ0YXJnZXQYCSABKAMSLgoKZXhwaXJlc19hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoGcmV3YXJkGAsgASgLMhsubmV4dXMudjEuUHJvZ3Jlc3Npb25SZXdhcmQSDwoHY2xhaW1lZBgMIAEoCBISCgpjYW5fcmVyb2xsGA0gASgIIjkKEEdldFF1ZXN0c1JlcXVlc3QSEgoKYWN0b3JfdXVpZBgBIAEoCRIRCglnYW1lX3R5cGUYAiABKAkiPwoRR2V0UXVlc3RzUmVzcG9uc2USKgoGcXVlc3RzGAEgAygLMhoubmV4dXMudjEuUHJvZ3Jlc3Npb25RdWVzdCI6ChJSZXJvbGxRdWVzdFJlcXVlc3QSEgoKYWN0b3JfdXVpZBgBIAEoCRIQCghxdWVzdF9pZBgCIAEoCSJAChNSZXJvbGxRdWVzdFJlc3BvbnNlEikKBXF1ZXN0GAEgASgLMhoubmV4dXMudjEuUHJvZ3Jlc3Npb25RdWVzdCI5ChFDbGFpbVF1ZXN0UmVxdWVzdBISCgphY3Rvcl91dWlkGAEgASgJEhAKCHF1ZXN0X2lkGAIgASgJIj8KEkNsYWltUXVlc3RSZXNwb25zZRIpCgVxdWVzdBgBIAEoCzIaLm5leHVzLnYxLlByb2dyZXNzaW9uUXVlc3QiyQEKDkJhdHRsZVBhc3NUaWVyEgwKBHRpZXIYASABKAUSEwoLcmVxdWlyZWRfeHAYAiABKAMSMAoLZnJlZV9yZXdhcmQYAyABKAsyGy5uZXh1cy52MS5Qcm9ncmVzc2lvblJld2FyZBIzCg5wcmVtaXVtX3Jld2FyZBgEIAEoCzIbLm5leHVzLnYxLlByb2dyZXNzaW9uUmV3YXJkEhQKDGZyZWVfY2xhaW1lZBgFIAEoCBIXCg9wcmVtaXVtX2NsYWltZWQYBiABKAgikAEKEkJhdHRsZVBhc3NQcm9ncmVzcxIrCgZzZWFzb24YASABKAsyGy5uZXh1cy52MS5Qcm9ncmVzc2lvblNlYXNvbhIKCgJ4cBgCIAEoAxIYChBwcmVtaXVtX3VubG9ja2VkGAMgASgIEicKBXRpZXJzGAQgAygLMhgubmV4dXMudjEuQmF0dGxlUGFzc1RpZXIiPQoUR2V0QmF0dGxlUGFzc1JlcXVlc3QSEgoKYWN0b3JfdXVpZBgBIAEoCRIRCglzZWFzb25faWQYAiABKAkiRwoVR2V0QmF0dGxlUGFzc1Jlc3BvbnNlEi4KCHByb2dyZXNzGAEgASgLMhwubmV4dXMudjEuQmF0dGxlUGFzc1Byb2dyZXNzIn0KHENsYWltQmF0dGxlUGFzc1Jld2FyZFJlcXVlc3QSEgoKYWN0b3JfdXVpZBgBIAEoCRIRCglzZWFzb25faWQYAiABKAkSDAoEdGllchgDIAEoBRIoCgV0cmFjaxgEIAEoDjIZLm5leHVzLnYxLkJhdHRsZVBhc3NUcmFjayJHCh1DbGFpbUJhdHRsZVBhc3NSZXdhcmRSZXNwb25zZRImCgR0aWVyGAEgASgLMhgubmV4dXMudjEuQmF0dGxlUGFzc1RpZXIiTAodU3RhcnRQcm9ncmVzc2lvblNlYXNvblJlcXVlc3QSKwoGc2Vhc29uGAEgASgLMhsubmV4dXMudjEuUHJvZ3Jlc3Npb25TZWFzb24iTQoeU3RhcnRQcm9ncmVzc2lvblNlYXNvblJlc3BvbnNlEisKBnNlYXNvbhgBIAEoCzIbLm5leHVzLnYxLlByb2dyZXNzaW9uU2Vhc29uIjAKG0VuZFByb2dyZXNzaW9uU2Vhc29uUmVxdWVzdBIRCglzZWFzb25faWQYASABKAkiSwocRW5kUHJvZ3Jlc3Npb25TZWFzb25SZXNwb25zZRIrCgZzZWFzb24YASABKAsyGy5uZXh1cy52MS5Qcm9ncmVzc2lvblNlYXNvbiJlChlHcmFudFByb2dyZXNzaW9uWHBSZXF1ZXN0EhMKC3BsYXllcl91dWlkGAEgASgJEgoKAnhwGAIgASgDEg4KBnJlYXNvbhgDIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiRwoaR3JhbnRQcm9ncmVzc2lvblhwUmVzcG9uc2USKQoFbGV2ZWwYASABKAsyGi5uZXh1cy52MS5Qcm9ncmVzc2lvbkxldmVsIlcKF1Jlc2V0UHJvZ3Jlc3Npb25SZXF1ZXN0EhMKC3BsYXllcl91dWlkGAEgASgJEg4KBnJlYXNvbhgCIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYAyABKAkiGgoYUmVzZXRQcm9ncmVzc2lvblJlc3BvbnNlIsMCChBQcm9ncmVzc2lvbkV2ZW50EgoKAmlkGAEgASgJEiwKBGtpbmQYAiABKA4yHi5uZXh1cy52MS5Qcm9ncmVzc2lvbkV2ZW50S2luZBITCgtwbGF5ZXJfdXVpZBgDIAEoCRImCgJhdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoFbGV2ZWwYBSABKAsyGi5uZXh1cy52MS5Qcm9ncmVzc2lvbkxldmVsEikKBXF1ZXN0GAYgASgLMhoubmV4dXMudjEuUHJvZ3Jlc3Npb25RdWVzdBI1CgthY2hpZXZlbWVudBgHIAEoCzIgLm5leHVzLnYxLlByb2dyZXNzaW9uQWNoaWV2ZW1lbnQSEQoJc2Vhc29uX2lkGAggASgJEhgKEGJhdHRsZV9wYXNzX3RpZXIYCSABKAUq1AEKEVByb2dyZXNzaW9uUGVyaW9kEiIKHlBST0dSRVNTSU9OX1BFUklPRF9VTlNQRUNJRklFRBAAEhwKGFBST0dSRVNTSU9OX1BFUklPRF9EQUlMWRABEh0KGVBST0dSRVNTSU9OX1BFUklPRF9XRUVLTFkQAhIeChpQUk9HUkVTU0lPTl9QRVJJT0RfTU9OVEhMWRADEh0KGVBST0dSRVNTSU9OX1BFUklPRF9TRUFTT04QBBIfChtQUk9HUkVTU0lPTl9QRVJJT0RfQUxMX1RJTUUQBSqRAQoRUHJvZ3Jlc3Npb25NZXRyaWMSIgoeUFJPR1JFU1NJT05fTUVUUklDX1VOU1BFQ0lGSUVEEAASGwoXUFJPR1JFU1NJT05fTUVUUklDX1NUQVQQARIcChhQUk9HUkVTU0lPTl9NRVRSSUNfTEVWRUwQAhIdChlQUk9HUkVTU0lPTl9NRVRSSUNfUkFUSU5HEAMqbwoPQmF0dGxlUGFzc1RyYWNrEiEKHUJBVFRMRV9QQVNTX1RSQUNLX1VOU1BFQ0lGSUVEEAASGgoWQkFUVExFX1BBU1NfVFJBQ0tfRlJFRRABEh0KGUJBVFRMRV9QQVNTX1RSQUNLX1BSRU1JVU0QAir1AQoUUHJvZ3Jlc3Npb25FdmVudEtpbmQSJgoiUFJPR1JFU1NJT05fRVZFTlRfS0lORF9VTlNQRUNJRklFRBAAEiMKH1BST0dSRVNTSU9OX0VWRU5UX0tJTkRfTEVWRUxfVVAQARIqCiZQUk9HUkVTU0lPTl9FVkVOVF9LSU5EX1FVRVNUX0NPTVBMRVRFRBACEi8KK1BST0dSRVNTSU9OX0VWRU5UX0tJTkRfQUNISUVWRU1FTlRfVU5MT0NLRUQQAxIzCi9QUk9HUkVTU0lPTl9FVkVOVF9LSU5EX0JBVFRMRV9QQVNTX1RJRVJfUkVBQ0hFRBAEMoUJChJQcm9ncmVzc2lvblNlcnZpY2USaAoVR2V0UHJvZ3Jlc3Npb25Qcm9maWxlEiYubmV4dXMudjEuR2V0UHJvZ3Jlc3Npb25Qcm9maWxlUmVxdWVzdBonLm5leHVzLnYxLkdldFByb2dyZXNzaW9uUHJvZmlsZVJlc3BvbnNlEmgKFVNldFByb2dyZXNzaW9uUHJpdmFjeRImLm5leHVzLnYxLlNldFByb2dyZXNzaW9uUHJpdmFjeVJlcXVlc3QaJy5uZXh1cy52MS5TZXRQcm9ncmVzc2lvblByaXZhY3lSZXNwb25zZRJ0ChlHZXRQcm9ncmVzc2lvbkxlYWRlcmJvYXJkEioubmV4dXMudjEuR2V0UHJvZ3Jlc3Npb25MZWFkZXJib2FyZFJlcXVlc3QaKy5uZXh1cy52MS5HZXRQcm9ncmVzc2lvbkxlYWRlcmJvYXJkUmVzcG9uc2USRAoJR2V0UXVlc3RzEhoubmV4dXMudjEuR2V0UXVlc3RzUmVxdWVzdBobLm5leHVzLnYxLkdldFF1ZXN0c1Jlc3BvbnNlEkoKC1Jlcm9sbFF1ZXN0EhwubmV4dXMudjEuUmVyb2xsUXVlc3RSZXF1ZXN0Gh0ubmV4dXMudjEuUmVyb2xsUXVlc3RSZXNwb25zZRJHCgpDbGFpbVF1ZXN0EhsubmV4dXMudjEuQ2xhaW1RdWVzdFJlcXVlc3QaHC5uZXh1cy52MS5DbGFpbVF1ZXN0UmVzcG9uc2USUAoNR2V0QmF0dGxlUGFzcxIeLm5leHVzLnYxLkdldEJhdHRsZVBhc3NSZXF1ZXN0Gh8ubmV4dXMudjEuR2V0QmF0dGxlUGFzc1Jlc3BvbnNlEmgKFUNsYWltQmF0dGxlUGFzc1Jld2FyZBImLm5leHVzLnYxLkNsYWltQmF0dGxlUGFzc1Jld2FyZFJlcXVlc3QaJy5uZXh1cy52MS5DbGFpbUJhdHRsZVBhc3NSZXdhcmRSZXNwb25zZRJrChZTdGFydFByb2dyZXNzaW9uU2Vhc29uEicubmV4dXMudjEuU3RhcnRQcm9ncmVzc2lvblNlYXNvblJlcXVlc3QaKC5uZXh1cy52MS5TdGFydFByb2dyZXNzaW9uU2Vhc29uUmVzcG9uc2USZQoURW5kUHJvZ3Jlc3Npb25TZWFzb24SJS5uZXh1cy52MS5FbmRQcm9ncmVzc2lvblNlYXNvblJlcXVlc3QaJi5uZXh1cy52MS5FbmRQcm9ncmVzc2lvblNlYXNvblJlc3BvbnNlEl8KEkdyYW50UHJvZ3Jlc3Npb25YcBIjLm5leHVzLnYxLkdyYW50UHJvZ3Jlc3Npb25YcFJlcXVlc3QaJC5uZXh1cy52MS5HcmFudFByb2dyZXNzaW9uWHBSZXNwb25zZRJZChBSZXNldFByb2dyZXNzaW9uEiEubmV4dXMudjEuUmVzZXRQcm9ncmVzc2lvblJlcXVlc3QaIi5uZXh1cy52MS5SZXNldFByb2dyZXNzaW9uUmVzcG9uc2VCHQoZdXMuamNlZGVuby5uZXh1cy5wcm90by52MVABYgZwcm90bzM", [file_google_protobuf_timestamp, file_nexus_v1_common]);
 
 /**
  * @generated from message nexus.v1.ProgressionReward
@@ -127,6 +127,11 @@ export type ProgressionGameStats = Message<"nexus.v1.ProgressionGameStats"> & {
    * @generated from field: map<string, int64> season = 3;
    */
   season: { [key: string]: bigint };
+
+  /**
+   * @generated from field: repeated nexus.v1.ProgressionModeWinstreak mode_winstreaks = 4;
+   */
+  modeWinstreaks: ProgressionModeWinstreak[];
 };
 
 /**
@@ -135,6 +140,43 @@ export type ProgressionGameStats = Message<"nexus.v1.ProgressionGameStats"> & {
  */
 export const ProgressionGameStatsSchema: GenMessage<ProgressionGameStats> = /*@__PURE__*/
   messageDesc(file_nexus_v1_progression, 3);
+
+/**
+ * @generated from message nexus.v1.ProgressionModeWinstreak
+ */
+export type ProgressionModeWinstreak = Message<"nexus.v1.ProgressionModeWinstreak"> & {
+  /**
+   * @generated from field: string mode = 1;
+   */
+  mode: string;
+
+  /**
+   * @generated from field: int64 current_winstreak = 2;
+   */
+  currentWinstreak: bigint;
+
+  /**
+   * @generated from field: int64 best_winstreak = 3;
+   */
+  bestWinstreak: bigint;
+
+  /**
+   * @generated from field: int64 season_current_winstreak = 4;
+   */
+  seasonCurrentWinstreak: bigint;
+
+  /**
+   * @generated from field: int64 season_best_winstreak = 5;
+   */
+  seasonBestWinstreak: bigint;
+};
+
+/**
+ * Describes the message nexus.v1.ProgressionModeWinstreak.
+ * Use `create(ProgressionModeWinstreakSchema)` to create a new message.
+ */
+export const ProgressionModeWinstreakSchema: GenMessage<ProgressionModeWinstreak> = /*@__PURE__*/
+  messageDesc(file_nexus_v1_progression, 4);
 
 /**
  * @generated from message nexus.v1.ProgressionAchievement
@@ -161,7 +203,7 @@ export type ProgressionAchievement = Message<"nexus.v1.ProgressionAchievement"> 
  * Use `create(ProgressionAchievementSchema)` to create a new message.
  */
 export const ProgressionAchievementSchema: GenMessage<ProgressionAchievement> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 4);
+  messageDesc(file_nexus_v1_progression, 5);
 
 /**
  * @generated from message nexus.v1.ProgressionRank
@@ -210,7 +252,7 @@ export type ProgressionRank = Message<"nexus.v1.ProgressionRank"> & {
  * Use `create(ProgressionRankSchema)` to create a new message.
  */
 export const ProgressionRankSchema: GenMessage<ProgressionRank> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 5);
+  messageDesc(file_nexus_v1_progression, 6);
 
 /**
  * @generated from message nexus.v1.ProgressionProfile
@@ -257,7 +299,7 @@ export type ProgressionProfile = Message<"nexus.v1.ProgressionProfile"> & {
  * Use `create(ProgressionProfileSchema)` to create a new message.
  */
 export const ProgressionProfileSchema: GenMessage<ProgressionProfile> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 6);
+  messageDesc(file_nexus_v1_progression, 7);
 
 /**
  * @generated from message nexus.v1.GetProgressionProfileRequest
@@ -269,7 +311,8 @@ export type GetProgressionProfileRequest = Message<"nexus.v1.GetProgressionProfi
   playerUuid: string;
 
   /**
-   * Optional actor for trusted lobby/proxy reads of their own private profile.
+   * Optional actor for trusted workload reads of their own private profile.
+   * Game workloads may act only for players currently on that server.
    *
    * @generated from field: string actor_uuid = 2;
    */
@@ -281,7 +324,7 @@ export type GetProgressionProfileRequest = Message<"nexus.v1.GetProgressionProfi
  * Use `create(GetProgressionProfileRequestSchema)` to create a new message.
  */
 export const GetProgressionProfileRequestSchema: GenMessage<GetProgressionProfileRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 7);
+  messageDesc(file_nexus_v1_progression, 8);
 
 /**
  * @generated from message nexus.v1.GetProgressionProfileResponse
@@ -298,7 +341,7 @@ export type GetProgressionProfileResponse = Message<"nexus.v1.GetProgressionProf
  * Use `create(GetProgressionProfileResponseSchema)` to create a new message.
  */
 export const GetProgressionProfileResponseSchema: GenMessage<GetProgressionProfileResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 8);
+  messageDesc(file_nexus_v1_progression, 9);
 
 /**
  * @generated from message nexus.v1.SetProgressionPrivacyRequest
@@ -320,7 +363,7 @@ export type SetProgressionPrivacyRequest = Message<"nexus.v1.SetProgressionPriva
  * Use `create(SetProgressionPrivacyRequestSchema)` to create a new message.
  */
 export const SetProgressionPrivacyRequestSchema: GenMessage<SetProgressionPrivacyRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 9);
+  messageDesc(file_nexus_v1_progression, 10);
 
 /**
  * @generated from message nexus.v1.SetProgressionPrivacyResponse
@@ -333,7 +376,7 @@ export type SetProgressionPrivacyResponse = Message<"nexus.v1.SetProgressionPriv
  * Use `create(SetProgressionPrivacyResponseSchema)` to create a new message.
  */
 export const SetProgressionPrivacyResponseSchema: GenMessage<SetProgressionPrivacyResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 10);
+  messageDesc(file_nexus_v1_progression, 11);
 
 /**
  * @generated from message nexus.v1.GetProgressionLeaderboardRequest
@@ -362,7 +405,7 @@ export type GetProgressionLeaderboardRequest = Message<"nexus.v1.GetProgressionL
   statKey: string;
 
   /**
-   * Required for RATING.
+   * Required for RATING. Optional for current_winstreak or best_winstreak stats.
    *
    * @generated from field: string mode = 5;
    */
@@ -394,7 +437,7 @@ export type GetProgressionLeaderboardRequest = Message<"nexus.v1.GetProgressionL
  * Use `create(GetProgressionLeaderboardRequestSchema)` to create a new message.
  */
 export const GetProgressionLeaderboardRequestSchema: GenMessage<GetProgressionLeaderboardRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 11);
+  messageDesc(file_nexus_v1_progression, 12);
 
 /**
  * @generated from message nexus.v1.ProgressionLeaderboardEntry
@@ -421,7 +464,7 @@ export type ProgressionLeaderboardEntry = Message<"nexus.v1.ProgressionLeaderboa
  * Use `create(ProgressionLeaderboardEntrySchema)` to create a new message.
  */
 export const ProgressionLeaderboardEntrySchema: GenMessage<ProgressionLeaderboardEntry> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 12);
+  messageDesc(file_nexus_v1_progression, 13);
 
 /**
  * @generated from message nexus.v1.GetProgressionLeaderboardResponse
@@ -443,7 +486,7 @@ export type GetProgressionLeaderboardResponse = Message<"nexus.v1.GetProgression
  * Use `create(GetProgressionLeaderboardResponseSchema)` to create a new message.
  */
 export const GetProgressionLeaderboardResponseSchema: GenMessage<GetProgressionLeaderboardResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 13);
+  messageDesc(file_nexus_v1_progression, 14);
 
 /**
  * @generated from message nexus.v1.ProgressionQuest
@@ -522,7 +565,7 @@ export type ProgressionQuest = Message<"nexus.v1.ProgressionQuest"> & {
  * Use `create(ProgressionQuestSchema)` to create a new message.
  */
 export const ProgressionQuestSchema: GenMessage<ProgressionQuest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 14);
+  messageDesc(file_nexus_v1_progression, 15);
 
 /**
  * @generated from message nexus.v1.GetQuestsRequest
@@ -546,7 +589,7 @@ export type GetQuestsRequest = Message<"nexus.v1.GetQuestsRequest"> & {
  * Use `create(GetQuestsRequestSchema)` to create a new message.
  */
 export const GetQuestsRequestSchema: GenMessage<GetQuestsRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 15);
+  messageDesc(file_nexus_v1_progression, 16);
 
 /**
  * @generated from message nexus.v1.GetQuestsResponse
@@ -563,7 +606,7 @@ export type GetQuestsResponse = Message<"nexus.v1.GetQuestsResponse"> & {
  * Use `create(GetQuestsResponseSchema)` to create a new message.
  */
 export const GetQuestsResponseSchema: GenMessage<GetQuestsResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 16);
+  messageDesc(file_nexus_v1_progression, 17);
 
 /**
  * @generated from message nexus.v1.RerollQuestRequest
@@ -585,7 +628,7 @@ export type RerollQuestRequest = Message<"nexus.v1.RerollQuestRequest"> & {
  * Use `create(RerollQuestRequestSchema)` to create a new message.
  */
 export const RerollQuestRequestSchema: GenMessage<RerollQuestRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 17);
+  messageDesc(file_nexus_v1_progression, 18);
 
 /**
  * @generated from message nexus.v1.RerollQuestResponse
@@ -602,7 +645,7 @@ export type RerollQuestResponse = Message<"nexus.v1.RerollQuestResponse"> & {
  * Use `create(RerollQuestResponseSchema)` to create a new message.
  */
 export const RerollQuestResponseSchema: GenMessage<RerollQuestResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 18);
+  messageDesc(file_nexus_v1_progression, 19);
 
 /**
  * @generated from message nexus.v1.ClaimQuestRequest
@@ -624,7 +667,7 @@ export type ClaimQuestRequest = Message<"nexus.v1.ClaimQuestRequest"> & {
  * Use `create(ClaimQuestRequestSchema)` to create a new message.
  */
 export const ClaimQuestRequestSchema: GenMessage<ClaimQuestRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 19);
+  messageDesc(file_nexus_v1_progression, 20);
 
 /**
  * @generated from message nexus.v1.ClaimQuestResponse
@@ -641,7 +684,7 @@ export type ClaimQuestResponse = Message<"nexus.v1.ClaimQuestResponse"> & {
  * Use `create(ClaimQuestResponseSchema)` to create a new message.
  */
 export const ClaimQuestResponseSchema: GenMessage<ClaimQuestResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 20);
+  messageDesc(file_nexus_v1_progression, 21);
 
 /**
  * @generated from message nexus.v1.BattlePassTier
@@ -683,7 +726,7 @@ export type BattlePassTier = Message<"nexus.v1.BattlePassTier"> & {
  * Use `create(BattlePassTierSchema)` to create a new message.
  */
 export const BattlePassTierSchema: GenMessage<BattlePassTier> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 21);
+  messageDesc(file_nexus_v1_progression, 22);
 
 /**
  * @generated from message nexus.v1.BattlePassProgress
@@ -715,7 +758,7 @@ export type BattlePassProgress = Message<"nexus.v1.BattlePassProgress"> & {
  * Use `create(BattlePassProgressSchema)` to create a new message.
  */
 export const BattlePassProgressSchema: GenMessage<BattlePassProgress> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 22);
+  messageDesc(file_nexus_v1_progression, 23);
 
 /**
  * @generated from message nexus.v1.GetBattlePassRequest
@@ -739,7 +782,7 @@ export type GetBattlePassRequest = Message<"nexus.v1.GetBattlePassRequest"> & {
  * Use `create(GetBattlePassRequestSchema)` to create a new message.
  */
 export const GetBattlePassRequestSchema: GenMessage<GetBattlePassRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 23);
+  messageDesc(file_nexus_v1_progression, 24);
 
 /**
  * @generated from message nexus.v1.GetBattlePassResponse
@@ -756,7 +799,7 @@ export type GetBattlePassResponse = Message<"nexus.v1.GetBattlePassResponse"> & 
  * Use `create(GetBattlePassResponseSchema)` to create a new message.
  */
 export const GetBattlePassResponseSchema: GenMessage<GetBattlePassResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 24);
+  messageDesc(file_nexus_v1_progression, 25);
 
 /**
  * @generated from message nexus.v1.ClaimBattlePassRewardRequest
@@ -788,7 +831,7 @@ export type ClaimBattlePassRewardRequest = Message<"nexus.v1.ClaimBattlePassRewa
  * Use `create(ClaimBattlePassRewardRequestSchema)` to create a new message.
  */
 export const ClaimBattlePassRewardRequestSchema: GenMessage<ClaimBattlePassRewardRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 25);
+  messageDesc(file_nexus_v1_progression, 26);
 
 /**
  * @generated from message nexus.v1.ClaimBattlePassRewardResponse
@@ -805,13 +848,15 @@ export type ClaimBattlePassRewardResponse = Message<"nexus.v1.ClaimBattlePassRew
  * Use `create(ClaimBattlePassRewardResponseSchema)` to create a new message.
  */
 export const ClaimBattlePassRewardResponseSchema: GenMessage<ClaimBattlePassRewardResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 26);
+  messageDesc(file_nexus_v1_progression, 27);
 
 /**
  * @generated from message nexus.v1.StartProgressionSeasonRequest
  */
 export type StartProgressionSeasonRequest = Message<"nexus.v1.StartProgressionSeasonRequest"> & {
   /**
+   * An absent starts_at starts the season at the control plane's current time.
+   *
    * @generated from field: nexus.v1.ProgressionSeason season = 1;
    */
   season?: ProgressionSeason;
@@ -822,7 +867,7 @@ export type StartProgressionSeasonRequest = Message<"nexus.v1.StartProgressionSe
  * Use `create(StartProgressionSeasonRequestSchema)` to create a new message.
  */
 export const StartProgressionSeasonRequestSchema: GenMessage<StartProgressionSeasonRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 27);
+  messageDesc(file_nexus_v1_progression, 28);
 
 /**
  * @generated from message nexus.v1.StartProgressionSeasonResponse
@@ -839,7 +884,7 @@ export type StartProgressionSeasonResponse = Message<"nexus.v1.StartProgressionS
  * Use `create(StartProgressionSeasonResponseSchema)` to create a new message.
  */
 export const StartProgressionSeasonResponseSchema: GenMessage<StartProgressionSeasonResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 28);
+  messageDesc(file_nexus_v1_progression, 29);
 
 /**
  * @generated from message nexus.v1.EndProgressionSeasonRequest
@@ -856,7 +901,7 @@ export type EndProgressionSeasonRequest = Message<"nexus.v1.EndProgressionSeason
  * Use `create(EndProgressionSeasonRequestSchema)` to create a new message.
  */
 export const EndProgressionSeasonRequestSchema: GenMessage<EndProgressionSeasonRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 29);
+  messageDesc(file_nexus_v1_progression, 30);
 
 /**
  * @generated from message nexus.v1.EndProgressionSeasonResponse
@@ -873,7 +918,7 @@ export type EndProgressionSeasonResponse = Message<"nexus.v1.EndProgressionSeaso
  * Use `create(EndProgressionSeasonResponseSchema)` to create a new message.
  */
 export const EndProgressionSeasonResponseSchema: GenMessage<EndProgressionSeasonResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 30);
+  messageDesc(file_nexus_v1_progression, 31);
 
 /**
  * @generated from message nexus.v1.GrantProgressionXpRequest
@@ -905,7 +950,7 @@ export type GrantProgressionXpRequest = Message<"nexus.v1.GrantProgressionXpRequ
  * Use `create(GrantProgressionXpRequestSchema)` to create a new message.
  */
 export const GrantProgressionXpRequestSchema: GenMessage<GrantProgressionXpRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 31);
+  messageDesc(file_nexus_v1_progression, 32);
 
 /**
  * @generated from message nexus.v1.GrantProgressionXpResponse
@@ -922,7 +967,7 @@ export type GrantProgressionXpResponse = Message<"nexus.v1.GrantProgressionXpRes
  * Use `create(GrantProgressionXpResponseSchema)` to create a new message.
  */
 export const GrantProgressionXpResponseSchema: GenMessage<GrantProgressionXpResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 32);
+  messageDesc(file_nexus_v1_progression, 33);
 
 /**
  * @generated from message nexus.v1.ResetProgressionRequest
@@ -949,7 +994,7 @@ export type ResetProgressionRequest = Message<"nexus.v1.ResetProgressionRequest"
  * Use `create(ResetProgressionRequestSchema)` to create a new message.
  */
 export const ResetProgressionRequestSchema: GenMessage<ResetProgressionRequest> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 33);
+  messageDesc(file_nexus_v1_progression, 34);
 
 /**
  * @generated from message nexus.v1.ResetProgressionResponse
@@ -962,7 +1007,7 @@ export type ResetProgressionResponse = Message<"nexus.v1.ResetProgressionRespons
  * Use `create(ResetProgressionResponseSchema)` to create a new message.
  */
 export const ResetProgressionResponseSchema: GenMessage<ResetProgressionResponse> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 34);
+  messageDesc(file_nexus_v1_progression, 35);
 
 /**
  * Binary protobuf on nexus.progression.level, nexus.progression.quest,
@@ -1022,7 +1067,7 @@ export type ProgressionEvent = Message<"nexus.v1.ProgressionEvent"> & {
  * Use `create(ProgressionEventSchema)` to create a new message.
  */
 export const ProgressionEventSchema: GenMessage<ProgressionEvent> = /*@__PURE__*/
-  messageDesc(file_nexus_v1_progression, 35);
+  messageDesc(file_nexus_v1_progression, 36);
 
 /**
  * @generated from enum nexus.v1.ProgressionPeriod
