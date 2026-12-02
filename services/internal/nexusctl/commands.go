@@ -17,6 +17,10 @@ type prepareOperation func(command, []string) (operation, error)
 
 func apiCommand(name string, opts *options, stderr io.Writer) (command, prepareOperation) {
 	switch name {
+	case "growth analytics":
+		return newCommand(name, "", opts, stderr), growthAnalytics
+	case "growth announce":
+		return newCommand(name, "", opts, stderr), growthAnnounce
 	case "servers list":
 		return newCommand(name, "", opts, stderr), listServers
 	case "servers create":

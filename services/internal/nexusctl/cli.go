@@ -25,7 +25,10 @@ Commands:
   queues [list]
   players roles get|set
   staff list
+  growth analytics|announce
   economy grant|revoke|adjust|payouts
+  progression season start|end
+  progression grant-xp|reset
   tokens mint|keygen
 
 Use <command> -h for command options. Put options before positional arguments.
@@ -49,11 +52,13 @@ func (o *options) flags(flags *flag.FlagSet) {
 }
 
 type api struct {
-	server   nexusv1connect.ServerServiceClient
-	template nexusv1connect.TemplateServiceClient
-	queue    nexusv1connect.MatchmakingServiceClient
-	player   nexusv1connect.PlayerServiceClient
-	economy  nexusv1connect.EconomyServiceClient
+	server      nexusv1connect.ServerServiceClient
+	template    nexusv1connect.TemplateServiceClient
+	queue       nexusv1connect.MatchmakingServiceClient
+	player      nexusv1connect.PlayerServiceClient
+	growth      nexusv1connect.GrowthServiceClient
+	economy     nexusv1connect.EconomyServiceClient
+	progression nexusv1connect.ProgressionServiceClient
 }
 
 type operation func(context.Context, api) (proto.Message, error)
@@ -118,6 +123,9 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		c, prepare = economyCommand(name, &opts, stderr)
 	}
 	if prepare == nil {
+		c, prepare = progressionCommand(name, &opts, stderr)
+	}
+	if prepare == nil {
 		return fmt.Errorf("unknown command %q; run nexusctl -h for usage", name)
 	}
 	call, err := prepare(c, args)
@@ -141,7 +149,12 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 func commandName(args []string) (string, []string) {
 	group, args := args[0], args[1:]
 	switch group {
-	case "servers", "templates", "tokens", "queues", "staff", "economy":
+	case "progression":
+		if len(args) > 1 && args[0] == "season" && !strings.HasPrefix(args[1], "-") {
+			return "progression season " + args[1], args[2:]
+		}
+		fallthrough
+	case "servers", "templates", "tokens", "queues", "staff", "economy", "growth":
 		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 			return group + " " + args[0], args[1:]
 		}
@@ -196,10 +209,12 @@ func newAPI(o options, token string) (api, error) {
 		}
 	}))
 	return api{
-		server:   nexusv1connect.NewServerServiceClient(client, o.baseURL, auth),
-		template: nexusv1connect.NewTemplateServiceClient(client, o.baseURL, auth),
-		queue:    nexusv1connect.NewMatchmakingServiceClient(client, o.baseURL, auth),
-		player:   nexusv1connect.NewPlayerServiceClient(client, o.baseURL, auth),
-		economy:  nexusv1connect.NewEconomyServiceClient(client, o.baseURL, auth),
+		server:      nexusv1connect.NewServerServiceClient(client, o.baseURL, auth),
+		template:    nexusv1connect.NewTemplateServiceClient(client, o.baseURL, auth),
+		queue:       nexusv1connect.NewMatchmakingServiceClient(client, o.baseURL, auth),
+		player:      nexusv1connect.NewPlayerServiceClient(client, o.baseURL, auth),
+		growth:      nexusv1connect.NewGrowthServiceClient(client, o.baseURL, auth),
+		economy:     nexusv1connect.NewEconomyServiceClient(client, o.baseURL, auth),
+		progression: nexusv1connect.NewProgressionServiceClient(client, o.baseURL, auth),
 	}, nil
 }

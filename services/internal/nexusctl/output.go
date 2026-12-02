@@ -56,6 +56,21 @@ func printResponse(out io.Writer, format string, message proto.Message) error {
 		}
 	}
 	switch value := message.(type) {
+	case *v1.GetGrowthAnalyticsResponse:
+		row("DAY (UTC)", "DAU", "WAU", "MAU", "NEW", "CHECKOUTS", "PAYERS", "VOTES", "REFERRALS")
+		for _, d := range value.Days {
+			row(d.Day, growthNumber(d.Dau), growthNumber(d.Wau), growthNumber(d.Mau), growthNumber(d.FirstSeen),
+				growthNumber(d.CheckoutPlayers), growthNumber(d.PayingPlayers), growthNumber(d.Votes), growthNumber(d.Referrals))
+		}
+		if len(value.Revenue) > 0 {
+			row("")
+			row("DAY (UTC)", "PRODUCT", "CURRENCY", "GROSS MINOR", "REFUNDED MINOR", "PURCHASES")
+			for _, r := range value.Revenue {
+				row(r.Day, r.ProductId, r.Currency, growthNumber(r.GrossMinor), growthNumber(r.RefundedMinor), growthNumber(r.PurchaseCount))
+			}
+		}
+	case *v1.PublishGrowthAnnouncementResponse:
+		row("Announcement queued")
 	case *v1.GetProfileResponse:
 		profileRows(value.Profile)
 	case *v1.SetPlayerRolesResponse:
@@ -97,7 +112,7 @@ func printResponse(out io.Writer, format string, message proto.Message) error {
 			row(q.GameType, q.Mode, number(q.PlayersQueued), number(q.PlayersInGame), number(q.OpenServers))
 		}
 	default:
-		if !economyRows(message, row) {
+		if !economyRows(message, row) && !progressionRows(message, row) {
 			return fmt.Errorf("no table output for %T", message)
 		}
 	}

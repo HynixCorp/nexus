@@ -1,0 +1,81 @@
+package growth
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"regexp"
+
+	"github.com/jackc/pgx/v5"
+)
+
+//go:embed economy_events.sql
+var economyEvents string
+
+// BindEconomy records durable events in the same transactions as economy's
+// confirmed purchases, refund changes and started checkouts. Call it after
+// the economy schema has been migrated.
+func (s *PostgresStore) BindEconomy(ctx context.Context) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(743018003)"); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, economyEvents)
+		return err
+	})
+}
+
+var currencyCode = regexp.MustCompile(`^[a-z]{3}$`)
+
+func (s *Service) observeEconomy(ctx context.Context, fact event) error {
+	if playerID(fact.Player) != fact.Player || fact.At.IsZero() || len(fact.ID) > 160 ||
+		(fact.Kind != "checkout" && fact.Kind != "purchase" && fact.Kind != "refund") ||
+		fact.Currency != "" && !currencyCode.MatchString(fact.Currency) {
+		return errors.New("invalid economy event")
+	}
+	return s.db.update(ctx, "discord", func(tx transaction) error {
+		if err := tx.record(fact); err != nil {
+			return err
+		}
+		if fact.Kind != "purchase" || fact.Currency == "" || s.discord.webhook == "" || !label.MatchString(fact.Product) {
+			return nil
+		}
+		key := "shoutout:" + fact.ID
+		if sent, err := read[bool](tx, key); err != nil || sent {
+			return err
+		}
+		prefs, err := read[discordPreferences](tx, "discord-player:"+fact.Player)
+		if err != nil || !prefs.Shoutouts || prefs.ShoutoutsSince.After(fact.At) {
+			return err
+		}
+		if err := tx.put(key, true); err != nil {
+			return err
+		}
+		return enqueue(tx, "shoutout", key, fact.Player, fact.Product, s.now())
+	})
+}
+
+func (s *Service) shoutout(ctx context.Context, j job) error {
+	// Recheck consent immediately before delivery in case the player opted
+	// out while the purchase event was waiting for the webhook.
+	prefs, err := s.discordStatus(ctx, j.Player, nil)
+	if err != nil || !prefs.PurchaseShoutouts || s.deps.Profile == nil {
+		return err
+	}
+	profile, err := s.deps.Profile(ctx, j.Player)
+	if err != nil {
+		return err
+	}
+	if !namePattern.MatchString(profile.GetName()) {
+		return nil
+	}
+	var product string
+	if err := json.Unmarshal(j.Payload, &product); err != nil {
+		return err
+	}
+	return s.discord.announce(ctx, announcement{
+		Title:       "Thanks for supporting Nexus!",
+		Description: "`" + profile.GetName() + "` purchased `" + product + "`.",
+	})
+}
