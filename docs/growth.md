@@ -35,7 +35,7 @@ For external NATS, grant the control plane publish on `nexus.growth.vote`, `nexu
 
 Share the permanent invite code from `GetReferralCode`. A new player applies the code with `RedeemReferralCode` before reaching the configured `games_played` milestone. The default referrer must have joined Nexus at least seven days earlier, and the referee's first network login must be within two days. Growth uses first Nexus login for account age. Both accounts must have a recent moderation IP observation, and their observed digests must differ across the lookback window. The milestone worker checks the digests again at payout. A referrer can earn for up to five new accounts per UTC month and 30 overall by default. Each referee has at most one referrer. Pending referrals expire after 30 days. Referral rewards go to both wallets through separate idempotent economy grants.
 
-Production referrals require PostgreSQL and moderation IP observations from the proxy. Growth reads `games_played` from the player's progression profile. With progression disabled, it reads the control-plane match-stat ledger for the built-in games. Set `referralGames: 0` to disable the referral program.
+Production referrals require PostgreSQL and moderation IP observations from the proxy. Growth counts one verified match per participating player from the control-plane ledger. Referral qualification starts with matches admitted through the verified stream and works independently of progression. Set `referralGames: 0` to disable the referral program.
 
 ## Discord
 
