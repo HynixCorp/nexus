@@ -14,6 +14,10 @@
 !services/internal/agent/**
 services/internal/agent/**/*_test.go
 services/internal/agent/**/testdata/
+!services/internal/platform/
+!services/internal/platform/**
+services/internal/platform/**/*_test.go
+services/internal/platform/**/testdata/
 !deploy/
 !deploy/docker/
 !deploy/docker/paper-runtime/
