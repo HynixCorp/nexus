@@ -1,6 +1,9 @@
 package us.jcedeno.nexus.lobby;
 
+import java.util.ArrayList;
 import java.util.List;
+import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import us.jcedeno.nexus.proto.v1.QueueStatus;
@@ -19,17 +22,13 @@ final class GameMenus {
         ui.open(player, ui.screen(player, "games", null, screen -> {
             int index = 0;
             for (LobbyUi.Game game : ui.games().stream().limit(LobbyUi.GRID.size()).toList()) {
-                int queued = 0;
-                int playing = 0;
-                for (String mode : plugin.network.modes(game)) {
-                    QueueStatus counts = plugin.network.queue(game.id(), mode);
-                    queued += counts.getPlayersQueued();
-                    playing += counts.getPlayersInGame();
-                }
-                int slot = index < 5 && ui.games().size() <= 5 ? 20 + index : LobbyUi.GRID.get(index);
+                var counts = counts(game);
+                int slot = LobbyUi.GRID.get(index);
+                List<Component> lore = new ArrayList<>(badges(player, game));
+                lore.add(ui.text(player, "game.counts", "queued", number(counts.queued()), "playing", number(counts.playing())));
+                lore.add(ui.text(player, "game.modes"));
                 screen.tile("game-" + game.id(), slot, game.icon(), ui.text(player, "game.name", "game", game.name()),
-                    List.of(ui.text(player, "game.counts", "queued", number(queued), "playing", number(playing)),
-                        ui.text(player, "game.modes")), () -> modes(player, game, 0));
+                    lore, () -> modes(player, game, 0));
                 index++;
             }
             screen.action("spectate", 48, Material.ENDER_EYE, "game.spectate",
@@ -46,6 +45,8 @@ final class GameMenus {
 
     private void modes(Player player, LobbyUi.Game game, int page) {
         ui.open(player, ui.screen(player, "modes", () -> home(player), screen -> {
+            if (plugin.store.priority(player)) screen.tile("priority", 4, Material.GOLD_NUGGET,
+                ui.text(player, plugin.store.priorityKey()), List.of(), null);
             List<String> modes = plugin.network.modes(game);
             List<String> entries = DirectoryQuery.slice(modes, page, LobbyUi.GRID.size());
             for (int i = 0; i < entries.size(); i++) {
@@ -54,7 +55,8 @@ final class GameMenus {
                 int slot = entries.size() <= 5 ? 20 + i : LobbyUi.GRID.get(i);
                 screen.tile("mode-" + mode, slot, game.icon(), ui.text(player, "game.mode",
                     "game", game.name(), "mode", LobbyUi.label(mode)),
-                    List.of(ui.text(player, "game.counts", "queued", number(status.getPlayersQueued()),
+                    List.of(ui.text(player, game.rankedModes().contains(mode) || mode.endsWith("-ranked") || mode.equals("ranked") ? "game.ranked" : "game.casual"),
+                        ui.text(player, "game.counts", "queued", number(status.getPlayersQueued()),
                             "playing", number(status.getPlayersInGame())),
                         ui.text(player, "game.open", "open", number(status.getOpenServers())), ui.text(player, "game.enqueue")),
                     () -> plugin.players.enqueue(player, game.id(), mode));
@@ -90,6 +92,27 @@ final class GameMenus {
             screen.pager(page + 1, page > 0 ? () -> lobbies(player, page - 1) : null,
                 (page + 1) * LobbyUi.GRID.size() < lobbies.size() ? () -> lobbies(player, page + 1) : null);
         }));
+    }
+
+    record Counts(int playing, int queued) {}
+
+    Counts counts(LobbyUi.Game game) {
+        int playing = 0;
+        int queued = 0;
+        for (String mode : plugin.network.modes(game)) {
+            QueueStatus status = plugin.network.queue(game.id(), mode);
+            playing += status.getPlayersInGame();
+            queued += status.getPlayersQueued();
+        }
+        return new Counts(playing, queued);
+    }
+
+    List<Component> badges(Audience audience, LobbyUi.Game game) {
+        List<Component> badges = new ArrayList<>();
+        if (game.featured()) badges.add(ui.text(audience, "game.featured"));
+        if (game.fresh()) badges.add(ui.text(audience, "game.new"));
+        if (!game.mutator().isBlank()) badges.add(ui.text(audience, "game.mutator", "mutator", game.mutator()));
+        return badges;
     }
 
     private static String number(int value) { return Integer.toString(value); }

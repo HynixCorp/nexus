@@ -18,7 +18,7 @@ final class LobbyCommands {
         plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
             var accept = Commands.literal("accept").then(Commands.argument("code", StringArgumentType.word())
                 .executes(context -> player(context.getSource().getSender(),
-                    sender -> plugin.playerMenus.accept(sender, StringArgumentType.getString(context, "code")))));
+                    sender -> plugin.social.accept(sender, StringArgumentType.getString(context, "code")))));
             var add = Commands.literal("add").then(Commands.argument("game", StringArgumentType.word())
                 .suggests((context, list) -> {
                     for (var game : plugin.ui.games()) if (game.id().startsWith(list.getRemaining())) list.suggest(game.id());
@@ -43,7 +43,17 @@ final class LobbyCommands {
                 .then(Commands.literal("cancel").executes(context -> player(context.getSource().getSender(),
                     sender -> plugin.transfers.cancel(sender, true))))
                 .then(Commands.literal("party").executes(context -> player(context.getSource().getSender(),
-                    sender -> plugin.playerMenus.party(sender, 0))).then(accept))
+                    sender -> plugin.social.party(sender, 0))).then(accept))
+                .then(Commands.literal("store").executes(context -> player(context.getSource().getSender(), plugin.store::home)))
+                .then(Commands.literal("profile").executes(context -> player(context.getSource().getSender(), plugin.playerMenus::profile)))
+                .then(Commands.literal("social").executes(context -> player(context.getSource().getSender(), plugin.social::home)))
+                .then(Commands.literal("daily").executes(context -> player(context.getSource().getSender(), plugin.rewards::open)))
+                .then(Commands.literal("wardrobe").executes(context -> player(context.getSource().getSender(), plugin::wardrobe)))
+                .then(Commands.literal("parkour").executes(context -> player(context.getSource().getSender(), plugin.parkour::start))
+                    .then(Commands.literal("leave").executes(context -> player(context.getSource().getSender(), p -> {
+                        plugin.parkour.quit(p);
+                        p.teleportAsync(plugin.world.spawn());
+                    }))))
                 .then(Commands.literal("setspawn").requires(source -> source.getSender().hasPermission(ADMIN))
                     .executes(context -> player(context.getSource().getSender(), this::setSpawn)))
                 .then(Commands.literal("npc").requires(source -> source.getSender().hasPermission(ADMIN)).then(add).then(remove))
@@ -63,7 +73,9 @@ final class LobbyCommands {
         plugin.world.saveLocation("spawn", player.getLocation());
         plugin.saveConfig();
         plugin.world.reload();
-        plugin.displays.reset();
+        plugin.displays.reload();
+        plugin.parkour.reload();
+        plugin.preferences.watchCourse();
         send(player, "admin.spawn-set");
     }
 
@@ -81,7 +93,7 @@ final class LobbyCommands {
         plugin.world.saveLocation(path, player.getLocation());
         plugin.getConfig().set(path + ".game", game);
         plugin.saveConfig();
-        plugin.displays.reset();
+        plugin.displays.reload();
         send(player, "admin.npc-added", "id", id, "game", plugin.ui.gameName(game));
     }
 
@@ -93,7 +105,7 @@ final class LobbyCommands {
         }
         plugin.getConfig().set(path, false);
         plugin.saveConfig();
-        plugin.displays.reset();
+        plugin.displays.reload();
         send(sender, "admin.npc-removed", "id", id);
         return 1;
     }

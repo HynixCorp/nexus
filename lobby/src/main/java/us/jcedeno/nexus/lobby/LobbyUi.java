@@ -64,23 +64,38 @@ final class LobbyUi {
         File file = new File(plugin.getDataFolder(), "menus.yml");
         if (!file.isFile()) plugin.saveResource("menus.yml", false);
         layout = YamlConfiguration.loadConfiguration(file);
+        try (var resource = plugin.getResource("menus.yml")) {
+            if (resource != null) layout.setDefaults(YamlConfiguration.loadConfiguration(
+                new java.io.InputStreamReader(resource, java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
+        }
+        layout.options().copyDefaults(true);
+        games = readGames(layout);
+    }
+
+    static List<Game> readGames(YamlConfiguration layout) {
         ConfigurationSection section = layout.getConfigurationSection("games");
         List<Game> entries = new ArrayList<>();
         if (section != null) {
             for (String id : section.getKeys(false)) {
                 List<String> modes = section.getStringList(id + ".modes").stream().filter(mode -> !mode.isBlank())
                     .distinct().toList();
+                if (!section.getBoolean(id + ".enabled", true)) continue;
                 entries.add(new Game(id, section.getString(id + ".name", label(id)),
                     material(section.getString(id + ".icon"), Material.COMPASS), modes,
-                    section.getString(id + ".leaderboard-stat", "wins")));
+                    section.getString(id + ".leaderboard-stat", "wins"),
+                    section.getBoolean(id + ".featured"), section.getBoolean(id + ".new"),
+                    section.getString(id + ".mutator", ""), section.getStringList(id + ".ranked-modes")));
             }
         }
-        games = List.copyOf(entries);
+        return List.copyOf(entries);
     }
 
     List<Game> games() { return games; }
 
-    record Game(String id, String name, Material icon, List<String> modes, String leaderboardStat) {}
+    record Game(String id, String name, Material icon, List<String> modes, String leaderboardStat,
+                boolean featured, boolean fresh, String mutator, List<String> rankedModes) {}
 
     String gameName(String id) {
         return games.stream().filter(game -> game.id().equals(id)).map(Game::name).findFirst().orElseGet(() -> label(id));
@@ -91,7 +106,7 @@ final class LobbyUi {
     }
 
     static String label(String id) {
-        return id.isBlank() ? "" : String.valueOf(Character.toUpperCase(id.charAt(0))) + id.substring(1).replace('-', ' ');
+        return id.isBlank() ? "" : String.valueOf(Character.toUpperCase(id.charAt(0))) + id.substring(1).replace('-', ' ').replace('_', ' ');
     }
 
     Component text(Audience audience, String key, String... values) {
@@ -168,13 +183,18 @@ final class LobbyUi {
 
     void dialog(Player player, Component title, List<Component> body, List<DialogInput> inputs,
                 Consumer<DialogResponseView> submit, Runnable back) {
+        dialog(player, title, body, inputs, "dialog.apply", submit, back);
+    }
+
+    void dialog(Player player, Component title, List<Component> body, List<DialogInput> inputs,
+                String confirmKey, Consumer<DialogResponseView> submit, Runnable back) {
         player.closeInventory();
         UUID viewer = player.getUniqueId();
         Object token = new Object();
         dialogs.put(viewer, token);
         DialogBase base = DialogBase.builder(title).pause(false).afterAction(DialogBase.DialogAfterAction.CLOSE)
             .body(body.stream().map(DialogBody::plainMessage).toList()).inputs(inputs).build();
-        ActionButton accept = button(player, "dialog.apply", viewer, token, submit);
+        ActionButton accept = button(player, confirmKey, viewer, token, submit);
         ActionButton cancel = button(player, "dialog.back", viewer, token, answer -> back.run());
         player.showDialog(Dialog.create(factory -> factory.empty().base(base).type(DialogType.confirmation(accept, cancel))));
     }

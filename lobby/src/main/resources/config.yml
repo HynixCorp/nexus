@@ -23,6 +23,8 @@ refresh:
   ticket-seconds: 5
   transfer-seconds: 3
   leaderboard-seconds: 30
+  leaderboard-rotation-seconds: 15
+  wallet-seconds: 45
 transfer:
   timeout-seconds: 120
 link:
@@ -52,5 +54,54 @@ npcs:
   hungergames: {game: hungergames, relative: true, x: 0, y: 0, z: 8, yaw: 180, snap-to-ground: true}
   skywars: {game: skywars, relative: true, x: 3, y: 0, z: 7, yaw: 180, snap-to-ground: true}
   fightclub: {game: fightclub, relative: true, x: 6, y: 0, z: 6, yaw: 180, snap-to-ground: true}
+  bedwars: {game: bedwars, relative: true, x: -10, y: 0, z: 3, yaw: 140, snap-to-ground: true}
+  duels: {game: duels, relative: true, x: -12, y: 0, z: 0, yaw: 90, snap-to-ground: true}
+  bridge: {game: bridge, relative: true, x: -10, y: 0, z: -3, yaw: 90, snap-to-ground: true}
+  buildbattle: {game: buildbattle, relative: true, x: 10, y: 0, z: 3, yaw: -140, snap-to-ground: true}
+  murdermystery: {game: murdermystery, relative: true, x: 12, y: 0, z: 0, yaw: -90, snap-to-ground: true}
+  tntgames: {game: tntgames, relative: true, x: 10, y: 0, z: -3, yaw: -90, snap-to-ground: true}
+  arcade: {game: arcade, relative: true, x: 0, y: 0, z: 12, yaw: 180, snap-to-ground: true}
+  store: {feature: store, relative: true, x: -4, y: 0, z: -4, yaw: 45, snap-to-ground: true}
+  rewards: {feature: rewards, relative: true, x: 4, y: 0, z: -4, yaw: -45, snap-to-ground: true}
+  wardrobe: {feature: wardrobe, relative: true, x: -7, y: 0, z: -7, yaw: 45, snap-to-ground: true}
+  parkour: {feature: parkour, relative: true, x: 7, y: 0, z: -7, yaw: -45, snap-to-ground: true}
 leaderboards:
-  uhc-wins: {game: uhc, stat: wins, entries: 5, relative: true, x: 0, y: 0, z: -6, snap-to-ground: true, height: 2.1}
+  uhc-wins:
+    game: uhc
+    stat: wins
+    entries: 5
+    relative: true
+    x: 0
+    y: 0
+    z: -6
+    snap-to-ground: true
+    height: 2.1
+    rotation:
+      uhc: {game: uhc, stat: wins, period: all_time}
+      bedwars: {game: bedwars, stat: wins, period: weekly}
+      duels: {game: duels, stat: wins, period: season}
+store:
+  web-origin: ""               # HTTPS dashboard origin. Products link to /store/product/<product-id>.
+parkour:
+  enabled: true
+  id: lobby                    # Change the ID when replacing the course to start a new record.
+  generate-platforms: true     # Set false when the hub map supplies the platforms.
+  platform-material: CUT_COPPER
+  checkpoint-radius: 0.75
+  fall-distance: 4
+  points:
+    start: {relative: true, x: 0.5, y: 20, z: -2.5, yaw: 180}
+    checkpoints:
+      one: {relative: true, x: 0.5, y: 20, z: -5.5, yaw: 180}
+      two: {relative: true, x: 2.5, y: 21, z: -7.5, yaw: 180}
+      three: {relative: true, x: 2.5, y: 21, z: -10.5, yaw: 180}
+      four: {relative: true, x: 0.5, y: 22, z: -12.5, yaw: 180}
+    finish: {relative: true, x: 0.5, y: 22, z: -15.5, yaw: 180}
+season:
+  active: ""                   # e.g. winter; apply with /lobby reload.
+  themes:
+    winter:
+      accent: "#a3dcff"
+      decorations:
+        ice-west: {block: BLUE_ICE, relative: true, x: -2, y: 0, z: -3, snap-to-ground: true}
+        ice-east: {block: BLUE_ICE, relative: true, x: 2, y: 0, z: -3, snap-to-ground: true}

@@ -93,6 +93,7 @@ final class LobbyWorld implements Listener {
             hotbar(player);
             player.getInventory().setHeldItemSlot(ui.hotbarSlot("games", 0));
         }
+        if (plugin.preferences.hidden(player)) applyVisibility(player, true);
         player.setFoodLevel(20);
         player.setSaturation(20);
         respawn(player);
@@ -103,7 +104,10 @@ final class LobbyWorld implements Listener {
         player.showTitle(Title.title(ui.text(player, "welcome.title"), ui.text(player, "welcome.subtitle", "player", player.getName()),
             Title.Times.times(millis("in", 250), millis("stay", 1800), millis("out", 350))));
         ui.sound(player, "welcome");
-        plugin.api.sidebars().show(player, viewer -> ui.text(viewer, "sidebar.title"), this::sidebar, 20);
+        plugin.api.sidebars().show(player, viewer -> {
+            var accent = plugin.displays.accent();
+            return accent == null ? ui.text(viewer, "sidebar.title") : ui.text(viewer, "sidebar.themed").color(accent);
+        }, this::sidebar, 20);
     }
 
     private Duration millis(String field, int fallback) {
@@ -113,6 +117,11 @@ final class LobbyWorld implements Listener {
     void quit(Player player) {
         plugin.transfers.cancel(player, false);
         plugin.players.quit(player);
+        plugin.parkour.quit(player);
+        plugin.preferences.quit(player);
+        plugin.social.quit(player);
+        plugin.progression.forget(LobbyPlayers.id(player));
+        plugin.rewards.forget(LobbyPlayers.id(player));
         plugin.api.sidebars().hide(player);
         ui.forgetDialog(player);
         movement.remove(player.getUniqueId());
@@ -177,7 +186,7 @@ final class LobbyWorld implements Listener {
             ? ui.plain(player, "sidebar.loading") : LobbyUi.label(session.profile.getPlan());
         var status = plugin.players.queueLine(player);
         return List.of(ui.text(player, "sidebar.plan", "plan", plan), ui.text(player, "sidebar.online", "players", Integer.toString(online())),
-            ui.text(player, status.key(), status.arguments()), ui.text(player, "sidebar.domain", "domain",
+            plugin.store.walletLine(player), ui.text(player, status.key(), status.arguments()), ui.text(player, "sidebar.domain", "domain",
                 plugin.getConfig().getString("play-domain", "play.example.com")));
     }
 
@@ -189,27 +198,35 @@ final class LobbyWorld implements Listener {
             new Tool("create", 3, Material.CRAFTING_TABLE, p -> plugin.forms.templates(p, false, null)),
             new Tool("profile", 4, Material.PLAYER_HEAD, plugin.playerMenus::profile),
             new Tool("lobbies", 5, Material.END_CRYSTAL, p -> plugin.games.lobbies(p, 0)),
-            new Tool("party", 6, Material.BOOK, p -> plugin.playerMenus.party(p, 0)),
+            new Tool("party", 6, Material.BOOK, plugin.social::home),
             new Tool(hidden.contains(player.getUniqueId()) ? "hidden" : "visible", 8,
                 hidden.contains(player.getUniqueId()) ? Material.GRAY_DYE : Material.LIME_DYE, this::visibility)));
         var session = plugin.players.session(player);
         if (session != null && session.queue.phase() == QueueState.Phase.QUEUED) {
             tools.add(new Tool("leave", 7, Material.BARRIER, plugin.players::dequeue));
+        } else {
+            tools.add(new Tool("wardrobe", 7, Material.ARMOR_STAND, plugin::wardrobe));
         }
         return tools;
     }
 
     private void visibility(Player player) {
-        boolean hide = hidden.add(player.getUniqueId());
-        if (!hide) hidden.remove(player.getUniqueId());
+        boolean hide = !hidden.contains(player.getUniqueId());
+        applyVisibility(player, hide);
+        plugin.preferences.setHidden(player, hide);
+        ui.say(player, hide ? "visibility.players-hidden" : "visibility.players-shown");
+        ui.sound(player, "success");
+    }
+
+    void applyVisibility(Player player, boolean hide) {
+        boolean changed = hide ? hidden.add(player.getUniqueId()) : hidden.remove(player.getUniqueId());
+        if (!changed) return;
         for (Player other : Bukkit.getOnlinePlayers()) {
             if (player == other) continue;
             if (hide) player.hidePlayer(plugin, other);
             else player.showPlayer(plugin, other);
         }
         hotbar(player);
-        ui.say(player, hide ? "visibility.players-hidden" : "visibility.players-shown");
-        ui.sound(player, "success");
     }
 
     Location spawn() {
@@ -273,7 +290,7 @@ final class LobbyWorld implements Listener {
     }
 
     private boolean doubleJump(Player player) {
-        return plugin.getConfig().getBoolean("double-jump.enabled", true) && player.getGameMode() == GameMode.ADVENTURE
+        return (plugin.parkour == null || !plugin.parkour.running(player)) && plugin.getConfig().getBoolean("double-jump.enabled", true) && player.getGameMode() == GameMode.ADVENTURE
             && !player.isInsideVehicle();
     }
 
@@ -309,8 +326,13 @@ final class LobbyWorld implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     void onMove(PlayerMoveEvent event) {
-        if (!event.hasChangedPosition()) return;
+        if (!event.hasChangedPosition() || event instanceof PlayerTeleportEvent) return;
         Player player = event.getPlayer();
+        if (plugin.parkour.running(player)) {
+            Location checkpoint = plugin.parkour.move(player, event.getTo());
+            if (checkpoint != null) event.setTo(checkpoint);
+            return;
+        }
         if (event.getTo().getY() < Math.max(event.getTo().getWorld().getMinHeight() - 6,
             plugin.getConfig().getDouble("void-y", -70))) {
             event.setTo(spawn());

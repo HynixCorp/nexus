@@ -22,19 +22,35 @@ final class PlayerMenus {
 
     void profile(Player player) {
         plugin.players.refreshProfile(player);
+        plugin.progression.refreshProfile(player);
         ui.open(player, ui.screen(player, "profile", null, screen -> {
-            PlayerProfile profile = plugin.players.session(player).profile;
-            if (profile == null) screen.tile("profile", 13, Material.CLOCK, ui.text(player, "nav.loading"), List.of(), null);
-            else screen.tile("profile", 13, Material.PLAYER_HEAD, ui.text(player, "profile.name", "player", player.getName()),
-                planLore(player, profile), null);
+            var session = plugin.players.session(player);
+            PlayerProfile profile = session.profile;
+            if (profile == null) screen.tile("profile", 4, Material.CLOCK, ui.text(player, "nav.loading"), List.of(), null);
+            else screen.tile("profile", 4, Material.PLAYER_HEAD, ui.text(player, "profile.name", "player", player.getName()),
+                profileLore(player, session), null);
             int index = 0;
             for (LobbyUi.Game game : ui.games().stream().limit(LobbyUi.GRID.size()).toList()) {
                 int slot = ui.games().size() <= 7 ? 19 + index : LobbyUi.GRID.get(index);
+                List<Component> lore = new ArrayList<>();
+                if (session.progression != null) session.progression.getRanksList().stream()
+                    .filter(rank -> rank.getGameType().equals(game.id())).forEach(rank -> lore.add(ui.text(player,
+                        rank.getDivision().isBlank() ? "progress.placement" : "progress.rank",
+                        "mode", LobbyUi.label(rank.getMode()), "rank", rank.getDivision(), "rating", Integer.toString(rank.getRating()),
+                        "matches", Integer.toString(rank.getMatches()), "target", Integer.toString(rank.getPlacementMatches()))));
+                lore.add(ui.text(player, "profile.stats"));
                 screen.tile("game-" + game.id(), slot, game.icon(), ui.text(player, "game.name", "game", game.name()),
-                    List.of(ui.text(player, "profile.stats")), () -> stats(player, game, 0));
+                    lore, () -> stats(player, game, 0));
                 index++;
             }
+            screen.action("store", 46, Material.EMERALD, "profile.store", () -> plugin.store.home(player));
+            screen.action("quests", 47, Material.MAP, "profile.quests",
+                () -> plugin.progression.quests(player, ProgressionPeriod.PROGRESSION_PERIOD_DAILY, 0));
+            screen.action("pass", 48, Material.WRITABLE_BOOK, "profile.pass", () -> plugin.progression.pass(player, 0));
             screen.action("plan", 49, Material.NETHER_STAR, "profile.plan", () -> plans(player));
+            screen.action("daily", 50, Material.SUNFLOWER, "profile.daily", () -> plugin.rewards.open(player));
+            screen.action("social", 51, Material.BOOK, "profile.social", () -> plugin.social.home(player));
+            screen.action("parkour", 52, Material.IRON_BOOTS, "profile.parkour", () -> plugin.parkour.start(player));
         }));
     }
 
@@ -59,44 +75,63 @@ final class PlayerMenus {
 
     private void stats(Player player, LobbyUi.Game game, int page) {
         Runnable back = () -> profile(player);
-        ui.load(player, "stats", back, () -> plugin.backend.rpc().getStats(LobbyPlayers.id(player), game.id()), (screen, stats) -> {
-            List<StatEntry> entries = DirectoryQuery.slice(stats.getStatsList(), page, LobbyUi.GRID.size());
-            if (entries.isEmpty()) screen.notice(Material.PAPER, "stats.empty");
-            for (int i = 0; i < entries.size(); i++) {
-                StatEntry entry = entries.get(i);
-                screen.put(LobbyUi.GRID.get(i), "stat", Material.PAPER,
-                    ui.text(player, "stats.value", "stat", LobbyUi.label(entry.getKey()), "value", Long.toString(entry.getValue())),
-                    List.of(), null);
-            }
-            screen.action("leaderboard", 53, Material.GOLD_INGOT, "stats.leaderboard",
-                () -> leaderboard(player, game, () -> stats(player, game, page), 0));
-            screen.pager(page + 1, page > 0 ? () -> stats(player, game, page - 1) : null,
-                (page + 1) * LobbyUi.GRID.size() < stats.getStatsCount() ? () -> stats(player, game, page + 1) : null);
-        });
+        String id = LobbyPlayers.id(player);
+        var session = plugin.players.session(player);
+        var stats = session.progression == null ? null : session.progression.getGamesList().stream()
+            .filter(entry -> entry.getGameType().equals(game.id())).findFirst().orElse(null);
+        if (stats != null) {
+            ui.open(player, ui.screen(player, "stats", back, screen -> renderStats(screen, game, page, stats.getLifetimeMap(),
+                stats.getSeasonMap())));
+            return;
+        }
+        ui.load(player, "stats", back, () -> session.progression == null
+            ? plugin.backend.rpc().getStats(id, game.id()) : java.util.concurrent.CompletableFuture.completedFuture(PlayerStats.getDefaultInstance()),
+            (screen, response) -> {
+                var lifetime = new LinkedHashMap<String, Long>();
+                response.getStatsList().forEach(entry -> lifetime.put(entry.getKey(), entry.getValue()));
+                renderStats(screen, game, page, lifetime, java.util.Map.of());
+            });
+    }
+
+    private void renderStats(LobbyUi.Screen screen, LobbyUi.Game game, int page, java.util.Map<String, Long> lifetime,
+                             java.util.Map<String, Long> season) {
+        Player player = screen.player;
+        var keys = new java.util.TreeSet<>(lifetime.keySet());
+        keys.addAll(season.keySet());
+        var entries = DirectoryQuery.slice(List.copyOf(keys), page, LobbyUi.GRID.size());
+        if (entries.isEmpty()) screen.notice(Material.PAPER, "stats.empty");
+        for (int i = 0; i < entries.size(); i++) {
+            String key = entries.get(i);
+            screen.put(LobbyUi.GRID.get(i), "stat", Material.PAPER, ui.text(player, "stats.value",
+                "stat", LobbyUi.label(key), "value", Long.toString(lifetime.getOrDefault(key, 0L))),
+                season.containsKey(key) ? List.of(ui.text(player, "progress.season-value", "value", Long.toString(season.get(key)))) : List.of(), null);
+        }
+        screen.action("leaderboard", 53, Material.GOLD_INGOT, "stats.leaderboard", () ->
+            leaderboard(player, game, () -> stats(player, game, page), 0));
+        screen.pager(page + 1, page > 0 ? () -> stats(player, game, page - 1) : null,
+            (page + 1) * LobbyUi.GRID.size() < keys.size() ? () -> stats(player, game, page + 1) : null);
     }
 
     private void leaderboard(Player player, LobbyUi.Game game, Runnable back, int page) {
         int limit = Math.clamp(plugin.getConfig().getInt("leaderboard-menu-entries", 50), 1, 100);
-        var request = LeaderboardRequest.newBuilder().setGameType(game.id()).setStatKey(game.leaderboardStat()).setLimit(limit).build();
-        ui.load(player, "leaderboard", back, () -> plugin.backend.rpc().leaderboard(request), (screen, response) -> {
+        var request = GetProgressionLeaderboardRequest.newBuilder().setGameType(game.id()).setStatKey(game.leaderboardStat())
+            .setMetric(ProgressionMetric.PROGRESSION_METRIC_STAT).setPeriod(ProgressionPeriod.PROGRESSION_PERIOD_ALL_TIME)
+            .setLimit(limit).build();
+        ui.load(player, "leaderboard", back, () -> plugin.progression.leaderboard(request), (screen, response) -> {
             screen.tile("ranking", 4, Material.GOLD_INGOT, ui.text(player, "stats.ranking", "game", game.name(),
                 "stat", LobbyUi.label(game.leaderboardStat())), List.of(), null);
-            List<LeaderboardEntry> entries = DirectoryQuery.slice(response.getEntriesList(), page, LobbyUi.GRID.size());
+            var entries = DirectoryQuery.slice(response.getEntriesList(), page, LobbyUi.GRID.size());
             if (entries.isEmpty()) screen.notice(Material.PAPER, "stats.leaderboard-empty");
             for (int i = 0; i < entries.size(); i++) {
-                LeaderboardEntry entry = entries.get(i);
-                screen.put(LobbyUi.GRID.get(i), "rank", Material.GOLD_NUGGET, ranked(player, entry), List.of(), null);
+                var entry = entries.get(i);
+                PlayerRef reference = entry.getPlayer();
+                String name = reference.getName().isBlank() ? plugin.identity.display(reference.getUuid(), "?") : reference.getName();
+                screen.put(LobbyUi.GRID.get(i), "rank", Material.GOLD_NUGGET, ui.text(player, "stats.rank",
+                    "rank", Long.toString(entry.getRank()), "player", name, "value", Long.toString(entry.getValue())), List.of(), null);
             }
             screen.pager(page + 1, page > 0 ? () -> leaderboard(player, game, back, page - 1) : null,
                 (page + 1) * LobbyUi.GRID.size() < response.getEntriesCount() ? () -> leaderboard(player, game, back, page + 1) : null);
         });
-    }
-
-    Component ranked(net.kyori.adventure.audience.Audience audience, LeaderboardEntry entry) {
-        PlayerRef reference = entry.getPlayer();
-        String name = reference.getName().isBlank() ? plugin.identity.display(reference.getUuid(), "?") : reference.getName();
-        return ui.text(audience, "stats.rank", "rank", Integer.toString(entry.getRank()), "player", name,
-            "value", Long.toString(entry.getValue()));
     }
 
     void party(Player player, int page) {
@@ -186,6 +221,19 @@ final class PlayerMenus {
             local.sendMessage(ui.text(local, "party.invitation", "player", leader.getName(), "code", code)
                 .clickEvent(ClickEvent.runCommand("/lobby party accept " + code)));
         }
+    }
+
+    private List<Component> profileLore(Player player, LobbyPlayers.Session session) {
+        var lines = new ArrayList<>(planLore(player, session.profile));
+        if (session.progression != null && session.progression.hasLevel()) lines.add(plugin.progression.level(player,
+            session.progression.getLevel()));
+        if (StoreMenus.activeSupporter(session.entitlements)) {
+            lines.add(ui.text(player, "store.perk-name", "rank", session.entitlements.getSupporter().getDisplayName()));
+            if (plugin.store.priority(player)) lines.add(ui.text(player, plugin.store.priorityKey()));
+        }
+        Long best = plugin.parkour.best(player);
+        if (best != null) lines.add(ui.text(player, "parkour.best", "time", LobbyParkour.format(best)));
+        return lines;
     }
 
     private List<Component> planLore(Player player, PlayerProfile profile) {

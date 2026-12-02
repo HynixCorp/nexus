@@ -9,6 +9,7 @@ hotbar:
   profile: {slot: 4}
   lobbies: {slot: 5}
   party: {slot: 6}
+  wardrobe: {slot: 7}
   leave: {slot: 7}
   visible: {slot: 8}
   hidden: {slot: 8}
@@ -20,6 +21,7 @@ icons:
   hotbar-profile: PLAYER_HEAD
   hotbar-lobbies: END_CRYSTAL
   hotbar-party: BOOK
+  hotbar-wardrobe: ARMOR_STAND
   hotbar-leave: BARRIER
   hotbar-visible: LIME_DYE
   hotbar-hidden: GRAY_DYE
@@ -30,6 +32,13 @@ slots:
     game-hungergames: 22
     game-skywars: 23
     game-fightclub: 24
+    game-bedwars: 28
+    game-duels: 29
+    game-bridge: 30
+    game-buildbattle: 31
+    game-murdermystery: 32
+    game-tntgames: 33
+    game-arcade: 34
     spectate: 48
     host: 50
 sounds:
@@ -42,25 +51,66 @@ games:
   uhc:
     name: UHC
     icon: GOLDEN_APPLE
-    modes: [solo, duos, teams-4]
+    modes: [solo]
     leaderboard-stat: wins
   meetup:
     name: UHC Meetup
     icon: GOLDEN_CARROT
-    modes: [solo, duos]
+    modes: [solo]
     leaderboard-stat: wins
   hungergames:
     name: Hunger Games
     icon: CHEST
-    modes: [solo, duos]
+    modes: [solo]
     leaderboard-stat: wins
   skywars:
     name: SkyWars
     icon: ENDER_PEARL
-    modes: [solo, duos]
+    modes: [solo, doubles]
     leaderboard-stat: wins
   fightclub:
     name: FightClub
     icon: IRON_SWORD
     modes: [solo]
     leaderboard-stat: wins
+  bedwars:
+    name: BedWars
+    icon: RED_BED
+    mutator: Weekly mutators
+    modes: [solo, doubles, fours]
+    featured: true
+    new: true
+  duels:
+    name: Duels
+    icon: DIAMOND_SWORD
+    modes: [casual, ranked]
+    ranked-modes: [ranked]
+    new: true
+  bridge:
+    name: Bridge
+    icon: BLUE_TERRACOTTA
+    mutator: Daily casual mutators
+    modes: [solo, doubles, fours, solo-ranked, doubles-ranked, fours-ranked]
+    ranked-modes: [solo-ranked, doubles-ranked, fours-ranked]
+    new: true
+  buildbattle:
+    name: Build Battle
+    icon: BRICKS
+    modes: [solo, teams, pro, guess-the-build]
+    new: true
+  murdermystery:
+    name: Murder Mystery
+    icon: SPYGLASS
+    modes: [classic, double-up, infection, assassins]
+    new: true
+  tntgames:
+    name: TNT Games
+    icon: TNT
+    modes: [tntrun, tnttag, bowspleef, spleef, splegg, pvprun]
+    new: true
+  arcade:
+    name: Arcade
+    icon: FIREWORK_ROCKET
+    modes: [mixed, blockparty, prophunt]
+    new: true
+    # Set mutator to the display name of the currently deployed rotation.

@@ -10,6 +10,11 @@ import net.kyori.adventure.text.event.HoverEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.client.NexusRpcException;
+import us.jcedeno.nexus.client.ControlPlaneAccess;
+import us.jcedeno.nexus.client.economy.EconomyClient;
+import us.jcedeno.nexus.client.social.SocialClient;
+import us.jcedeno.nexus.client.progression.ProgressionClient;
+import us.jcedeno.nexus.client.growth.GrowthClient;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.core.plan.PlanPause;
 import us.jcedeno.nexus.proto.v1.Server;
@@ -31,6 +36,16 @@ public final class LobbyPlugin extends JavaPlugin {
     PlayerMenus playerMenus;
     LobbyWorld world;
     LobbyDisplays displays;
+    private EconomyClient economyClient;
+    private SocialClient socialClient;
+    private ProgressionClient progressionClient;
+    private GrowthClient growthClient;
+    StoreMenus store;
+    ProgressionMenus progression;
+    RewardMenus rewards;
+    SocialMenus social;
+    LobbyPreferences preferences;
+    LobbyParkour parkour;
     private long nextNetworkPoll;
     private long nextTransferPoll;
 
@@ -51,12 +66,30 @@ public final class LobbyPlugin extends JavaPlugin {
         management = new ServerManagement(this);
         games = new GameMenus(this);
         playerMenus = new PlayerMenus(this);
+        boolean standalone = backend.standalone();
+        if (!standalone) {
+            var access = ControlPlaneAccess.fromEnvironment(System.getenv());
+            economyClient = new EconomyClient(access.url(), access.token());
+            socialClient = SocialClient.connect(access.url(), access.token());
+            progressionClient = new ProgressionClient(access.url(), access.token());
+            growthClient = new GrowthClient(access.url(), access.token());
+        }
+        var demoStore = standalone ? new StoreBackend.Standalone() : null;
+        store = new StoreMenus(this, standalone ? demoStore : new StoreBackend.Managed(economyClient));
+        progression = new ProgressionMenus(this, standalone ? new ProgressionBackend.Standalone(demoStore)
+            : new ProgressionBackend.Managed(progressionClient));
+        rewards = new RewardMenus(this, standalone ? new RewardMenus.Standalone(demoStore) : new RewardMenus.Managed(growthClient));
+        social = new SocialMenus(this, socialClient);
         world = new LobbyWorld(this);
+        parkour = new LobbyParkour(this);
+        preferences = new LobbyPreferences(this);
         displays = new LobbyDisplays(this);
 
         getServer().getMessenger().registerOutgoingPluginChannel(this, LobbyTransfers.CHANNEL);
         getServer().getPluginManager().registerEvents(world, this);
         getServer().getPluginManager().registerEvents(displays, this);
+        getServer().getPluginManager().registerEvents(social, this);
+        getServer().getPluginManager().registerEvents(parkour, this);
         network.subscribe(transfers::lifecycle, players::assignment);
         new LobbyCommands(this).register();
         getServer().getOnlinePlayers().forEach(world::join);
@@ -68,9 +101,15 @@ public final class LobbyPlugin extends JavaPlugin {
         LobbyBackend transport = backend;
         LobbyNetwork subscription = network;
         LobbyLink auth = link;
-        try (transport; subscription; auth) {
+        EconomyClient economy = economyClient;
+        SocialClient socialConnection = socialClient;
+        ProgressionClient progressionConnection = progressionClient;
+        GrowthClient growthConnection = growthClient;
+        LobbyPreferences lobbyPreferences = preferences;
+        try (transport; subscription; auth; economy; socialConnection; progressionConnection; growthConnection; lobbyPreferences) {
             if (api != null) api.menus().closeAll();
             if (displays != null) displays.reset();
+            if (parkour != null) parkour.stop();
             if (world != null) world.stop();
             getServer().getMessenger().unregisterOutgoingPluginChannel(this);
         }
@@ -86,10 +125,20 @@ public final class LobbyPlugin extends JavaPlugin {
         }
         ui.reload();
         world.reload();
-        displays.reset();
+        displays.reload();
+        parkour.reload();
+        preferences.watchCourse();
         nextNetworkPoll = 0;
         nextTransferPoll = 0;
         network.invalidateDirectory();
+    }
+
+    void wardrobe(Player player) {
+        if (getServer().getPluginManager().isPluginEnabled("NexusCosmetics")) {
+            player.performCommand("cosmetics");
+        } else {
+            ui.say(player, "store.wardrobe-unavailable");
+        }
     }
 
     void main(Runnable continuation) {
@@ -190,6 +239,7 @@ public final class LobbyPlugin extends JavaPlugin {
             nextTransferPoll = nextPoll(now, "refresh.transfer-seconds", 3);
             transfers.poll();
         }
+        players.economyChanged(network.drainEconomyChanges());
         players.poll();
         link.prune();
         world.tick();

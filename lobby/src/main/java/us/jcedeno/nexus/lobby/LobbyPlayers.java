@@ -15,6 +15,11 @@ final class LobbyPlayers {
         final QueueState queue = new QueueState();
         PlayerProfile profile;
         boolean mutation;
+        EconomyWallet wallet;
+        EconomyEntitlements entitlements;
+        ProgressionProfile progression;
+        int economyRevision;
+        long nextWalletPoll;
         boolean pollingTicket;
         long nextTicketPoll;
         Instant linkExpiresAt;
@@ -41,6 +46,7 @@ final class LobbyPlayers {
         }
         refreshProfile(player);
         syncTicket(player, session);
+        syncWallet(player, session, System.nanoTime());
     }
 
     void quit(Player player) {
@@ -48,15 +54,18 @@ final class LobbyPlayers {
     }
 
     void refreshProfile(Player player) {
-        plugin.receive(player, plugin.backend.rpc().getProfile(id(player)), profile -> session(player).profile = profile,
-            ignored -> {});
+        plugin.receive(player, plugin.backend.rpc().getProfile(id(player)), profile -> {
+            session(player).profile = profile;
+        }, ignored -> {});
     }
 
     void poll() {
         long now = System.nanoTime();
         for (Player player : Bukkit.getOnlinePlayers()) {
             Session session = session(player);
-            if (session != null && now >= session.nextTicketPoll) syncTicket(player, session);
+            if (session == null) continue;
+            if (now >= session.nextTicketPoll) syncTicket(player, session);
+            if (now >= session.nextWalletPoll) syncWallet(player, session, now);
         }
     }
 
@@ -69,19 +78,11 @@ final class LobbyPlayers {
         plugin.transfers.cancel(player, false);
         PlayerRef leader = ref(player);
         String preferredRegion = plugin.getConfig().getString("matchmaking-region", "");
-        var future = plugin.backend.rpc().getParty(leader.getUuid()).thenCompose(party -> {
-            if (party.hasLeader() && !party.getLeader().getUuid().equals(leader.getUuid())) {
-                return java.util.concurrent.CompletableFuture.<JoinResult>failedFuture(new LeaderRequired());
-            }
-            var members = new LinkedHashMap<String, PlayerRef>();
-            members.put(leader.getUuid(), leader);
-            party.getMembersList().stream().filter(member -> !member.getUuid().isBlank())
-                .forEach(member -> members.putIfAbsent(member.getUuid(), member));
-            List<PlayerRef> roster = List.copyOf(members.values());
-            return plugin.backend.rpc().enqueue(EnqueueRequest.newBuilder().addAllPlayers(roster)
-                .setGameType(game).setMode(mode).setRegion(preferredRegion).build())
-                .thenApply(result -> new JoinResult(roster, result));
-        });
+        var future = plugin.backend.standalone() ? legacyEnqueue(leader, game, mode, preferredRegion)
+            : plugin.social.enqueue(leader.getUuid(), game, mode, preferredRegion)
+                .thenApply(result -> new JoinResult(List.of(leader), result))
+                .exceptionallyCompose(error -> SocialMenus.unimplemented(error) ? legacyEnqueue(leader, game, mode, preferredRegion)
+                    : java.util.concurrent.CompletableFuture.failedFuture(error));
         future.whenComplete((result, error) -> plugin.main(() -> {
             if (error == null) {
                 GetTicketResponse ticket = GetTicketResponse.newBuilder().setGameType(game).setMode(mode)
@@ -106,7 +107,9 @@ final class LobbyPlayers {
                 plugin.network.poll();
             } else if (session(player) == session) {
                 session.queue.joined(GetTicketResponse.getDefaultInstance());
-                if (LobbyPlugin.cause(error) instanceof LeaderRequired) {
+                var cause = LobbyPlugin.cause(error);
+                if (cause instanceof LeaderRequired || cause instanceof us.jcedeno.nexus.client.NexusRpcException rpc
+                    && rpc.code().equals("permission_denied") && "only the party leader can queue".equals(rpc.getMessage())) {
                     plugin.ui.say(player, "queue.leader");
                 } else {
                     plugin.error(player, error);
@@ -114,6 +117,30 @@ final class LobbyPlayers {
                 }
             }
         }));
+    }
+
+    private java.util.concurrent.CompletableFuture<JoinResult> legacyEnqueue(PlayerRef leader, String game, String mode, String preferredRegion) {
+        return plugin.backend.rpc().getParty(leader.getUuid()).thenCompose(party -> {
+            if (party.hasLeader() && !party.getLeader().getUuid().equals(leader.getUuid())) {
+                return java.util.concurrent.CompletableFuture.<JoinResult>failedFuture(new LeaderRequired());
+            }
+            var members = new LinkedHashMap<String, PlayerRef>();
+            members.put(leader.getUuid(), leader);
+            party.getMembersList().stream().filter(member -> !member.getUuid().isBlank())
+                .forEach(member -> members.putIfAbsent(member.getUuid(), member));
+            List<PlayerRef> roster = List.copyOf(members.values());
+            return plugin.backend.rpc().enqueue(EnqueueRequest.newBuilder().addAllPlayers(roster)
+                .setGameType(game).setMode(mode).setRegion(preferredRegion).build())
+                .thenApply(result -> new JoinResult(roster, result));
+        });
+    }
+
+    private void syncWallet(Player player, Session session, long now) {
+        long seconds = Math.max(10, plugin.getConfig().getLong("refresh.wallet-seconds", 45));
+        // Stagger sessions that join together after a lobby restart.
+        if (session.nextWalletPoll == 0) seconds += Math.floorMod(player.getUniqueId().hashCode(), 10);
+        session.nextWalletPoll = now + java.util.concurrent.TimeUnit.SECONDS.toNanos(seconds);
+        plugin.store.refresh(player);
     }
 
     void dequeue(Player player) {
@@ -129,6 +156,15 @@ final class LobbyPlayers {
             plugin.error(player, error);
             syncTicket(player, session);
         });
+    }
+
+    void economyChanged(java.util.Set<String> changed) {
+        for (String id : changed) {
+            Player player = online(id);
+            if (player == null || session(player) == null) continue;
+            plugin.store.refresh(player);
+            plugin.progression.refreshPass(id);
+        }
     }
 
     void assignment(PlayerAssignmentEvent event) {

@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import us.jcedeno.nexus.client.NexusEvents.Subscription;
+import us.jcedeno.nexus.client.economy.EconomyClient;
 import us.jcedeno.nexus.proto.v1.*;
 
 /** Combines queue RPCs with a live heartbeat index, repaired periodically from JetStream KV. */
@@ -31,6 +32,7 @@ final class LobbyNetwork implements AutoCloseable {
     private final List<Subscription> subscriptions = new ArrayList<>();
     private final Map<String, Live> live = new HashMap<>();
     private final Map<String, ServerHeartbeatEvent> inbox = new ConcurrentHashMap<>();
+    private final Set<String> economyInbox = ConcurrentHashMap.newKeySet();
     private final Map<String, Timestamp> departures = new HashMap<>();
     private final Map<String, Changed> changes = new java.util.LinkedHashMap<>();
     private Map<Mode, QueueStatus> queues = Map.of();
@@ -70,6 +72,10 @@ final class LobbyNetwork implements AutoCloseable {
             })));
         subscriptions.add(backend.events().subscribe(SUBJECT_PLAYER_ASSIGN, PlayerAssignmentEvent.parser(),
             event -> plugin.main(() -> assignment.accept(event))));
+        for (String subject : List.of(EconomyClient.WALLET_SUBJECT, EconomyClient.ENTITLEMENT_SUBJECT)) {
+            subscriptions.add(backend.events().subscribe(subject, EconomyPlayerChangedEvent.parser(),
+                event -> economyInbox.add(event.getPlayerUuid())));
+        }
     }
 
     void poll() {
@@ -113,6 +119,13 @@ final class LobbyNetwork implements AutoCloseable {
     int players() { return players; }
     int directoryRevision() { return directoryRevision; }
     void invalidateDirectory() { directoryRevision++; }
+
+    Set<String> drainEconomyChanges() {
+        if (economyInbox.isEmpty()) return Set.of();
+        Set<String> changed = new HashSet<>();
+        for (String id : economyInbox) if (economyInbox.remove(id)) changed.add(id);
+        return changed;
+    }
 
     void applyHeartbeats() {
         boolean changed = false;
