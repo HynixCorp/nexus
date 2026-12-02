@@ -1,0 +1,58 @@
+# Four clients form two doubles teams. The fixture stages travel across the void.
+join
+actor 1
+command team invite NexusBot02
+wait 10 chat Invitation sent
+actor 2
+wait 10 chat NexusBot01 invited
+command team accept
+wait 10 chat You joined the team
+actor 3
+command team invite NexusBot04
+wait 10 chat Invitation sent
+actor 4
+wait 10 chat NexusBot03 invited
+command team accept
+wait 10 chat You joined the team
+actor 1
+command bedwars host start
+wait 10 chat Match requested
+wait 80 chat Protect your bed
+command shout Double trouble
+wait 10 chat SHOUT.*Double trouble
+actor 3
+wait 10 chat SHOUT.*Double trouble
+actor 1
+fixture bedwars-forge
+wait 10 chat bedwars-forge ready
+pause 12
+fixture bedwars-shop
+wait 10 chat bedwars-shop ready
+command bedwars shop
+wait 10 menu Item Shop
+slot 9 Team Wool
+slot 9 4 Iron
+click 9
+wait 10 chat Purchased Team Wool
+close
+fixture bedwars-bed
+wait 10 chat bedwars-bed ready
+dig 34 81 38
+wait 10 chat BED DESTROYED.*Blue.*NexusBot01
+fixture bedwars-duel-one
+wait 10 chat bedwars-duel-one ready
+pause 1
+attack
+pause 1
+fixture bedwars-void-one
+wait 8 chat NexusBot01 eliminated NexusBot03.*FINAL KILL
+fixture bedwars-duel-two
+wait 10 chat bedwars-duel-two ready
+pause 1
+attack
+pause 1
+fixture bedwars-void-two
+wait 8 chat NexusBot01 eliminated NexusBot04.*FINAL KILL
+wait 8 chat TEAM ELIMINATED.*Blue
+wait 8 chat Victory for .*NexusBot0[12].*NexusBot0[12]
+shutdown 30

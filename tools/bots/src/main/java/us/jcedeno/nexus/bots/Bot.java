@@ -443,6 +443,12 @@ final class Bot extends SessionAdapter implements AutoCloseable {
         send(new ServerboundPlayerActionPacket(PlayerAction.RELEASE_USE_ITEM, Vector3i.ZERO, Direction.DOWN, ++sequence));
     }
 
+    synchronized boolean dig(Vector3i block, PlayerAction action) {
+        if (action == PlayerAction.START_DIGGING && terrain.block(block) <= 0) return false;
+        send(new ServerboundPlayerActionPacket(action, block, Direction.UP, ++sequence));
+        return true;
+    }
+
     synchronized String combatEvidence() {
         double distance = players.values().stream().mapToDouble(position::distance).min().orElse(Double.NaN);
         return "%s pos=(%.1f, %.1f, %.1f), tracked=%d, nearest=%.1f, attacks=%d, hits received=%d".formatted(

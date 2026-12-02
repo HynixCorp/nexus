@@ -23,6 +23,8 @@ import uuid
 import zlib
 from zipfile import BadZipFile, ZipFile
 
+import bedwars_fixture
+
 MODULE = Path(__file__).resolve().parent
 ROOT = MODULE.parents[1]
 BUILD = MODULE / "build"
@@ -32,6 +34,7 @@ RUNTIMES = {
     "velocity": ("4.3.1", 45, "0844bcabdcdb4f5b875906fd4c3365bc1bb76918e42bc595ed88ad195258dd75"),
 }
 SETTINGS = {
+    "bedwars": bedwars_fixture.SETTINGS,
     "lobby": {},
     "proxy": {},
     "fightclub": {"countdown-seconds": 5, "duel-seconds": 80, "preparation-seconds": 2},
@@ -56,6 +59,7 @@ SETTINGS.update({
 })
 # Scenarios whose assertions need more than the default two clients.
 MIN_BOTS = {"spectators": 3, "survival-moderation": 3, "moderation": 3, "tntrun": 3}
+MIN_BOTS["bedwars"] = 4
 MIN_BOTS["murdermystery"] = 3
 # Scenarios played through Velocity with NexusProxy and a JetStream broker.
 PROXIED = ("proxy", "moderation")
@@ -370,9 +374,11 @@ def run(name, count, reports, built_plugins, fixture):
             overrides.update({"game.mode": name, "game.min-players": str(count), "game.countdown-seconds": "3"})
         if game == "murdermystery":
             overrides.update({"game.mode": "classic", "murdermystery.min-players.classic": str(count)})
+        if game == "bedwars":
+            overrides.update(bedwars_fixture.OVERRIDES)
         fixture["settings"] = overrides
         env.update(NEXUS_GAME_TYPE=game, NEXUS_SETTINGS=json.dumps(overrides))
-        if game == "survival" or name == "uhc-host":
+        if game in ("survival", "bedwars") or name == "uhc-host":
             env.update(NEXUS_OWNER_UUID=whitelist[0]["uuid"],
                        NEXUS_SERVER_KIND="PERSISTENT" if game == "survival" else "CUSTOM_GAME")
         secret = secrets.token_hex(24)
@@ -490,6 +496,8 @@ def run(name, count, reports, built_plugins, fixture):
                                  "execute at NexusBot01 run tp NexusBot01 -1.5 ~ 0.5\n")
                 proc.stdin.flush()
                 staged = True
+            if game == "bedwars":
+                bedwars_fixture.stage_reports(client_log.read_text(), proc.stdin, handled)
             if not staged and name == "equipment" and "E2E equipment setup" in client_log.read_text():
                 proc.stdin.write("execute at NexusBot01 run setblock ~1 ~ ~ minecraft:chest replace\n"
                                  "execute at NexusBot01 run item replace block ~1 ~ ~ container.0 with iron_helmet\n"

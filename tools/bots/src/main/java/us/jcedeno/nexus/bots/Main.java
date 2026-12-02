@@ -10,7 +10,9 @@ import java.util.function.BooleanSupplier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import org.cloudburstmc.math.vector.Vector3i;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftCodec;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerAction;
 
 /** Command-line entry point for the Nexus headless multiplayer scenarios. */
 public final class Main {
@@ -306,6 +308,15 @@ public final class Main {
                 }
                 case "close" -> witness.closeMenu();
                 case "attack" -> witness.attack(false);
+                case "dig" -> {
+                    var coordinates = arg.split(" +");
+                    if (coordinates.length != 3) throw new IllegalArgumentException("Expected dig X Y Z");
+                    var block = Vector3i.from(Integer.parseInt(coordinates[0]), Integer.parseInt(coordinates[1]),
+                        Integer.parseInt(coordinates[2]));
+                    await(8, () -> witness.dig(block, PlayerAction.START_DIGGING), true);
+                    Thread.sleep(800);
+                    witness.dig(block, PlayerAction.FINISH_DIGGING);
+                }
                 case "look" -> {
                     var a = arg.split(" +");
                     witness.look(Float.parseFloat(a[0]), Float.parseFloat(a[1]));

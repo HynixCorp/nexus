@@ -306,6 +306,22 @@ serverTemplates:
       memoryMB: 2048
       maxPlayers: 16
       placement: {priorityClassName: nexus-minigame}
+  bedwars-custom:
+    spec:
+      displayName: Custom Bed Wars
+      kind: CustomGame
+      gameType: bedwars
+      icon: RED_BED
+      plugins: [nexus-core.jar, nexus-bedwars.jar, nexus-cosmetics.jar]
+      memoryMB: 2048
+      maxPlayers: 16
+      playerCreatable: true
+      requiredPlan: plus
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
+      options:
+        - {key: game.mode, displayName: Mode, type: enum, defaultValue: solo, choices: [solo, doubles, fours]}
+        - {key: bedwars.mutator, displayName: Mutator, type: enum, defaultValue: weekly, choices: [weekly, none, wind-rush, mace-mayhem, vault-raid, crafter-forge]}
+      placement: {priorityClassName: nexus-minigame}
   duels:
     spec:
       displayName: Duels
