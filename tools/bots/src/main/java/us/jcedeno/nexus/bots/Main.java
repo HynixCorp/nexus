@@ -22,6 +22,10 @@ public final class Main {
 
     /** Runs one scenario and returns exit status 1 on the first failed step. */
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && args[0].equals("swarm")) {
+            Swarm.run(args);
+            return;
+        }
         if (args.length < 2 || !args[0].equals("scenario") || !args[1].matches("[a-z0-9_-]+") || args.length % 2 != 0)
             throw new IllegalArgumentException("scenario NAME [--host HOST] [--port PORT] [--bots N] [--report PATH] [--script PATH]");
         var options = new HashMap<String, String>();
