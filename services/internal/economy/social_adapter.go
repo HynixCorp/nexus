@@ -15,3 +15,9 @@ func (s *Service) ActiveSupporterRank(ctx context.Context, id string) (string, e
 	rank, _ := s.supporter(account, s.now())
 	return rank, nil
 }
+
+// ExtraSavedKitLayouts reads the convenience slots from the current supporter entitlements.
+func (s *Service) ExtraSavedKitLayouts(ctx context.Context, id string) (int32, error) {
+	rank, err := s.ActiveSupporterRank(ctx, id)
+	return s.config.ranks[rank].GetExtraSavedKitLayouts(), err
+}

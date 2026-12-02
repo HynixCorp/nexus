@@ -18,6 +18,7 @@ import (
 	"github.com/HynixCorp/nexus/services/internal/economy"
 	"github.com/HynixCorp/nexus/services/internal/growth"
 	"github.com/HynixCorp/nexus/services/internal/moderation"
+	"github.com/HynixCorp/nexus/services/internal/preferences"
 	"github.com/HynixCorp/nexus/services/internal/social"
 	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -30,6 +31,7 @@ import (
 type extensions struct {
 	service         *cp.Service
 	moderation      moderation.Store
+	preferences     preferences.Store
 	progression     *progressionExtension
 	economy         *economy.Service
 	growth          *growth.Service
@@ -66,6 +68,11 @@ func configureExtensions(ctx context.Context, pool *pgxpool.Pool, service *cp.Se
 	}
 	ext.economy, err = configureEconomy(ctx, pool)
 	if err != nil {
+		return ext, err
+	}
+	if pool == nil {
+		ext.preferences = preferences.NewMemoryStore()
+	} else if ext.preferences, err = preferences.NewPostgresStore(ctx, pool); err != nil {
 		return ext, err
 	}
 	origin := os.Getenv("NEXUS_WEB_ORIGIN")
@@ -139,7 +146,14 @@ func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced
 	path, handler := moderation.NewHandler(ext.moderation, key, log, service, ext.moderationOptions...)
 	mux.Handle(path, service.GuardModerationRPC(key, handler))
 	if ext.economy != nil {
-		mux.Handle(ext.economy.Handler(key, service, log))
+		mux.Handle(ext.economy.Handler(key, service, log, service.PlayerRoleIDs))
+	}
+	if ext.preferences != nil {
+		var extra preferences.ExtraLayouts
+		if ext.economy != nil {
+			extra = ext.economy.ExtraSavedKitLayouts
+		}
+		mux.Handle(preferences.Handler(ext.preferences, key, service, extra, log))
 	}
 	if ext.social != nil {
 		mux.Handle(ext.social.Handler(key))

@@ -294,3 +294,18 @@ func (s *Service) GetPlayerRoles(ctx context.Context, req *connect.Request[v1.Ge
 	}
 	return connect.NewResponse(response), nil
 }
+
+// PlayerRoleIDs reads the durable roles used by other control-plane services.
+func (s *Service) PlayerRoleIDs(ctx context.Context, raw string) ([]string, error) {
+	id, err := playerID(raw)
+	if err != nil {
+		return nil, err
+	}
+	var held []string
+	err = s.store.Read(ctx, func(tx transaction) error {
+		profile, _, err := get[*v1.PlayerProfile](tx, players, id)
+		held = profile.GetRoles()
+		return err
+	})
+	return held, err
+}

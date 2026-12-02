@@ -67,17 +67,20 @@ type Dependencies struct {
 	Muted         func(ctx context.Context, player, server string, now time.Time) (bool, error)
 	SupporterRank func(ctx context.Context, player string) (string, error)
 	ValidateLobby func(context.Context, platform.Claims) bool
-	Logger        *slog.Logger
+	// PaperGuildTags authorizes an entire batch of player IDs for one bound workload.
+	PaperGuildTags func(context.Context, platform.Claims, []string) bool
+	Logger         *slog.Logger
 }
 
 // Service implements SocialService.
 type Service struct {
-	store Store
-	cfg   Config
-	deps  Dependencies
-	log   *slog.Logger
-	wake  chan struct{}
-	now   func() time.Time
+	store       Store
+	cfg         Config
+	deps        Dependencies
+	log         *slog.Logger
+	wake        chan struct{}
+	now         func() time.Time
+	publicReads webauth.PublicReadLimiter
 }
 
 // New creates a social service backed by the selected store.
@@ -164,6 +167,12 @@ func (s *Service) Handler(publicKey ed25519.PublicKey) (string, http.Handler) {
 				if err != nil {
 					return nil, err
 				}
+				if req.Spec().Procedure == nexusv1connect.SocialServiceGetGuildLeaderboardProcedure &&
+					req.Header().Get("Authorization") == "" {
+					if err := s.publicReads.Allow(ctx, req.Peer().Addr, s.now()); err != nil {
+						return nil, err
+					}
+				}
 				reply, err := next(context.WithValue(ctx, identityKey{}, claims), req)
 				return reply, s.responseError(ctx, err)
 			}
@@ -172,8 +181,13 @@ func (s *Service) Handler(publicKey ed25519.PublicKey) (string, http.Handler) {
 
 func (s *Service) authorize(ctx context.Context, req connect.AnyRequest, publicKey ed25519.PublicKey) (platform.Claims, error) {
 	var claims platform.Claims
-	if req.Header().Get("Authorization") == "" && webauth.Session(ctx).GetPlayer().GetUuid() != "" {
-		return platform.Claims{Role: "player"}, nil
+	if req.Header().Get("Authorization") == "" {
+		if webauth.Session(ctx).GetPlayer().GetUuid() != "" {
+			return platform.Claims{Role: "player"}, nil
+		}
+		if req.Spec().Procedure == nexusv1connect.SocialServiceGetGuildLeaderboardProcedure {
+			return claims, nil
+		}
 	}
 	bearer := strings.Fields(req.Header().Get("Authorization"))
 	if len(bearer) != 2 || !strings.EqualFold(bearer[0], "bearer") {
@@ -189,6 +203,24 @@ func (s *Service) authorize(ctx context.Context, req connect.AnyRequest, publicK
 	claims, err := platform.VerifyToken(publicKey, bearer[1], s.now())
 	if err != nil {
 		return claims, rpcError(connect.CodeUnauthenticated, "invalid bearer token")
+	}
+	if req.Spec().Procedure == nexusv1connect.SocialServiceGetGuildTagsProcedure && claims.ServerUID != "" &&
+		(claims.Role == "server" || claims.Role == "lobby") {
+		ids := req.Any().(*v1.GetGuildTagsRequest).GetPlayerUuids()
+		if len(ids) > 200 {
+			return claims, invalid("up to 200 player UUIDs are allowed")
+		}
+		for i, raw := range ids {
+			id, err := playerID(raw)
+			if err != nil {
+				return claims, err
+			}
+			ids[i] = id
+		}
+		if s.deps.PaperGuildTags != nil && s.deps.PaperGuildTags(ctx, claims, ids) {
+			return claims, nil
+		}
+		return claims, denied("guild tags are limited to players on this server")
 	}
 	switch claims.Role {
 	case "proxy", "admin":

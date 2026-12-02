@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+// Network settings survive replacement of individual Paper servers.
+service PreferencesService {
+  rpc ListPreferences(ListPreferencesRequest) returns (ListPreferencesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc PutPreference(PutPreferenceRequest) returns (PutPreferenceResponse);
+  rpc DeletePreference(DeletePreferenceRequest) returns (DeletePreferenceResponse);
+}
+
+message PreferenceScope {
+  // A verified browser session can omit this field to select its player.
+  string player_uuid = 1;
+  string namespace = 2;
+  // The server group is derived from the workload credential. Leave player_uuid empty.
+  bool server_group = 3;
+}
+
+message PreferenceDocument {
+  // Zero-based slot. Slot zero is available without a rank.
+  int32 slot = 1;
+  // Opaque, application-owned bytes (maximum 16 KiB).
+  bytes data = 2;
+  // Opaque positive revision. Use zero as the expected version for creation.
+  int64 version = 3;
+}
+
+message ListPreferencesRequest {
+  PreferenceScope scope = 1;
+}
+
+message ListPreferencesResponse {
+  repeated PreferenceDocument documents = 1;
+  // Number of writable slots under the current entitlement.
+  int32 writable_slots = 2;
+}
+
+message PutPreferenceRequest {
+  PreferenceScope scope = 1;
+  int32 slot = 2;
+  bytes data = 3;
+  int64 expected_version = 4;
+}
+
+message PutPreferenceResponse {
+  PreferenceDocument document = 1;
+}
+
+message DeletePreferenceRequest {
+  PreferenceScope scope = 1;
+  int32 slot = 2;
+  int64 expected_version = 3;
+}
+
+message DeletePreferenceResponse {}

@@ -61,7 +61,7 @@ authorization {
         publish: { allow: ["nexus.server.heartbeat.*", "nexus.match.result", "nexus.match.result.*",
           "$JS.API.STREAM.INFO.KV_nexus_servers", "$KV.nexus_servers.*"] },
         # Role changes carry public display data; Paper refreshes permission bundles from them.
-        subscribe: { allow: ["_INBOX.>", "nexus.player.roles", "nexus.progression.*", "nexus.economy.wallet", "nexus.economy.loadout", "nexus.economy.entitlement"{{ if .Values.auth.paperModeration }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
+        subscribe: { allow: ["_INBOX.>", "nexus.player.roles", "nexus.progression.*", "nexus.economy.wallet", "nexus.economy.loadout", "nexus.economy.entitlement", "nexus.social.guild-tags"{{ if .Values.auth.paperModeration }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
       }
     },
     { user: lobby, password: $NATS_LOBBY_PASSWORD,
@@ -74,7 +74,7 @@ authorization {
           "$JS.API.DIRECT.GET.KV_nexus_servers.>", "$JS.API.STREAM.MSG.GET.KV_nexus_servers",
           "$JS.API.DIRECT.GET.KV_nexus_players.>", "$JS.API.STREAM.MSG.GET.KV_nexus_players"
         ] },
-        subscribe: { allow: ["nexus.server.heartbeat.*", "nexus.server.lifecycle", "nexus.player.assign", "nexus.player.roles", "nexus.progression.*", "nexus.economy.wallet", "nexus.economy.loadout", "nexus.economy.entitlement", "_INBOX.>"{{ if .Values.auth.paperModeration }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
+        subscribe: { allow: ["nexus.server.heartbeat.*", "nexus.server.lifecycle", "nexus.player.assign", "nexus.player.roles", "nexus.progression.*", "nexus.economy.wallet", "nexus.economy.loadout", "nexus.economy.entitlement", "nexus.social.guild-tags", "_INBOX.>"{{ if .Values.auth.paperModeration }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
       }
     }
     {{- end }}

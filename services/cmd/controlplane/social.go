@@ -7,6 +7,7 @@ import (
 
 	cp "github.com/HynixCorp/nexus/services/internal/controlplane"
 	"github.com/HynixCorp/nexus/services/internal/moderation"
+	"github.com/HynixCorp/nexus/services/internal/platform"
 	"github.com/HynixCorp/nexus/services/internal/social"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -35,7 +36,18 @@ func (ext *extensions) configureSocial(ctx context.Context, pool *pgxpool.Pool, 
 			return moderation.HasActiveMute(ctx, ext.moderation, player, server, now)
 		},
 		ValidateLobby: ext.service.IsCurrentWebLinkIssuer,
-		Logger:        log,
+		PaperGuildTags: func(ctx context.Context, claims platform.Claims, ids []string) bool {
+			if _, _, allowed := ext.service.GameReadWorkload(ctx, claims); !allowed {
+				return false
+			}
+			for _, id := range ids {
+				if !ext.service.PlayerOnWorkload(claims, id) {
+					return false
+				}
+			}
+			return true
+		},
+		Logger: log,
 	})
 	if err == nil {
 		ext.service.UseSocialPartyCommands(ext.social.ChangeLegacyParty)

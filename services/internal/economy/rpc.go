@@ -26,6 +26,10 @@ type WorkloadGuard interface {
 }
 
 type economyIdentity struct{}
+type economyReadAdmin struct{}
+
+// PlayerRoles reads current network roles for the verified web account.
+type PlayerRoles func(context.Context, string) ([]string, error)
 
 type rpc struct {
 	*nexusv1connect.UnimplementedEconomyServiceHandler
@@ -34,10 +38,14 @@ type rpc struct {
 
 type playerRequest interface{ GetPlayerUuid() string }
 
-// Handler constructs the EconomyService Connect routes.
-func (s *Service) Handler(key ed25519.PublicKey, guard WorkloadGuard, log *slog.Logger) (string, http.Handler) {
+// Handler constructs the EconomyService Connect routes. Pass a role reader to authorize web admin reads.
+func (s *Service) Handler(key ed25519.PublicKey, guard WorkloadGuard, log *slog.Logger, readers ...PlayerRoles) (string, http.Handler) {
 	if log == nil {
 		log = slog.Default()
+	}
+	var roles PlayerRoles
+	if len(readers) > 0 {
+		roles = readers[0]
 	}
 	auth := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
@@ -63,14 +71,28 @@ func (s *Service) Handler(key ed25519.PublicKey, guard WorkloadGuard, log *slog.
 			case procedure != nexusv1connect.EconomyServiceListCatalogProcedure:
 				return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("sign in or provide a bearer token"))
 			}
+			ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+			defer cancel()
+			browser := webauth.Session(ctx).GetPlayer().GetUuid()
+			if browser != "" && roles != nil && claims.Role == "player" && needsEconomyReadAdmin(procedure, req.Any(), browser) {
+				current, err := roles(ctx, browser)
+				if err != nil {
+					return nil, rpcFailure(ctx, log, err)
+				}
+				if slices.Contains(current, "admin") || slices.Contains(current, "owner") {
+					ctx = context.WithValue(ctx, economyReadAdmin{}, true)
+				}
+			}
 			if err := authorize(ctx, guard, claims, procedure, req.Any()); err != nil {
 				return nil, err
 			}
-			ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
-			defer cancel()
 			response, err := next(context.WithValue(ctx, economyIdentity{}, claims), req)
 			if err != nil {
 				err = rpcFailure(ctx, log, err)
+			}
+			if err == nil && (procedure == nexusv1connect.EconomyServiceGetCreatorPayoutsProcedure ||
+				procedure == nexusv1connect.EconomyServiceListEconomyPurchasesProcedure) {
+				response.Header().Set("Cache-Control", "no-store")
 			}
 			return response, err
 		}
@@ -78,14 +100,35 @@ func (s *Service) Handler(key ed25519.PublicKey, guard WorkloadGuard, log *slog.
 	return nexusv1connect.NewEconomyServiceHandler(&rpc{Service: s}, connect.WithInterceptors(auth), connect.WithReadMaxBytes(1<<20))
 }
 
+func needsEconomyReadAdmin(procedure string, message any, browser string) bool {
+	if procedure == nexusv1connect.EconomyServiceGetCreatorPayoutsProcedure {
+		return true
+	}
+	if request, ok := message.(*v1.ListEconomyPurchasesRequest); ok {
+		target := normalizeUUID(request.PlayerUuid)
+		return target != "" && target != browser
+	}
+	return false
+}
+
+func canReadEconomyAdmin(ctx context.Context) bool {
+	allowed, _ := ctx.Value(economyReadAdmin{}).(bool)
+	return allowed
+}
+
 func authorize(ctx context.Context, guard WorkloadGuard, claims platform.Claims, procedure string, message any) error {
 	denied := connect.NewError(connect.CodePermissionDenied, errors.New("role cannot access this economy operation"))
 	switch procedure {
 	case nexusv1connect.EconomyServiceListCatalogProcedure:
 		return nil
+	case nexusv1connect.EconomyServiceGetCreatorPayoutsProcedure:
+		if claims.Role == "admin" || canReadEconomyAdmin(ctx) {
+			return nil
+		}
+		return denied
 	case nexusv1connect.EconomyServiceGrantEconomyItemProcedure, nexusv1connect.EconomyServiceRevokeEconomyItemProcedure,
-		nexusv1connect.EconomyServiceAdjustEconomyBalanceProcedure, nexusv1connect.EconomyServiceGetCreatorPayoutsProcedure:
-		if claims.Role == "admin" {
+		nexusv1connect.EconomyServiceAdjustEconomyBalanceProcedure:
+		if claims.Role == "admin" && claims.ServerUID == "" {
 			return nil
 		}
 		return denied
@@ -148,6 +191,9 @@ func player(ctx context.Context, req playerRequest) (string, error) {
 	raw := req.GetPlayerUuid()
 	id := normalizeUUID(raw)
 	if claims := identity(ctx); claims.Role == "player" {
+		if _, purchaseHistory := req.(*v1.ListEconomyPurchasesRequest); purchaseHistory && canReadEconomyAdmin(ctx) && id != "" {
+			return id, nil
+		}
 		session := strings.TrimPrefix(claims.Subject, "player:")
 		if raw == "" || id == session {
 			return session, nil

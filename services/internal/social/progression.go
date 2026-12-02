@@ -84,9 +84,6 @@ func (s *Service) applyMatch(ctx context.Context, event *v1.MatchResultEvent) er
 }
 
 func (s *Service) GetGuildLeaderboard(ctx context.Context, req *connect.Request[v1.GetGuildLeaderboardRequest]) (*connect.Response[v1.GetGuildLeaderboardResponse], error) {
-	if _, err := s.actor(ctx, req.Msg.ActorUuid); err != nil {
-		return nil, err
-	}
 	limit := cmp.Or(req.Msg.Limit, 20)
 	if limit < 1 || limit > 100 {
 		return nil, invalid("leaderboard limit must be between 1 and 100")

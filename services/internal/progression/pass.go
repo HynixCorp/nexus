@@ -18,22 +18,43 @@ func passKey(season string, tier int32, track v1.BattlePassTrack) string {
 	return stableID("pass", season, strconv.Itoa(int(tier)), strconv.Itoa(int(track)))
 }
 
-func battleTier(tx transaction, id string, s season, index int) (*v1.BattlePassTier, error) {
-	tier := int32(index + 1)
+func passTier(s season, index int) *v1.BattlePassTier {
 	rule := s.Tiers[index]
-	_, free, err := load[receipt](tx, "receipt", id, passKey(s.ID, tier, freeTrack))
+	return &v1.BattlePassTier{Tier: int32(index + 1), RequiredXp: rule.XP,
+		FreeReward: rule.Free.proto(), PremiumReward: rule.Premium.proto()}
+}
+
+func battleTier(tx transaction, id string, s season, index int) (*v1.BattlePassTier, error) {
+	tier := passTier(s, index)
+	_, free, err := load[receipt](tx, "receipt", id, passKey(s.ID, tier.Tier, freeTrack))
 	if err != nil {
 		return nil, err
 	}
-	_, premium, err := load[receipt](tx, "receipt", id, passKey(s.ID, tier, premiumTrack))
+	_, premium, err := load[receipt](tx, "receipt", id, passKey(s.ID, tier.Tier, premiumTrack))
 	if err != nil {
 		return nil, err
 	}
-	return &v1.BattlePassTier{Tier: tier, RequiredXp: rule.XP, FreeReward: rule.Free.proto(), PremiumReward: rule.Premium.proto(),
-		FreeClaimed: free, PremiumClaimed: premium}, nil
+	tier.FreeClaimed, tier.PremiumClaimed = free, premium
+	return tier, nil
 }
 
 func (s *Service) GetBattlePass(ctx context.Context, req *connect.Request[v1.GetBattlePassRequest]) (*connect.Response[v1.GetBattlePassResponse], error) {
+	who, _ := ctx.Value(callerKey{}).(caller)
+	if who.role == "" {
+		preview := new(v1.BattlePassProgress)
+		err := s.store.read(ctx, func(tx transaction) error {
+			active, err := requireSeason(tx, req.Msg.SeasonId, s.now())
+			if err != nil {
+				return err
+			}
+			preview.Season = active.proto()
+			for index := range active.Tiers {
+				preview.Tiers = append(preview.Tiers, passTier(active, index))
+			}
+			return nil
+		})
+		return respond(&v1.GetBattlePassResponse{Progress: preview}, err)
+	}
 	id, err := actor(ctx, req.Msg.ActorUuid)
 	if err != nil {
 		return nil, err

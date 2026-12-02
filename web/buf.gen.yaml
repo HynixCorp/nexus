@@ -8,6 +8,7 @@ inputs:
       - ../proto/nexus/v1/growth.proto
       - ../proto/nexus/v1/matchmaking.proto
       - ../proto/nexus/v1/player.proto
+      - ../proto/nexus/v1/preferences.proto
       - ../proto/nexus/v1/progression.proto
       - ../proto/nexus/v1/server.proto
       - ../proto/nexus/v1/social.proto

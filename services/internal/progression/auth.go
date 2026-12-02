@@ -48,6 +48,12 @@ func (s *Service) authenticate(key ed25519.PublicKey, guard WorkloadGuard, gameS
 			if err != nil {
 				return nil, err
 			}
+			if req.Spec().Procedure == nexusv1connect.ProgressionServiceGetBattlePassProcedure &&
+				req.Header().Get("Authorization") == "" {
+				if err := s.passPreviewReads.Allow(ctx, req.Peer().Addr, s.now()); err != nil {
+					return nil, err
+				}
+			}
 			response, err := next(context.WithValue(ctx, callerKey{}, who), req)
 			var rpc *connect.Error
 			if err != nil && !errors.As(err, &rpc) {

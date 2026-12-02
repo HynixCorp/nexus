@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -21,11 +22,12 @@ type Economy interface {
 
 // Service owns progression ingestion, leaderboard queries and personal rewards.
 type Service struct {
-	store   Store
-	config  Config
-	economy Economy
-	now     func() time.Time
-	cache   leaderboardCache
+	passPreviewReads webauth.PublicReadLimiter
+	store            Store
+	config           Config
+	economy          Economy
+	now              func() time.Time
+	cache            leaderboardCache
 }
 
 type leaderboardCache struct {

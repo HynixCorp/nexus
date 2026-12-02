@@ -320,7 +320,7 @@ func workloadPermissions(permissions *jwt.Permissions, id string, kind api.Serve
 		"$JS.API.STREAM.INFO.KV_"+serverBucket, "$KV."+serverBucket+"."+id,
 	)
 	permissions.Sub.Allow.Add(workload.NATSInboxPrefix(id)+".>", playerRolesSubject, "nexus.progression.*",
-		"nexus.economy.wallet", "nexus.economy.loadout", "nexus.economy.entitlement")
+		"nexus.economy.wallet", "nexus.economy.loadout", "nexus.economy.entitlement", "nexus.social.guild-tags")
 	if kind == api.KindLobby {
 		// Lobbies watch the server directory and read player locations.
 		permissions.Pub.Allow.Add(

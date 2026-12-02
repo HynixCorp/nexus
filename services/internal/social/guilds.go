@@ -277,7 +277,12 @@ func (s *Service) createGuild(tx transaction, actor *v1.PlayerRef, name, tag str
 			return nil, err
 		}
 	}
-	return guild, addGuildMember(tx, guild, actor, v1.GuildRole_GUILD_ROLE_MASTER, now)
+	if err := addGuildMember(tx, guild, actor, v1.GuildRole_GUILD_ROLE_MASTER, now); err != nil {
+		return nil, err
+	}
+	event := newEvent(now, v1.SocialEventKind_SOCIAL_EVENT_KIND_GUILD_CHANGED, actor, actor.Uuid)
+	event.GroupId, event.Text = guild.Id, "create"
+	return guild, s.addEvent(tx, event)
 }
 
 func (s *Service) forbiddenGuildText(value string) bool {

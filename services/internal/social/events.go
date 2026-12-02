@@ -14,9 +14,11 @@ import (
 )
 
 const (
-	matchStream   = "NEXUS_MATCH_RESULTS"
-	matchSubject  = "nexus.match.result"
-	matchConsumer = "nexus-social-guild-xp"
+	// GuildTagsSubject carries public display invalidations, separate from private social messages.
+	GuildTagsSubject = "nexus.social.guild-tags"
+	matchStream      = "NEXUS_MATCH_RESULTS"
+	matchSubject     = "nexus.match.result"
+	matchConsumer    = "nexus-social-guild-xp"
 )
 
 // Run publishes the outbox, observes the KV-backed player directory and
@@ -42,7 +44,7 @@ func (s *Service) runOutbox(ctx context.Context, publisher Publisher) error {
 		for range 128 {
 			request, cancel := context.WithTimeout(ctx, 4*time.Second)
 			delivered, err := s.store.deliver(request, s.now(), func(payload []byte) error {
-				return publisher.Publish(request, eventSubject, payload)
+				return publishSocialEvent(request, publisher, payload)
 			})
 			cancel()
 			if err != nil && ctx.Err() == nil {
@@ -62,6 +64,40 @@ func (s *Service) runOutbox(ctx context.Context, publisher Publisher) error {
 				s.log.WarnContext(ctx, "social data pruning will retry", "error", err)
 			}
 			cancel()
+		}
+	}
+	return nil
+}
+
+func publishSocialEvent(ctx context.Context, publisher Publisher, payload []byte) error {
+	var event v1.SocialEvent
+	if err := proto.Unmarshal(payload, &event); err != nil {
+		return err
+	}
+	if affected := guildTagChanges(&event); len(affected) > 0 {
+		invalidation, err := proto.Marshal(&v1.SocialEvent{
+			Kind: event.Kind, RecipientUuids: affected,
+		})
+		if err != nil {
+			return err
+		}
+		if err := publisher.Publish(ctx, GuildTagsSubject, invalidation); err != nil {
+			return err
+		}
+	}
+	return publisher.Publish(ctx, eventSubject, payload)
+}
+
+func guildTagChanges(event *v1.SocialEvent) []string {
+	if event.Kind != v1.SocialEventKind_SOCIAL_EVENT_KIND_GUILD_CHANGED {
+		return nil
+	}
+	switch event.Text {
+	case "disband":
+		return event.RecipientUuids
+	case "create", "join", "leave", "kick":
+		if player := event.Actor.GetUuid(); player != "" {
+			return []string{player}
 		}
 	}
 	return nil

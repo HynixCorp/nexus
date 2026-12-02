@@ -120,6 +120,13 @@ func (s *Service) sameOrigin(header http.Header) bool {
 // Requests with explicit Authorization are left to existing service authentication.
 func (s *Service) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case nexusv1connect.SocialServiceGetGuildLeaderboardProcedure, nexusv1connect.ProgressionServiceGetBattlePassProcedure:
+			if r.Header.Get("Authorization") == "" {
+				bucket, _ := clientBuckets(s.clientIP(r.RemoteAddr, r.Header))
+				r = r.WithContext(context.WithValue(r.Context(), publicClientKey{}, bucket))
+			}
+		}
 		if r.Method == http.MethodPost && s.sameOrigin(r.Header) && r.Header.Get("Authorization") == "" &&
 			strings.HasPrefix(r.URL.Path, "/nexus.v1.") {
 			session := s.readSession(cookieValue(r.Header, s.cookieName("nexus_session")))

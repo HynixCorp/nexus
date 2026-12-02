@@ -563,37 +563,69 @@ func (s *Service) isCurrentServerCredential(ctx context.Context, claims platform
 }
 
 func (s *Service) currentWorkload(ctx context.Context, claims platform.Claims) (api.ServerKind, bool) {
+	cr, valid := s.currentWorkloadServer(ctx, claims)
+	if cr == nil {
+		return "", valid
+	}
+	return cr.Spec.Kind, valid
+}
+
+func (s *Service) currentWorkloadServer(ctx context.Context, claims platform.Claims) (*api.MinecraftServer, bool) {
 	id, ok := strings.CutPrefix(claims.Subject, "server:")
 	if !ok || !validLabel(id) {
-		return "", false
+		return nil, false
 	}
 	var cr api.MinecraftServer
 	key := client.ObjectKey{Namespace: s.config.Namespace, Name: id}
 	lookup := s.catalog.Get(ctx, key, &cr)
 	if s.unboundWorkloadToken(lookup) {
-		return "", true
+		return nil, true
 	}
 	if lookup != nil || claims.ServerUID == "" || s.credentialRole(&cr) != claims.Role ||
 		!cr.DeletionTimestamp.IsZero() || string(cr.UID) != claims.ServerUID {
-		return "", false
+		return nil, false
 	}
 	switch cr.Status.Phase {
 	case api.PhaseHibernated, api.PhaseTerminated:
-		return "", false
+		return nil, false
 	}
 	current := tokenGenerationOf(&cr)
 	switch {
 	case current == 0:
 		// Issuance has not adopted this server yet: only pre-generation tokens exist.
-		return cr.Spec.Kind, claims.Generation == 0
+		return &cr, claims.Generation == 0
 	case claims.Generation == current:
-		return cr.Spec.Kind, claims.ExpiresAt != 0
+		return &cr, claims.ExpiresAt != 0
 	case claims.Generation == current-1:
 		until, err := time.Parse(time.RFC3339, cr.Annotations[tokenPreviousUntil])
-		return cr.Spec.Kind, err == nil && s.now().Before(until)
+		return &cr, err == nil && s.now().Before(until)
 	default:
-		return "", false
+		return nil, false
 	}
+}
+
+// GameReadWorkload validates a bound lobby or an opted-in minigame workload.
+// Group identity comes from the CR, never from the caller's request.
+func (s *Service) GameReadWorkload(ctx context.Context, claims platform.Claims) (game, group string, allowed bool) {
+	cr, valid := s.currentWorkloadServer(ctx, claims)
+	if !valid || cr == nil {
+		return "", "", false
+	}
+	if cr.Spec.Kind == api.KindLobby {
+		return "", "", true
+	}
+	if !s.config.GameServerReads || !workload.IsGameServer(cr.Spec.Kind) {
+		return "", "", false
+	}
+	switch {
+	case cr.Spec.Kind == api.KindMinigame && cr.Spec.Fleet != "":
+		group = "fleet:" + cr.Spec.Fleet
+	case cr.Spec.Kind == api.KindMinigame && cr.Spec.TemplateRef != "":
+		group = "template:" + cr.Spec.TemplateRef
+	case cr.Spec.Kind == api.KindCustomGame && cr.Spec.OwnerUUID != "" && cr.Spec.TemplateRef != "":
+		group = "custom:" + cr.Spec.OwnerUUID + ":" + cr.Spec.TemplateRef
+	}
+	return cr.Spec.GameType, group, true
 }
 
 // CurrentWorkload verifies the MinecraftServer incarnation and revocation
