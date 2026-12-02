@@ -182,6 +182,9 @@ func start(ctx context.Context, cfg config, signingKey ed25519.PrivateKey, key e
 	if err := extensions.configureProgression(init, pool, reader, cfg.Config); err != nil {
 		return err
 	}
+	if err := extensions.configureGrowth(init, pool, bus, signingKey, key, log); err != nil {
+		return err
+	}
 	return serve(ctx, cfg, service, catalog, campaign, bus, conn, system, key, extensions, gate, log)
 }
 
@@ -429,6 +432,9 @@ func serve(ctx context.Context, cfg config, service *cp.Service, catalog informe
 			return workers.Wait()
 		})
 	})
+	if extensions.growth != nil {
+		group.Go(func() error { return extensions.growth.RunVotifier(ctx) })
+	}
 	group.Go(func() error { return bus.Run(ctx, service) })
 	gate.ready(extensions.handler(service, key, synced.Load, log))
 	log.Info("starting control plane", "version", platform.Version(), "namespace", cfg.Namespace,

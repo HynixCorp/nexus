@@ -105,7 +105,7 @@ func (d discordClient) role(ctx context.Context, id, role, method string) (bool,
 	if response.StatusCode == http.StatusNotFound {
 		var failure struct{ Code int }
 		_ = json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&failure)
-		if failure.Code == 10007 { // Unknown Member
+		if failure.Code == 10007 || method == http.MethodDelete && failure.Code == 10011 {
 			return false, nil
 		}
 	}
@@ -164,11 +164,14 @@ func (s *Service) LinkDiscord(ctx context.Context, req *connect.Request[v1.LinkD
 	if len(code) != 6 || strings.Trim(code, "23456789ABCDEFGHJKLMNPQRSTUVWXYZ") != "" {
 		return nil, s.rpcError(ctx, errInvalid)
 	}
+	if !s.discordLinkLimit.Allow() {
+		return nil, s.rpcError(ctx, errRate)
+	}
 	id, err := s.discord.identity(ctx, req.Msg.DiscordAccessToken)
 	if err != nil {
 		return nil, s.rpcError(ctx, err)
 	}
-	player, err := s.deps.RedeemLink(ctx, code)
+	player, err := s.deps.RedeemLink(ctx, code, req.Peer().Addr, req.Header())
 	if err != nil {
 		return nil, s.rpcError(ctx, err)
 	}

@@ -1,0 +1,34 @@
+{{- $vote := .Values.growth.votifier }}
+{{- if and .Values.growth.enabled $vote.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "nexus.fullname" . }}-votifier
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+    app.kubernetes.io/component: votifier
+  {{- with $vote.annotations }}
+  annotations:{{ toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $vote.serviceType }}
+  {{- if or (eq $vote.serviceType "LoadBalancer") (eq $vote.serviceType "NodePort") }}
+  externalTrafficPolicy: Local
+  {{- end }}
+  selector:{{ include "nexus.selector" (dict "root" . "component" "controlplane") | nindent 4 }}
+  ports:
+    - {name: votifier, port: {{ $vote.port }}, protocol: TCP, targetPort: votifier}
+{{- end }}
+{{- if and .Values.growth.enabled .Values.monitoring.enabled .Values.monitoring.dashboard }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nexus.fullname" . }}-growth-dashboard
+  namespace: {{ .Release.Namespace }}
+  labels:{{ include "nexus.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  nexus-growth.json: |-
+    {{- .Files.Get "dashboards/nexus-growth.json" | trimSuffix "\n" | nindent 4 }}
+{{- end }}

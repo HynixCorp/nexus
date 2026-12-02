@@ -16,6 +16,7 @@ import (
 	"github.com/HynixCorp/nexus/services/internal/billing"
 	cp "github.com/HynixCorp/nexus/services/internal/controlplane"
 	"github.com/HynixCorp/nexus/services/internal/economy"
+	"github.com/HynixCorp/nexus/services/internal/growth"
 	"github.com/HynixCorp/nexus/services/internal/moderation"
 	"github.com/HynixCorp/nexus/services/internal/social"
 	"github.com/HynixCorp/nexus/services/internal/webauth"
@@ -31,6 +32,7 @@ type extensions struct {
 	moderation      moderation.Store
 	progression     *progressionExtension
 	economy         *economy.Service
+	growth          *growth.Service
 	social          *social.Service
 	auth            *webauth.Service
 	billing         *billing.Service
@@ -142,6 +144,9 @@ func (ext extensions) handler(service *cp.Service, key ed25519.PublicKey, synced
 	if ext.social != nil {
 		mux.Handle(ext.social.Handler(key))
 	}
+	if ext.growth != nil {
+		mux.Handle(ext.growth.Handler(key))
+	}
 	if ext.progression != nil {
 		mux.Handle(ext.progression.Handler(key, service, ext.progression.gameServerReads, log))
 	}
@@ -161,6 +166,10 @@ func (ext extensions) start(ctx context.Context, group *errgroup.Group, bus *cp.
 	}
 	if ext.social != nil {
 		group.Go(func() error { return ext.social.Run(ctx, bus, conn) })
+	}
+	if ext.growth != nil {
+		group.Go(func() error { return ext.growth.RunWorker(ctx) })
+		group.Go(func() error { return ext.growth.RunPresence(ctx, conn) })
 	}
 	if ext.progression != nil {
 		group.Go(func() error { return ext.progression.RunMatches(ctx, conn, ext.progression.eligible, log) })

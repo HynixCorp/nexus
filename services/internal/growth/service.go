@@ -19,6 +19,7 @@ import (
 	"github.com/HynixCorp/nexus/services/internal/platform"
 	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"github.com/google/uuid"
+	"golang.org/x/time/rate"
 )
 
 // Dependencies connects the service to authoritative player and economy data.
@@ -29,7 +30,7 @@ type Dependencies struct {
 	Profile       func(context.Context, string) (*v1.PlayerProfile, error)
 	GamesPlayed   func(context.Context, string) (int64, error)
 	ReferralRisk  func(ctx context.Context, referrer, referee string, since time.Time) (observed, shared bool, err error)
-	RedeemLink    func(context.Context, string) (string, error)
+	RedeemLink    func(ctx context.Context, code, peer string, headers http.Header) (string, error)
 	ValidateLobby func(context.Context, platform.Claims) bool
 	Publish       func(context.Context, string, []byte) error
 	Online        func(string) bool
@@ -40,12 +41,13 @@ type actorKey struct{}
 
 // Service handles player requests and ingests observed network activity.
 type Service struct {
-	config  Config
-	db      Store
-	deps    Dependencies
-	now     func() time.Time
-	log     *slog.Logger
-	discord discordClient
+	config           Config
+	db               Store
+	deps             Dependencies
+	now              func() time.Time
+	log              *slog.Logger
+	discord          discordClient
+	discordLinkLimit *rate.Limiter
 }
 
 // NewService initializes the service with validated configuration and dependencies.
@@ -57,7 +59,7 @@ func NewService(cfg Config, db Store, deps Dependencies, log *slog.Logger) (*Ser
 		log = slog.Default()
 	}
 	return &Service{config: cfg, db: db, deps: deps, now: time.Now, log: log,
-		discord: newDiscordClient(cfg)}, nil
+		discord: newDiscordClient(cfg), discordLinkLimit: rate.NewLimiter(rate.Every(time.Second), 12)}, nil
 }
 
 // Handler protects personal and operator methods with the corresponding credentials.

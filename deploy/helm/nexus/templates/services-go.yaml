@@ -70,6 +70,9 @@ spec:
           ports:
             - {name: {{ ternary "api" "health" (eq $name "controlplane") }}, containerPort: {{ $health }}}
             - {name: metrics, containerPort: {{ $metrics }}}
+            {{- if and (eq $name "controlplane") $.Values.growth.enabled $.Values.growth.votifier.enabled }}
+            - {name: votifier, containerPort: {{ $.Values.growth.votifier.port }}, protocol: TCP}
+            {{- end }}
           env:
             - name: POD_NAMESPACE
               valueFrom:
@@ -83,6 +86,7 @@ spec:
             - {name: NEXUS_PAPER_MODERATION, value: {{ $.Values.auth.paperModeration | quote }}}
             - {name: NEXUS_GAME_SERVER_READS, value: {{ $.Values.auth.gameServerReads | quote }}}
             - {name: NEXUS_ECONOMY_CONFIG, value: /var/run/nexus/economy/catalog.yaml}
+            {{- include "nexus.growthEnv" $ | nindent 12 }}
             - {name: NEXUS_PROGRESSION_ENABLED, value: {{ $.Values.progression.enabled | quote }}}
             {{- with $.Values.progression.config }}
             - {name: NEXUS_PROGRESSION_CONFIG, value: {{ mustToJson . | quote }}}
@@ -194,6 +198,9 @@ spec:
           volumeMounts:
             - {name: economy, mountPath: /var/run/nexus/economy, readOnly: true}
             - {name: signing, mountPath: /var/run/nexus/signing, readOnly: true}
+            {{- if and $.Values.growth.enabled $.Values.growth.votifier.enabled $.Values.growth.votifier.legacySecret }}
+            - {name: votifier, mountPath: /var/run/nexus/votifier, readOnly: true}
+            {{- end }}
             {{- if $.Values.nats.perServer.enabled }}
             - {name: nats-auth, mountPath: /var/run/nexus/nats-auth, readOnly: true}
             {{- end }}
@@ -218,6 +225,13 @@ spec:
         - name: economy
           configMap:
             name: {{ include "nexus.fullname" $ }}-economy
+        {{- if and $.Values.growth.enabled $.Values.growth.votifier.enabled $.Values.growth.votifier.legacySecret }}
+        - name: votifier
+          secret:
+            secretName: {{ $.Values.growth.votifier.legacySecret | quote }}
+            items:
+              - {key: private.pem, path: private.pem}
+        {{- end }}
         - name: signing
           secret:
             secretName: {{ include "nexus.jwtSecret" $ | quote }}

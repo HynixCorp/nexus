@@ -56,7 +56,7 @@ func TestDiscordIdentityAnnouncementAndOptIn(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.DiscordEnabled = true
 	s := testService(t, NewMemoryStore(), cfg, Dependencies{
-		RedeemLink: func(_ context.Context, code string) (string, error) {
+		RedeemLink: func(_ context.Context, code, _ string, _ http.Header) (string, error) {
 			if code != "ABCDE2" {
 				t.Errorf("unexpected code %s", code)
 			}

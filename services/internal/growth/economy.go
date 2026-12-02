@@ -8,6 +8,7 @@ import (
 	"regexp"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 //go:embed economy_events.sql
@@ -17,11 +18,22 @@ var economyEvents string
 // confirmed purchases, refund changes and started checkouts. Call it after
 // the economy schema has been migrated.
 func (s *PostgresStore) BindEconomy(ctx context.Context) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	return changeEconomyCapture(ctx, s.pool, economyEvents)
+}
+
+// UnbindEconomy stops writing new economy events when growth is disabled.
+func UnbindEconomy(ctx context.Context, pool *pgxpool.Pool) error {
+	return changeEconomyCapture(ctx, pool, `
+		DROP TRIGGER IF EXISTS growth_purchase_event ON economy_purchases;
+		DROP TRIGGER IF EXISTS growth_checkout_event ON economy_operations;`)
+}
+
+func changeEconomyCapture(ctx context.Context, pool *pgxpool.Pool, query string) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(743018003)"); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, economyEvents)
+		_, err := tx.Exec(ctx, query)
 		return err
 	})
 }
