@@ -74,7 +74,7 @@ authorization {
           "$JS.API.DIRECT.GET.KV_nexus_servers.>", "$JS.API.STREAM.MSG.GET.KV_nexus_servers",
           "$JS.API.DIRECT.GET.KV_nexus_players.>", "$JS.API.STREAM.MSG.GET.KV_nexus_players"
         ] },
-        subscribe: { allow: ["nexus.server.heartbeat.*", "nexus.server.lifecycle", "nexus.player.assign", "nexus.player.roles", "nexus.progression.*", "nexus.economy.wallet", "nexus.economy.loadout", "nexus.economy.entitlement", "nexus.social.guild-tags", "_INBOX.>"{{ if .Values.auth.paperModeration }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
+        subscribe: { allow: ["nexus.server.heartbeat.*", "nexus.server.lifecycle", "nexus.seasonal.event.start", "nexus.seasonal.event.end", "nexus.player.assign", "nexus.player.roles", "nexus.progression.*", "nexus.economy.wallet", "nexus.economy.loadout", "nexus.economy.entitlement", "nexus.social.guild-tags", "_INBOX.>"{{ if .Values.auth.paperModeration }}, "nexus.moderation.punishment", "nexus.moderation.report"{{ end }}] }
       }
     }
     {{- end }}

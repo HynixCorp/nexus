@@ -330,7 +330,8 @@ func workloadPermissions(permissions *jwt.Permissions, id string, kind api.Serve
 			"$JS.API.DIRECT.GET.KV_"+serverBucket+".>", "$JS.API.STREAM.MSG.GET.KV_"+serverBucket,
 			"$JS.API.DIRECT.GET.KV_"+playerBucket+".>", "$JS.API.STREAM.MSG.GET.KV_"+playerBucket,
 		)
-		permissions.Sub.Allow.Add("nexus.server.heartbeat.*", lifecycleSubject, assignmentSubject)
+		permissions.Sub.Allow.Add("nexus.server.heartbeat.*", lifecycleSubject, assignmentSubject,
+			"nexus.seasonal.event.start", "nexus.seasonal.event.end")
 	}
 	if moderation {
 		permissions.Sub.Allow.Add(punishmentSubject, reportSubject)

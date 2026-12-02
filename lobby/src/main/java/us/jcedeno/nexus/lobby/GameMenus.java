@@ -31,6 +31,7 @@ final class GameMenus {
                     lore, () -> modes(player, game, 0));
                 index++;
             }
+            screen.action("tournaments", 46, Material.GOLDEN_SWORD, "cup.tournaments", () -> plugin.tournaments.open(player));
             screen.action("spectate", 48, Material.ENDER_EYE, "game.spectate",
                 () -> plugin.directory.open(player, DirectoryQuery.Scope.SPECTATE, () -> home(player)));
             screen.action("host", 50, Material.CRAFTING_TABLE, "game.host",
@@ -47,7 +48,8 @@ final class GameMenus {
         ui.open(player, ui.screen(player, "modes", () -> home(player), screen -> {
             if (plugin.store.priority(player)) screen.tile("priority", 4, Material.GOLD_NUGGET,
                 ui.text(player, plugin.store.priorityKey()), List.of(), null);
-            List<String> modes = plugin.network.modes(game);
+            List<String> modes = plugin.network.modes(game).stream()
+                .sorted(java.util.Comparator.comparing(mode -> !plugin.tournaments.features(game.id(), mode))).toList();
             List<String> entries = DirectoryQuery.slice(modes, page, LobbyUi.GRID.size());
             for (int i = 0; i < entries.size(); i++) {
                 String mode = entries.get(i);
@@ -109,7 +111,7 @@ final class GameMenus {
 
     List<Component> badges(Audience audience, LobbyUi.Game game) {
         List<Component> badges = new ArrayList<>();
-        if (game.featured()) badges.add(ui.text(audience, "game.featured"));
+        if (game.featured() || plugin.tournaments.features(game.id(), "")) badges.add(ui.text(audience, "game.featured"));
         if (game.fresh()) badges.add(ui.text(audience, "game.new"));
         if (!game.mutator().isBlank()) badges.add(ui.text(audience, "game.mutator", "mutator", game.mutator()));
         return badges;

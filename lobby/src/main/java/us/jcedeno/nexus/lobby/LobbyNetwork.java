@@ -51,6 +51,11 @@ final class LobbyNetwork implements AutoCloseable {
     }
 
     void subscribe(Consumer<ServerLifecycleEvent> lifecycle, Consumer<PlayerAssignmentEvent> assignment) {
+        for (String subject : List.of(us.jcedeno.nexus.client.tournaments.TournamentClient.EVENT_START,
+                us.jcedeno.nexus.client.tournaments.TournamentClient.EVENT_END)) {
+            subscriptions.add(backend.events().subscribe(subject, us.jcedeno.nexus.proto.v1.SeasonalEventTransition.parser(),
+                event -> plugin.main(plugin.tournaments::pollSoon)));
+        }
         subscriptions.add(backend.events().subscribe(SUBJECT_SERVER_HEARTBEAT_PREFIX + "*", ServerHeartbeatEvent.parser(),
             event -> inbox.merge(event.getServerId(), event, (old, latest) ->
                 compare(old.getAt(), latest.getAt()) >= 0 ? old : latest)));

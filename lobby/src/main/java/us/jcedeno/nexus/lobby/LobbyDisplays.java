@@ -42,6 +42,7 @@ final class LobbyDisplays implements Listener {
     private final List<Board> boards = new ArrayList<>();
     private final List<Decoration> decorations = new ArrayList<>();
     private TextColor accent;
+    private String calendarTheme = "";
     private long nextTick;
     private int rotation;
 
@@ -105,19 +106,31 @@ final class LobbyDisplays implements Listener {
             var requests = (entries.isEmpty() ? List.of(section) : entries).stream().map(LobbyDisplays::request).toList();
             boards.add(new Board(section, requests));
         }
-        String active = config.getString("season.active", "");
-        if (!active.isBlank()) {
-            var theme = config.getConfigurationSection("season.themes." + active);
-            if (theme != null) {
-                accent = TextColor.fromHexString(theme.getString("accent", ""));
-                for (var section : sections(theme.getConfigurationSection("decorations"))) {
-                    String block = section.getString("block", "");
-                    Material material = block.isBlank() ? null : Material.matchMaterial(block);
-                    if (material != null && material.isBlock() && !material.isAir()) decorations.add(new Decoration(section, material));
-                }
-            }
-        }
+        loadTheme();
         rotation = Math.max(5, config.getInt("refresh.leaderboard-rotation-seconds", 15));
+    }
+
+    void eventTheme(String theme) {
+        if (calendarTheme.equals(theme)) return;
+        calendarTheme = theme;
+        loadTheme();
+    }
+
+    private void loadTheme() {
+        for (Decoration decoration : decorations) if (decoration.display != null) decoration.display.remove();
+        decorations.clear();
+        accent = null;
+        var config = plugin.getConfig();
+        String active = calendarTheme.isEmpty() ? config.getString("season.active", "") : calendarTheme;
+        if (active.isBlank()) return;
+        var theme = config.getConfigurationSection("season.themes." + active);
+        if (theme == null) return;
+        accent = TextColor.fromHexString(theme.getString("accent", ""));
+        for (var section : sections(theme.getConfigurationSection("decorations"))) {
+            String block = section.getString("block", "");
+            Material material = block.isBlank() ? null : Material.matchMaterial(block);
+            if (material != null && material.isBlock() && !material.isAir()) decorations.add(new Decoration(section, material));
+        }
     }
 
     void tick() {

@@ -19,9 +19,6 @@ import (
 )
 
 func (ext *extensions) configureGrowth(ctx context.Context, pool *pgxpool.Pool, bus *cp.NATSBus, log *slog.Logger) error {
-	if err := ext.configureTournaments(ctx, pool, bus); err != nil {
-		return err
-	}
 	if os.Getenv("NEXUS_GROWTH_ENABLED") == "false" {
 		if pool == nil {
 			return nil

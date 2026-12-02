@@ -62,6 +62,15 @@ progression:
   enabled: true
   config: {}
 
+# UTC schedules use the SeasonalEventRules JSON field names.
+tournaments:
+  enabled: true
+  provisionTimeout: 5m
+  joinTimeout: 2m
+  gameTimeout: 3h
+  reviewWindow: 30s
+  events: []
+
 social:
   partySize: 8
   supporterPartySizes: {lantern: 12, beacon: 16}

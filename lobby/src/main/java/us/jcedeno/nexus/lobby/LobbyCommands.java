@@ -37,7 +37,13 @@ final class LobbyCommands {
                     }
                     return list.buildFuture();
                 }).executes(context -> removeNpc(context.getSource().getSender(), StringArgumentType.getString(context, "id"))));
-            var command = Commands.literal("lobby")
+            var match = Commands.argument("match", StringArgumentType.word())
+                .executes(context -> tournamentJoin(context, false))
+                .then(Commands.literal("spectate").executes(context -> tournamentJoin(context, true)));
+            var tournaments = Commands.literal("tournaments")
+                .executes(context -> player(context.getSource().getSender(), plugin.tournaments::open))
+                .then(Commands.literal("join").then(Commands.argument("cup", StringArgumentType.word()).then(match)));
+            var command = Commands.literal("lobby").then(tournaments)
                 .executes(context -> player(context.getSource().getSender(), plugin.games::home))
                 .then(Commands.literal("leavequeue").executes(context -> player(context.getSource().getSender(), plugin.players::dequeue)))
                 .then(Commands.literal("cancel").executes(context -> player(context.getSource().getSender(),
@@ -67,6 +73,12 @@ final class LobbyCommands {
                 .executes(context -> player(context.getSource().getSender(), plugin.link::issue)).build(),
                 plugin.ui.plain(plugin.getServer().getConsoleSender(), "link.description"));
         });
+    }
+
+    private int tournamentJoin(com.mojang.brigadier.context.CommandContext<io.papermc.paper.command.brigadier.CommandSourceStack> context,
+                               boolean spectator) {
+        return player(context.getSource().getSender(), sender -> plugin.tournaments.join(sender,
+            StringArgumentType.getString(context, "cup"), StringArgumentType.getString(context, "match"), spectator));
     }
 
     private void setSpawn(Player player) {

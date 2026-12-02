@@ -90,6 +90,14 @@ spec:
             - {name: NEXUS_OFFICIAL_SERVERS, value: {{ mustToJson . | replace "$" "$$" | quote }}}
             {{- end }}
             {{- include "nexus.growthEnv" $ | nindent 12 }}
+            - {name: NEXUS_TOURNAMENTS_ENABLED, value: {{ $.Values.tournaments.enabled | quote }}}
+            - {name: NEXUS_TOURNAMENT_PROVISION_TIMEOUT, value: {{ $.Values.tournaments.provisionTimeout | quote }}}
+            - {name: NEXUS_TOURNAMENT_JOIN_TIMEOUT, value: {{ $.Values.tournaments.joinTimeout | quote }}}
+            - {name: NEXUS_TOURNAMENT_GAME_TIMEOUT, value: {{ $.Values.tournaments.gameTimeout | quote }}}
+            - {name: NEXUS_TOURNAMENT_REVIEW_WINDOW, value: {{ $.Values.tournaments.reviewWindow | quote }}}
+            {{- with $.Values.tournaments.events }}
+            - {name: NEXUS_TOURNAMENT_EVENT_SCHEDULE, value: {{ mustToJson . | replace "$" "$$" | quote }}}
+            {{- end }}
             - {name: NEXUS_PROGRESSION_ENABLED, value: {{ $.Values.progression.enabled | quote }}}
             {{- with $.Values.progression.config }}
             - {name: NEXUS_PROGRESSION_CONFIG, value: {{ mustToJson . | quote }}}

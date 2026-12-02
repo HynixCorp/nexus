@@ -114,10 +114,19 @@ final class ServerRegistry {
         if (server == null || id.isBlank() || !server.getId().equals(id)
                 || !valid(server.getAddress()) || !allows(server, player)) return Optional.empty();
         Server current = catalog.get(id);
-        if (current != null && (!current.getAddress().equals(server.getAddress()) || !allows(current, player))) {
+        if (current != null && (!current.getAddress().equals(server.getAddress())
+                || !allows(current, player) && !addingTournamentSpectator(id, current, server))) {
             return Optional.empty();
         }
         return resolved(server);
+    }
+
+    private static boolean addingTournamentSpectator(String id, Server previous, Server latest) {
+        // Featured cup membership only grows until retirement. The fresh GetServer
+        // response authorizes the viewer even if the lifecycle projection lags.
+        return id.startsWith("cup-") && id.equals(previous.getSettingsOrDefault("tournament.arena", ""))
+            && id.equals(latest.getSettingsOrDefault("tournament.arena", ""))
+            && latest.getSettingsOrDefault("tournament.featured", "").equals("true");
     }
 
     private static boolean allows(Server server, UUID player) {

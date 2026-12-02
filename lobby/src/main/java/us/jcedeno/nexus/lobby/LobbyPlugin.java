@@ -46,6 +46,7 @@ public final class LobbyPlugin extends JavaPlugin {
     SocialMenus social;
     LobbyPreferences preferences;
     LobbyParkour parkour;
+    TournamentMenus tournaments;
     private long nextNetworkPoll;
     private long nextTransferPoll;
 
@@ -84,6 +85,7 @@ public final class LobbyPlugin extends JavaPlugin {
         parkour = new LobbyParkour(this, access);
         preferences = new LobbyPreferences(this);
         displays = new LobbyDisplays(this);
+        tournaments = new TournamentMenus(this, access);
 
         getServer().getMessenger().registerOutgoingPluginChannel(this, LobbyTransfers.CHANNEL);
         getServer().getPluginManager().registerEvents(world, this);
@@ -109,6 +111,7 @@ public final class LobbyPlugin extends JavaPlugin {
         try (transport; subscription; auth; economy; socialConnection; progressionConnection; growthConnection; lobbyPreferences) {
             if (api != null) api.menus().closeAll();
             if (displays != null) displays.reset();
+            if (tournaments != null) tournaments.close();
             if (parkour != null) parkour.close();
             if (world != null) world.stop();
             getServer().getMessenger().unregisterOutgoingPluginChannel(this);
@@ -244,6 +247,7 @@ public final class LobbyPlugin extends JavaPlugin {
         link.prune();
         world.tick();
         displays.tick();
+        tournaments.tick(now);
     }
 
     private long nextPoll(long now, String path, int fallback) {
