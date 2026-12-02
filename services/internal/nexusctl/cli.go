@@ -25,6 +25,7 @@ Commands:
   queues [list]
   players roles get|set
   staff list
+  economy grant|revoke|adjust|payouts
   tokens mint|keygen
 
 Use <command> -h for command options. Put options before positional arguments.
@@ -52,6 +53,7 @@ type api struct {
 	template nexusv1connect.TemplateServiceClient
 	queue    nexusv1connect.MatchmakingServiceClient
 	player   nexusv1connect.PlayerServiceClient
+	economy  nexusv1connect.EconomyServiceClient
 }
 
 type operation func(context.Context, api) (proto.Message, error)
@@ -113,6 +115,9 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	c, prepare := apiCommand(name, &opts, stderr)
 	if prepare == nil {
+		c, prepare = economyCommand(name, &opts, stderr)
+	}
+	if prepare == nil {
 		return fmt.Errorf("unknown command %q; run nexusctl -h for usage", name)
 	}
 	call, err := prepare(c, args)
@@ -136,7 +141,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 func commandName(args []string) (string, []string) {
 	group, args := args[0], args[1:]
 	switch group {
-	case "servers", "templates", "tokens", "queues", "staff":
+	case "servers", "templates", "tokens", "queues", "staff", "economy":
 		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 			return group + " " + args[0], args[1:]
 		}
@@ -195,5 +200,6 @@ func newAPI(o options, token string) (api, error) {
 		template: nexusv1connect.NewTemplateServiceClient(client, o.baseURL, auth),
 		queue:    nexusv1connect.NewMatchmakingServiceClient(client, o.baseURL, auth),
 		player:   nexusv1connect.NewPlayerServiceClient(client, o.baseURL, auth),
+		economy:  nexusv1connect.NewEconomyServiceClient(client, o.baseURL, auth),
 	}, nil
 }

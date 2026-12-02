@@ -97,7 +97,9 @@ func printResponse(out io.Writer, format string, message proto.Message) error {
 			row(q.GameType, q.Mode, number(q.PlayersQueued), number(q.PlayersInGame), number(q.OpenServers))
 		}
 	default:
-		return fmt.Errorf("no table output for %T", message)
+		if !economyRows(message, row) {
+			return fmt.Errorf("no table output for %T", message)
+		}
 	}
 	if writeErr != nil {
 		return writeErr

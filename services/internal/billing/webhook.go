@@ -43,6 +43,15 @@ func (s *Stripe) Webhook() http.Handler {
 			http.Error(w, "invalid webhook event", http.StatusBadRequest)
 			return
 		}
+		if err := s.economyWebhook(r.Context(), event.Type, event.Data.Object); err != nil {
+			s.config.Logger.ErrorContext(r.Context(), "Stripe economy reconciliation failed", "error", err)
+			http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if event.Data.Object.Metadata[economyOrder] != "" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		switch event.Type {
 		case "checkout.session.completed", "checkout.session.async_payment_succeeded",
 			"customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted",

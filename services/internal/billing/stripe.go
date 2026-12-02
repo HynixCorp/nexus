@@ -29,6 +29,7 @@ type StripeConfig struct {
 	APIURL              string
 	Client              *http.Client
 	Logger              *slog.Logger
+	Economy             economyReconciler
 }
 
 // StripeConfigFromEnv reads Stripe settings. Origin must equal the dashboard origin.
@@ -89,12 +90,25 @@ func NewStripe(config StripeConfig, store Store) (Payments, error) {
 }
 
 type stripeObject struct {
-	ID       string            `json:"id"`
-	URL      string            `json:"url"`
-	Customer string            `json:"customer"`
-	Status   string            `json:"status"`
-	Metadata map[string]string `json:"metadata"`
-	Items    struct {
+	PaymentStatus   string            `json:"payment_status"`
+	ID              string            `json:"id"`
+	URL             string            `json:"url"`
+	Customer        string            `json:"customer"`
+	Status          string            `json:"status"`
+	Metadata        map[string]string `json:"metadata"`
+	PaymentIntent   string            `json:"payment_intent"`
+	Subscription    string            `json:"subscription"`
+	LatestInvoice   string            `json:"latest_invoice"`
+	LatestCharge    string            `json:"latest_charge"`
+	Currency        string            `json:"currency"`
+	Amount          int64             `json:"amount"`
+	AmountRefunded  int64             `json:"amount_refunded"`
+	AmountPaid      int64             `json:"amount_paid"`
+	AmountReceived  int64             `json:"amount_received"`
+	Created         int64             `json:"created"`
+	Disputed        bool              `json:"disputed"`
+	PauseCollection json.RawMessage   `json:"pause_collection"`
+	Items           struct {
 		Data []struct {
 			Price struct {
 				ID string `json:"id"`
@@ -123,23 +137,7 @@ func (s *Stripe) Checkout(ctx context.Context, player, plan string) (address str
 	}
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	var customer string
-	err = s.store.WithAccount(ctx, player, func(account Account) error {
-		customer = account.Customer()
-		if customer != "" {
-			return nil
-		}
-		var created stripeObject
-		form := url.Values{"metadata[nexus_player]": {player}}
-		if err := s.request(ctx, "/v1/customers", form, "nexus-customer-"+player, &created); err != nil {
-			return err
-		}
-		if !strings.HasPrefix(created.ID, "cus_") {
-			return errors.New("Stripe did not return a customer")
-		}
-		customer = created.ID
-		return account.SetCustomer(customer)
-	})
+	customer, err := s.ensureCustomer(ctx, player)
 	if err != nil {
 		return "", err
 	}
@@ -179,7 +177,7 @@ func (s *Stripe) checkoutSession(ctx context.Context, customer, player, plan, pr
 		return result, err
 	}
 	for _, pending := range open {
-		if pending.Metadata["nexus_player"] != player {
+		if pending.Metadata["nexus_player"] != player || pending.Metadata[economyOrder] != "" {
 			continue
 		}
 		if pending.Metadata["nexus_plan"] != plan {
@@ -213,7 +211,8 @@ func (s *Stripe) subscription(ctx context.Context, customer, player string) (pla
 	}
 	plan = "free"
 	for _, sub := range subscriptions {
-		if sub.Customer != customer || sub.Metadata["nexus_player"] != player || sub.Status == "canceled" || sub.Status == "incomplete_expired" {
+		if sub.Customer != customer || sub.Metadata["nexus_player"] != player || sub.Metadata[economyOrder] != "" ||
+			sub.Status == "canceled" || sub.Status == "incomplete_expired" {
 			continue
 		}
 		existing = true
