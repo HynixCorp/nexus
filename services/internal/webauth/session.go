@@ -205,6 +205,10 @@ func BrowserClaims(ctx context.Context, req connect.AnyRequest) (claims platform
 		msg.Uuid = player
 	case *v1.GetStatsRequest:
 		msg.Uuid = player
+	case *v1.GetHostingRequest, *v1.SetHostedPluginRequest, *v1.GetHostingConsoleRequest, *v1.RunHostingCommandRequest,
+		*v1.ListHostingSnapshotsRequest, *v1.ChangeHostingSnapshotRequest, *v1.DownloadHostingSnapshotRequest,
+		*v1.BeginHostingUploadRequest, *v1.ImportHostingUploadRequest:
+		// Hosting derives its actor exclusively from the verified session subject.
 	case *v1.SetPlayerRolesRequest, *v1.ListStaffRequest:
 		// The control plane authorizes these against the session's own roles and the role grant matrix.
 	default:

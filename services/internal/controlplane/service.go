@@ -73,6 +73,7 @@ type Service struct {
 	seasonalModes  func(context.Context, time.Time) (map[string]bool, error)
 	ranked         *rankedMatchmaking
 	supporters     *supporterAccess
+	hosting        *hostingService
 	// unboundWorkloadTokens is set only by the Kubernetes-free development mode.
 	unboundWorkloadTokens bool
 	socialPartyCommand    socialPartyCommand
@@ -162,6 +163,7 @@ func (s *Service) Handler(publicKey ed25519.PublicKey, synced func() bool) http.
 	mux.Handle(matchresult.Procedure, s.matchHandler(publicKey))
 	mux.Handle(sessionresult.Procedure, s.sessionHandler(publicKey))
 	mux.Handle(nexusv1connect.NewServerServiceHandler(s, options))
+	s.mountHosting(mux, options)
 	mux.Handle(nexusv1connect.NewTemplateServiceHandler(s, options))
 	mux.Handle(nexusv1connect.NewPlayerServiceHandler(s, options))
 	mux.Handle(nexusv1connect.NewMatchmakingServiceHandler(s, options))
@@ -279,6 +281,9 @@ func (s *Service) checkGameWorkload(cr *api.MinecraftServer, claims platform.Cla
 }
 
 func procedureAllowed(claims platform.Claims, procedure string, message any) bool {
+	if allowed, hosting := hostingProcedureAllowed(claims, procedure, message); hosting {
+		return allowed
+	}
 	if claims.Role == "admin" {
 		return true
 	}

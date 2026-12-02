@@ -174,6 +174,9 @@ func start(ctx context.Context, cfg config, signingKey ed25519.PrivateKey, key e
 		}
 		defer system.Close()
 	}
+	if err := configureHosting(service, conn); err != nil {
+		return err
+	}
 	extensions, err := configureExtensions(init, pool, service, key, log)
 	if err != nil {
 		return err

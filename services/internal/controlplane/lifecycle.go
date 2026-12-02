@@ -457,6 +457,9 @@ func (s *Service) finalizeServerRemoval(ctx context.Context, id, uid string, cle
 		if err := tx.remove(operations, id); err != nil {
 			return err
 		}
+		if err := tx.remove(hostingStates, id); err != nil {
+			return err
+		}
 		if err := tx.remove(servers, id); err != nil {
 			return err
 		}

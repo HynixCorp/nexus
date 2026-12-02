@@ -596,6 +596,12 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 				if wakeInFlight(record, now) {
 					return nil
 				}
+				if busy, err := s.hostingBusy(tx, id); err != nil || busy {
+					if err != nil {
+						return err
+					}
+					return rpcError(connect.CodeFailedPrecondition, "server is unavailable to wake")
+				}
 				if guestWakeLimited(record, now, s.config.PingCooldown) {
 					return rpcError(connect.CodeResourceExhausted, "guest wakes are rate limited for this server")
 				}
@@ -612,6 +618,12 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 			default:
 				return rpcError(connect.CodeFailedPrecondition, "server is unavailable to wake")
 			}
+		}
+		if busy, err := s.hostingBusy(tx, id); err != nil || busy {
+			if err != nil {
+				return err
+			}
+			return rpcError(connect.CodeFailedPrecondition, "a world hosting operation is in progress")
 		}
 		if response.Phase == terminated {
 			if start {
@@ -679,6 +691,12 @@ func (s *Service) deleteServer(ctx context.Context, msg *v1.DeleteServerRequest,
 		}
 		if err := authorizeServer(ctx, record.Server, player, false); err != nil {
 			return err
+		}
+		if busy, err := s.hostingBusy(tx, msg.Id); err != nil || busy {
+			if err != nil {
+				return err
+			}
+			return rpcError(connect.CodeFailedPrecondition, "a world hosting operation is in progress")
 		}
 		if record.OfficialKey != officialKey {
 			return rpcError(connect.CodeFailedPrecondition, "delete this realm through officialServers with its expected server ID")

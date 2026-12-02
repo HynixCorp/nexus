@@ -239,6 +239,7 @@ func startEndpoints(service *localService, m *metrics, logger *slog.Logger) (fun
 	rpc := http.NewServeMux()
 	rpc.Handle(rpcAddress, rpcHandler)
 	if service.controlPlane != nil {
+		rpc.HandleFunc("/nexus.v1.AgentHostingService/", http.NotFound)
 		rpc.Handle("/", service.controlPlane)
 	}
 	probes := http.NewServeMux()

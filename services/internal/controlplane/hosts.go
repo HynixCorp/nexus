@@ -203,6 +203,9 @@ func (s *Service) ResolveHost(ctx context.Context, req *connect.Request[v1.Resol
 			if source == "" {
 				return nil
 			}
+			if busy, err := s.hostingBusy(tx, record.Server.Id); err != nil || busy {
+				return err
+			}
 			// A login or ping only wakes a world its owner's current plan covers.
 			if paused, err = s.overQuota(ctx, tx, &record); err != nil || paused {
 				return err
