@@ -11,6 +11,8 @@ import (
 
 	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
+	"github.com/HynixCorp/nexus/services/internal/platform/sessionresult"
+	"github.com/HynixCorp/nexus/services/internal/platform/workload"
 	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/proto"
@@ -37,7 +39,19 @@ type serverOperation struct {
 	Desired     api.DesiredState         `json:",omitempty"`
 	DisplayName *string                  `json:",omitempty"`
 	Settings    *map[string]string       `json:",omitempty"`
+	Official    *officialRuntime         `json:",omitempty"`
 	Delete      bool                     `json:",omitempty"`
+}
+
+type officialRuntime struct {
+	MemoryMB           int32
+	IdleTimeoutSeconds int32
+}
+
+func officialResourceMatches(record serverRecord, cr *api.MinecraftServer) bool {
+	return cr.Annotations[managedAnnotation] == "true" &&
+		cr.Annotations[workload.OfficialRealmAnnotation] == record.OfficialKey &&
+		(record.KubeUID == "" || record.KubeUID == string(cr.UID))
 }
 
 func stageOperation(tx transaction, id string, mutate func(*serverOperation)) error {
@@ -95,7 +109,8 @@ func (s *Service) applyOperation(ctx context.Context, id string) error {
 		return err
 	}
 	if exists && (stored.KubeUID != "" && stored.KubeUID != string(current.UID) ||
-		stored.Managed && current.Annotations[managedAnnotation] != "true") {
+		stored.Managed && current.Annotations[managedAnnotation] != "true" ||
+		stored.OfficialKey != "" && !officialResourceMatches(stored, &current)) {
 		if op.Delete {
 			// That name now belongs to another object. Our instance is already gone.
 			return s.finalizeServerRemoval(ctx, id, stored.KubeUID, !usesSnapshotPrefix(&current, id))
@@ -157,6 +172,12 @@ func (s *Service) applyOperation(ctx context.Context, id string) error {
 			current.Labels[api.LabelOwner] = op.Create.OwnerUUID
 		}
 		current.Spec = *op.Create
+		if stored.OfficialKey != "" {
+			current.Annotations[workload.OfficialRealmAnnotation] = stored.OfficialKey
+			if stored.OfficialLost && stored.SnapshotPrefix != "" {
+				current.Annotations[workload.OfficialRecoveryAnnotation] = "true"
+			}
+		}
 		applySpec(&current, op)
 		if err := s.kube.Create(ctx, &current); err != nil {
 			return err
@@ -181,6 +202,7 @@ func (s *Service) applyOperation(ctx context.Context, id string) error {
 		}
 		if record.KubeUID == "" && current.UID != "" {
 			record.KubeUID = string(current.UID)
+			record.OfficialLost = false
 			if err := saveServer(tx, record); err != nil {
 				return err
 			}
@@ -227,6 +249,13 @@ func applySpec(cr *api.MinecraftServer, op serverOperation) {
 	}
 	if op.Settings != nil {
 		cr.Spec.Settings = maps.Clone(*op.Settings)
+	}
+	if op.Official != nil {
+		setOfficialMemory(&cr.Spec, op.Official.MemoryMB)
+		cr.Spec.Lifecycle.IdleTimeoutSeconds = op.Official.IdleTimeoutSeconds
+		cr.Spec.Lifecycle.IdleTimeoutSecondsSet = op.Official.IdleTimeoutSeconds == 0
+		cr.Spec.Lifecycle.MaxLifetimeSeconds = 0
+		cr.Spec.Lifecycle.MaxLifetimeSecondsSet = true
 	}
 }
 
@@ -295,7 +324,7 @@ func (s *Service) flushEvents(ctx context.Context) error {
 		return err
 	}
 	for _, event := range events {
-		if err := s.bus.Publish(ctx, event.value.Subject, event.value.Payload); err != nil {
+		if err := s.publishOutboxEvent(ctx, event.value); err != nil {
 			return err
 		}
 		if err := s.store.Write(ctx, func(tx transaction) error { return tx.remove(outbox, event.id) }); err != nil {
@@ -303,6 +332,17 @@ func (s *Service) flushEvents(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (s *Service) publishOutboxEvent(ctx context.Context, event eventRecord) error {
+	if strings.HasPrefix(event.Subject, sessionresult.Prefix) {
+		bus, ok := s.bus.(sessionPublishBus)
+		if !ok || s.credentials == nil {
+			return fmt.Errorf("verified session publication is unavailable")
+		}
+		return bus.publishVerifiedSession(ctx, s.credentials.key, event.Subject, event.Payload)
+	}
+	return s.bus.Publish(ctx, event.Subject, event.Payload)
 }
 
 // markRetired records that a deleting server's runtime is confirmed gone, which
@@ -337,6 +377,9 @@ func (s *Service) finalizeDelete(ctx context.Context, id, uid string) error {
 	if err != nil && !kerrors.IsNotFound(err) {
 		return err
 	}
+	if err == nil && uid != "" && uid == string(replacement.UID) && replacement.Annotations[workload.OfficialRealmAnnotation] != "" {
+		return nil
+	}
 	return s.finalizeServerRemoval(ctx, id, uid,
 		kerrors.IsNotFound(err) || !usesSnapshotPrefix(&replacement, id))
 }
@@ -363,6 +406,25 @@ func (s *Service) finalizeServerRemoval(ctx context.Context, id, uid string, cle
 			return err
 		}
 		previous := server.Phase
+		if record.OfficialKey != "" && !record.Deleting {
+			if record.OfficialLost {
+				return nil
+			}
+			record.OfficialLost = true
+			record.KubeUID, record.KubeVersion = "", ""
+			record.WakeRequestedAt = time.Time{}
+			record.Server.Address, record.Server.OnlinePlayers = nil, 0
+			record.Server.Phase = v1.ServerPhase_SERVER_PHASE_FAILED
+			server.Address, server.OnlinePlayers, server.Phase = nil, 0, record.Server.Phase
+			if err := tx.remove(operations, id); err != nil {
+				return err
+			}
+			if err := saveServer(tx, record); err != nil {
+				return err
+			}
+			deleted = true // Invalidate routes to the lost workload.
+			return s.queueLifecycle(tx, server, previous, "phase_changed")
+		}
 		server.Address, server.OnlinePlayers, server.Phase = nil, 0, terminated
 		if err := s.queueLifecycle(tx, server, previous, "deleted"); err != nil {
 			return err
@@ -485,6 +547,7 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 			found && record.Server.Slug != "" && previouslyObserved(cr.ResourceVersion, record.KubeVersion) ||
 			!found && cr.Annotations[managedAnnotation] == "true" {
 			return nil
+			found && record.OfficialKey != "" && !officialResourceMatches(record, cr) ||
 		}
 		if !found {
 			record.Server = &v1.Server{
@@ -514,6 +577,7 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 		record.WakeOnPing = cr.Spec.Lifecycle.WakeOnPing
 		charged := found && chargesSlot(record)
 		retired := record.Retired
+		record.OfficialLost = false
 		// Starting the deletion changes the generation, which must not revoke a
 		// confirmation already recorded: no pod is created for an object being deleted.
 		record.Retired = retirementConfirmed(cr) || retired && record.Deleting && !cr.DeletionTimestamp.IsZero()

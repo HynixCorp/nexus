@@ -17,6 +17,7 @@ import (
 	"connectrpc.com/connect"
 	pb "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
+	"github.com/HynixCorp/nexus/services/internal/platform/sessionresult"
 	"github.com/HynixCorp/nexus/services/internal/platform/workload"
 )
 
@@ -89,6 +90,8 @@ func (s *localService) relayControlPlane(cfg Config, logger *slog.Logger) error 
 		}}
 		s.matchReporter = connect.NewClient[pb.MatchResultEvent, pb.ReportMatchResultResponse](httpClient,
 			strings.TrimRight(cfg.Identity.ControlplaneUrl, "/")+matchresult.Procedure)
+		s.sessionReporter = connect.NewClient[pb.SessionResultReport, pb.ReportSessionResultResponse](httpClient,
+			strings.TrimRight(cfg.Identity.ControlplaneUrl, "/")+sessionresult.Procedure)
 	}
 	if handler == nil {
 		return nil

@@ -98,6 +98,10 @@ message ListServersRequest {
   PageRequest page = 8;
   // "players_desc" (default), "created_desc", "name_asc".
   string order_by = 9;
+  // Restrict results to declaratively managed official servers.
+  bool official_only = 10;
+  // Include declaratively managed official servers alongside the requested kinds.
+  bool include_official = 11;
 }
 message ListServersResponse {
   repeated Server servers = 1;

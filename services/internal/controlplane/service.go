@@ -16,7 +16,7 @@ import (
 	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/HynixCorp/nexus/services/internal/platform"
 	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
-	"github.com/HynixCorp/nexus/services/internal/platform/workload"
+	"github.com/HynixCorp/nexus/services/internal/platform/sessionresult"
 	"github.com/HynixCorp/nexus/services/internal/webauth"
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
@@ -70,12 +70,15 @@ type Service struct {
 	snapshotTarget SnapshotTarget
 	purgeSnapshots SnapshotPurgeFunc
 	operationLocks [64]chan struct{}
+	seasonalModes   func(context.Context, time.Time) (map[string]bool, error)
 	ranked         *rankedMatchmaking
 	supporters     *supporterAccess
 	// unboundWorkloadTokens is set only by the Kubernetes-free development mode.
 	unboundWorkloadTokens bool
 	socialPartyCommand    socialPartyCommand
 }
+
+	officialServers map[string]officialServer
 
 // NewService constructs a service with the given external dependencies.
 func NewService(config Config, store Store, kube client.Client, bus EventBus, log *slog.Logger) (*Service, error) {
@@ -130,12 +133,12 @@ func (s *Service) GuardModerationRPC(publicKey ed25519.PublicKey, next http.Hand
 		if len(token) == 2 && strings.EqualFold(token[0], "Bearer") {
 			claims, err := platform.VerifyToken(publicKey, token[1], s.now())
 			if err == nil && claims.ServerUID != "" {
-				kind, current := s.currentWorkload(r.Context(), claims)
+				cr, current := s.currentWorkloadServer(r.Context(), claims)
 				if !current {
 					http.Error(w, "service credential has no active MinecraftServer", http.StatusUnauthorized)
 					return
 				}
-				if workload.IsGameServer(kind) && !s.config.PaperModeration {
+				if isGameReadWorkload(cr) && !s.config.PaperModeration {
 					http.Error(w, "game workload credentials have no moderation scope", http.StatusForbidden)
 					return
 				}
@@ -158,6 +161,7 @@ func (s *Service) Handler(publicKey ed25519.PublicKey, synced func() bool) http.
 	options := connect.WithOptions(connect.WithInterceptors(s.interceptor(publicKey)), connect.WithReadMaxBytes(1<<20))
 	mux.Handle(matchresult.Procedure, s.matchHandler(publicKey))
 	mux.Handle(nexusv1connect.NewServerServiceHandler(s, options))
+	mux.Handle(sessionresult.Procedure, s.sessionHandler(publicKey))
 	mux.Handle(nexusv1connect.NewTemplateServiceHandler(s, options))
 	mux.Handle(nexusv1connect.NewPlayerServiceHandler(s, options))
 	mux.Handle(nexusv1connect.NewMatchmakingServiceHandler(s, options))
@@ -242,11 +246,11 @@ func (s *Service) interceptor(publicKey ed25519.PublicKey) connect.UnaryIntercep
 				return nil, rpcError(connect.CodePermissionDenied, "service role cannot perform this action")
 			}
 			if claims.ServerUID != "" {
-				kind, current := s.currentWorkload(request, claims)
+				cr, current := s.currentWorkloadServer(request, claims)
 				if !current {
 					return nil, rpcError(connect.CodeUnauthenticated, "service credential has no active MinecraftServer")
 				}
-				if err := s.checkGameWorkload(kind, claims, procedure, req.Any()); err != nil {
+				if err := s.checkGameWorkload(cr, claims, procedure, req.Any()); err != nil {
 					return nil, err
 				}
 			}
@@ -255,8 +259,8 @@ func (s *Service) interceptor(publicKey ed25519.PublicKey) connect.UnaryIntercep
 	}
 }
 
-func (s *Service) checkGameWorkload(kind api.ServerKind, claims platform.Claims, procedure string, message any) error {
-	if !s.config.GameServerReads || !workload.IsGameServer(kind) {
+func (s *Service) checkGameWorkload(cr *api.MinecraftServer, claims platform.Claims, procedure string, message any) error {
+	if !s.config.GameServerReads || !isGameReadWorkload(cr) {
 		return nil
 	}
 	if procedure == nexusv1connect.PlayerServiceGetPlayerRolesProcedure {

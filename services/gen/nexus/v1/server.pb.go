@@ -626,9 +626,13 @@ type ListServersRequest struct {
 	Search     string        `protobuf:"bytes,7,opt,name=search,proto3" json:"search,omitempty"`
 	Page       *PageRequest  `protobuf:"bytes,8,opt,name=page,proto3" json:"page,omitempty"`
 	// "players_desc" (default), "created_desc", "name_asc".
-	OrderBy       string `protobuf:"bytes,9,opt,name=order_by,json=orderBy,proto3" json:"order_by,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	OrderBy string `protobuf:"bytes,9,opt,name=order_by,json=orderBy,proto3" json:"order_by,omitempty"`
+	// Restrict results to declaratively managed official servers.
+	OfficialOnly bool `protobuf:"varint,10,opt,name=official_only,json=officialOnly,proto3" json:"official_only,omitempty"`
+	// Include declaratively managed official servers alongside the requested kinds.
+	IncludeOfficial bool `protobuf:"varint,11,opt,name=include_official,json=includeOfficial,proto3" json:"include_official,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ListServersRequest) Reset() {
@@ -722,6 +726,20 @@ func (x *ListServersRequest) GetOrderBy() string {
 		return x.OrderBy
 	}
 	return ""
+}
+
+func (x *ListServersRequest) GetOfficialOnly() bool {
+	if x != nil {
+		return x.OfficialOnly
+	}
+	return false
+}
+
+func (x *ListServersRequest) GetIncludeOfficial() bool {
+	if x != nil {
+		return x.IncludeOfficial
+	}
+	return false
 }
 
 type ListServersResponse struct {
@@ -1589,7 +1607,7 @@ const file_nexus_v1_server_proto_rawDesc = "" +
 	"\x10GetServerRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"=\n" +
 	"\x11GetServerResponse\x12(\n" +
-	"\x06server\x18\x01 \x01(\v2\x10.nexus.v1.ServerR\x06server\"\xcd\x02\n" +
+	"\x06server\x18\x01 \x01(\v2\x10.nexus.v1.ServerR\x06server\"\x9d\x03\n" +
 	"\x12ListServersRequest\x12*\n" +
 	"\x05kinds\x18\x01 \x03(\x0e2\x14.nexus.v1.ServerKindR\x05kinds\x12\x1d\n" +
 	"\n" +
@@ -1603,7 +1621,10 @@ const file_nexus_v1_server_proto_rawDesc = "" +
 	"publicOnly\x12\x16\n" +
 	"\x06search\x18\a \x01(\tR\x06search\x12)\n" +
 	"\x04page\x18\b \x01(\v2\x15.nexus.v1.PageRequestR\x04page\x12\x19\n" +
-	"\border_by\x18\t \x01(\tR\aorderBy\"i\n" +
+	"\border_by\x18\t \x01(\tR\aorderBy\x12#\n" +
+	"\rofficial_only\x18\n" +
+	" \x01(\bR\fofficialOnly\x12)\n" +
+	"\x10include_official\x18\v \x01(\bR\x0fincludeOfficial\"i\n" +
 	"\x13ListServersResponse\x12*\n" +
 	"\aservers\x18\x01 \x03(\v2\x10.nexus.v1.ServerR\aservers\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xf0\x04\n" +

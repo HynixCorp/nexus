@@ -24,6 +24,11 @@ const (
 	TokenMountPath = "/var/run/nexus/token"
 	// TokenFileVariable tells the agent which file holds the renewable token.
 	TokenFileVariable = "NEXUS_TOKEN_FILE"
+	// OfficialRealmAnnotation identifies a control-plane managed official server.
+	OfficialRealmAnnotation = "nexus.jcedeno.us/official-realm"
+	// OfficialRecoveryAnnotation requires a saved world on replacement after
+	// the realm's MinecraftServer was removed outside normal retirement.
+	OfficialRecoveryAnnotation = "nexus.jcedeno.us/official-realm-recovery"
 )
 
 // NATSUser returns the broker login reserved for one server.

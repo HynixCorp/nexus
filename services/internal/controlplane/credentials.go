@@ -543,6 +543,9 @@ func ownedCredential(secret *core.Secret, owner *api.MinecraftServer) bool {
 
 // credentialRole returns the token role issued to the server's workload, if any.
 func (s *Service) credentialRole(cr *api.MinecraftServer) string {
+	if officialPersistentRealm(cr) {
+		return "server"
+	}
 	return workload.ControlTokenRole(cr.Spec.Kind, cr.Spec.OwnerUUID, s.config.PaperModeration)
 }
 
@@ -604,7 +607,16 @@ func (s *Service) currentWorkloadServer(ctx context.Context, claims platform.Cla
 	}
 }
 
-// GameReadWorkload validates a bound lobby or an opted-in minigame workload.
+func officialPersistentRealm(cr *api.MinecraftServer) bool {
+	return cr != nil && cr.Spec.Kind == api.KindPersistent && cr.Spec.OwnerUUID == "" &&
+		cr.Annotations[managedAnnotation] == "true" && cr.Annotations[workload.OfficialRealmAnnotation] != ""
+}
+
+func isGameReadWorkload(cr *api.MinecraftServer) bool {
+	return cr != nil && (workload.IsGameServer(cr.Spec.Kind) || officialPersistentRealm(cr))
+}
+
+// GameReadWorkload validates a bound lobby, game server or official realm.
 // Group identity comes from the CR, never from the caller's request.
 func (s *Service) GameReadWorkload(ctx context.Context, claims platform.Claims) (game, group string, allowed bool) {
 	cr, valid := s.currentWorkloadServer(ctx, claims)
@@ -614,7 +626,7 @@ func (s *Service) GameReadWorkload(ctx context.Context, claims platform.Claims) 
 	if cr.Spec.Kind == api.KindLobby {
 		return "", "", true
 	}
-	if !s.config.GameServerReads || !workload.IsGameServer(cr.Spec.Kind) {
+	if !s.config.GameServerReads || !isGameReadWorkload(cr) {
 		return "", "", false
 	}
 	switch {
@@ -624,6 +636,8 @@ func (s *Service) GameReadWorkload(ctx context.Context, claims platform.Claims) 
 		group = "template:" + cr.Spec.TemplateRef
 	case cr.Spec.Kind == api.KindCustomGame && cr.Spec.OwnerUUID != "" && cr.Spec.TemplateRef != "":
 		group = "custom:" + cr.Spec.OwnerUUID + ":" + cr.Spec.TemplateRef
+	case officialPersistentRealm(cr):
+		group = "realm:" + cr.Name
 	}
 	return cr.Spec.GameType, group, true
 }

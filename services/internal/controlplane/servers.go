@@ -24,7 +24,12 @@ const terminated = v1.ServerPhase_SERVER_PHASE_TERMINATED
 
 // CreateServer reserves a hostname and quota and submits a new MinecraftServer.
 func (s *Service) CreateServer(ctx context.Context, req *connect.Request[v1.CreateServerRequest]) (*connect.Response[v1.CreateServerResponse], error) {
-	msg := req.Msg
+	return s.createServer(ctx, req.Msg, nil)
+}
+
+// createServer keeps hostname reservation, ownership and staging identical for
+// player-hosted and declaratively hosted servers.
+func (s *Service) createServer(ctx context.Context, msg *v1.CreateServerRequest, official *officialServer) (*connect.Response[v1.CreateServerResponse], error) {
 	owner, err := actor(ctx, msg.ActorUuid)
 	if err != nil {
 		return nil, err
@@ -64,8 +69,23 @@ func (s *Service) CreateServer(ctx context.Context, req *connect.Request[v1.Crea
 	}
 
 	administrator := identity(ctx).Role == "admin"
+	if official != nil {
+		if err := official.applyDefaults(&spec, t.DefaultResources); err != nil {
+			return nil, err
+		}
+	}
 	var response *v1.Server
 	err = s.store.Write(ctx, func(tx transaction) error {
+		if official != nil {
+			record, err := tx.officialRealm(msg.Slug)
+			if err != nil {
+				return err
+			}
+			if record.Server != nil {
+				response, err = hydrateServer(tx, record)
+				return err
+			}
+		}
 		templateRegion := spec.Placement.Region
 		if !administrator {
 			if err := s.checkCreateQuota(ctx, tx, owner, t, spec.Persistence.Mode); err != nil {
@@ -107,6 +127,10 @@ func (s *Service) CreateServer(ctx context.Context, req *connect.Request[v1.Crea
 		if spec.Kind == api.KindPersistent {
 			record.SnapshotTarget = s.snapshotTarget
 		}
+		if official != nil {
+			record.OfficialKey = msg.Slug
+			server.Tags = append(server.Tags, officialRealmTag)
+		}
 		if err := saveServer(tx, record); err != nil {
 			return err
 		}
@@ -120,6 +144,9 @@ func (s *Service) CreateServer(ctx context.Context, req *connect.Request[v1.Crea
 			DisplayName: display, OwnerUUID: owner, MemoryMB: t.DefaultResources.MemoryMb,
 			MaxPlayers: t.DefaultMaxPlayers, Settings: settings, Persistence: spec.Persistence,
 			Lifecycle: spec.Lifecycle, Placement: api.PlacementSpec{Region: spec.Placement.Region},
+		}
+		if official != nil {
+			setOfficialMemory(instance, t.DefaultResources.MemoryMb)
 		}
 		if spec.Kind == api.KindPersistent && spec.Placement.PriorityClassName == "" && owner != "" {
 			plan, _, err := playerPlan(tx, owner)
@@ -261,7 +288,9 @@ func (s *Service) ListServers(ctx context.Context, req *connect.Request[v1.ListS
 	query := serverQuery{
 		owner: owner, viewer: viewer, search: strings.ToLower(strings.TrimSpace(msg.Search)), order: order,
 		publicOnly: msg.PublicOnly, kinds: msg.Kinds, gameTypes: msg.GameTypes, phases: msg.Phases,
-		cursor: cursor, limit: int(limit) + 1,
+		officialOnly: msg.OfficialOnly, includeOfficial: msg.IncludeOfficial,
+		includeDeleting: msg.OfficialOnly && identity(ctx).Role == "admin",
+		cursor:          cursor, limit: int(limit) + 1,
 	}
 	response := &v1.ListServersResponse{}
 	err = s.store.Read(ctx, func(tx transaction) error {
@@ -401,6 +430,9 @@ func (s *Service) UpdateServer(ctx context.Context, req *connect.Request[v1.Upda
 		if err := authorizeServer(ctx, v, player, false); err != nil &&
 			!(scoped && isPersistentAdmin(v, player)) {
 			return err
+		}
+		if record.OfficialKey != "" {
+			return rpcError(connect.CodeFailedPrecondition, "update this realm through officialServers")
 		}
 		if msg.DisplayName != nil {
 			v.DisplayName = strings.TrimSpace(*msg.DisplayName)
@@ -626,7 +658,10 @@ func (s *Service) changeState(ctx context.Context, id, actorUUID string, start b
 
 // DeleteServer retires the runtime and deletes the server after the operator removes its pod.
 func (s *Service) DeleteServer(ctx context.Context, req *connect.Request[v1.DeleteServerRequest]) (*connect.Response[v1.DeleteServerResponse], error) {
-	msg := req.Msg
+	return s.deleteServer(ctx, req.Msg, "")
+}
+
+func (s *Service) deleteServer(ctx context.Context, msg *v1.DeleteServerRequest, officialKey string) (*connect.Response[v1.DeleteServerResponse], error) {
 	if !validLabel(msg.Id) {
 		return nil, invalid("id must be a server DNS label")
 	}
@@ -657,7 +692,13 @@ func (s *Service) DeleteServer(ctx context.Context, req *connect.Request[v1.Dele
 	if err != nil {
 		return nil, err
 	}
+		if record.OfficialKey != officialKey {
+			return rpcError(connect.CodeFailedPrecondition, "delete this realm through officialServers with its expected server ID")
+		}
 	s.hostCache.invalidate(msg.Id)
 	s.tryApply(ctx, msg.Id)
 	return connect.NewResponse(&v1.DeleteServerResponse{}), nil
 }
+		if officialKey != "" {
+			record.Server.Tags = append(record.Server.Tags, "retiring")
+		}

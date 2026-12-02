@@ -12,6 +12,7 @@ import (
 	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/HynixCorp/nexus/services/internal/economy"
 	"github.com/HynixCorp/nexus/services/internal/moderation"
+	"github.com/HynixCorp/nexus/services/internal/platform/workload"
 	"github.com/HynixCorp/nexus/services/internal/preferences"
 	core "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -101,4 +102,64 @@ func TestGameReadCredential(t *testing.T) {
 			code(t, err, connect.CodePermissionDenied)
 		})
 	}
+}
+
+func TestOfficialPersistentGameReadCredential(t *testing.T) {
+	official := credentialServer("realm", api.KindPersistent, api.PersistenceSnapshot)
+	official.Spec.OwnerUUID, official.Spec.GameType = "", "prison"
+	official.Annotations = map[string]string{managedAnnotation: "true", workload.OfficialRealmAnnotation: "prison-one"}
+	playerOwned := credentialServer("hosted", api.KindPersistent, api.PersistenceSnapshot)
+	playerOwned.Spec.GameType = "prison"
+	// The owner's UUID takes precedence even if a resource has an official marker.
+	playerOwned.Annotations = official.Annotations
+	s, bus := testService(t, official, playerOwned)
+	s.config.GameServerReads = true
+	bus.locations = map[string]string{ownerID: official.Name, friendID: playerOwned.Name}
+	public, private, err := ed25519.GenerateKey(nil)
+	must(t, err)
+	s.UseCredentialIssuance(private, SharedSnapshotIssuer{AccessKeyID: "test", SecretAccessKey: "test"})
+	t.Cleanup(s.credentials.queue.ShutDown)
+	tokens := make(map[string]string)
+	for _, cr := range []*api.MinecraftServer{official, playerOwned} {
+		must(t, s.reconcileCredentials(t.Context(), client.ObjectKeyFromObject(cr)))
+		var secret core.Secret
+		must(t, s.kube.Get(t.Context(), client.ObjectKey{Namespace: cr.Namespace, Name: "nexus-token-" + cr.Name}, &secret))
+		tokens[cr.Name] = string(secret.Data[lobbyToken])
+	}
+
+	cfg, err := economy.LoadConfig("")
+	must(t, err)
+	econ := economy.NewService(cfg, economy.NewMemoryStore())
+	mux := http.NewServeMux()
+	mux.Handle("/", s.Handler(public, nil))
+	mux.Handle(econ.Handler(public, s, quietLogger()))
+	mux.Handle(preferences.Handler(preferences.NewMemoryStore(), public, s, econ.ExtraSavedKitLayouts, quietLogger()))
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	wallet := nexusv1connect.NewEconomyServiceClient(server.Client(), server.URL)
+	prefs := nexusv1connect.NewPreferencesServiceClient(server.Client(), server.URL)
+	roles := nexusv1connect.NewPlayerServiceClient(server.Client(), server.URL)
+	read := func(token, player, namespace string) error {
+		_, err := prefs.ListPreferences(t.Context(), bearer(&v1.ListPreferencesRequest{
+			Scope: &v1.PreferenceScope{PlayerUuid: player, Namespace: namespace},
+		}, token))
+		return err
+	}
+	token := tokens[official.Name]
+	_, err = wallet.GetLoadout(t.Context(), bearer(&v1.GetLoadoutRequest{PlayerUuid: ownerID}, token))
+	must(t, err)
+	_, err = roles.GetPlayerRoles(t.Context(), bearer(&v1.GetPlayerRolesRequest{Uuids: []string{ownerID}}, token))
+	must(t, err)
+	must(t, read(token, ownerID, "prison.hotbar"))
+	code(t, read(token, ownerID, "kitpvp.hotbar"), connect.CodePermissionDenied)
+	code(t, read(token, friendID, "prison.hotbar"), connect.CodePermissionDenied)
+	_, err = wallet.GetLoadout(t.Context(), bearer(&v1.GetLoadoutRequest{PlayerUuid: friendID}, token))
+	code(t, err, connect.CodePermissionDenied)
+	_, err = roles.GetPlayerRoles(t.Context(), bearer(&v1.GetPlayerRolesRequest{Uuids: []string{friendID}}, token))
+	code(t, err, connect.CodePermissionDenied)
+
+	_, err = wallet.GetLoadout(t.Context(), bearer(&v1.GetLoadoutRequest{PlayerUuid: friendID}, tokens[playerOwned.Name]))
+	code(t, err, connect.CodePermissionDenied)
+	code(t, read(tokens[playerOwned.Name], friendID, "prison.hotbar"), connect.CodePermissionDenied)
 }

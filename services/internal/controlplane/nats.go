@@ -15,6 +15,7 @@ import (
 
 	v1 "github.com/HynixCorp/nexus/services/gen/nexus/v1"
 	"github.com/HynixCorp/nexus/services/internal/platform/matchresult"
+	"github.com/HynixCorp/nexus/services/internal/platform/sessionresult"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"golang.org/x/sync/errgroup"
@@ -92,6 +93,13 @@ func NewNATSBus(ctx context.Context, conn *nats.Conn, log *slog.Logger) (*NATSBu
 	}
 	if stream := match.CachedInfo().Config.Name; stream != matchresult.Stream {
 		return nil, fmt.Errorf("verified match subjects are captured by %s, expected %s", stream, matchresult.Stream)
+	}
+	sessions, err := ensureStream(ctx, js, sessionresult.Stream, sessionresult.Subjects, 7*24*time.Hour)
+	if err != nil {
+		return nil, err
+	}
+	if stream := sessions.CachedInfo().Config.Name; stream != sessionresult.Stream {
+		return nil, fmt.Errorf("verified session subjects are captured by %s, expected %s", stream, sessionresult.Stream)
 	}
 	if _, err := ensureStream(ctx, js, "NEXUS_SNAPSHOT_DELETIONS", snapshotSubject, 30*24*time.Hour); err != nil {
 		return nil, err

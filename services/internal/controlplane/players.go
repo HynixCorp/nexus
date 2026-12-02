@@ -226,18 +226,7 @@ func (s *Service) ingestVerifiedMatch(ctx context.Context, event *v1.MatchResult
 		}
 		game := result.GameType
 		for player, deltas := range normalized {
-			id := statID(game, player)
-			current, exists, err := get[map[string]int64](tx, playerStats, id)
-			if err != nil {
-				return err
-			}
-			if !exists {
-				current = make(map[string]int64)
-			}
-			for key, delta := range deltas {
-				current[key] = addStat(current[key], delta)
-			}
-			if err := put(tx, playerStats, id, game, current); err != nil {
+			if err := applyStatDeltas(tx, game, player, deltas); err != nil {
 				return err
 			}
 		}
@@ -260,6 +249,21 @@ func (s *Service) ingestVerifiedMatch(ctx context.Context, event *v1.MatchResult
 }
 
 // An internal namespace that public GetStats rejects as a game type.
+func applyStatDeltas(tx transaction, game, player string, deltas map[string]int64) error {
+	id := statID(game, player)
+	current, exists, err := get[map[string]int64](tx, playerStats, id)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		current = make(map[string]int64)
+	}
+	for key, delta := range deltas {
+		current[key] = addStat(current[key], delta)
+	}
+	return put(tx, playerStats, id, game, current)
+}
+
 const verifiedParticipation = "_verified_participation"
 
 // VerifiedGamesPlayed counts unique admitted matches containing this player.

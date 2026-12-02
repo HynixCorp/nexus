@@ -16,15 +16,18 @@ import (
 // serverQuery is one catalog page request. Both stores apply the same filters,
 // ordering and keyset cursor so a page never requires loading the whole catalog.
 type serverQuery struct {
-	owner, viewer string
-	search        string // lower-cased substring of "<name> <slug> <description>"
-	order         string
-	publicOnly    bool
-	kinds         []v1.ServerKind
-	gameTypes     []string
-	phases        []v1.ServerPhase
-	cursor        *serverCursor
-	limit         int
+	owner, viewer   string
+	search          string // lower-cased substring of "<name> <slug> <description>"
+	order           string
+	publicOnly      bool
+	officialOnly    bool
+	includeOfficial bool
+	includeDeleting bool
+	kinds           []v1.ServerKind
+	gameTypes       []string
+	phases          []v1.ServerPhase
+	cursor          *serverCursor
+	limit           int
 }
 
 // listedServer is a catalog row with the sort position its store assigned.
@@ -48,7 +51,9 @@ func (s postgresTx) listServers(q serverQuery) ([]listedServer, error) {
 		args = append(args, value)
 		return fmt.Sprintf("$%d", len(args))
 	}
-	where = append(where, `(document->>'deleting') IS NULL`)
+	if !q.includeDeleting {
+		where = append(where, `(document->>'deleting') IS NULL`)
+	}
 	if q.owner != "" {
 		where = append(where, "group_id = "+arg(q.owner))
 	}
@@ -57,8 +62,16 @@ func (s postgresTx) listServers(q serverQuery) ([]listedServer, error) {
 	if q.publicOnly {
 		where = append(where, public)
 	}
+	const official = `(document->>'official_key' IS NOT NULL)`
+	if q.officialOnly {
+		where = append(where, official)
+	}
 	if len(q.kinds) > 0 {
-		where = append(where, `COALESCE((document->'server'->>'kind')::int, 0) = ANY(`+arg(enumNumbers(q.kinds))+`::int[])`)
+		filter := `COALESCE((document->'server'->>'kind')::int, 0) = ANY(` + arg(enumNumbers(q.kinds)) + `::int[])`
+		if q.includeOfficial {
+			filter = "(" + filter + " OR " + official + ")"
+		}
+		where = append(where, filter)
 	}
 	if len(q.gameTypes) > 0 {
 		where = append(where, `COALESCE(document->'server'->>'game_type', '') = ANY(`+arg(q.gameTypes)+`::text[])`)
@@ -146,8 +159,10 @@ func (s memoryTx) listServers(q serverQuery) ([]listedServer, error) {
 	for _, row := range records {
 		v := row.value.Server
 		position := cursorFor(v, q.order)
-		if row.value.Deleting || q.publicOnly && v.Visibility != v1.Visibility_VISIBILITY_PUBLIC ||
-			len(q.kinds) > 0 && !slices.Contains(q.kinds, v.Kind) ||
+		official := row.value.OfficialKey != ""
+		if row.value.Deleting && !q.includeDeleting || q.publicOnly && v.Visibility != v1.Visibility_VISIBILITY_PUBLIC ||
+			q.officialOnly && !official ||
+			len(q.kinds) > 0 && !slices.Contains(q.kinds, v.Kind) && !(q.includeOfficial && official) ||
 			len(q.gameTypes) > 0 && !slices.Contains(q.gameTypes, v.GameType) ||
 			len(q.phases) > 0 && !slices.Contains(q.phases, v.Phase) ||
 			q.search != "" && !strings.Contains(strings.ToLower(v.DisplayName+" "+v.Slug+" "+v.Description), q.search) ||

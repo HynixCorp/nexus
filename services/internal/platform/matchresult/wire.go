@@ -79,13 +79,22 @@ func Decode(key ed25519.PublicKey, msg jetstream.Msg) (*v1.MatchResultEvent, err
 func Run(ctx context.Context, conn *nats.Conn, key ed25519.PublicKey, durable string,
 	apply func(context.Context, *v1.MatchResultEvent) error, log *slog.Logger,
 ) error {
+	return RunVerified(ctx, conn, Stream, Subjects, durable,
+		func(msg jetstream.Msg) (*v1.MatchResultEvent, error) { return Decode(key, msg) }, apply, log)
+}
+
+// RunVerified delivers authenticated results from one stream to a durable
+// consumer. A decoder or consumer returning ErrInvalid ends redelivery.
+func RunVerified[T any](ctx context.Context, conn *nats.Conn, stream, subjects, durable string,
+	decode func(jetstream.Msg) (T, error), apply func(context.Context, T) error, log *slog.Logger,
+) error {
 	js, err := jetstream.New(conn)
 	if err != nil {
 		return err
 	}
 	for ctx.Err() == nil {
-		if err := consume(ctx, js, key, durable, apply, log); err != nil && ctx.Err() == nil {
-			log.WarnContext(ctx, "match consumer will retry", "consumer", durable, "error", err)
+		if err := consume(ctx, js, stream, subjects, durable, decode, apply, log); err != nil && ctx.Err() == nil {
+			log.WarnContext(ctx, "result consumer will retry", "consumer", durable, "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -95,12 +104,12 @@ func Run(ctx context.Context, conn *nats.Conn, key ed25519.PublicKey, durable st
 	return nil
 }
 
-func consume(ctx context.Context, js jetstream.JetStream, key ed25519.PublicKey, durable string,
-	apply func(context.Context, *v1.MatchResultEvent) error, log *slog.Logger,
+func consume[T any](ctx context.Context, js jetstream.JetStream, stream, subjects, durable string,
+	decode func(jetstream.Msg) (T, error), apply func(context.Context, T) error, log *slog.Logger,
 ) error {
 	setup, cancel := context.WithTimeout(ctx, 5*time.Second)
-	consumer, err := js.CreateOrUpdateConsumer(setup, Stream, jetstream.ConsumerConfig{
-		Durable: durable, FilterSubject: Subjects, AckPolicy: jetstream.AckExplicitPolicy,
+	consumer, err := js.CreateOrUpdateConsumer(setup, stream, jetstream.ConsumerConfig{
+		Durable: durable, FilterSubject: subjects, AckPolicy: jetstream.AckExplicitPolicy,
 		AckWait: 45 * time.Second, MaxAckPending: 1,
 	})
 	cancel()
@@ -122,7 +131,7 @@ func consume(ctx context.Context, js jetstream.JetStream, key ed25519.PublicKey,
 				}
 				continue
 			}
-			event, err := Decode(key, msg)
+			event, err := decode(msg)
 			if err == nil {
 				attempt, cancel := context.WithTimeout(ctx, 30*time.Second)
 				err = apply(attempt, event)
@@ -132,11 +141,11 @@ func consume(ctx context.Context, js jetstream.JetStream, key ed25519.PublicKey,
 			case errors.Is(err, ErrInvalid):
 				_ = msg.Term()
 			case err != nil:
-				log.WarnContext(ctx, "verified match will retry", "consumer", durable, "error", err)
+				log.WarnContext(ctx, "verified result will retry", "consumer", durable, "error", err)
 				_ = msg.NakWithDelay(2 * time.Second)
 			default:
 				if err := msg.Ack(); err != nil {
-					log.WarnContext(ctx, "verified match acknowledgement failed", "consumer", durable, "error", err)
+					log.WarnContext(ctx, "verified result acknowledgement failed", "consumer", durable, "error", err)
 				}
 			}
 		}

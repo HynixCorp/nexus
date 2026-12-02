@@ -44,6 +44,7 @@ const (
 	matchPlayers      table = "matchmaking_players"
 	matchReservations table = "matchmaking_reservations"
 	playerStats       table = "player_stats"
+	sessionReceipts   table = "session_receipts"
 	wakeEvents        table = "wake_events"
 	operations        table = "server_operations"
 	outbox            table = "event_outbox"
@@ -68,6 +69,8 @@ type transaction interface {
 	remove(table, string) error
 	leaders(game, key string, limit int) ([]statScore, error)
 	slugInUse(string) (bool, error)
+	officialRealm(string) (serverRecord, error)
+	pruneSessionReceipts(time.Time) error
 	// listServers returns one ordered page of the catalog, filtered by the store.
 	listServers(serverQuery) ([]listedServer, error)
 	// dueDomains returns pending custom-domain claims and verified routes due for revalidation.

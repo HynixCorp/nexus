@@ -28,11 +28,12 @@ type shutdownRequest struct {
 }
 
 type localService struct {
-	identity      *pb.ServerIdentity
-	address       *pb.Address
-	events        *eventBus
-	matchReporter *connect.Client[pb.MatchResultEvent, pb.ReportMatchResultResponse]
-	matchTokens   *tokenFile
+	identity        *pb.ServerIdentity
+	address         *pb.Address
+	events          *eventBus
+	matchReporter   *connect.Client[pb.MatchResultEvent, pb.ReportMatchResultResponse]
+	sessionReporter *connect.Client[pb.SessionResultReport, pb.ReportSessionResultResponse]
+	matchTokens     *tokenFile
 	// controlPlane relays Paper's control-plane requests when the pod's token
 	// is delivered as a renewable file. It is nil otherwise.
 	controlPlane http.Handler
@@ -115,6 +116,27 @@ func (s *localService) ReportMatchResult(ctx context.Context, request *connect.R
 		return nil, err
 	}
 	return connect.NewResponse(&pb.ReportMatchResultResponse{}), nil
+}
+
+// ReportSessionResult binds the completed window to this agent's workload.
+func (s *localService) ReportSessionResult(ctx context.Context, request *connect.Request[pb.ReportSessionResultRequest]) (*connect.Response[pb.ReportSessionResultResponse], error) {
+	if request.Msg.GetResult() == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("session result is required"))
+	}
+	if s.sessionReporter == nil {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("session result intake is unavailable"))
+	}
+	token := s.matchTokens.current()
+	if token == "" {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("the workload credential is not available"))
+	}
+	report := connect.NewRequest(&pb.SessionResultReport{ServerId: s.identity.ServerId, Result: request.Msg.Result})
+	report.Header().Set("Authorization", "Bearer "+token)
+	response, err := s.sessionReporter.CallUnary(ctx, report)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(response.Msg), nil
 }
 
 func (s *localService) RequestShutdown(_ context.Context, request *connect.Request[pb.RequestShutdownRequest]) (*connect.Response[pb.RequestShutdownResponse], error) {

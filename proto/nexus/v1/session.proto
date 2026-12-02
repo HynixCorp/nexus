@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package nexus.v1;
+
+import "google/protobuf/timestamp.proto";
+import "nexus/v1/agent.proto";
+
+option java_multiple_files = true;
+option java_package = "us.jcedeno.nexus.proto.v1";
+
+// Published by the control plane after verifying a completed session window.
+message VerifiedSessionResult {
+  string server_id = 1;
+  string game_type = 2;
+  string mode = 3;
+  google.protobuf.Timestamp window_start = 4;
+  map<string, SessionPlayerResult> players = 5;
+}
+
+message SessionPlayerResult {
+  int64 present_seconds = 1;
+  StatDeltas stats = 2;
+  string player_name = 3;
+}

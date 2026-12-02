@@ -65,6 +65,14 @@ func (s *Service) ReconcileCatalog(ctx context.Context) error {
 // Run starts the independent reconciliation loops and blocks until canceled.
 func (s *Service) Run(ctx context.Context) error {
 	group, ctx := errgroup.WithContext(ctx)
+	if len(s.officialServers) > 0 {
+		group.Go(func() error {
+			return s.poll(ctx, "official servers", 15*time.Second, 30*time.Second, s.reconcileOfficialServers)
+		})
+	}
+	group.Go(func() error {
+		return s.poll(ctx, "session receipt expiration", time.Minute, 10*time.Second, s.pruneSessionReceipts)
+	})
 	if s.credentials != nil {
 		queue := s.credentials.credentialQueue()
 		context.AfterFunc(ctx, queue.ShutDown)

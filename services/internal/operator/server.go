@@ -9,6 +9,7 @@ import (
 	"time"
 
 	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
+	"github.com/HynixCorp/nexus/services/internal/platform/workload"
 	"github.com/google/uuid"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
@@ -195,6 +196,9 @@ func (x *serverRun) reconcile() (ctrl.Result, error) {
 	desired := s.Spec.Lifecycle.DesiredState
 	stopping := desired == api.DesiredHibernated || desired == api.DesiredTerminated
 	if !stopping && p != nil && (s.Annotations[api.AnnotationShutdownRequested] == "true" || p.Status.Phase == core.PodSucceeded) {
+		if s.Annotations[workload.OfficialRealmAnnotation] != "" {
+			return x.beginRetirement(false)
+		}
 		if isSnapshot(p) {
 			if s.Annotations[restartOnRecycle] == "true" {
 				return x.beginRetirement(false)
@@ -527,7 +531,7 @@ func (x *serverRun) boot() (ctrl.Result, error) {
 	if _, err := x.report(api.PhasePending, "creating runtime pod", 0); err != nil {
 		return ctrl.Result{}, err
 	}
-	if isSnapshot(p) && s.Status.LastSnapshot != nil {
+	if isSnapshot(p) && (s.Status.LastSnapshot != nil || s.Annotations[workload.OfficialRecoveryAnnotation] == "true") {
 		// Pin the fact that this is an existing world even across a container restart.
 		p.Spec.Containers[0].Env = append(p.Spec.Containers[0].Env, core.EnvVar{Name: "NEXUS_REQUIRE_SNAPSHOT", Value: "true"})
 	}

@@ -143,6 +143,9 @@ func start(ctx context.Context, cfg config, signingKey ed25519.PrivateKey, key e
 		return err
 	}
 	service.UseCatalogCache(reader)
+	if err := service.UseOfficialServers(os.Getenv("NEXUS_OFFICIAL_SERVERS")); err != nil {
+		return err
+	}
 	if !cfg.kube {
 		service.AcceptUnboundWorkloadTokens()
 	}

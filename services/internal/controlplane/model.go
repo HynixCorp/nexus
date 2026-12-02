@@ -42,6 +42,8 @@ type serverRecord struct {
 	SnapshotPrefix  string        `json:"snapshot_prefix,omitempty"`
 	Managed         bool          `json:"managed,omitempty"`
 	Deleting        bool          `json:"deleting,omitempty"`
+	OfficialKey     string        `json:"official_key,omitempty"`
+	OfficialLost    bool          `json:"official_lost,omitempty"`
 	// Retired mirrors the operator's RetirementConfirmed condition: the server
 	// has no pod and gets none until its spec changes. A deleted or terminated
 	// server keeps charging its owner's quota until this is set.
