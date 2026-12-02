@@ -702,6 +702,21 @@ serverTemplates:
       memoryMB: 2048
       maxPlayers: 40
       placement: {priorityClassName: nexus-minigame}
+  walls-custom:
+    spec:
+      displayName: Custom Walls
+      kind: CustomGame
+      gameType: walls
+      icon: STONE_BRICKS
+      plugins: [nexus-core.jar, nexus-walls.jar, nexus-cosmetics.jar]
+      memoryMB: 2048
+      maxPlayers: 40
+      playerCreatable: true
+      requiredPlan: plus
+      lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
+      options:
+        - {key: game.mode, displayName: Mode, type: enum, defaultValue: classic, choices: [classic, classes]}
+      placement: {priorityClassName: nexus-minigame}
   ctw:
     spec:
       displayName: Capture the Wool

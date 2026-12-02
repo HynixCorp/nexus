@@ -1,0 +1,26 @@
+join
+actor 1
+command walls class bellforge
+wait 10 chat Your class is Bellforge Bruiser
+command walls host start
+wait 10 chat Match requested
+wait 20 chat Your keep is Ember
+fixture walls-prep
+wait 10 chat Four trials sealed behind the divider
+wait 20 chat The walls have fallen
+fixture walls-duel
+wait 10 chat Divider cleared
+wait 10 chat E2E walls-duel ready
+fight 25 chat NexusBot01 defeated NexusBot02
+actor 2
+wait 10 chat Your keep has recalled you
+actor 1
+fixture walls-core
+wait 10 chat Tide core reached
+dig -16 69 16
+wait 10 chat NexusBot01 shattered the Tide core
+fixture walls-finish
+wait 10 chat E2E walls-finish ready
+fight 25 chat The Ember keep wins
+wait 10 chat Victory for NexusBot01
+shutdown 30

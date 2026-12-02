@@ -29,6 +29,7 @@ Commands:
   growth analytics|announce|delete-player-data
   tournaments list|get|create|dispute|resolve
   events list|put
+  economy verify-ledger (direct, read-only, uses NEXUS_DATABASE_URL)
   economy grant|revoke|adjust|payouts
   progression season start|end
   progression grant-xp|reset|review-ranked
@@ -117,6 +118,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	switch name {
+	case "economy verify-ledger":
+		return helpOrError(runVerifyLedger(ctx, newCommand(name, "", &opts, stderr), args, &opts, stdout))
 	case "tokens mint":
 		return helpOrError(runMint(newCommand(name, "", &opts, stderr), args, &opts, stdout))
 	case "tokens keygen":

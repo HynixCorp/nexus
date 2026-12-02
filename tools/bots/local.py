@@ -23,6 +23,7 @@ import uuid
 import zlib
 from zipfile import BadZipFile, ZipFile
 
+import walls_fixture
 import bedwars_fixture
 
 import arcade_fixture
@@ -41,6 +42,7 @@ SETTINGS = {
     "bedwars": bedwars_fixture.SETTINGS,
     "eggwars": bedwars_fixture.SETTINGS,
     "lobby": {},
+    "walls": walls_fixture.SETTINGS,
     "lobby-storefront": {},
     "buildbattle": {"ballot-seconds": 5, "build-seconds": 10, "review-seconds": 5, "podium-seconds": 2},
     "proxy": {},
@@ -398,11 +400,15 @@ def run(name, count, reports, built_plugins, fixture):
             overrides.update(arcade_fixture.configure(name, count))
         if name in classic_modes.MODES:
             overrides["game.mode"] = classic_modes.MODES[name][1]
+        if game == "walls":
+            overrides.update(walls_fixture.OVERRIDES)
         fixture["settings"] = overrides
         env.update(NEXUS_GAME_TYPE=game, NEXUS_SETTINGS=json.dumps(overrides))
         if game in ("survival", "bedwars") or name == "uhc-host":
             env.update(NEXUS_OWNER_UUID=whitelist[0]["uuid"],
                        NEXUS_SERVER_KIND="PERSISTENT" if game == "survival" else "CUSTOM_GAME")
+        if game == "walls":
+            env.update(NEXUS_OWNER_UUID=whitelist[0]["uuid"], NEXUS_SERVER_KIND="CUSTOM_GAME")
         secret = secrets.token_hex(24)
         paper_env, proxy_env, control = dict(env), dict(env), None
         if proxied:
@@ -530,6 +536,8 @@ def run(name, count, reports, built_plugins, fixture):
                                      "0 0 2 6 false @a[gamemode=survival]\n")
                     proc.stdin.flush()
                     handled.add("spectators-combat")
+            if game == "walls":
+                walls_fixture.stage(client_log.read_text(), proc.stdin, handled)
             if game == "bedwars":
                 bedwars_fixture.stage_reports(client_log.read_text(), proc.stdin, handled)
             if name in classic_modes.MODES:
