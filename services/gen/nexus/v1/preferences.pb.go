@@ -451,6 +451,228 @@ func (*DeletePreferenceResponse) Descriptor() ([]byte, []int) {
 	return file_nexus_v1_preferences_proto_rawDescGZIP(), []int{7}
 }
 
+// Browser-session operations act on the signed-in player's preferences.
+type ListPreferenceNamespacesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPreferenceNamespacesRequest) Reset() {
+	*x = ListPreferenceNamespacesRequest{}
+	mi := &file_nexus_v1_preferences_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPreferenceNamespacesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPreferenceNamespacesRequest) ProtoMessage() {}
+
+func (x *ListPreferenceNamespacesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_preferences_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPreferenceNamespacesRequest.ProtoReflect.Descriptor instead.
+func (*ListPreferenceNamespacesRequest) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_preferences_proto_rawDescGZIP(), []int{8}
+}
+
+type PreferenceNamespace struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Namespace string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	// Revision of the newest remaining document in the namespace.
+	Version       int64 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreferenceNamespace) Reset() {
+	*x = PreferenceNamespace{}
+	mi := &file_nexus_v1_preferences_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreferenceNamespace) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreferenceNamespace) ProtoMessage() {}
+
+func (x *PreferenceNamespace) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_preferences_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreferenceNamespace.ProtoReflect.Descriptor instead.
+func (*PreferenceNamespace) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_preferences_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *PreferenceNamespace) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *PreferenceNamespace) GetVersion() int64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+type ListPreferenceNamespacesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Namespaces    []*PreferenceNamespace `protobuf:"bytes,1,rep,name=namespaces,proto3" json:"namespaces,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPreferenceNamespacesResponse) Reset() {
+	*x = ListPreferenceNamespacesResponse{}
+	mi := &file_nexus_v1_preferences_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPreferenceNamespacesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPreferenceNamespacesResponse) ProtoMessage() {}
+
+func (x *ListPreferenceNamespacesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_preferences_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPreferenceNamespacesResponse.ProtoReflect.Descriptor instead.
+func (*ListPreferenceNamespacesResponse) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_preferences_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListPreferenceNamespacesResponse) GetNamespaces() []*PreferenceNamespace {
+	if x != nil {
+		return x.Namespaces
+	}
+	return nil
+}
+
+type ClearPreferenceNamespaceRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Namespace       string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	ExpectedVersion int64                  `protobuf:"varint,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ClearPreferenceNamespaceRequest) Reset() {
+	*x = ClearPreferenceNamespaceRequest{}
+	mi := &file_nexus_v1_preferences_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearPreferenceNamespaceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearPreferenceNamespaceRequest) ProtoMessage() {}
+
+func (x *ClearPreferenceNamespaceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_preferences_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearPreferenceNamespaceRequest.ProtoReflect.Descriptor instead.
+func (*ClearPreferenceNamespaceRequest) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_preferences_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ClearPreferenceNamespaceRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *ClearPreferenceNamespaceRequest) GetExpectedVersion() int64 {
+	if x != nil {
+		return x.ExpectedVersion
+	}
+	return 0
+}
+
+type ClearPreferenceNamespaceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearPreferenceNamespaceResponse) Reset() {
+	*x = ClearPreferenceNamespaceResponse{}
+	mi := &file_nexus_v1_preferences_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearPreferenceNamespaceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearPreferenceNamespaceResponse) ProtoMessage() {}
+
+func (x *ClearPreferenceNamespaceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nexus_v1_preferences_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearPreferenceNamespaceResponse.ProtoReflect.Descriptor instead.
+func (*ClearPreferenceNamespaceResponse) Descriptor() ([]byte, []int) {
+	return file_nexus_v1_preferences_proto_rawDescGZIP(), []int{12}
+}
+
 var File_nexus_v1_preferences_proto protoreflect.FileDescriptor
 
 const file_nexus_v1_preferences_proto_rawDesc = "" +
@@ -481,11 +703,25 @@ const file_nexus_v1_preferences_proto_rawDesc = "" +
 	"\x05scope\x18\x01 \x01(\v2\x19.nexus.v1.PreferenceScopeR\x05scope\x12\x12\n" +
 	"\x04slot\x18\x02 \x01(\x05R\x04slot\x12)\n" +
 	"\x10expected_version\x18\x03 \x01(\x03R\x0fexpectedVersion\"\x1a\n" +
-	"\x18DeletePreferenceResponse2\x9e\x02\n" +
+	"\x18DeletePreferenceResponse\"!\n" +
+	"\x1fListPreferenceNamespacesRequest\"M\n" +
+	"\x13PreferenceNamespace\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\x03R\aversion\"a\n" +
+	" ListPreferenceNamespacesResponse\x12=\n" +
+	"\n" +
+	"namespaces\x18\x01 \x03(\v2\x1d.nexus.v1.PreferenceNamespaceR\n" +
+	"namespaces\"j\n" +
+	"\x1fClearPreferenceNamespaceRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12)\n" +
+	"\x10expected_version\x18\x02 \x01(\x03R\x0fexpectedVersion\"\"\n" +
+	" ClearPreferenceNamespaceResponse2\x89\x04\n" +
 	"\x12PreferencesService\x12[\n" +
 	"\x0fListPreferences\x12 .nexus.v1.ListPreferencesRequest\x1a!.nexus.v1.ListPreferencesResponse\"\x03\x90\x02\x01\x12P\n" +
 	"\rPutPreference\x12\x1e.nexus.v1.PutPreferenceRequest\x1a\x1f.nexus.v1.PutPreferenceResponse\x12Y\n" +
-	"\x10DeletePreference\x12!.nexus.v1.DeletePreferenceRequest\x1a\".nexus.v1.DeletePreferenceResponseB\x9b\x01\n" +
+	"\x10DeletePreference\x12!.nexus.v1.DeletePreferenceRequest\x1a\".nexus.v1.DeletePreferenceResponse\x12v\n" +
+	"\x18ListPreferenceNamespaces\x12).nexus.v1.ListPreferenceNamespacesRequest\x1a*.nexus.v1.ListPreferenceNamespacesResponse\"\x03\x90\x02\x01\x12q\n" +
+	"\x18ClearPreferenceNamespace\x12).nexus.v1.ClearPreferenceNamespaceRequest\x1a*.nexus.v1.ClearPreferenceNamespaceResponseB\x9b\x01\n" +
 	"\fcom.nexus.v1B\x10PreferencesProtoP\x01Z8github.com/HynixCorp/nexus/services/gen/nexus/v1;nexusv1\xa2\x02\x03NXX\xaa\x02\bNexus.V1\xca\x02\bNexus\\V1\xe2\x02\x14Nexus\\V1\\GPBMetadata\xea\x02\tNexus::V1b\x06proto3"
 
 var (
@@ -500,34 +736,44 @@ func file_nexus_v1_preferences_proto_rawDescGZIP() []byte {
 	return file_nexus_v1_preferences_proto_rawDescData
 }
 
-var file_nexus_v1_preferences_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_nexus_v1_preferences_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_nexus_v1_preferences_proto_goTypes = []any{
-	(*PreferenceScope)(nil),          // 0: nexus.v1.PreferenceScope
-	(*PreferenceDocument)(nil),       // 1: nexus.v1.PreferenceDocument
-	(*ListPreferencesRequest)(nil),   // 2: nexus.v1.ListPreferencesRequest
-	(*ListPreferencesResponse)(nil),  // 3: nexus.v1.ListPreferencesResponse
-	(*PutPreferenceRequest)(nil),     // 4: nexus.v1.PutPreferenceRequest
-	(*PutPreferenceResponse)(nil),    // 5: nexus.v1.PutPreferenceResponse
-	(*DeletePreferenceRequest)(nil),  // 6: nexus.v1.DeletePreferenceRequest
-	(*DeletePreferenceResponse)(nil), // 7: nexus.v1.DeletePreferenceResponse
+	(*PreferenceScope)(nil),                  // 0: nexus.v1.PreferenceScope
+	(*PreferenceDocument)(nil),               // 1: nexus.v1.PreferenceDocument
+	(*ListPreferencesRequest)(nil),           // 2: nexus.v1.ListPreferencesRequest
+	(*ListPreferencesResponse)(nil),          // 3: nexus.v1.ListPreferencesResponse
+	(*PutPreferenceRequest)(nil),             // 4: nexus.v1.PutPreferenceRequest
+	(*PutPreferenceResponse)(nil),            // 5: nexus.v1.PutPreferenceResponse
+	(*DeletePreferenceRequest)(nil),          // 6: nexus.v1.DeletePreferenceRequest
+	(*DeletePreferenceResponse)(nil),         // 7: nexus.v1.DeletePreferenceResponse
+	(*ListPreferenceNamespacesRequest)(nil),  // 8: nexus.v1.ListPreferenceNamespacesRequest
+	(*PreferenceNamespace)(nil),              // 9: nexus.v1.PreferenceNamespace
+	(*ListPreferenceNamespacesResponse)(nil), // 10: nexus.v1.ListPreferenceNamespacesResponse
+	(*ClearPreferenceNamespaceRequest)(nil),  // 11: nexus.v1.ClearPreferenceNamespaceRequest
+	(*ClearPreferenceNamespaceResponse)(nil), // 12: nexus.v1.ClearPreferenceNamespaceResponse
 }
 var file_nexus_v1_preferences_proto_depIdxs = []int32{
-	0, // 0: nexus.v1.ListPreferencesRequest.scope:type_name -> nexus.v1.PreferenceScope
-	1, // 1: nexus.v1.ListPreferencesResponse.documents:type_name -> nexus.v1.PreferenceDocument
-	0, // 2: nexus.v1.PutPreferenceRequest.scope:type_name -> nexus.v1.PreferenceScope
-	1, // 3: nexus.v1.PutPreferenceResponse.document:type_name -> nexus.v1.PreferenceDocument
-	0, // 4: nexus.v1.DeletePreferenceRequest.scope:type_name -> nexus.v1.PreferenceScope
-	2, // 5: nexus.v1.PreferencesService.ListPreferences:input_type -> nexus.v1.ListPreferencesRequest
-	4, // 6: nexus.v1.PreferencesService.PutPreference:input_type -> nexus.v1.PutPreferenceRequest
-	6, // 7: nexus.v1.PreferencesService.DeletePreference:input_type -> nexus.v1.DeletePreferenceRequest
-	3, // 8: nexus.v1.PreferencesService.ListPreferences:output_type -> nexus.v1.ListPreferencesResponse
-	5, // 9: nexus.v1.PreferencesService.PutPreference:output_type -> nexus.v1.PutPreferenceResponse
-	7, // 10: nexus.v1.PreferencesService.DeletePreference:output_type -> nexus.v1.DeletePreferenceResponse
-	8, // [8:11] is the sub-list for method output_type
-	5, // [5:8] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	0,  // 0: nexus.v1.ListPreferencesRequest.scope:type_name -> nexus.v1.PreferenceScope
+	1,  // 1: nexus.v1.ListPreferencesResponse.documents:type_name -> nexus.v1.PreferenceDocument
+	0,  // 2: nexus.v1.PutPreferenceRequest.scope:type_name -> nexus.v1.PreferenceScope
+	1,  // 3: nexus.v1.PutPreferenceResponse.document:type_name -> nexus.v1.PreferenceDocument
+	0,  // 4: nexus.v1.DeletePreferenceRequest.scope:type_name -> nexus.v1.PreferenceScope
+	9,  // 5: nexus.v1.ListPreferenceNamespacesResponse.namespaces:type_name -> nexus.v1.PreferenceNamespace
+	2,  // 6: nexus.v1.PreferencesService.ListPreferences:input_type -> nexus.v1.ListPreferencesRequest
+	4,  // 7: nexus.v1.PreferencesService.PutPreference:input_type -> nexus.v1.PutPreferenceRequest
+	6,  // 8: nexus.v1.PreferencesService.DeletePreference:input_type -> nexus.v1.DeletePreferenceRequest
+	8,  // 9: nexus.v1.PreferencesService.ListPreferenceNamespaces:input_type -> nexus.v1.ListPreferenceNamespacesRequest
+	11, // 10: nexus.v1.PreferencesService.ClearPreferenceNamespace:input_type -> nexus.v1.ClearPreferenceNamespaceRequest
+	3,  // 11: nexus.v1.PreferencesService.ListPreferences:output_type -> nexus.v1.ListPreferencesResponse
+	5,  // 12: nexus.v1.PreferencesService.PutPreference:output_type -> nexus.v1.PutPreferenceResponse
+	7,  // 13: nexus.v1.PreferencesService.DeletePreference:output_type -> nexus.v1.DeletePreferenceResponse
+	10, // 14: nexus.v1.PreferencesService.ListPreferenceNamespaces:output_type -> nexus.v1.ListPreferenceNamespacesResponse
+	12, // 15: nexus.v1.PreferencesService.ClearPreferenceNamespace:output_type -> nexus.v1.ClearPreferenceNamespaceResponse
+	11, // [11:16] is the sub-list for method output_type
+	6,  // [6:11] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_preferences_proto_init() }
@@ -541,7 +787,7 @@ func file_nexus_v1_preferences_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nexus_v1_preferences_proto_rawDesc), len(file_nexus_v1_preferences_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

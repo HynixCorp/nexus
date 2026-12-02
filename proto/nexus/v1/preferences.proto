@@ -12,6 +12,10 @@ service PreferencesService {
   }
   rpc PutPreference(PutPreferenceRequest) returns (PutPreferenceResponse);
   rpc DeletePreference(DeletePreferenceRequest) returns (DeletePreferenceResponse);
+  rpc ListPreferenceNamespaces(ListPreferenceNamespacesRequest) returns (ListPreferenceNamespacesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ClearPreferenceNamespace(ClearPreferenceNamespaceRequest) returns (ClearPreferenceNamespaceResponse);
 }
 
 message PreferenceScope {
@@ -59,3 +63,23 @@ message DeletePreferenceRequest {
 }
 
 message DeletePreferenceResponse {}
+
+// Browser-session operations act on the signed-in player's preferences.
+message ListPreferenceNamespacesRequest {}
+
+message PreferenceNamespace {
+  string namespace = 1;
+  // Revision of the newest remaining document in the namespace.
+  int64 version = 2;
+}
+
+message ListPreferenceNamespacesResponse {
+  repeated PreferenceNamespace namespaces = 1;
+}
+
+message ClearPreferenceNamespaceRequest {
+  string namespace = 1;
+  int64 expected_version = 2;
+}
+
+message ClearPreferenceNamespaceResponse {}

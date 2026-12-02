@@ -76,12 +76,11 @@ func (s *PostgresStore) put(ctx context.Context, target scope, next document) (d
 				WHERE owner_key=$1 AND namespace=$2 AND slot=$3 AND version=$5 RETURNING version`,
 				target.owner, target.namespace, next.slot, next.data, next.version).Scan(&next.version)
 		}
-		var allowed bool
-		if err := tx.QueryRow(ctx, `SELECT count(DISTINCT namespace) < $3 OR coalesce(bool_or(namespace=$2), false)
-			FROM preference_documents WHERE owner_key=$1`, target.owner, target.namespace, maxNamespaces).Scan(&allowed); err != nil {
+		existing, err := listNamespaces(ctx, tx, target.owner)
+		if err != nil {
 			return err
 		}
-		if !allowed {
+		if !canCreateNamespace(target.namespace, existing) {
 			return errLimit
 		}
 		return tx.QueryRow(ctx, `INSERT INTO preference_documents(owner_key, namespace, slot, data)
@@ -104,6 +103,46 @@ func (s *PostgresStore) remove(ctx context.Context, target scope, slot int32, ex
 		if err == nil && result.RowsAffected() == 0 {
 			return errConflict
 		}
+		return err
+	})
+}
+
+func (s *PostgresStore) namespaces(ctx context.Context, owner string) ([]namespaceRevision, error) {
+	return listNamespaces(ctx, s.pool, owner)
+}
+
+func listNamespaces(ctx context.Context, db interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, owner string) ([]namespaceRevision, error) {
+	rows, err := db.Query(ctx, `SELECT namespace, max(version) FROM preference_documents
+		WHERE owner_key=$1 GROUP BY namespace ORDER BY namespace COLLATE "C"`, owner)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (namespaceRevision, error) {
+		var ns namespaceRevision
+		err := row.Scan(&ns.name, &ns.version)
+		return ns, err
+	})
+}
+
+func (s *PostgresStore) clear(ctx context.Context, target scope, version int64) error {
+	return pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		if err := lockOwner(ctx, tx, target.owner); err != nil {
+			return err
+		}
+		var latest int64
+		if err := tx.QueryRow(ctx, `SELECT coalesce(max(version), 0) FROM preference_documents
+			WHERE owner_key=$1 AND namespace=$2`, target.owner, target.namespace).Scan(&latest); err != nil {
+			return err
+		}
+		if latest == 0 {
+			return nil
+		}
+		if latest != version {
+			return errConflict
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM preference_documents WHERE owner_key=$1 AND namespace=$2`, target.owner, target.namespace)
 		return err
 	})
 }

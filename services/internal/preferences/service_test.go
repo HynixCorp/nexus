@@ -280,15 +280,87 @@ func TestPreferenceRPCContracts(t *testing.T) {
 				require.Len(t, got.Msg.Documents, test.count)
 			})
 		}
-		// One existing bridge namespace, with space for another 63 namespaces.
-		for i := range maxNamespaces {
-			namespace := &v1.PreferenceScope{Namespace: fmt.Sprintf("test.namespace-%d", i)}
-			_, err := client.PutPreference(ctx, request(&v1.PutPreferenceRequest{Scope: namespace}, browserAuth))
-			if i == maxNamespaces-1 {
+		// One game cannot consume another game's quota or reserve.
+		for i := range maxGameNamespaces + 1 {
+			namespace := &v1.PreferenceScope{PlayerUuid: here, Namespace: fmt.Sprintf("kitpvp.namespace-%d", i)}
+			_, err := client.PutPreference(ctx, request(&v1.PutPreferenceRequest{Scope: namespace}, kitpvp))
+			if i == maxGameNamespaces {
 				require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err), err)
 			} else {
 				require.NoError(t, err)
 			}
 		}
+		for i := range maxUnreservedNamespaces - maxGameNamespaces {
+			namespace := &v1.PreferenceScope{Namespace: fmt.Sprintf("game%d.setting", i)}
+			_, err := client.PutPreference(ctx, request(&v1.PutPreferenceRequest{Scope: namespace}, browserAuth))
+			if i == maxUnreservedNamespaces-maxGameNamespaces-1 {
+				require.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err), err)
+			} else {
+				require.NoError(t, err)
+			}
+		}
+		for _, name := range []string{localeNamespace, visibilityNamespace} {
+			_, err = client.PutPreference(ctx, request(&v1.PutPreferenceRequest{Scope: &v1.PreferenceScope{PlayerUuid: here, Namespace: name}}, kitpvp))
+			require.NoError(t, err)
+		}
+
+		list := &v1.ListPreferenceNamespacesRequest{}
+		_, err = client.ListPreferenceNamespaces(ctx, request(list, lobby))
+		require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+		_, err = client.ListPreferenceNamespaces(ctx, connect.NewRequest(list))
+		require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
+		all, err := client.ListPreferenceNamespaces(ctx, request(list, browserAuth))
+		require.NoError(t, err)
+		require.Len(t, all.Msg.Namespaces, maxUnreservedNamespaces+2)
+		require.Equal(t, own.Namespace, all.Msg.Namespaces[0].Namespace)
+		clear := &v1.ClearPreferenceNamespaceRequest{Namespace: own.Namespace, ExpectedVersion: recreated.Msg.Document.Version}
+		_, err = client.ClearPreferenceNamespace(ctx, request(clear, bridge))
+		require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+		extra.Store(3)
+		newSlot, err := client.PutPreference(ctx, request(&v1.PutPreferenceRequest{Scope: own, Slot: 1}, bridge))
+		require.NoError(t, err)
+		_, err = client.ClearPreferenceNamespace(ctx, request(clear, browserAuth))
+		require.Equal(t, connect.CodeAborted, connect.CodeOf(err))
+		clear.ExpectedVersion = newSlot.Msg.Document.Version
+		_, err = client.ClearPreferenceNamespace(ctx, request(clear, browserAuth))
+		require.NoError(t, err)
+		_, err = client.ClearPreferenceNamespace(ctx, request(clear, browserAuth))
+		require.NoError(t, err)
+		remaining, err := client.ListPreferences(ctx, request(&v1.ListPreferencesRequest{Scope: own}, bridge))
+		require.NoError(t, err)
+		require.Empty(t, remaining.Msg.Documents)
+	})
+}
+
+func TestLegacyNamespaceOverageLeavesRoomForOtherGamesAndSharedSettings(t *testing.T) {
+	eachStore(t, func(t *testing.T, store Store) {
+		ctx := t.Context()
+		owner := "player:" + here
+		for i := range maxNamespaces {
+			ns := fmt.Sprintf("kitpvp.legacy-%d", i)
+			switch backend := store.(type) {
+			case *MemoryStore:
+				if backend.rows[owner] == nil {
+					backend.rows[owner] = make(map[string]map[int32]document)
+				}
+				backend.version++
+				backend.rows[owner][ns] = map[int32]document{0: {version: backend.version}}
+			case *PostgresStore:
+				_, err := backend.pool.Exec(ctx, `INSERT INTO preference_documents(owner_key, namespace, slot, data)
+					VALUES ($1, $2, 0, ''::bytea)`, owner, ns)
+				require.NoError(t, err)
+			}
+		}
+		for _, ns := range []string{"prison.autosell", localeNamespace, visibilityNamespace} {
+			_, err := store.put(ctx, scope{owner, ns}, document{data: []byte("setting")})
+			require.NoError(t, err)
+		}
+		_, err := store.put(ctx, scope{owner, "kitpvp.new"}, document{})
+		require.ErrorIs(t, err, errLimit)
+		kept, err := store.list(ctx, scope{owner, "kitpvp.legacy-63"})
+		require.NoError(t, err)
+		require.Len(t, kept, 1)
+		_, err = store.put(ctx, scope{owner, "kitpvp.legacy-63"}, document{version: kept[0].version})
+		require.NoError(t, err)
 	})
 }

@@ -8,6 +8,7 @@ import { playDomain } from "./config";
 import { AuthService, BillingService, type WebSession } from "./gen/nexus/v1/auth_pb";
 import { ServerKind, ServerPhase, Visibility } from "./gen/nexus/v1/common_pb";
 import { MatchmakingService } from "./gen/nexus/v1/matchmaking_pb";
+import { PreferencesService } from "./gen/nexus/v1/preferences_pb";
 import { PlayerService } from "./gen/nexus/v1/player_pb";
 import { canAdministerRoles, grantableBy, networkRoles, orderRoles, overQuotaTag, rankOf } from "./hosting";
 import { PendingDomainSchema, ServerSchema, ServerService, type Server } from "./gen/nexus/v1/server_pb";
@@ -328,6 +329,7 @@ export const mockTransport = createRouterTransport((router) => {
       return { cnameTarget: claim.cnameTarget, verificationToken: claim.verificationToken, challenge: claim.challenge, leaseExpiresAt: claim.leaseExpiresAt };
     },
   });
+  router.service(PreferencesService, { listPreferenceNamespaces: () => { signedIn(); return { namespaces: [] }; } });
   router.service(TemplateService, { listTemplates: () => { signedIn(); return { templates }; } });
   router.service(MatchmakingService, {
     getQueues: () => ({ queues: [

@@ -42,6 +42,12 @@ const (
 	// PreferencesServiceDeletePreferenceProcedure is the fully-qualified name of the
 	// PreferencesService's DeletePreference RPC.
 	PreferencesServiceDeletePreferenceProcedure = "/nexus.v1.PreferencesService/DeletePreference"
+	// PreferencesServiceListPreferenceNamespacesProcedure is the fully-qualified name of the
+	// PreferencesService's ListPreferenceNamespaces RPC.
+	PreferencesServiceListPreferenceNamespacesProcedure = "/nexus.v1.PreferencesService/ListPreferenceNamespaces"
+	// PreferencesServiceClearPreferenceNamespaceProcedure is the fully-qualified name of the
+	// PreferencesService's ClearPreferenceNamespace RPC.
+	PreferencesServiceClearPreferenceNamespaceProcedure = "/nexus.v1.PreferencesService/ClearPreferenceNamespace"
 )
 
 // PreferencesServiceClient is a client for the nexus.v1.PreferencesService service.
@@ -49,6 +55,8 @@ type PreferencesServiceClient interface {
 	ListPreferences(context.Context, *connect.Request[v1.ListPreferencesRequest]) (*connect.Response[v1.ListPreferencesResponse], error)
 	PutPreference(context.Context, *connect.Request[v1.PutPreferenceRequest]) (*connect.Response[v1.PutPreferenceResponse], error)
 	DeletePreference(context.Context, *connect.Request[v1.DeletePreferenceRequest]) (*connect.Response[v1.DeletePreferenceResponse], error)
+	ListPreferenceNamespaces(context.Context, *connect.Request[v1.ListPreferenceNamespacesRequest]) (*connect.Response[v1.ListPreferenceNamespacesResponse], error)
+	ClearPreferenceNamespace(context.Context, *connect.Request[v1.ClearPreferenceNamespaceRequest]) (*connect.Response[v1.ClearPreferenceNamespaceResponse], error)
 }
 
 // NewPreferencesServiceClient constructs a client for the nexus.v1.PreferencesService service. By
@@ -81,14 +89,29 @@ func NewPreferencesServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(preferencesServiceMethods.ByName("DeletePreference")),
 			connect.WithClientOptions(opts...),
 		),
+		listPreferenceNamespaces: connect.NewClient[v1.ListPreferenceNamespacesRequest, v1.ListPreferenceNamespacesResponse](
+			httpClient,
+			baseURL+PreferencesServiceListPreferenceNamespacesProcedure,
+			connect.WithSchema(preferencesServiceMethods.ByName("ListPreferenceNamespaces")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		clearPreferenceNamespace: connect.NewClient[v1.ClearPreferenceNamespaceRequest, v1.ClearPreferenceNamespaceResponse](
+			httpClient,
+			baseURL+PreferencesServiceClearPreferenceNamespaceProcedure,
+			connect.WithSchema(preferencesServiceMethods.ByName("ClearPreferenceNamespace")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // preferencesServiceClient implements PreferencesServiceClient.
 type preferencesServiceClient struct {
-	listPreferences  *connect.Client[v1.ListPreferencesRequest, v1.ListPreferencesResponse]
-	putPreference    *connect.Client[v1.PutPreferenceRequest, v1.PutPreferenceResponse]
-	deletePreference *connect.Client[v1.DeletePreferenceRequest, v1.DeletePreferenceResponse]
+	listPreferences          *connect.Client[v1.ListPreferencesRequest, v1.ListPreferencesResponse]
+	putPreference            *connect.Client[v1.PutPreferenceRequest, v1.PutPreferenceResponse]
+	deletePreference         *connect.Client[v1.DeletePreferenceRequest, v1.DeletePreferenceResponse]
+	listPreferenceNamespaces *connect.Client[v1.ListPreferenceNamespacesRequest, v1.ListPreferenceNamespacesResponse]
+	clearPreferenceNamespace *connect.Client[v1.ClearPreferenceNamespaceRequest, v1.ClearPreferenceNamespaceResponse]
 }
 
 // ListPreferences calls nexus.v1.PreferencesService.ListPreferences.
@@ -106,11 +129,23 @@ func (c *preferencesServiceClient) DeletePreference(ctx context.Context, req *co
 	return c.deletePreference.CallUnary(ctx, req)
 }
 
+// ListPreferenceNamespaces calls nexus.v1.PreferencesService.ListPreferenceNamespaces.
+func (c *preferencesServiceClient) ListPreferenceNamespaces(ctx context.Context, req *connect.Request[v1.ListPreferenceNamespacesRequest]) (*connect.Response[v1.ListPreferenceNamespacesResponse], error) {
+	return c.listPreferenceNamespaces.CallUnary(ctx, req)
+}
+
+// ClearPreferenceNamespace calls nexus.v1.PreferencesService.ClearPreferenceNamespace.
+func (c *preferencesServiceClient) ClearPreferenceNamespace(ctx context.Context, req *connect.Request[v1.ClearPreferenceNamespaceRequest]) (*connect.Response[v1.ClearPreferenceNamespaceResponse], error) {
+	return c.clearPreferenceNamespace.CallUnary(ctx, req)
+}
+
 // PreferencesServiceHandler is an implementation of the nexus.v1.PreferencesService service.
 type PreferencesServiceHandler interface {
 	ListPreferences(context.Context, *connect.Request[v1.ListPreferencesRequest]) (*connect.Response[v1.ListPreferencesResponse], error)
 	PutPreference(context.Context, *connect.Request[v1.PutPreferenceRequest]) (*connect.Response[v1.PutPreferenceResponse], error)
 	DeletePreference(context.Context, *connect.Request[v1.DeletePreferenceRequest]) (*connect.Response[v1.DeletePreferenceResponse], error)
+	ListPreferenceNamespaces(context.Context, *connect.Request[v1.ListPreferenceNamespacesRequest]) (*connect.Response[v1.ListPreferenceNamespacesResponse], error)
+	ClearPreferenceNamespace(context.Context, *connect.Request[v1.ClearPreferenceNamespaceRequest]) (*connect.Response[v1.ClearPreferenceNamespaceResponse], error)
 }
 
 // NewPreferencesServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -139,6 +174,19 @@ func NewPreferencesServiceHandler(svc PreferencesServiceHandler, opts ...connect
 		connect.WithSchema(preferencesServiceMethods.ByName("DeletePreference")),
 		connect.WithHandlerOptions(opts...),
 	)
+	preferencesServiceListPreferenceNamespacesHandler := connect.NewUnaryHandler(
+		PreferencesServiceListPreferenceNamespacesProcedure,
+		svc.ListPreferenceNamespaces,
+		connect.WithSchema(preferencesServiceMethods.ByName("ListPreferenceNamespaces")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	preferencesServiceClearPreferenceNamespaceHandler := connect.NewUnaryHandler(
+		PreferencesServiceClearPreferenceNamespaceProcedure,
+		svc.ClearPreferenceNamespace,
+		connect.WithSchema(preferencesServiceMethods.ByName("ClearPreferenceNamespace")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/nexus.v1.PreferencesService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PreferencesServiceListPreferencesProcedure:
@@ -147,6 +195,10 @@ func NewPreferencesServiceHandler(svc PreferencesServiceHandler, opts ...connect
 			preferencesServicePutPreferenceHandler.ServeHTTP(w, r)
 		case PreferencesServiceDeletePreferenceProcedure:
 			preferencesServiceDeletePreferenceHandler.ServeHTTP(w, r)
+		case PreferencesServiceListPreferenceNamespacesProcedure:
+			preferencesServiceListPreferenceNamespacesHandler.ServeHTTP(w, r)
+		case PreferencesServiceClearPreferenceNamespaceProcedure:
+			preferencesServiceClearPreferenceNamespaceHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -166,4 +218,12 @@ func (UnimplementedPreferencesServiceHandler) PutPreference(context.Context, *co
 
 func (UnimplementedPreferencesServiceHandler) DeletePreference(context.Context, *connect.Request[v1.DeletePreferenceRequest]) (*connect.Response[v1.DeletePreferenceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.PreferencesService.DeletePreference is not implemented"))
+}
+
+func (UnimplementedPreferencesServiceHandler) ListPreferenceNamespaces(context.Context, *connect.Request[v1.ListPreferenceNamespacesRequest]) (*connect.Response[v1.ListPreferenceNamespacesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.PreferencesService.ListPreferenceNamespaces is not implemented"))
+}
+
+func (UnimplementedPreferencesServiceHandler) ClearPreferenceNamespace(context.Context, *connect.Request[v1.ClearPreferenceNamespaceRequest]) (*connect.Response[v1.ClearPreferenceNamespaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nexus.v1.PreferencesService.ClearPreferenceNamespace is not implemented"))
 }

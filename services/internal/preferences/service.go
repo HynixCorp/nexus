@@ -102,7 +102,18 @@ func canonicalPlayer(raw string) string {
 }
 
 func (s *service) authorize(ctx context.Context, req connect.AnyRequest, key ed25519.PublicKey, workloads Workloads) (access, error) {
-	input := req.Any().(scopedRequest).GetScope()
+	scoped, ok := req.Any().(scopedRequest)
+	if !ok {
+		if req.Header().Get("Authorization") != "" {
+			return access{}, failure(connect.CodePermissionDenied, "namespace management requires a browser session")
+		}
+		player := webauth.Session(ctx).GetPlayer().GetUuid()
+		if player == "" {
+			return access{}, failure(connect.CodeUnauthenticated, "sign in to access preferences")
+		}
+		return access{scope: scope{owner: "player:" + player}}, nil
+	}
+	input := scoped.GetScope()
 	namespace, rawPlayer := input.GetNamespace(), input.GetPlayerUuid()
 	target := access{scope: scope{namespace: namespace}, slots: 1}
 	if len(namespace) > 80 || !namespacePattern.MatchString(namespace) {
@@ -147,7 +158,7 @@ func (s *service) authorize(ctx context.Context, req connect.AnyRequest, key ed2
 			return access{}, failure(connect.CodeInvalidArgument, "a valid player UUID is required")
 		}
 		if namespace == groupNamespace ||
-			(claims.Role != "lobby" && namespace != "cosmetics.visibility" && namespace != localeNamespace &&
+			(claims.Role != "lobby" && namespace != visibilityNamespace && namespace != localeNamespace &&
 				!gameNamespace(game, namespace)) ||
 			!workloads.PlayerOnWorkload(claims, player) {
 			return access{}, denied
@@ -211,4 +222,29 @@ func (s *service) DeletePreference(ctx context.Context, req *connect.Request[v1.
 		return nil, err
 	}
 	return connect.NewResponse(&v1.DeletePreferenceResponse{}), nil
+}
+
+func (s *service) ListPreferenceNamespaces(ctx context.Context, _ *connect.Request[v1.ListPreferenceNamespacesRequest]) (*connect.Response[v1.ListPreferenceNamespacesResponse], error) {
+	rows, err := s.store.namespaces(ctx, ctx.Value(accessKey{}).(access).owner)
+	if err != nil {
+		return nil, err
+	}
+	reply := &v1.ListPreferenceNamespacesResponse{}
+	for _, ns := range rows {
+		reply.Namespaces = append(reply.Namespaces, &v1.PreferenceNamespace{Namespace: ns.name, Version: ns.version})
+	}
+	return connect.NewResponse(reply), nil
+}
+
+func (s *service) ClearPreferenceNamespace(ctx context.Context, req *connect.Request[v1.ClearPreferenceNamespaceRequest]) (*connect.Response[v1.ClearPreferenceNamespaceResponse], error) {
+	ns := req.Msg.Namespace
+	if len(ns) > 80 || !namespacePattern.MatchString(ns) || ns == groupNamespace || req.Msg.ExpectedVersion <= 0 {
+		return nil, failure(connect.CodeInvalidArgument, "clearing requires a valid player namespace and version")
+	}
+	target := ctx.Value(accessKey{}).(access).scope
+	target.namespace = ns
+	if err := s.store.clear(ctx, target, req.Msg.ExpectedVersion); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&v1.ClearPreferenceNamespaceResponse{}), nil
 }

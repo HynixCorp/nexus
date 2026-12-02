@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nexus/v1/preferences.proto.
  */
 export const file_nexus_v1_preferences: GenFile = /*@__PURE__*/
-  fileDesc("ChpuZXh1cy92MS9wcmVmZXJlbmNlcy5wcm90bxIIbmV4dXMudjEiTwoPUHJlZmVyZW5jZVNjb3BlEhMKC3BsYXllcl91dWlkGAEgASgJEhEKCW5hbWVzcGFjZRgCIAEoCRIUCgxzZXJ2ZXJfZ3JvdXAYAyABKAgiQQoSUHJlZmVyZW5jZURvY3VtZW50EgwKBHNsb3QYASABKAUSDAoEZGF0YRgCIAEoDBIPCgd2ZXJzaW9uGAMgASgDIkIKFkxpc3RQcmVmZXJlbmNlc1JlcXVlc3QSKAoFc2NvcGUYASABKAsyGS5uZXh1cy52MS5QcmVmZXJlbmNlU2NvcGUiYgoXTGlzdFByZWZlcmVuY2VzUmVzcG9uc2USLwoJZG9jdW1lbnRzGAEgAygLMhwubmV4dXMudjEuUHJlZmVyZW5jZURvY3VtZW50EhYKDndyaXRhYmxlX3Nsb3RzGAIgASgFInYKFFB1dFByZWZlcmVuY2VSZXF1ZXN0EigKBXNjb3BlGAEgASgLMhkubmV4dXMudjEuUHJlZmVyZW5jZVNjb3BlEgwKBHNsb3QYAiABKAUSDAoEZGF0YRgDIAEoDBIYChBleHBlY3RlZF92ZXJzaW9uGAQgASgDIkcKFVB1dFByZWZlcmVuY2VSZXNwb25zZRIuCghkb2N1bWVudBgBIAEoCzIcLm5leHVzLnYxLlByZWZlcmVuY2VEb2N1bWVudCJrChdEZWxldGVQcmVmZXJlbmNlUmVxdWVzdBIoCgVzY29wZRgBIAEoCzIZLm5leHVzLnYxLlByZWZlcmVuY2VTY29wZRIMCgRzbG90GAIgASgFEhgKEGV4cGVjdGVkX3ZlcnNpb24YAyABKAMiGgoYRGVsZXRlUHJlZmVyZW5jZVJlc3BvbnNlMp4CChJQcmVmZXJlbmNlc1NlcnZpY2USWwoPTGlzdFByZWZlcmVuY2VzEiAubmV4dXMudjEuTGlzdFByZWZlcmVuY2VzUmVxdWVzdBohLm5leHVzLnYxLkxpc3RQcmVmZXJlbmNlc1Jlc3BvbnNlIgOQAgESUAoNUHV0UHJlZmVyZW5jZRIeLm5leHVzLnYxLlB1dFByZWZlcmVuY2VSZXF1ZXN0Gh8ubmV4dXMudjEuUHV0UHJlZmVyZW5jZVJlc3BvbnNlElkKEERlbGV0ZVByZWZlcmVuY2USIS5uZXh1cy52MS5EZWxldGVQcmVmZXJlbmNlUmVxdWVzdBoiLm5leHVzLnYxLkRlbGV0ZVByZWZlcmVuY2VSZXNwb25zZUIdChl1cy5qY2VkZW5vLm5leHVzLnByb3RvLnYxUAFiBnByb3RvMw");
+  fileDesc("ChpuZXh1cy92MS9wcmVmZXJlbmNlcy5wcm90bxIIbmV4dXMudjEiTwoPUHJlZmVyZW5jZVNjb3BlEhMKC3BsYXllcl91dWlkGAEgASgJEhEKCW5hbWVzcGFjZRgCIAEoCRIUCgxzZXJ2ZXJfZ3JvdXAYAyABKAgiQQoSUHJlZmVyZW5jZURvY3VtZW50EgwKBHNsb3QYASABKAUSDAoEZGF0YRgCIAEoDBIPCgd2ZXJzaW9uGAMgASgDIkIKFkxpc3RQcmVmZXJlbmNlc1JlcXVlc3QSKAoFc2NvcGUYASABKAsyGS5uZXh1cy52MS5QcmVmZXJlbmNlU2NvcGUiYgoXTGlzdFByZWZlcmVuY2VzUmVzcG9uc2USLwoJZG9jdW1lbnRzGAEgAygLMhwubmV4dXMudjEuUHJlZmVyZW5jZURvY3VtZW50EhYKDndyaXRhYmxlX3Nsb3RzGAIgASgFInYKFFB1dFByZWZlcmVuY2VSZXF1ZXN0EigKBXNjb3BlGAEgASgLMhkubmV4dXMudjEuUHJlZmVyZW5jZVNjb3BlEgwKBHNsb3QYAiABKAUSDAoEZGF0YRgDIAEoDBIYChBleHBlY3RlZF92ZXJzaW9uGAQgASgDIkcKFVB1dFByZWZlcmVuY2VSZXNwb25zZRIuCghkb2N1bWVudBgBIAEoCzIcLm5leHVzLnYxLlByZWZlcmVuY2VEb2N1bWVudCJrChdEZWxldGVQcmVmZXJlbmNlUmVxdWVzdBIoCgVzY29wZRgBIAEoCzIZLm5leHVzLnYxLlByZWZlcmVuY2VTY29wZRIMCgRzbG90GAIgASgFEhgKEGV4cGVjdGVkX3ZlcnNpb24YAyABKAMiGgoYRGVsZXRlUHJlZmVyZW5jZVJlc3BvbnNlIiEKH0xpc3RQcmVmZXJlbmNlTmFtZXNwYWNlc1JlcXVlc3QiOQoTUHJlZmVyZW5jZU5hbWVzcGFjZRIRCgluYW1lc3BhY2UYASABKAkSDwoHdmVyc2lvbhgCIAEoAyJVCiBMaXN0UHJlZmVyZW5jZU5hbWVzcGFjZXNSZXNwb25zZRIxCgpuYW1lc3BhY2VzGAEgAygLMh0ubmV4dXMudjEuUHJlZmVyZW5jZU5hbWVzcGFjZSJOCh9DbGVhclByZWZlcmVuY2VOYW1lc3BhY2VSZXF1ZXN0EhEKCW5hbWVzcGFjZRgBIAEoCRIYChBleHBlY3RlZF92ZXJzaW9uGAIgASgDIiIKIENsZWFyUHJlZmVyZW5jZU5hbWVzcGFjZVJlc3BvbnNlMokEChJQcmVmZXJlbmNlc1NlcnZpY2USWwoPTGlzdFByZWZlcmVuY2VzEiAubmV4dXMudjEuTGlzdFByZWZlcmVuY2VzUmVxdWVzdBohLm5leHVzLnYxLkxpc3RQcmVmZXJlbmNlc1Jlc3BvbnNlIgOQAgESUAoNUHV0UHJlZmVyZW5jZRIeLm5leHVzLnYxLlB1dFByZWZlcmVuY2VSZXF1ZXN0Gh8ubmV4dXMudjEuUHV0UHJlZmVyZW5jZVJlc3BvbnNlElkKEERlbGV0ZVByZWZlcmVuY2USIS5uZXh1cy52MS5EZWxldGVQcmVmZXJlbmNlUmVxdWVzdBoiLm5leHVzLnYxLkRlbGV0ZVByZWZlcmVuY2VSZXNwb25zZRJ2ChhMaXN0UHJlZmVyZW5jZU5hbWVzcGFjZXMSKS5uZXh1cy52MS5MaXN0UHJlZmVyZW5jZU5hbWVzcGFjZXNSZXF1ZXN0GioubmV4dXMudjEuTGlzdFByZWZlcmVuY2VOYW1lc3BhY2VzUmVzcG9uc2UiA5ACARJxChhDbGVhclByZWZlcmVuY2VOYW1lc3BhY2USKS5uZXh1cy52MS5DbGVhclByZWZlcmVuY2VOYW1lc3BhY2VSZXF1ZXN0GioubmV4dXMudjEuQ2xlYXJQcmVmZXJlbmNlTmFtZXNwYWNlUmVzcG9uc2VCHQoZdXMuamNlZGVuby5uZXh1cy5wcm90by52MVABYgZwcm90bzM");
 
 /**
  * @generated from message nexus.v1.PreferenceScope
@@ -207,6 +207,97 @@ export const DeletePreferenceResponseSchema: GenMessage<DeletePreferenceResponse
   messageDesc(file_nexus_v1_preferences, 7);
 
 /**
+ * Browser-session operations act on the signed-in player's preferences.
+ *
+ * @generated from message nexus.v1.ListPreferenceNamespacesRequest
+ */
+export type ListPreferenceNamespacesRequest = Message<"nexus.v1.ListPreferenceNamespacesRequest"> & {
+};
+
+/**
+ * Describes the message nexus.v1.ListPreferenceNamespacesRequest.
+ * Use `create(ListPreferenceNamespacesRequestSchema)` to create a new message.
+ */
+export const ListPreferenceNamespacesRequestSchema: GenMessage<ListPreferenceNamespacesRequest> = /*@__PURE__*/
+  messageDesc(file_nexus_v1_preferences, 8);
+
+/**
+ * @generated from message nexus.v1.PreferenceNamespace
+ */
+export type PreferenceNamespace = Message<"nexus.v1.PreferenceNamespace"> & {
+  /**
+   * @generated from field: string namespace = 1;
+   */
+  namespace: string;
+
+  /**
+   * Revision of the newest remaining document in the namespace.
+   *
+   * @generated from field: int64 version = 2;
+   */
+  version: bigint;
+};
+
+/**
+ * Describes the message nexus.v1.PreferenceNamespace.
+ * Use `create(PreferenceNamespaceSchema)` to create a new message.
+ */
+export const PreferenceNamespaceSchema: GenMessage<PreferenceNamespace> = /*@__PURE__*/
+  messageDesc(file_nexus_v1_preferences, 9);
+
+/**
+ * @generated from message nexus.v1.ListPreferenceNamespacesResponse
+ */
+export type ListPreferenceNamespacesResponse = Message<"nexus.v1.ListPreferenceNamespacesResponse"> & {
+  /**
+   * @generated from field: repeated nexus.v1.PreferenceNamespace namespaces = 1;
+   */
+  namespaces: PreferenceNamespace[];
+};
+
+/**
+ * Describes the message nexus.v1.ListPreferenceNamespacesResponse.
+ * Use `create(ListPreferenceNamespacesResponseSchema)` to create a new message.
+ */
+export const ListPreferenceNamespacesResponseSchema: GenMessage<ListPreferenceNamespacesResponse> = /*@__PURE__*/
+  messageDesc(file_nexus_v1_preferences, 10);
+
+/**
+ * @generated from message nexus.v1.ClearPreferenceNamespaceRequest
+ */
+export type ClearPreferenceNamespaceRequest = Message<"nexus.v1.ClearPreferenceNamespaceRequest"> & {
+  /**
+   * @generated from field: string namespace = 1;
+   */
+  namespace: string;
+
+  /**
+   * @generated from field: int64 expected_version = 2;
+   */
+  expectedVersion: bigint;
+};
+
+/**
+ * Describes the message nexus.v1.ClearPreferenceNamespaceRequest.
+ * Use `create(ClearPreferenceNamespaceRequestSchema)` to create a new message.
+ */
+export const ClearPreferenceNamespaceRequestSchema: GenMessage<ClearPreferenceNamespaceRequest> = /*@__PURE__*/
+  messageDesc(file_nexus_v1_preferences, 11);
+
+/**
+ * @generated from message nexus.v1.ClearPreferenceNamespaceResponse
+ */
+export type ClearPreferenceNamespaceResponse = Message<"nexus.v1.ClearPreferenceNamespaceResponse"> & {
+};
+
+/**
+ * Describes the message nexus.v1.ClearPreferenceNamespaceResponse.
+ * Use `create(ClearPreferenceNamespaceResponseSchema)` to create a new message.
+ */
+export const ClearPreferenceNamespaceResponseSchema: GenMessage<ClearPreferenceNamespaceResponse> = /*@__PURE__*/
+  messageDesc(file_nexus_v1_preferences, 12);
+
+/**
  * Network settings survive replacement of individual Paper servers.
  *
  * @generated from service nexus.v1.PreferencesService
@@ -235,6 +326,22 @@ export const PreferencesService: GenService<{
     methodKind: "unary";
     input: typeof DeletePreferenceRequestSchema;
     output: typeof DeletePreferenceResponseSchema;
+  },
+  /**
+   * @generated from rpc nexus.v1.PreferencesService.ListPreferenceNamespaces
+   */
+  listPreferenceNamespaces: {
+    methodKind: "unary";
+    input: typeof ListPreferenceNamespacesRequestSchema;
+    output: typeof ListPreferenceNamespacesResponseSchema;
+  },
+  /**
+   * @generated from rpc nexus.v1.PreferencesService.ClearPreferenceNamespace
+   */
+  clearPreferenceNamespace: {
+    methodKind: "unary";
+    input: typeof ClearPreferenceNamespaceRequestSchema;
+    output: typeof ClearPreferenceNamespaceResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nexus_v1_preferences, 0);

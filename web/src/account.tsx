@@ -3,7 +3,7 @@ import { useLanguage } from "./language";
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Gem, UserRound } from "lucide-react";
-import { economy } from "./api";
+import { economy, preferences } from "./api";
 import { Empty, Notice } from "./components";
 import { EconomyCurrency } from "./gen/nexus/v1/economy_pb";
 import { useAction, useQuery } from "./hooks";
@@ -42,7 +42,42 @@ export function Wallet({ uuid }: { uuid: string }) {
     {!!entitlements?.premiumSeasonIds.length && <p className="muted">{t("Premium Battle Pass ·")} {entitlements.premiumSeasonIds.map(displayLabel).join(", ")}</p>}
     <div className="actions feature-section"><Link className="button primary" to="/store/gems"><Gem size={17} aria-hidden="true" /> {t("Get gems")}</Link>
       <Link className="button" to="/store/ranks">{t("Compare ranks")}</Link></div>
+    <SavedPreferences uuid={uuid} />
   </>;
+}
+
+function SavedPreferences({ uuid }: { uuid: string }) {
+  const { t } = useLanguage();
+  const query = useQuery((signal) => preferences.listPreferenceNamespaces({}, { signal }), [uuid]);
+  const action = useAction();
+  const [selection, select] = useState("");
+  return <section className="feature-section" aria-labelledby="saved-preferences">
+    <h2 id="saved-preferences">{t("Saved preferences")}</h2>
+    <Notice>{query.error || action.error}</Notice>
+    {query.loading && <p role="status">{t("Loading preferences…")}</p>}
+    {query.data?.namespaces.length === 0 && <p className="muted">{t("No saved preferences.")}</p>}
+    {!!query.data?.namespaces.length && <div className="card table-wrap">
+      <table><tbody>{query.data.namespaces.map(({ namespace, version }) =>
+        <tr key={namespace}>
+          <th scope="row">{namespace}</th>
+          <td><div className="actions">
+            {selection === namespace ? <>
+              <button className="button" disabled={action.busy} onClick={() => void action.run(async () => {
+                try {
+                  await preferences.clearPreferenceNamespace({ namespace, expectedVersion: version });
+                  select("");
+                } finally {
+                  query.reload();
+                }
+              })}>{t("Confirm clear")}</button>
+              <button className="button" disabled={action.busy} onClick={() => select("")}>{t("Cancel")}</button>
+            </> : <button className="button" disabled={action.busy} onClick={() => select(namespace)}
+              aria-label={t("Clear {namespace}", { namespace })}>{t("Clear")}</button>}
+          </div></td>
+        </tr>
+      )}</tbody></table>
+    </div>}
+  </section>;
 }
 
 export function Inventory({ uuid }: { uuid: string }) {
