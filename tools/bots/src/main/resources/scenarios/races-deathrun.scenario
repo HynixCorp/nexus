@@ -1,0 +1,20 @@
+# Ordered entry gives the first trapper seat to Bot 1 and the second to Bot 2.
+join ordered
+wait 90 chat Race started
+fixture deathrun-first-runner
+wait 6 chat #1 NexusBot02 finished in
+wait 6 chat The runners win round 1
+actor 2
+wait 10 chat You are a trapper
+wait 6 chat Race started.*Round 2
+fixture deathrun-second-trapper
+pause 1
+use-block 6 81 6 EAST
+wait 6 chat Trap activated
+use-block 6 81 6 EAST
+wait 6 chat This trap is recharging
+fixture deathrun-second-runner
+wait 6 chat #1 NexusBot01 finished in
+wait 6 chat The runners win round 2
+wait 6 chat Victory for .*NexusBot01.*NexusBot02
+shutdown 35

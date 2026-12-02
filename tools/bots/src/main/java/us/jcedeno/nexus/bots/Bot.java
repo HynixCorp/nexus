@@ -484,6 +484,10 @@ final class Bot extends SessionAdapter implements AutoCloseable {
             name, position.getX(), position.getY(), position.getZ(), players.size(), distance, swings, meleeHits);
     }
 
+    synchronized void useBlock(Vector3i block, Direction face) {
+        send(new ServerboundUseItemOnPacket(block, face, Hand.MAIN_HAND, .5f, .5f, .5f, false, false, ++sequence));
+    }
+
     void command(String command) { send(new ServerboundChatCommandPacket(command)); }
     void chat(String text) { send(new ServerboundChatPacket(text, System.currentTimeMillis(), 0, null, 0, new BitSet(), 0)); }
     synchronized void use(int slot) {

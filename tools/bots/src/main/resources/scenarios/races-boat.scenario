@@ -1,0 +1,44 @@
+# Console positions the occupied boats while RaceBoats evaluates the track and ordered gates.
+join ordered
+wait 90 chat Race started
+pause 1
+fixture boat-item
+wait 6 chat Picked up
+command race use
+wait 6 chat Used
+actor 1
+fixture boat-1-1-1
+wait 6 chat Checkpoint 1/4
+fixture boat-1-1-2
+wait 6 chat Checkpoint 2/4
+fixture boat-1-1-3
+wait 6 chat Checkpoint 3/4
+fixture boat-1-1-4
+wait 6 chat NexusBot01 completed lap 1/2
+fixture boat-1-2-1
+wait 6 chat Checkpoint 1/4
+fixture boat-1-2-2
+wait 6 chat Checkpoint 2/4
+fixture boat-1-2-3
+wait 6 chat Checkpoint 3/4
+fixture boat-1-2-4
+wait 6 chat #1 NexusBot01 finished in
+actor 2
+fixture boat-2-1-1
+wait 6 chat Checkpoint 1/4
+fixture boat-2-1-2
+wait 6 chat Checkpoint 2/4
+fixture boat-2-1-3
+wait 6 chat Checkpoint 3/4
+fixture boat-2-1-4
+wait 6 chat NexusBot02 completed lap 1/2
+fixture boat-2-2-1
+wait 6 chat Checkpoint 1/4
+fixture boat-2-2-2
+wait 6 chat Checkpoint 2/4
+fixture boat-2-2-3
+wait 6 chat Checkpoint 3/4
+fixture boat-2-2-4
+wait 6 chat #2 NexusBot02 finished in
+wait 6 chat Victory for NexusBot01
+shutdown 35

@@ -11,6 +11,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.cloudburstmc.math.vector.Vector3i;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.object.Direction;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftCodec;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerAction;
 
@@ -363,6 +364,12 @@ public final class Main {
                     await(8, () -> witness.dig(block, PlayerAction.START_DIGGING), true);
                     Thread.sleep(800);
                     witness.dig(block, PlayerAction.FINISH_DIGGING);
+                }
+                case "use-block" -> {
+                    var a = arg.split(" +");
+                    if (a.length != 4) throw new IllegalArgumentException("Expected use-block X Y Z FACE");
+                    witness.useBlock(Vector3i.from(Integer.parseInt(a[0]), Integer.parseInt(a[1]), Integer.parseInt(a[2])),
+                        Direction.valueOf(a[3]));
                 }
                 case "look" -> {
                     var a = arg.split(" +");

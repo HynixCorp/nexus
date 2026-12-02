@@ -1,0 +1,14 @@
+join ordered
+wait 90 chat Race started
+fixture parkour-first-checkpoint
+wait 6 chat Checkpoint 1/3
+fixture parkour-fall
+wait 6 chat Back to your last checkpoint
+fixture parkour-wind
+wait 6 actionbar Wind boost
+fixture parkour-second-checkpoint
+wait 6 chat Checkpoint 2/3
+fixture parkour-finish
+wait 6 chat #1 NexusBot01 finished in
+wait 35 chat Victory for NexusBot01
+shutdown 35

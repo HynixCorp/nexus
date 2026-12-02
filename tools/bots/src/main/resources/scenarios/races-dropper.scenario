@@ -1,0 +1,18 @@
+# Paper evaluates collision and water landings; the console gives clients the final fall positions.
+join ordered
+wait 90 chat Race started
+fixture dropper-miss
+wait 6 chat Back to your last checkpoint
+fixture dropper-first-water
+wait 6 chat Checkpoint 1/2
+fixture dropper-first-finish
+wait 6 chat #1 NexusBot01 finished in
+command race best
+wait 6 chat Your personal best|New personal best
+actor 2
+fixture dropper-second-water
+wait 6 chat Checkpoint 1/2
+fixture dropper-second-finish
+wait 6 chat #2 NexusBot02 finished in
+wait 6 chat Victory for NexusBot01
+shutdown 35

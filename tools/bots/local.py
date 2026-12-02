@@ -28,6 +28,7 @@ import bedwars_fixture
 
 import arcade_fixture
 import classic_modes
+import races_fixture
 import ctw_fixture
 import defusal_fixture
 
@@ -72,6 +73,7 @@ SETTINGS.update({
     "tnttag": {"arena.radius": 5, "tag.round-ticks": 200, "tag.pass-lock-ticks": 40, "seed": "17"},
 })
 SETTINGS.update(arcade_fixture.SETTINGS)
+SETTINGS.update(races_fixture.SETTINGS)
 # Scenarios whose assertions need more than the default two clients.
 MIN_BOTS = {"spectators": 3, "survival-moderation": 3, "moderation": 3, "tntrun": 3}
 MIN_BOTS["bedwars"] = MIN_BOTS["eggwars"] = 4
@@ -344,6 +346,8 @@ def run(name, count, reports, built_plugins, fixture):
         game = "arcade"
     if name in classic_modes.MODES:
         game = classic_modes.MODES[name][0]
+    if name in races_fixture.SETTINGS:
+        game = "races"
     proxied, moderated, controlled = name in PROXIED, name in ("moderation", "social"), name in CONTROLLED
     managed = name == "survival-managed"
     # Moderation runs NexusCore alone: its /report, mute enforcement and events are the subject.
@@ -410,6 +414,8 @@ def run(name, count, reports, built_plugins, fixture):
             overrides["game.mode"] = classic_modes.MODES[name][1]
         if game == "walls":
             overrides.update(walls_fixture.OVERRIDES)
+        if game == "races":
+            overrides.update(races_fixture.overrides(name, count))
         fixture["settings"] = overrides
         env.update(NEXUS_GAME_TYPE=game, NEXUS_SETTINGS=json.dumps(overrides))
         if game in ("survival", "bedwars", "ctw") or name == "uhc-host":
@@ -554,6 +560,8 @@ def run(name, count, reports, built_plugins, fixture):
                 defusal_fixture.stage(client_log.read_text(), proc.stdin, handled)
             if name in classic_modes.MODES:
                 classic_modes.stage(name, client_log.read_text(), proc.stdin, handled)
+            if game == "races":
+                races_fixture.stage(name, client_log.read_text(), proc.stdin, handled)
             if not staged and name == "equipment" and "E2E equipment setup" in client_log.read_text():
                 proc.stdin.write("execute at NexusBot01 run setblock ~1 ~ ~ minecraft:chest replace\n"
                                  "execute at NexusBot01 run item replace block ~1 ~ ~ container.0 with iron_helmet\n"
