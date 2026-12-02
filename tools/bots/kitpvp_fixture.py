@@ -20,6 +20,7 @@ from duels_fixture import FLAT, JVM, call, require_free_ports
 from local import BUILD, HOST, ROOT, ControlPlane, offline_uuid, plugin, port, runtime, start, verify_plugin_lifecycle, wait_for
 
 SERVER = "e2e-kitpvp"
+FLEET = "kitpvp-ffa"
 SCENARIO = ROOT / "tools/bots/src/main/resources/scenarios/kitpvp.scenario"
 MODULES = ("platform/paper-core", "games/kitpvp", "proxy/velocity")
 FIRST = "NexusBot01"
@@ -47,9 +48,14 @@ spec:
   defaultSettings: {{game.mode: ffa}}
 ---
 apiVersion: nexus.jcedeno.us/v1alpha1
+kind: ServerFleet
+metadata: {{name: {FLEET}}}
+spec: {{templateRef: kitpvp, minReplicas: 1, maxReplicas: 4, buffer: 1, softCapacity: 50, settings: {{game.mode: ffa}}}}
+---
+apiVersion: nexus.jcedeno.us/v1alpha1
 kind: MinecraftServer
 metadata: {{name: {SERVER}}}
-spec: {{serverID: {SERVER}, kind: Minigame, gameType: kitpvp, templateRef: kitpvp, fleet: kitpvp, displayName: E2E KitPvP}}
+spec: {{serverID: {SERVER}, kind: Minigame, gameType: kitpvp, templateRef: kitpvp, fleet: {FLEET}, displayName: E2E KitPvP}}
 status: {{phase: Ready, podIP: {HOST}, port: 25565}}
 """)
     return file
@@ -159,7 +165,7 @@ def run(reports, prebuilt):
             plugin(module, packaged, evidence)
         paper_env = dict(env, NEXUS_NATS_URL=nats, NEXUS_CONTROLPLANE_URL=control.url,
             NEXUS_TOKEN_FILE=str(token_file), NEXUS_SERVER_ID=SERVER, NEXUS_SERVER_KIND="MINIGAME", NEXUS_GAME_TYPE="kitpvp",
-            NEXUS_TEMPLATE="kitpvp", NEXUS_FLEET="kitpvp", NEXUS_MAX_PLAYERS="12", NEXUS_DATA_DIR=str(game),
+            NEXUS_TEMPLATE="kitpvp", NEXUS_FLEET=FLEET, NEXUS_MAX_PLAYERS="12", NEXUS_DATA_DIR=str(game),
             NEXUS_PLUGIN_DIR=str(packaged), NEXUS_VELOCITY_SECRET=secret, NEXUS_POD_IP=HOST,
             NEXUS_SETTINGS=json.dumps({"game.mode": "ffa", "kitpvp.spawn-protection-seconds": "1"}),
             NEXUS_PLUGINS=",".join(jar.name for jar in sorted(packaged.glob("*.jar"))))

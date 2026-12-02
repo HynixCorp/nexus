@@ -1,6 +1,6 @@
 # KitPvP
 
-KitPvP runs as an always-open FFA. Players arrive on the elevated deck, choose a kit, and jump down to fight. Each death returns the player to their room's deck with a fresh kit. The server advertises `WAITING` so it remains joinable while players fight. The official chart keeps one `kitpvp` instance warm and can scale to four, with soft capacity 50 and a hard limit of 60 players per server.
+KitPvP runs as an always-open FFA. The KitPvP NPC and game selector in the lobby open the FFA queue. Players arrive on the elevated deck, choose a kit, and jump down to fight. Each death returns the player to their room's deck with a fresh kit. The server advertises `WAITING` so it remains joinable while players fight. The official chart keeps one `kitpvp-ffa` instance warm and can scale to four, with soft capacity 50 and a hard limit of 60 players per server.
 
 ## Play
 

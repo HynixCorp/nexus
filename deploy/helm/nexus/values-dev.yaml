@@ -29,7 +29,7 @@ serverFleets:
   skywars-solo: {enabled: false}
   skywars-doubles: {enabled: false}
   fightclub-solo: {enabled: false}
-  kitpvp: {enabled: false}
+  kitpvp-ffa: {enabled: false}
   bedwars-solo: {enabled: false}
   bedwars-doubles: {enabled: false}
   bedwars-fours: {enabled: false}

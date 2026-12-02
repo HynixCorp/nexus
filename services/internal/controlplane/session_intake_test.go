@@ -97,7 +97,7 @@ func TestSessionAdmissionAndIdempotency(t *testing.T) {
 			Spec:       api.ServerTemplateSpec{Kind: api.KindMinigame, GameType: "kitpvp", DefaultSettings: map[string]string{"game.mode": "ffa"}},
 		}
 		first := credentialServer("kitpvp-one", api.KindMinigame, api.PersistenceEphemeral)
-		first.Spec.TemplateRef, first.Spec.GameType, first.Spec.Fleet = template.Name, template.Spec.GameType, "kitpvp"
+		first.Spec.TemplateRef, first.Spec.GameType, first.Spec.Fleet = template.Name, template.Spec.GameType, "kitpvp-ffa"
 		substitute := credentialServer("kitpvp-two", api.KindMinigame, api.PersistenceEphemeral)
 		substitute.Spec = first.Spec
 		substitute.Spec.ServerID = substitute.Name

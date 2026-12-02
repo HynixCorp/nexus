@@ -74,7 +74,7 @@ func (knownWorkloads) GameReadWorkload(_ context.Context, claims platform.Claims
 	case "server:bridge":
 		return "bridge", "fleet:bridge", true
 	case "server:kitpvp":
-		return "kitpvp", "fleet:kitpvp", true
+		return "kitpvp", "fleet:kitpvp-ffa", true
 	case "server:lobby":
 		return "", "", true
 	}

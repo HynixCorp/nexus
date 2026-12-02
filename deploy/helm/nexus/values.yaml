@@ -784,8 +784,8 @@ serverFleets:
     spec: {templateRef: arcade, maxReplicas: 3, buffer: 0, settings: {game.mode: blockparty, teams.size: "1"}}
   arcade-prophunt:
     spec: {templateRef: arcade, maxReplicas: 3, buffer: 0, settings: {game.mode: prophunt, teams.size: "1"}}
-  kitpvp:
-    spec: {templateRef: kitpvp, minReplicas: 1, maxReplicas: 4, buffer: 1, softCapacity: 50}
+  kitpvp-ffa:
+    spec: {templateRef: kitpvp, minReplicas: 1, maxReplicas: 4, buffer: 1, softCapacity: 50, settings: {game.mode: ffa}}
 
 nodePools:
   dedicated:
