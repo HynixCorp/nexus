@@ -119,9 +119,7 @@ func (r rankedCandidates) filter(m *matchmaker, t *ticket, live []LiveServer, no
 			continue
 		}
 		if len(heartbeat.Players)+len(reserved) == 0 {
-			if r.hasOpponent(m, t, ratings, rating, window, int(heartbeat.OpenSlots), now) {
-				empty = append(empty, b)
-			}
+			empty = append(empty, b)
 			continue
 		}
 		if fitsRankedServer(ratings, rating, window, heartbeat.Players, reserved) {
@@ -133,7 +131,18 @@ func (r rankedCandidates) filter(m *matchmaker, t *ticket, live []LiveServer, no
 	if len(occupied) != 0 {
 		return occupied
 	}
-	return empty
+	// Empty arenas with the same open capacity have identical opponent tests.
+	// Check the waiting roster once per capacity, even when a fleet is large.
+	opponentBySlots := make(map[int]bool)
+	return slices.DeleteFunc(empty, func(b LiveServer) bool {
+		slots := int(b.Event.Heartbeat.OpenSlots)
+		fits, checked := opponentBySlots[slots]
+		if !checked {
+			fits = r.hasOpponent(m, t, ratings, rating, window, slots, now)
+			opponentBySlots[slots] = fits
+		}
+		return !fits
+	})
 }
 
 func (r rankedCandidates) needsCapacity(m *matchmaker, t *ticket, live []LiveServer, capacity int, now time.Time) bool {

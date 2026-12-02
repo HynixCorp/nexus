@@ -96,3 +96,26 @@ func TestRankedUnmetDemand(t *testing.T) {
 		t.Fatalf("duels tickets of different team sizes should wait for opponents: %v", unmet)
 	}
 }
+
+func TestRankedOpponentsAreCheckedPerArenaCapacity(t *testing.T) {
+	now := time.Now()
+	key := queueKey{game: "skywars", mode: "ranked"}
+	first := &ticket{key: key, expires: now.Add(time.Minute), players: []*v1.PlayerRef{{Uuid: ownerID}}}
+	second := &ticket{key: key, expires: first.expires, players: []*v1.PlayerRef{{Uuid: friendID}, {Uuid: otherID}}}
+	m := newMatchmaker(time.Second)
+	m.waiting = []*ticket{first, second}
+	ranked := rankedCandidates{
+		config:   &rankedMatchmaking{window: RankedWindow{Initial: 100, Maximum: 100, Every: time.Second}},
+		lifetime: time.Minute,
+		byQueue:  map[queueKey]map[string]int32{key: {ownerID: 1200, friendID: 1200, otherID: 1200}},
+	}
+	live := []LiveServer{
+		heartbeat("too-small", key.fleet(), "", true, waiting, 0, 2),
+		heartbeat("big", key.fleet(), "", true, waiting, 0, 3),
+		heartbeat("also-big", key.fleet(), "", true, waiting, 0, 3),
+	}
+	got := ranked.filter(m, first, live, now)
+	if len(got) != 2 || got[0].Event.ServerId != "big" || got[1].Event.ServerId != "also-big" {
+		t.Fatalf("eligible ranked arenas = %v", got)
+	}
+}
