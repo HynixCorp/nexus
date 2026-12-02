@@ -57,7 +57,7 @@ SETTINGS.update({
     "uhc-host": dict(SETTINGS["uhc"], **{"auto-start": False, "combat-log-body": True,
                                          "disconnect-dq-seconds": 90}),
     "spectators": dict(SETTINGS["uhc"]),
-    "survival": {}, "survival-moderation": {}, "survival-managed": {}, "equipment": {}, "moderation": {},
+    "survival": {}, "survival-moderation": {}, "survival-managed": {}, "equipment": {}, "moderation": {}, "social": {},
     "tntrun": {"arena.radius": 5, "modes.tntrun.layers": 2, "run.vanish-ticks": 6, "seed": "17"},
     "tnttag": {"arena.radius": 5, "tag.round-ticks": 200, "tag.pass-lock-ticks": 40, "seed": "17"},
 })
@@ -67,9 +67,9 @@ MIN_BOTS = {"spectators": 3, "survival-moderation": 3, "moderation": 3, "tntrun"
 MIN_BOTS["bedwars"] = 4
 MIN_BOTS["murdermystery"] = 3
 # Scenarios played through Velocity with NexusProxy and a JetStream broker.
-PROXIED = ("proxy", "moderation")
+PROXIED = ("proxy", "moderation", "social")
 # Scenarios backed by the control plane's development mode (and therefore a JetStream broker).
-CONTROLLED = ("moderation", "survival-managed")
+CONTROLLED = ("moderation", "social", "survival-managed")
 # The moderation fixture's identities: the Paper server ID, the proxy ID, and the profile roles
 # set through SetPlayerRoles before the clients join. Staff powers come from these roles through
 # NexusProxy's and NexusCore's role bridges. PERMISSION_ONLY players get every nexus.moderation.*
@@ -327,11 +327,11 @@ def verify_plugin_lifecycle(paper_log):
 
 
 def run(name, count, reports, built_plugins, fixture):
-    game = {"proxy": "lobby", "equipment": "survival", "survival-moderation": "survival", "survival-managed": "survival",
+    game = {"proxy": "lobby", "social": "moderation", "equipment": "survival", "survival-moderation": "survival", "survival-managed": "survival",
             "spectators": "uhc", "uhc-host": "uhc", "tntrun": "tntgames", "tnttag": "tntgames"}.get(name, name)
     if name in arcade_fixture.SETTINGS:
         game = "arcade"
-    proxied, moderated, controlled = name in PROXIED, name == "moderation", name in CONTROLLED
+    proxied, moderated, controlled = name in PROXIED, name in ("moderation", "social"), name in CONTROLLED
     managed = name == "survival-managed"
     # Moderation runs NexusCore alone: its /report, mute enforcement and events are the subject.
     module = None if moderated else "lobby" if game == "lobby" else f"games/{game}"

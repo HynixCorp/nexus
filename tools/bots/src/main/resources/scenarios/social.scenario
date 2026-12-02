@@ -1,0 +1,45 @@
+# Real Velocity commands with the control plane's memory store and a JetStream broker.
+join 2500
+command msg NexusBot02 cross-network hello
+wait 12 chat To NexusBot02.*cross-network hello
+actor 2
+wait 12 chat From NexusBot01.*cross-network hello
+command r reply from Bot02
+actor 1
+wait 12 chat From NexusBot02.*reply from Bot02
+command friend add NexusBot02
+actor 2
+wait 12 chat sent you a friend request
+command friend accept NexusBot01
+actor 1
+wait 12 chat accepted your friend request
+command party invite NexusBot02
+actor 2
+wait 12 chat invited you to a party
+command party accept NexusBot01
+wait 12 chat Done|Party.*join
+command party queue skywars doubles
+wait 12 chat only the party leader can queue
+actor 1
+command party queue skywars doubles
+wait 12 chat Queue joined
+actor 2
+command leavequeue
+wait 12 chat left the queue
+command ignore NexusBot01
+wait 12 chat Done
+actor 1
+command msg NexusBot02 blocked probe
+wait 12 chat private messages are unavailable
+actor 2
+absent 2 chat blocked probe
+command ignore remove NexusBot01
+wait 12 chat Done
+actor 1
+command mute NexusBot02 social-probe
+wait 12 chat Issued mute
+actor 2
+command msg NexusBot01 muted probe
+wait 12 chat you are muted
+actor 1
+absent 2 chat muted probe
