@@ -136,7 +136,8 @@ def run(reports, prebuilt):
             f"proxies:\n  velocity:\n    enabled: true\n    online-mode: false\n    secret: {secret}\n")
         stage_port = port()
         (stage / "server.properties").write_text(f"server-ip={HOST}\nserver-port={stage_port}\nonline-mode=false\n"
-            "enforce-secure-profile=false\nview-distance=3\nsimulation-distance=3\npause-when-empty-seconds=-1\n" + FLAT)
+            "white-list=false\nenforce-secure-profile=false\nview-distance=3\nsimulation-distance=3\n"
+            "pause-when-empty-seconds=-1\n" + FLAT)
         stage_log = reports / "staging.log"
         lobby = start(stack, [*JVM, "-Xmx600m", repo, "-jar", paper, "--nogui"], stage, stage_log, env, console="stop")
 
