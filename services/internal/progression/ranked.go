@@ -58,16 +58,44 @@ func (s *Service) rateMatch(tx transaction, m match, active season, players map[
 		}
 		states[id] = rule.decay(state, m.At)
 	}
+	day, _ := calendar(daily, m.At)
+	previous, _ := calendar(daily, m.At.AddDate(0, 0, -1))
+	pairs := make(map[string]map[string]map[string]int, len(ids))
+	for _, id := range ids {
+		counts, _, err := load[map[string]map[string]int](tx, "rank-pairs", id, key)
+		if err != nil {
+			return nil, err
+		}
+		if counts == nil {
+			counts = make(map[string]map[string]int)
+		}
+		if counts[day] == nil {
+			counts[day] = make(map[string]int)
+		}
+		// Retain the current and previous day for out-of-order delivery at midnight.
+		for date := range counts {
+			if date < previous {
+				delete(counts, date)
+			}
+		}
+		pairs[id] = counts
+	}
 	draw := len(m.Winners) == 0
 	for _, id := range ids {
 		state := states[id]
 		winner := m.Winners[id]
 		var difference float64
-		opponents := 0
+		opponents, eligibleOpponents := 0, 0
 		for _, other := range ids {
 			if other == id || (!draw && m.Winners[other] == winner) {
 				continue
 			}
+			opponents++
+			count := pairs[id][day][other]
+			if max(count, pairs[other][day][id]) >= rule.PairingsPerDay {
+				continue
+			}
+			eligibleOpponents++
 			score := 0.0
 			switch {
 			case winner:
@@ -76,9 +104,8 @@ func (s *Service) rateMatch(tx transaction, m match, active season, players map[
 				score = 0.5
 			}
 			difference += score - eloExpected(state.Rating, states[other].Rating)
-			opponents++
 		}
-		if opponents == 0 {
+		if eligibleOpponents == 0 {
 			continue
 		}
 		k := rule.K
@@ -107,6 +134,23 @@ func (s *Service) rateMatch(tx transaction, m match, active season, players map[
 				}
 				scores = append(scores, scoreChange{b, id, int64(state.Rating), at, scoreLatest})
 			}
+		}
+	}
+	// Record each unordered pair once, after both sides rated from the same counts.
+	for i, id := range ids {
+		for _, other := range ids[i+1:] {
+			if !draw && m.Winners[id] == m.Winners[other] {
+				continue
+			}
+			count := max(pairs[id][day][other], pairs[other][day][id])
+			if count < rule.PairingsPerDay {
+				pairs[id][day][other], pairs[other][day][id] = count+1, count+1
+			}
+		}
+	}
+	for _, id := range ids {
+		if err := save(tx, "rank-pairs", id, key, pairs[id]); err != nil {
+			return nil, err
 		}
 	}
 	return scores, nil

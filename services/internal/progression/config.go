@@ -80,6 +80,7 @@ type RankedRule struct {
 	Base               int32      `json:"base"`
 	K                  int32      `json:"k"`
 	PlacementK         int32      `json:"placementK"`
+	PairingsPerDay     int        `json:"pairingsPerDay"`
 	Placements         int32      `json:"placements"`
 	DecayGraceDays     int        `json:"decayGraceDays"`
 	DecayEveryDays     int        `json:"decayEveryDays"`
@@ -178,7 +179,7 @@ func (cfg Config) validate() error {
 	}
 	r := cfg.Ranked
 	if r.Base < 0 || r.Base > 5000 || r.K < 1 || r.K > 200 || r.PlacementK < 1 || r.PlacementK > 200 ||
-		r.Placements < 1 || r.DecayGraceDays < 0 || r.DecayGraceDays > 3660 || r.DecayEveryDays < 1 ||
+		r.Placements < 1 || r.PairingsPerDay < 1 || r.PairingsPerDay > 100 || r.DecayGraceDays < 0 || r.DecayGraceDays > 3660 || r.DecayEveryDays < 1 ||
 		r.DecayEveryDays > 3660 || r.DecayPoints < 0 || r.DecayPoints > 5000 || len(r.Divisions) == 0 ||
 		r.WindowInitial < 0 || r.WindowStep <= 0 || r.WindowStep > 5000 || r.WindowMaximum < r.WindowInitial ||
 		r.WindowMaximum > 5000 || r.WindowEverySeconds < 1 || r.WindowEverySeconds > 3600 {

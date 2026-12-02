@@ -79,5 +79,5 @@
     {"xp": 3650, "free": {"coins": 500}, "premium": {"coins": 750}},
     {"xp": 5000, "free": {"coins": 750}, "premium": {"items": ["soul-bloom"]}}
   ],
-  "ranked": {"base": 1200, "k": 32, "placementK": 48, "placements": 5, "decayGraceDays": 14, "decayEveryDays": 7, "decayPoints": 30, "windowInitial": 100, "windowStep": 50, "windowMaximum": 600, "windowEverySeconds": 15, "divisions": [{"name": "Bronze", "min": 0}, {"name": "Silver", "min": 1100}, {"name": "Gold", "min": 1300}, {"name": "Platinum", "min": 1500}, {"name": "Diamond", "min": 1700}, {"name": "Master", "min": 2000}]}
+  "ranked": {"base": 1200, "k": 32, "placementK": 48, "placements": 5, "pairingsPerDay": 3, "decayGraceDays": 14, "decayEveryDays": 7, "decayPoints": 30, "windowInitial": 100, "windowStep": 50, "windowMaximum": 600, "windowEverySeconds": 15, "divisions": [{"name": "Bronze", "min": 0}, {"name": "Silver", "min": 1100}, {"name": "Gold", "min": 1300}, {"name": "Platinum", "min": 1500}, {"name": "Diamond", "min": 1700}, {"name": "Master", "min": 2000}]}
 }
