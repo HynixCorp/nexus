@@ -285,7 +285,7 @@ func firstPartyJar(name string) bool {
 	if !isJar {
 		return false
 	}
-	for _, plugin := range []string{"nexus-core", "nexus-lobby", "nexus-uhc", "nexus-meetup", "nexus-hungergames", "nexus-skywars", "nexus-fightclub", "nexus-survival", "nexus-bedwars", "nexus-duels", "nexus-bridge", "nexus-buildbattle", "nexus-murdermystery", "nexus-tntgames", "nexus-arcade", "nexus-cosmetics", "nexus-proxy"} {
+	for _, plugin := range []string{"nexus-core", "nexus-lobby", "nexus-uhc", "nexus-meetup", "nexus-hungergames", "nexus-skywars", "nexus-fightclub", "nexus-survival", "nexus-bedwars", "nexus-duels", "nexus-bridge", "nexus-buildbattle", "nexus-murdermystery", "nexus-tntgames", "nexus-arcade", "nexus-cosmetics", "nexus-skyblock", "nexus-prison", "nexus-lifesteal", "nexus-kitpvp", "nexus-guard", "nexus-proxy"} {
 		if base == plugin {
 			return true
 		}

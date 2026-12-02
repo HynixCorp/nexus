@@ -606,6 +606,49 @@ serverTemplates:
         - {key: game.mode, displayName: Mode, type: enum, defaultValue: mixed, choices: [mixed, blockparty, prophunt, holeinthewall, zombies, paintball, quake, dragonescape]}
       lifecycle: {idleTimeoutSeconds: 600, maxLifetimeSeconds: 14400}
       placement: {priorityClassName: nexus-minigame}
+  skyblock:
+    spec:
+      displayName: SkyBlock
+      kind: Persistent
+      gameType: skyblock
+      icon: GRASS_BLOCK
+      plugins: [nexus-core.jar, nexus-skyblock.jar, nexus-cosmetics.jar]
+      memoryMB: 3072
+      maxPlayers: 100
+      persistence: {mode: Snapshot, retainSnapshots: 10}
+      placement: {priorityClassName: nexus-minigame}
+  prison:
+    spec:
+      displayName: Prison
+      kind: Persistent
+      gameType: prison
+      icon: IRON_PICKAXE
+      plugins: [nexus-core.jar, nexus-prison.jar, nexus-cosmetics.jar]
+      memoryMB: 3072
+      maxPlayers: 100
+      persistence: {mode: Snapshot, retainSnapshots: 10}
+      placement: {priorityClassName: nexus-minigame}
+  lifesteal:
+    spec:
+      displayName: Lifesteal SMP
+      kind: Persistent
+      gameType: lifesteal
+      icon: RED_DYE
+      plugins: [nexus-core.jar, nexus-lifesteal.jar, nexus-cosmetics.jar]
+      memoryMB: 3072
+      maxPlayers: 80
+      persistence: {mode: Snapshot, retainSnapshots: 10}
+      placement: {priorityClassName: nexus-minigame}
+  kitpvp:
+    spec:
+      displayName: KitPvP
+      kind: Minigame
+      gameType: kitpvp
+      icon: DIAMOND_SWORD
+      plugins: [nexus-core.jar, nexus-kitpvp.jar, nexus-cosmetics.jar]
+      memoryMB: 2048
+      maxPlayers: 60
+      placement: {priorityClassName: nexus-minigame}
   survival-vanilla:
     spec:
       displayName: Vanilla Survival
@@ -708,6 +751,8 @@ serverFleets:
     spec: {templateRef: arcade, maxReplicas: 3, buffer: 0, settings: {game.mode: blockparty, teams.size: "1"}}
   arcade-prophunt:
     spec: {templateRef: arcade, maxReplicas: 3, buffer: 0, settings: {game.mode: prophunt, teams.size: "1"}}
+  kitpvp:
+    spec: {templateRef: kitpvp, minReplicas: 1, maxReplicas: 4, buffer: 1, softCapacity: 50}
 
 nodePools:
   dedicated:

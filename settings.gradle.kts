@@ -45,6 +45,11 @@ include(":games:buildbattle")
 include(":games:murdermystery")
 include(":games:tntgames")
 include(":games:arcade")
+include(":games:skyblock")
+include(":games:prison")
+include(":games:lifesteal")
+include(":games:kitpvp")
+include(":features:guard")      // "nexus-guard" Paper plugin: server-side anti-cheat checks
 include(":features:cosmetics")  // "nexus-cosmetics" Paper plugin: equipped cosmetics and wardrobe
 
 // ---- Tooling -------------------------------------------------------------------
