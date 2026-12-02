@@ -4,11 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="description" content="Host your own Minecraft Java world or find your next game on Nexus." />
-    <title>Nexus Minecraft Network</title>
+    <!-- nexus-page-head -->
+    <script>
+      try {
+        const preference = localStorage.getItem("nexus:theme");
+        document.documentElement.dataset.theme = preference === "dark" || preference === "light"
+          ? preference : (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+      } catch {}
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><!-- nexus-intro --></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

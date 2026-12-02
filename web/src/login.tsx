@@ -6,10 +6,10 @@ import { Notice } from "./components";
 import { useAction } from "./hooks";
 import { useSession } from "./session";
 
-const defaultDestination = "/servers";
+const defaultDestination = "/account";
 
 function intendedPage(candidate: unknown) {
-  return typeof candidate === "string" && /^\/(?:servers(?:\/|$)|profile(?:\/|$)|plans(?:[/?]|$))/.test(candidate)
+  return typeof candidate === "string" && /^\/(?:account|servers|profile|plans|store|guilds|admin|staff)(?:[/?]|$)/.test(candidate)
     ? candidate : defaultDestination;
 }
 
@@ -31,7 +31,7 @@ export function Login() {
       {session.microsoftEnabled && <button className="button primary full" disabled={action.busy} onClick={() => void action.run(async () => {
         const result = await auth.beginMicrosoftLogin({});
         if (!result.authorizationUrl) throw new Error("Microsoft sign-in could not start.");
-        try { sessionStorage.setItem("nexus:return", destination); } catch { /* Callback falls back to My servers. */ }
+        try { sessionStorage.setItem("nexus:return", destination); } catch { /* Callback falls back to the account page. */ }
         window.location.assign(result.authorizationUrl);
       })}>Sign in with Microsoft <ArrowRight size={16} /></button>}
       <form className="form-stack link-code" onSubmit={(event) => {
@@ -68,7 +68,7 @@ export function MicrosoftCallback() {
       try {
         destination = sessionStorage.getItem("nexus:return");
         sessionStorage.removeItem("nexus:return");
-      } catch { /* My servers is the default. */ }
+      } catch { /* The account page is the default. */ }
       navigate(intendedPage(destination), { replace: true });
     });
   }, []);

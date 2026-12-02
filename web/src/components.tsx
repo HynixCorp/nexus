@@ -6,13 +6,10 @@ import { isOverQuota } from "./hosting";
 import { ServerKind, ServerPhase, Visibility } from "./gen/nexus/v1/common_pb";
 import { type Server } from "./gen/nexus/v1/server_pb";
 
-export const games = [
-  ["uhc", "UHC"], ["meetup", "UHC Meetup"], ["hungergames", "Hunger Games"], ["skywars", "SkyWars"], ["fightclub", "FightClub"],
-];
+import { gameCatalog, gameName } from "./games";
 
-export function gameName(game: string) {
-  return games.find(([id]) => id === game)?.[1] ?? (game === "survival" ? "Survival" : game || "Minecraft");
-}
+export { gameName };
+export const games = gameCatalog.map(({ id, name }) => [id, name] as const);
 
 export function Notice({ children }: { children: ReactNode }) {
   return children ? <div className="notice" role="alert"><TriangleAlert size={18} aria-hidden="true" /> <div>{children}</div></div> : null;

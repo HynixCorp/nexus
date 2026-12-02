@@ -25,8 +25,8 @@ export function Landing() {
         <h1>Your next world<br />starts here.</h1>
         <p>Make a survival world your own, host a private minigame, or jump into a public match with friends.</p>
         <div className="actions">
-          <Link className="button primary" to="/servers/new">Create a server <ArrowRight size={17} /></Link>
-          <Link className="button hero-secondary" to="/browse">Browse servers</Link>
+          <Link className="button primary" to="/games">Explore games <ArrowRight size={17} aria-hidden="true" /></Link>
+          <Link className="button hero-secondary" to="/store">Visit the store</Link>
         </div>
       </div>
       <div className="hero-join"><span>Join in Minecraft</span><CopyAddress address={playDomain} /></div>

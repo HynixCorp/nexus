@@ -7,7 +7,7 @@
     "dev": "vite",
     "generate": "buf generate --template buf.gen.yaml --clean",
     "check": "tsc --noEmit",
-    "test": "node --test src/*.test.ts",
+    "test": "node --experimental-transform-types --test src/*.test.ts",
     "build": "pnpm check && vite build",
     "preview": "vite preview"
   },

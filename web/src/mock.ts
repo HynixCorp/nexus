@@ -1,6 +1,8 @@
 import { create, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
+import { demoPlayers, mountMockCommunity } from "./mock-community";
+import { createMockStore, demoPlayer as player } from "./mock-store";
 import { playDomain } from "./config";
 import { AuthService, BillingService, type WebSession } from "./gen/nexus/v1/auth_pb";
 import { ServerKind, ServerPhase, Visibility } from "./gen/nexus/v1/common_pb";
@@ -10,7 +12,6 @@ import { canAdministerRoles, grantableBy, networkRoles, orderRoles, overQuotaTag
 import { PendingDomainSchema, ServerSchema, ServerService, type Server } from "./gen/nexus/v1/server_pb";
 import { TemplateService } from "./gen/nexus/v1/template_pb";
 
-const player = { uuid: "b9da4a27-e79e-45ef-a94c-7024e06503e9", name: "CedarFox" };
 const other = "09313922-968e-4c0e-bf06-ea66502de851";
 const quotas: Record<string, number> = { free: 1, plus: 3, pro: 10 };
 const domainQuotas: Record<string, number> = { free: 0, plus: 3, pro: 10 };
@@ -186,7 +187,12 @@ const templates = [
   { id: "skywars-custom", displayName: "Custom SkyWars", description: "Fight to be the last one standing on floating islands.", gameType: "skywars", kind: ServerKind.CUSTOM_GAME, defaultMaxPlayers: 16, playerCreatable: true, requiredPlan: "free", options: [] },
 ];
 
+const store = createMockStore({ signedIn, viewerRoles, read, write });
+export const finishMockCheckout = store.finishCheckout;
+
 export const mockTransport = createRouterTransport((router) => {
+  store.mount(router);
+  mountMockCommunity(router, store, () => !!viewer());
   router.service(AuthService, {
     getSession: () => ({ session: viewer(), microsoftEnabled: true }),
     beginMicrosoftLogin: () => ({ authorizationUrl: "/auth/microsoft/callback?state=demo&code=demo" }),
@@ -201,7 +207,8 @@ export const mockTransport = createRouterTransport((router) => {
     logout: () => { write(playerSessionKey, ""); return {}; },
     resolveMinecraftPlayer: ({ name }) => {
       signedIn();
-      if (name.toLowerCase() === player.name.toLowerCase()) return { player };
+      const known = demoPlayers.find((player) => player.name.toLowerCase() === name.toLowerCase());
+      if (known) return { player: known };
       if (!/^[A-Za-z0-9_]{1,16}$/.test(name)) throw new ConnectError("Enter a valid Minecraft name.", Code.InvalidArgument);
       const suffix = Array.from(name.toLowerCase()).reduce((hash, char) => (Math.imul(31, hash) + char.charCodeAt(0)) >>> 0, 0);
       const resolved = { name, uuid: `e93f2cbf-e17d-40d7-98d8-${suffix.toString(16).padStart(12, "0")}` };

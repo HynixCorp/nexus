@@ -1,22 +1,30 @@
 import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { AuthService, BillingService } from "./gen/nexus/v1/auth_pb";
+import { EconomyService } from "./gen/nexus/v1/economy_pb";
+import { GrowthService } from "./gen/nexus/v1/growth_pb";
 import { MatchmakingService } from "./gen/nexus/v1/matchmaking_pb";
 import { PlayerService } from "./gen/nexus/v1/player_pb";
+import { ProgressionService } from "./gen/nexus/v1/progression_pb";
 import { ServerService, type ListServersRequest } from "./gen/nexus/v1/server_pb";
+import { SocialService } from "./gen/nexus/v1/social_pb";
 import { TemplateService } from "./gen/nexus/v1/template_pb";
 import { mockMode } from "./config";
 
 export { mockMode, playDomain } from "./config";
-const transport: Transport = mockMode
-  ? (await import("./mock")).mockTransport
-  : createConnectTransport({
-      baseUrl: window.location.origin,
-      fetch: (input, init) => window.fetch(input, { ...init, credentials: "same-origin" }),
-    });
+const mock = mockMode ? await import("./mock") : undefined;
+export const finishDemoCheckout = mock?.finishMockCheckout;
+const transport: Transport = mock?.mockTransport ?? createConnectTransport({
+  baseUrl: window.location.origin,
+  fetch: (input, init) => window.fetch(input, { ...init, credentials: "same-origin" }),
+});
 
 export const auth = createClient(AuthService, transport);
 export const billing = createClient(BillingService, transport);
+export const growth = createClient(GrowthService, transport);
+export const economy = createClient(EconomyService, transport);
+export const progression = createClient(ProgressionService, transport);
+export const social = createClient(SocialService, transport);
 export const matchmaking = createClient(MatchmakingService, transport);
 export const players = createClient(PlayerService, transport);
 export const servers = createClient(ServerService, transport);

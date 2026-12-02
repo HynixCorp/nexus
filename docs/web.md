@@ -1,6 +1,6 @@
 # Nexus web dashboard
 
-The dashboard covers public server discovery and live activity, player sign-in, server creation and management, profile and game stats, leaderboards, hosting subscriptions and staff administration. Server rules come from the same templates as the lobby. The control plane owns server lifecycle, visibility, DNS verification and quota enforcement.
+The Nexus website includes the storefront, public games and profiles, the server directory, and account tools. The account navigation connects the wallet, inventory, purchase history, hosting plans, and server management. Server rules come from the same templates as the lobby. The control plane owns server lifecycle, visibility, DNS verification, and quota enforcement.
 
 ## Run locally
 
@@ -12,9 +12,11 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open `http://localhost:5173`. The development server uses a seeded Connect transport. Sign in with demo code `NEXUS7` or the simulated Microsoft button. The demo saves changes in browser storage, so use a fresh browser profile to start over. Demo checkouts update the local demo plan and make zero Stripe requests.
+Open `http://localhost:5173`. The development server uses a seeded Connect transport. Sign in with demo code `NEXUS7` or the simulated Microsoft button. The demo saves changes in browser storage, so use a fresh browser profile to start over. Hosting checkouts update the demo plan. Store checkouts let you simulate a completed or canceled payment. Both stay in the browser and make zero Stripe requests.
 
 The seeded player owns four worlds on a Plus plan, so the newest one starts out paused. Choosing Pro on the plans page resumes it. A custom domain is "verified" after about 20 seconds, a hostname that starts with `pending.` stays unverified to show the lease, and one that starts with `taken.` is filed as a challenge. Verified domains beyond the plan's limit (Plus: 3) show as paused. The seeded player is an admin and sees the Staff page, where an owner, a senior moderator, a moderator, a helper and event hosts are seeded.
+
+Try a gem pack to see the checkout return and purchase history. On a giftable product such as **Starlight Set**, select a wallet payment and enter `MossyPixel` as the recipient. `QUARTZ` is a valid demo creator code. The demo uses the [cosmetics catalog](../features/cosmetics/src/main/resources/economy-products.json) for the gallery and seeds its own offers, season progress, guilds, and revenue.
 
 For a real API, first mount the Go packages as described below, then use the Vite proxy:
 
@@ -31,6 +33,8 @@ Set `NEXUS_WEB_ORIGIN=http://localhost:5173` on the API. The browser always send
 | Variable | Where | Purpose |
 | --- | --- | --- |
 | `VITE_NEXUS_PLAY_DOMAIN` | Web build and Vite dev server | Minecraft join domain, e.g. `play.example.test`. Match the control plane’s `NEXUS_PLAY_DOMAIN`. |
+| `VITE_NEXUS_SITE_URL` | Web build | Public HTTP(S) origin for canonical URLs, Open Graph shares, and the generated sitemap. Use the production HTTPS origin. |
+| `VITE_NEXUS_OPERATOR_NAME`, `VITE_NEXUS_SUPPORT_EMAIL` | Web build | Operator name and support address for the terms, refunds, and privacy pages. Set both before publishing those policies. |
 | `VITE_NEXUS_MOCK` | Vite dev server | Defaults to seeded data. Set `false` for the real API. Production builds always use the real API. |
 | `NEXUS_DEV_CONTROLPLANE_URL` | Vite dev server | Proxy target. Defaults to `http://localhost:8080`. |
 | `NEXUS_WEB_ORIGIN` | Go | Exact browser origin without a trailing slash. Production requires HTTPS. |
@@ -49,6 +53,21 @@ Set `NEXUS_WEB_ORIGIN=http://localhost:5173` on the API. The browser always send
 - Microsoft login starts and link-code redemptions each have a token bucket per client (burst 12, one token every five seconds). A client is an IPv4 address or an IPv6 /64, because one subscriber usually holds a whole /64. Every IPv6 client in the same /48 also shares a ceiling (burst 36, one token every 1.7 seconds), below the global ceilings, so rotating /64s inside one allocation cannot drain them. Requests with a User-Agent also share a narrower per-client/browser bucket (burst eight, one token every 7.5 seconds). Malformed and expired code attempts use client tokens. The global ceilings are 120 starts and 60 valid-format redemption attempts per minute. PostgreSQL shares the counters across replicas.
 - The browser receives a 30-minute Ed25519 JWT with `sub=player:<uuid>`, `role=player`, `iat` and `exp` in an HTTP-only, host-only, SameSite=Lax cookie. In HTTPS the cookie also has Secure and the `__Host-` prefix. Connect mutations use same-origin POSTs. Logout clears the browser cookie. A copied session token expires on its original schedule.
 - Configure recurring Plus and Pro prices and enable subscription updates and cancellation in the Stripe customer portal. Existing subscribers use that portal for billing and plan changes. Register an HTTPS **snapshot event** webhook at `/webhooks/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and `customer.subscription.{created,updated,deleted,paused,resumed}`. The handler verifies the raw body signature and reconciles current Stripe subscription state for the bound player and customer. An active or trialing subscription with a configured price grants its plan. If no eligible subscription remains, the Stripe-managed entitlement returns to Free. Checkout redirects display status. The webhook writes the entitlement. See [Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create) and [webhook signature handling](https://docs.stripe.com/events/manage-webhook-endpoints#signature-errors).
+
+## Store and account
+
+- `/store` links to supporter rank comparison, gem packs, the gallery, bundles, seasonal offers, and the `season-1` Battle Pass. Product pages show the catalog's purchase alternatives, prerequisites, and fixed contents. Cosmetic rarity only labels the collection. Subscription prices show the renewal period.
+- The browser reads `EconomyService.ListCatalog` anonymously. It uses the signed session for wallet, entitlements, inventory, and purchase history. `EquipItem` and `UnequipItem` both return the resulting loadout, which replaces the displayed selection.
+- At checkout, `SetCreatorCode` saves any referral change before `CreateEconomyCheckout` creates a Stripe session. Wallet purchases use `PurchaseProduct` and include the catalog entry the buyer reviewed. For gifts, the browser resolves the Minecraft name with `AuthService.ResolveMinecraftPlayer`, then uses `GiftProduct` with the recipient's UUID. The current Stripe checkout accepts self-purchases. Each purchase attempt uses an idempotency key that can be reused on retry.
+- Use `/store/checkout?status=complete` and `/store/checkout?status=canceled` as the Stripe return routes. The website also recognizes `/store?checkout=complete` and can identify a return to `/store` in the browser tab that opened checkout. The landing page is informational. After webhook confirmation, the payment appears in `/account/purchases`.
+- The Battle Pass reads `ProgressionService.GetBattlePass` and posts claims through `ClaimBattlePassReward`. The product page requires loaded reward details to start a pass purchase.
+- The footer links to the terms of sale, refund policy, and privacy notice. Fill in the operator and support details and confirm the policies against actual fulfillment and support practices before publishing. [Minecraft Usage Guidelines](https://www.minecraft.net/en-us/usage-guidelines)
+
+## Public pages and revenue
+
+- `/games` summarizes the [game guides](games/). `/leaderboards/:game` queries `GetProgressionLeaderboard` with UTC daily, weekly, monthly, seasonal, or all-time periods. Player links use UUIDs at `/players/:uuid`. The public profile and guild badge come from `GetProgressionProfile` and `GetGuildTags`. Private progression profiles stay out of public results. Public guild details use entries from `GetGuildLeaderboard`.
+- The `/admin/revenue` route and navigation entry require stored `owner` or `admin` roles. For live requests, the control plane must authorize the browser session on both `GetGrowthAnalytics` and `GetCreatorPayouts` using the same roles. Never put an operator token in the web build. The reports display daily and per-product revenue by currency, refunds, daily checkout and purchase counts, and creator-attributed gross and payouts.
+- The current RPC fields do not provide visits, web sign-ins, active subscriptions, or separate chargeback counts. Demo mode supplies sample values and the live dashboard shows those metrics as unavailable. Anonymous guild standings and pass reward previews depend on the control plane allowing anonymous reads of `GetGuildLeaderboard` and the public tier data in `GetBattlePass`.
 
 ## Paused servers and custom domains
 
@@ -119,10 +138,10 @@ Build with the public join address:
 cd web
 pnpm install --frozen-lockfile
 pnpm generate
-VITE_NEXUS_PLAY_DOMAIN=play.example.test pnpm build
+VITE_NEXUS_PLAY_DOMAIN=play.example.test VITE_NEXUS_SITE_URL=https://nexus.example pnpm build
 ```
 
-Serve `web/dist` from an nginx or Caddy container with an ingress on the dashboard hostname. Proxy Connect and webhook paths to the control-plane Service on port 8080 and use SPA fallback for the remaining routes. For nginx, replace the upstream host with the Helm Service DNS name:
+Serve `web/dist` from an nginx or Caddy container with an ingress on the dashboard hostname. Proxy Connect and webhook paths to the control-plane Service on port 8080. Serve the emitted public page HTML before falling back to `spa.html`. The build generates `robots.txt` and, when a public origin is configured, `sitemap.xml`. The static sitemap includes public route categories and game boards. Product, player, and guild details load through Connect and update their metadata when public data is available. For nginx, replace the upstream host with the Helm Service DNS name:
 
 ```nginx
 server {
@@ -142,7 +161,7 @@ server {
   location = /auth/microsoft/callback {
     access_log off;
     add_header Cache-Control "no-store";
-    try_files /index.html =404;
+    try_files /spa.html =404;
   }
 
   location /assets/ {
@@ -152,7 +171,7 @@ server {
 
   location / {
     add_header Cache-Control "no-cache";
-    try_files $uri /index.html;
+    try_files $uri $uri/index.html /spa.html;
   }
 }
 ```
@@ -183,7 +202,7 @@ make proto
 (cd web && pnpm generate && pnpm test && pnpm build && pnpm audit)
 ```
 
-`pnpm test` runs the plan-pause, domain-lease and role rules in `src/hosting.test.ts` with Node's test runner, including the check against the canonical role catalog.
+`pnpm test` uses Node’s test runner for plan pauses, domain leases, the canonical role catalog, storefront pricing, checkout requests, equip actions, revenue role gates, and SEO metadata and sitemap generation. `pnpm generate` regenerates the checked-in web TypeScript descriptors from the proto files listed in `web/buf.gen.yaml`.
 
 Go tests use local HTTP fakes for Microsoft, Xbox, Minecraft Services and Stripe. With a mounted control plane, verify both sign-in paths, private listing isolation, and Stripe test-mode Checkout and webhook entitlement updates before switching to live credentials.
 
