@@ -70,11 +70,15 @@ func newMatchmaker(reserveFor time.Duration) *matchmaker {
 	}
 }
 
-func (m *matchmaker) removeTicket(t *ticket) {
+func (m *matchmaker) forgetTicket(t *ticket) {
 	m.deletedTickets = append(m.deletedTickets, t.id)
 	for _, p := range t.players {
 		delete(m.byPlayer, p.Uuid)
 	}
+}
+
+func (m *matchmaker) removeTicket(t *ticket) {
+	m.forgetTicket(t)
 	m.waiting = slices.DeleteFunc(m.waiting, func(candidate *ticket) bool { return candidate == t })
 }
 
@@ -83,38 +87,34 @@ func (m *matchmaker) expire(now time.Time) {
 		if t.expires.After(now) || t.assigned != nil && t.assigned.deadline.After(now) {
 			return false
 		}
-		m.deletedTickets = append(m.deletedTickets, t.id)
-		for _, player := range t.players {
-			delete(m.byPlayer, player.Uuid)
-		}
+		m.forgetTicket(t)
 		return true
 	})
 }
 
 func (m *matchmaker) current(now time.Time, location func(string) string) []*ticket {
 	var candidates []*ticket
-	var confirmed []*ticket
-	for _, t := range m.waiting {
+	m.waiting = slices.DeleteFunc(m.waiting, func(t *ticket) bool {
 		assignment := t.assigned
 		switch {
 		case assignment == nil:
-			candidates = append(candidates, t)
+			if t.expires.After(now) {
+				candidates = append(candidates, t)
+			}
 		case !slices.ContainsFunc(t.players, func(p *v1.PlayerRef) bool {
 			return location(p.Uuid) != assignment.event.ServerId
 		}):
-			confirmed = append(confirmed, t)
+			// Keep seats reserved until the heartbeat includes these players or the reservation expires.
+			m.forgetTicket(t)
+			return true
 		case !assignment.deadline.After(now):
 			t.assigned = nil
 			t.dirty = true
 		case !assignment.nextPublish.After(now):
 			candidates = append(candidates, t)
 		}
-	}
-	for _, t := range confirmed {
-		// Keep seats reserved until their heartbeat accounts for the players, or
-		// the original reservation expires.
-		m.removeTicket(t)
-	}
+		return false
+	})
 	m.expire(now)
 	for id, seats := range m.seatClaims {
 		if !seats.Deadline.After(now) {
@@ -532,7 +532,45 @@ func (s *Service) liveServers(ctx context.Context) ([]LiveServer, error) {
 	return live, err
 }
 
+type dispatchQueue struct {
+	key     string
+	tickets []*ticket
+}
+
+// dispatchQueues preserves ticket order within each queue and rotates the
+// first turn past the last queue served by the preceding committed pass.
+func dispatchQueues(tickets []*ticket, after string) []dispatchQueue {
+	byKey := make(map[string][]*ticket)
+	keys := make([]string, 0)
+	for _, t := range tickets {
+		key := t.key.storeKey()
+		if _, seen := byKey[key]; !seen {
+			keys = append(keys, key)
+		}
+		byKey[key] = append(byKey[key], t)
+	}
+	slices.Sort(keys)
+	start, found := slices.BinarySearch(keys, after)
+	if found {
+		start++
+	}
+	queues := make([]dispatchQueue, 0, len(keys))
+	for i := range keys {
+		key := keys[(start+i)%len(keys)]
+		queues = append(queues, dispatchQueue{key: key, tickets: byKey[key]})
+	}
+	return queues
+}
+
+func (s *Service) dispatchBudget(backlog int) int {
+	// Aim to drain the eligible backlog over four ticks, bounded by the
+	// configured transaction size. The base limit covers normal traffic.
+	return min(s.config.DispatchMaxBatchSize, max(s.config.DispatchBatchSize, (backlog+3)/4))
+}
+
 func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
+	s.dispatchMu.Lock()
+	defer s.dispatchMu.Unlock()
 	type delivery struct {
 		event    *v1.PlayerAssignmentEvent
 		deadline time.Time
@@ -544,45 +582,66 @@ func (s *Service) assignTickets(ctx context.Context, live []LiveServer) error {
 		return err
 	}
 	ranked := s.rankedCandidates(ctx, live, now)
+	capacity := make(map[string][]LiveServer)
+	for _, server := range live {
+		if joinable(server) {
+			capacity[server.Event.Fleet] = append(capacity[server.Event.Fleet], server)
+		}
+	}
 	order, err := s.readQueueOrdering(ctx, "", nil, now)
 	if err != nil {
 		return err
 	}
+	after := s.dispatchAfter
 	err = s.writeMatches(ctx, func(tx transaction, m *matchmaker) error {
 		now := s.now()
 		tickets := m.current(now, s.bus.PlayerServer)
 		order.sort(tickets, now)
-		for _, ticket := range tickets {
-			if len(deliveries) == 64 || ctx.Err() != nil {
-				break
-			}
-			candidates := live
-			if ticket.assigned == nil {
-				if !modeOpen(windows, ticket.key) {
-					m.discard(ticket)
-					continue
+		budget := s.dispatchBudget(len(tickets))
+		queues := dispatchQueues(tickets, after)
+		for len(queues) > 0 && len(deliveries) < budget {
+			active := queues[:0]
+			for _, queue := range queues {
+				for len(queue.tickets) > 0 && len(deliveries) < budget {
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+					ticket := queue.tickets[0]
+					queue.tickets = queue.tickets[1:]
+					candidates := capacity[ticket.key.fleet()]
+					if ticket.assigned == nil {
+						if !modeOpen(windows, ticket.key) {
+							m.discard(ticket)
+							continue
+						}
+						candidates = ranked.filter(m, ticket, candidates, now)
+					}
+					event := m.claim(ticket, candidates, now, s.bus.PlayerServer)
+					if event == nil {
+						continue
+					}
+					if err := validateRoster(tx, ticket.players); errors.Is(err, errRosterChanged) {
+						m.discard(ticket)
+						continue
+					} else if err != nil {
+						return err
+					}
+					deliveries = append(deliveries, delivery{event, ticket.assigned.deadline})
+					after = queue.key
+					break
 				}
-				candidates = ranked.filter(m, ticket, live, now)
+				if len(queue.tickets) > 0 {
+					active = append(active, queue)
+				}
 			}
-			event := m.claim(ticket, candidates, now, s.bus.PlayerServer)
-			if event == nil {
-				continue
-			}
-			err := validateRoster(tx, ticket.players)
-			if errors.Is(err, errRosterChanged) {
-				m.discard(ticket)
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			deliveries = append(deliveries, delivery{event, ticket.assigned.deadline})
+			queues = active
 		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
+	s.dispatchAfter = after
 	var failures []error
 	for _, delivery := range deliveries {
 		if ctx.Err() != nil {

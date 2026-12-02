@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -338,5 +339,75 @@ func TestDequeueAndTicketTimeout(t *testing.T) {
 	now = now.Add(time.Minute)
 	if active := ticketFor(otherID); active.TicketId != "" {
 		t.Fatal("expired ticket still exists")
+	}
+}
+
+func TestAdaptiveDispatchBudget(t *testing.T) {
+	s := &Service{config: DefaultConfig()}
+	for _, tc := range []struct{ backlog, want int }{
+		{0, 64}, {12, 64}, {256, 64}, {257, 65}, {1024, 256}, {8750, 512},
+	} {
+		if got := s.dispatchBudget(tc.backlog); got != tc.want {
+			t.Errorf("backlog %d: dispatch budget %d, want %d", tc.backlog, got, tc.want)
+		}
+	}
+}
+
+func TestDispatchRotatesQueuesAcrossBatches(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		base, limit int
+		want        [][]string
+	}{
+		{"one ticket per pass", 1, 1, [][]string{{"a-first"}, {"b-first"}, {"a-second"}, {"b-second"}}},
+		{"one turn per queue", 2, 2, [][]string{{"a-first", "b-first"}, {"a-second", "b-second"}}},
+		{"spare turns go to queues with capacity", 6, 6, [][]string{{"a-first", "b-first", "a-second", "b-second"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stores(t, func(t *testing.T, store Store) {
+				s, bus := testServiceWith(t, store)
+				now := time.Now().UTC()
+				s.now = func() time.Time { return now }
+				s.config.DispatchBatchSize, s.config.DispatchMaxBatchSize = tc.base, tc.limit
+				keys := []string{"0blocked", "a-first", "a-second", "b-first", "b-second"}
+				players := map[string]string{}
+				for i, id := range keys {
+					mode := strings.Split(id, "-")[0]
+					player := fmt.Sprintf("b112113e-fed1-4264-a7ce-%012d", i)
+					players[id] = player
+					key := queueKey{game: "skywars", mode: mode}
+					must(t, s.store.WriteMatches(t.Context(), func(tx transaction) error {
+						_, _, err := enqueueMatchTicket(tx, key, []*v1.PlayerRef{{Uuid: player}},
+							now, s.config.TicketTimeout, queueOrdering{})
+						return err
+					}))
+				}
+				live := []LiveServer{
+					heartbeat("server-a", "skywars-a", "", true, waiting, 0, 8),
+					heartbeat("server-b", "skywars-b", "", true, waiting, 0, 8),
+				}
+				bus.locations = map[string]string{}
+				for _, want := range tc.want {
+					bus.events = nil
+					must(t, s.assignTickets(t.Context(), live))
+					var got []string
+					for _, message := range bus.events {
+						var assigned v1.PlayerAssignmentEvent
+						must(t, proto.Unmarshal(message.Payload, &assigned))
+						player := assigned.GetPlayers()[0].Uuid
+						for _, id := range keys {
+							if players[id] == player {
+								got = append(got, id)
+							}
+						}
+						bus.locations[player] = assigned.ServerId
+					}
+					if !slices.Equal(got, want) {
+						t.Fatalf("dispatch = %v, want %v", got, want)
+					}
+					now = now.Add(time.Second)
+				}
+			})
+		})
 	}
 }

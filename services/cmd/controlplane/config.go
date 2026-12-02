@@ -99,6 +99,23 @@ func parseConfig(args []string) (config, error) {
 		d := &durations[i]
 		d.input = fs.String(d.name, platform.Env(d.env, d.target.String()), d.description)
 	}
+	batches := []struct {
+		env, name, description string
+		target                 *int
+	}{
+		{"NEXUS_MATCHMAKING_BATCH_SIZE", "matchmaking-batch-size", "base dispatch batch size", &cfg.DispatchBatchSize},
+		{"NEXUS_MATCHMAKING_MAX_BATCH_SIZE", "matchmaking-max-batch-size", "adaptive dispatch batch limit", &cfg.DispatchMaxBatchSize},
+	}
+	for _, batch := range batches {
+		if value, set := os.LookupEnv(batch.env); set {
+			size, err := strconv.Atoi(value)
+			if err != nil {
+				return cfg, fmt.Errorf("%s must be an integer", batch.env)
+			}
+			*batch.target = size
+		}
+		fs.IntVar(batch.target, batch.name, *batch.target, batch.description)
+	}
 	if err := fs.Parse(args); err != nil {
 		return cfg, err
 	}
@@ -268,6 +285,23 @@ func printToken(args []string) error {
 	ttl := fs.Duration("ttl", 24*time.Hour, "token lifetime")
 	serverUID := fs.String("server-uid", "", "bind a server token to a MinecraftServer UID like an issued workload token (development mode accepts any UID)")
 	generation := fs.Int64("generation", 0, "workload revocation generation for a bound server token (must match the server's current token generation)")
+	batches := []struct {
+		env, name, description string
+		target                 *int
+	}{
+		{"NEXUS_MATCHMAKING_BATCH_SIZE", "matchmaking-batch-size", "base dispatch batch size", &cfg.DispatchBatchSize},
+		{"NEXUS_MATCHMAKING_MAX_BATCH_SIZE", "matchmaking-max-batch-size", "adaptive dispatch batch limit", &cfg.DispatchMaxBatchSize},
+	}
+	for _, batch := range batches {
+		if value, set := os.LookupEnv(batch.env); set {
+			size, err := strconv.Atoi(value)
+			if err != nil {
+				return cfg, fmt.Errorf("%s must be an integer", batch.env)
+			}
+			*batch.target = size
+		}
+		fs.IntVar(batch.target, batch.name, *batch.target, batch.description)
+	}
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

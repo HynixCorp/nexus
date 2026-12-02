@@ -142,6 +142,9 @@ growth:
 controlplane:
   replicas: 1
   image: nexus-controlplane
+  matchmaking:
+    batchSize: 64
+    maxBatchSize: 512
   # Placement catalog: regions a player may request, each mapped to the lowest
   # plan that may use it, such as {ewr: free, fra: plus}. An empty plan opens
   # the region to every plan. Empty disables region selection by players.

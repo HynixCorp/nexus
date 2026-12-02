@@ -5,9 +5,11 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -25,15 +27,17 @@ import (
 
 // Config configures the namespace, routing and time limits used by the service.
 type Config struct {
-	Namespace       string
-	PaperModeration bool
-	GameServerReads bool
-	PlayDomain      string
-	PingCooldown    time.Duration
-	DefaultBootTime time.Duration
-	TicketTimeout   time.Duration
-	ReservationTTL  time.Duration
-	PriorityMaxWait time.Duration
+	Namespace            string
+	PaperModeration      bool
+	GameServerReads      bool
+	PlayDomain           string
+	PingCooldown         time.Duration
+	DefaultBootTime      time.Duration
+	TicketTimeout        time.Duration
+	ReservationTTL       time.Duration
+	PriorityMaxWait      time.Duration
+	DispatchBatchSize    int
+	DispatchMaxBatchSize int
 }
 
 // DefaultConfig returns the baseline control-plane settings.
@@ -42,6 +46,7 @@ func DefaultConfig() Config {
 		Namespace: "nexus", PlayDomain: "play.example.test",
 		PingCooldown: time.Minute, DefaultBootTime: 30 * time.Second,
 		TicketTimeout: 5 * time.Minute, ReservationTTL: 15 * time.Second, PriorityMaxWait: time.Minute,
+		DispatchBatchSize: 64, DispatchMaxBatchSize: 512,
 	}
 }
 
@@ -72,6 +77,8 @@ type Service struct {
 	operationLocks [64]chan struct{}
 	seasonalModes  func(context.Context, time.Time) (map[string]bool, error)
 	ranked         *rankedMatchmaking
+	dispatchMu     sync.Mutex
+	dispatchAfter  string
 	supporters     *supporterAccess
 	hosting        *hostingService
 	// unboundWorkloadTokens is set only by the Kubernetes-free development mode.
@@ -96,6 +103,10 @@ func NewService(config Config, store Store, kube client.Client, bus EventBus, lo
 	}
 	if config.PriorityMaxWait < 0 {
 		return nil, errors.New("queue priority maximum wait must be non-negative")
+	}
+	if config.DispatchBatchSize < 1 || config.DispatchMaxBatchSize < config.DispatchBatchSize ||
+		config.DispatchMaxBatchSize > maxQueuedTickets {
+		return nil, fmt.Errorf("matchmaking dispatch batch sizes must satisfy 1 <= base <= max <= %d", maxQueuedTickets)
 	}
 	if log == nil {
 		log = slog.Default()
