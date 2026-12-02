@@ -60,6 +60,20 @@ class HungerGamesMatchTest {
         assertThat(core.status().shutdowns()).containsExactly(new FakeNexusApi.Shutdown("match ended", Duration.ofSeconds(15)));
     }
 
+    @Test void modernLootRollsIncludeEnchantedCrossbowsAndTrims() {
+        var loot = new LootCatalog(MatchDriver.yaml(getClass(), "loot-modern.yml"));
+        var chest = org.bukkit.Bukkit.createInventory(null, 27);
+        var items = new java.util.ArrayList<org.bukkit.inventory.ItemStack>();
+        for (long seed = 0; seed < 24; seed++) {
+            loot.fill(chest, ArenaPlan.Tier.FEAST, seed);
+            java.util.Arrays.stream(chest.getContents()).filter(java.util.Objects::nonNull).forEach(items::add);
+        }
+        assertThat(items).extracting(org.bukkit.inventory.ItemStack::getType).contains(org.bukkit.Material.WIND_CHARGE);
+        assertThat(items).anyMatch(item -> item.getType() == org.bukkit.Material.CROSSBOW
+            && item.getEnchantmentLevel(org.bukkit.enchantments.Enchantment.MULTISHOT) > 0);
+        assertThat(items).anyMatch(item -> item.getItemMeta() instanceof org.bukkit.inventory.meta.ArmorMeta armor && armor.hasTrim());
+    }
+
     private void start() {
         paper.server().addSimpleWorld("lobby");
         paper.enable(plugin -> {

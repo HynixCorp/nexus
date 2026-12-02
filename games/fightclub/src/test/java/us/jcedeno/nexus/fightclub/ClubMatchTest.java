@@ -77,7 +77,11 @@ class ClubMatchTest {
             modern.equipRound(p, 1);
             assertThat(p.getInventory().getItemInMainHand().getType()).isEqualTo(org.bukkit.Material.IRON_AXE);
             assertThat(p.getInventory().getItemInOffHand().getType()).isEqualTo(org.bukkit.Material.SHIELD);
+            p.getInventory().setItem(4, p.getInventory().getItemInMainHand());
+            p.getInventory().setItem(5, p.getInventory().getItemInOffHand());
             modern.equipRound(p, 2);
+            assertThat(p.getInventory().contains(org.bukkit.Material.IRON_AXE)).isFalse();
+            assertThat(p.getInventory().contains(org.bukkit.Material.SHIELD)).isFalse();
             assertThat(p.getInventory().getItemInMainHand().getType()).isEqualTo(org.bukkit.Material.MACE);
             assertThat(p.getInventory().getItemInOffHand().getType()).isEqualTo(org.bukkit.Material.WIND_CHARGE);
         });
