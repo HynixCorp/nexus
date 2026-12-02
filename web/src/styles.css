@@ -211,8 +211,11 @@ textarea { resize: vertical; }
 .domain-rules ul { display: grid; gap: 7px; margin-top: 8px; padding-left: 20px; list-style: disc; max-width: 80ch; }
 .role-list { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .role-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--text); font-size: .76rem; font-weight: 720; white-space: nowrap; }
+.role-chip.owner { color: var(--danger); background: var(--danger-bg); }
 .role-chip.admin { color: var(--violet); background: var(--violet-bg); }
-.role-chip.moderator { color: var(--blue); background: var(--blue-bg); }
+.role-chip.senior_moderator, .role-chip.moderator { color: var(--blue); background: var(--blue-bg); }
+.role-chip.helper { color: var(--accent); background: var(--accent-bg); }
+.role-chip.media { color: var(--warn); background: var(--warn-bg); }
 .member-list .role-chip { margin-left: 8px; color: var(--accent); background: var(--accent-bg); }
 .staff-list { display: grid; gap: 12px; padding: 0; list-style: none; }
 .staff-row { padding: 17px 19px; display: grid; gap: 14px; }

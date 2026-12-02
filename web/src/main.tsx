@@ -5,7 +5,7 @@ import { Box, LogOut, Moon, Sun } from "lucide-react";
 import { auth, mockMode, players } from "./api";
 import { Notice } from "./components";
 import { CreateServer } from "./create";
-import { isAdmin } from "./hosting";
+import { canAdministerRoles } from "./hosting";
 import { useAction, useQuery } from "./hooks";
 import { Login, MicrosoftCallback } from "./login";
 import { MyServers } from "./owned";
@@ -38,7 +38,7 @@ function App() {
   const navigate = useNavigate();
   const session = useSession();
   const action = useAction();
-  // The Staff link exists only for administrators. The page and the API check the role again.
+  // The Staff link exists only for players who can grant roles. The page and the API check the roles again.
   const viewer = session.session?.player?.uuid;
   const roles = useQuery(async (signal) => viewer ? (await players.getProfile({ uuid: viewer }, { signal })).profile?.roles ?? [] : [], [viewer]);
 
@@ -65,7 +65,7 @@ function App() {
         <nav className="nav-links" aria-label="Main navigation">
           <NavLink to="/browse">Explore</NavLink><NavLink to="/servers">My servers</NavLink>
           <NavLink to="/leaderboards">Leaderboards</NavLink><NavLink to="/plans">Plans</NavLink>
-          {isAdmin(roles.data) && <NavLink to="/staff">Staff</NavLink>}
+          {canAdministerRoles(roles.data) && <NavLink to="/staff">Staff</NavLink>}
         </nav>
         <div className="nav-actions">
           <button className="icon-button theme-button" aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>

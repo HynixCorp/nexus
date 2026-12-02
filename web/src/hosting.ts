@@ -68,24 +68,72 @@ export function leaseRemaining(claim: PendingClaim, now: number) {
   return `${hours} hour${hours === 1 ? "" : "s"}`;
 }
 
-/** Network roles, highest rank first. */
-export const networkRoles = ["admin", "moderator", "host"] as const;
+/**
+ * Network roles in display order, as the control plane and the canonical catalog
+ * (platform/client/src/main/resources/nexus/roles.json) define them. A test fails when they drift.
+ */
+export const networkRoles = ["owner", "admin", "senior_moderator", "moderator", "helper", "media", "host", "builder"] as const;
+export type NetworkRole = (typeof networkRoles)[number];
 
-/** Roles a dashboard administrator may grant. Only an operator credential changes `admin`. */
-export const grantableRoles = networkRoles.filter((role) => role !== "admin");
+export const roleNames: Record<string, string> = {
+  owner: "Owner", admin: "Admin", senior_moderator: "Senior Moderator", moderator: "Moderator", helper: "Helper",
+  media: "Media", host: "Host", builder: "Builder",
+};
 
-export const roleNames: Record<string, string> = { admin: "Admin", moderator: "Moderator", host: "Host" };
+/** One-line summary of each role for the grant form. */
+export const roleSummaries: Record<string, string> = {
+  owner: "Everything, including naming admins.",
+  admin: "All moderation and server administration. Grants every role below admin.",
+  senior_moderator: "Moderator powers plus IP-linked punishments. Grants helper.",
+  moderator: "Bans, mutes of any length, history, alt lookups and report resolution.",
+  helper: "Trial staff: warnings, kicks, short mutes, reports and staff chat.",
+  media: "Display tag only.",
+  host: "Hosts official and custom events.",
+  builder: "Builds in the lobby.",
+};
 
-export function isAdmin(roles: readonly string[] | undefined) {
-  return roles?.includes("admin") ?? false;
-}
+/** Staff ranks. Roles without a rank carry no moderation authority. */
+export const roleRanks: Record<string, number> = { owner: 50, admin: 40, senior_moderator: 30, moderator: 20, helper: 10 };
 
-/** Known roles in rank order, without duplicates. */
-export function orderRoles(roles: readonly string[]) {
+/** The roles each role may grant or remove. Grants are not inherited. */
+export const roleGrants: Record<string, readonly string[]> = {
+  owner: ["admin", "senior_moderator", "moderator", "helper", "host", "builder", "media"],
+  admin: ["senior_moderator", "moderator", "helper", "host", "builder", "media"],
+  senior_moderator: ["helper"],
+};
+
+/** Known roles in display order, without duplicates. */
+export function orderRoles(roles: readonly string[]): string[] {
   return networkRoles.filter((role) => roles.includes(role));
 }
 
-/** Whether a dashboard administrator may change this staff member's roles. */
-export function editableByAdmin(roles: readonly string[]) {
-  return !isAdmin(roles);
+/** The highest staff rank among the roles, 0 without a staff role. */
+export function rankOf(roles: readonly string[] | undefined) {
+  return Math.max(0, ...(roles ?? []).map((role) => roleRanks[role] ?? 0));
+}
+
+/** The roles a player holding these roles may grant or remove, in display order. */
+export function grantableBy(roles: readonly string[] | undefined): string[] {
+  return orderRoles((roles ?? []).flatMap((role) => roleGrants[role] ?? []));
+}
+
+/** Whether a player with these roles may open the Staff page and manage roles. */
+export function canAdministerRoles(roles: readonly string[] | undefined) {
+  return grantableBy(roles).length > 0;
+}
+
+/**
+ * Whether the viewer may change a member's roles: never their own, never someone at or above their staff rank,
+ * and only with at least one role they can grant.
+ */
+export function editableBy(viewer: { uuid: string; roles: readonly string[] }, member: { uuid: string; roles: readonly string[] }) {
+  return viewer.uuid !== member.uuid && canAdministerRoles(viewer.roles) && rankOf(member.roles) < rankOf(viewer.roles);
+}
+
+/**
+ * The role set to save: the viewer's choices among the roles they can grant, plus the member's other roles,
+ * which the viewer cannot change and the API would refuse to remove.
+ */
+export function mergeRoleChoice(current: readonly string[], chosen: readonly string[], grantable: readonly string[]) {
+  return orderRoles([...current.filter((role) => !grantable.includes(role)), ...chosen.filter((role) => grantable.includes(role))]);
 }

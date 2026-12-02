@@ -6,7 +6,7 @@ import { AuthService, BillingService, type WebSession } from "./gen/nexus/v1/aut
 import { ServerKind, ServerPhase, Visibility } from "./gen/nexus/v1/common_pb";
 import { MatchmakingService } from "./gen/nexus/v1/matchmaking_pb";
 import { PlayerService } from "./gen/nexus/v1/player_pb";
-import { isAdmin, networkRoles, orderRoles, overQuotaTag } from "./hosting";
+import { canAdministerRoles, grantableBy, networkRoles, orderRoles, overQuotaTag, rankOf } from "./hosting";
 import { PendingDomainSchema, ServerSchema, ServerService, type Server } from "./gen/nexus/v1/server_pb";
 import { TemplateService } from "./gen/nexus/v1/template_pb";
 
@@ -103,9 +103,11 @@ type DemoStaff = { uuid: string; name: string; roles: string[]; lastSeen: number
 const day = 86_400_000;
 const seedStaff: DemoStaff[] = [
   { ...player, roles: ["admin"], lastSeen: Date.now(), updatedAt: Date.now() - 40 * day, updatedBy: "admin:ops" },
-  { uuid: "5f0c1f0e-5a0b-4d39-9a53-1d0c7f3a2b10", name: "QuartzOwl", roles: ["admin", "moderator"], lastSeen: Date.now() - day, updatedAt: Date.now() - 31 * day, updatedBy: "admin:ops" },
+  { uuid: "9b1e7c2a-3d4f-4e5a-8b6c-7d8e9f0a1b2c", name: "AspenCrown", roles: ["owner"], lastSeen: Date.now() - 2 * day, updatedAt: Date.now() - 60 * day, updatedBy: "admin:ops" },
+  { uuid: "5f0c1f0e-5a0b-4d39-9a53-1d0c7f3a2b10", name: "QuartzOwl", roles: ["senior_moderator", "builder"], lastSeen: Date.now() - day, updatedAt: Date.now() - 31 * day, updatedBy: "player:9b1e7c2a-3d4f-4e5a-8b6c-7d8e9f0a1b2c" },
   { uuid: "0a9d7c64-2f7e-4a7c-8a55-64c3b1f0e8d2", name: "MossyPixel", roles: ["moderator", "host"], lastSeen: Date.now() - 3 * 3_600_000, updatedAt: Date.now() - 6 * day, updatedBy: `player:${player.uuid}` },
-  { uuid: "c2f4b6d8-7e1a-4c3b-9d5f-8a6b4c2e0f13", name: "BirchRiver", roles: ["host"], lastSeen: Date.now() - 9 * day },
+  { uuid: "7e2d4c6b-8a1f-4b3e-9c5d-0f1e2d3c4b5a", name: "FernLantern", roles: ["helper"], lastSeen: Date.now() - 5 * 3_600_000, updatedAt: Date.now() - 2 * day, updatedBy: "player:5f0c1f0e-5a0b-4d39-9a53-1d0c7f3a2b10" },
+  { uuid: "c2f4b6d8-7e1a-4c3b-9d5f-8a6b4c2e0f13", name: "BirchRiver", roles: ["host", "media"], lastSeen: Date.now() - 9 * day },
 ];
 
 function readStaff(): DemoStaff[] {
@@ -123,7 +125,7 @@ const viewerRoles = () => roster.find((member) => member.uuid === player.uuid)?.
 
 function administrator() {
   signedIn();
-  if (!isAdmin(viewerRoles())) throw new ConnectError("Role administration requires an administrator.", Code.PermissionDenied);
+  if (!canAdministerRoles(viewerRoles())) throw new ConnectError("Role administration requires an operator credential or a role that grants roles.", Code.PermissionDenied);
 }
 
 function viewer() {
@@ -340,12 +342,16 @@ export const mockTransport = createRouterTransport((router) => {
     },
     setPlayerRoles: ({ uuid, roles }) => {
       administrator();
-      if (roles.some((role) => !networkRoles.some((known) => known === role))) throw new ConnectError("Unknown role; valid roles are admin, moderator, host.", Code.InvalidArgument);
+      if (roles.some((role) => !networkRoles.some((known) => known === role))) throw new ConnectError(`Unknown role; valid roles are ${networkRoles.join(", ")}.`, Code.InvalidArgument);
       const current = roster.find((member) => member.uuid === uuid);
-      // A dashboard session is never an operator credential.
-      if (isAdmin(roles) || isAdmin(current?.roles)) {
-        throw new ConnectError("Only an operator credential can grant or remove the admin role, or change an administrator.", Code.PermissionDenied);
-      }
+      // A dashboard session is never an operator credential: the grant matrix applies.
+      const before = current?.roles ?? [];
+      if (uuid === player.uuid) throw new ConnectError("You cannot change your own roles.", Code.PermissionDenied);
+      if (rankOf(before) >= rankOf(viewerRoles())) throw new ConnectError("This player's staff rank equals or exceeds yours.", Code.PermissionDenied);
+      const grantable = grantableBy(viewerRoles());
+      const changed = [...roles.filter((role) => !before.includes(role)), ...before.filter((role) => !roles.includes(role))];
+      const refused = changed.find((role) => !grantable.includes(role));
+      if (refused) throw new ConnectError(`Your roles cannot grant or remove ${refused}.`, Code.PermissionDenied);
       const next = orderRoles(roles);
       const member = current ?? { uuid, name: resolvedNames.get(uuid) ?? "", roles: [], lastSeen: Date.now() };
       if (!current) roster.push(member);

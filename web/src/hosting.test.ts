@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  claimState, domainLeaseHours, editableByAdmin, grantableRoles, isAdmin, isOverQuota, leaseRemaining,
-  normalizeHostname, orderRoles, refusedByPlan, timestampMillis, visibleTags, type PendingClaim,
+  canAdministerRoles, claimState, domainLeaseHours, editableBy, grantableBy, isOverQuota, leaseRemaining, mergeRoleChoice,
+  networkRoles, normalizeHostname, orderRoles, rankOf, refusedByPlan, roleGrants, roleNames, roleRanks, roleSummaries,
+  timestampMillis, visibleTags, type PendingClaim,
 } from "./hosting.ts";
 
 const hour = 3_600_000;
@@ -62,11 +64,49 @@ test("hostnames are compared in lower case without a trailing dot", () => {
   assert.equal(normalizeHostname("  MC.Example.ORG. "), "mc.example.org");
 });
 
-test("dashboard administrators manage every role except admin", () => {
-  assert.deepEqual(grantableRoles, ["moderator", "host"]);
+type CatalogRole = { id: string; name: string; rank?: number; grants?: string[] };
+
+test("role IDs, names, ranks and grants match the canonical catalog", () => {
+  const file = new URL("../../platform/client/src/main/resources/nexus/roles.json", import.meta.url);
+  const catalog = JSON.parse(readFileSync(file, "utf8")) as { schema: number; roles: CatalogRole[] };
+  assert.equal(catalog.schema, 1);
+  assert.deepEqual([...networkRoles], catalog.roles.map((role) => role.id));
+  for (const role of catalog.roles) {
+    assert.equal(roleNames[role.id], role.name, `${role.id} name`);
+    assert.equal(roleRanks[role.id] ?? 0, role.rank ?? 0, `${role.id} rank`);
+    assert.deepEqual(orderRoles(roleGrants[role.id] ?? []), orderRoles(role.grants ?? []), `${role.id} grants`);
+    assert.equal((roleGrants[role.id] ?? []).length, (role.grants ?? []).length, `${role.id} grant count`);
+    assert.ok(roleSummaries[role.id], `${role.id} summary`);
+  }
+});
+
+test("the grant matrix follows the staff ranks", () => {
+  assert.deepEqual(grantableBy(["owner"]), ["admin", "senior_moderator", "moderator", "helper", "media", "host", "builder"]);
+  assert.deepEqual(grantableBy(["admin", "host"]), ["senior_moderator", "moderator", "helper", "media", "host", "builder"]);
+  assert.deepEqual(grantableBy(["senior_moderator"]), ["helper"]);
+  assert.deepEqual(grantableBy(["moderator", "helper", "host"]), []);
+  assert.equal(canAdministerRoles(["senior_moderator"]), true);
+  assert.equal(canAdministerRoles(["moderator"]), false);
+  assert.equal(canAdministerRoles(undefined), false);
+  assert.equal(rankOf(["host", "helper"]), 10);
+  assert.equal(rankOf([]), 0);
   assert.deepEqual(orderRoles(["host", "unknown", "admin", "host"]), ["admin", "host"]);
-  assert.equal(isAdmin(["moderator", "admin"]), true);
-  assert.equal(isAdmin(undefined), false);
-  assert.equal(editableByAdmin(["moderator", "host"]), true);
-  assert.equal(editableByAdmin(["admin"]), false);
+});
+
+test("staff members are editable only below the viewer's rank", () => {
+  const owner = { uuid: "o", roles: ["owner"] };
+  const senior = { uuid: "s", roles: ["senior_moderator"] };
+  assert.equal(editableBy(owner, { uuid: "a", roles: ["admin"] }), true);
+  assert.equal(editableBy(owner, owner), false);
+  assert.equal(editableBy(senior, { uuid: "h", roles: ["helper", "host"] }), true);
+  assert.equal(editableBy(senior, { uuid: "m", roles: ["moderator"] }), true, "a senior moderator may add helper to a moderator");
+  assert.equal(editableBy(senior, { uuid: "a", roles: ["admin"] }), false);
+  assert.equal(editableBy(senior, { uuid: "p", roles: ["senior_moderator"] }), false);
+  assert.equal(editableBy({ uuid: "m", roles: ["moderator"] }, { uuid: "x", roles: [] }), false);
+});
+
+test("saving keeps the roles the viewer cannot change", () => {
+  assert.deepEqual(mergeRoleChoice(["helper", "host"], [], ["helper"]), ["host"]);
+  assert.deepEqual(mergeRoleChoice(["host"], ["helper", "admin"], ["helper"]), ["helper", "host"]);
+  assert.deepEqual(mergeRoleChoice(["moderator"], ["senior_moderator"], grantableBy(["admin"])), ["senior_moderator"]);
 });
