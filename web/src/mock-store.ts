@@ -10,13 +10,23 @@ export const demoPlayer = { uuid: "b9da4a27-e79e-45ef-a94c-7024e06503e9", name: 
 const fixedCosmetics = (JSON.parse(canonicalItems) as JsonValue[]).map((item) => fromJson(EconomyProductSchema, item));
 const stamp = (time: number) => timestampFromDate(new Date(time));
 const usd = (amountMinor: bigint) => ({ currency: "usd", amountMinor });
+const lantern = {
+  rankId: "lantern", displayName: "Lantern", prefix: "<gold>[Lantern]</gold> ", chatColor: "gold",
+  monthlyGems: 100n, queuePriority: false, extraPrivateGameSlots: 1, extraSavedKitLayouts: 3,
+};
+const beacon = {
+  rankId: "beacon", displayName: "Beacon", prefix: "<aqua>[Beacon]</aqua> ", chatColor: "aqua",
+  monthlyGems: 250n, queuePriority: true, extraPrivateGameSlots: 2, extraSavedKitLayouts: 6,
+};
 const demoProducts: EconomyProduct[] = [
-  create(EconomyProductSchema, { id: "supporter", displayName: "Supporter", description: "A mint chat prefix, monthly gems and a shorter lobby queue.",
-    kind: Kind.SUPPORTER_RANK, price: { realMoney: usd(499n), monthlySubscription: true },
-    supporter: { rankId: "supporter", displayName: "Supporter", prefix: "[SUPPORTER]", chatColor: "#94F0B7", monthlyGems: 250n, queuePriority: true, extraSavedKitLayouts: 2 } }),
-  create(EconomyProductSchema, { id: "champion", displayName: "Champion", description: "A Champion prefix, more monthly gems and extra room for private games.",
-    kind: Kind.SUPPORTER_RANK, price: { realMoney: usd(999n), monthlySubscription: true },
-    supporter: { rankId: "champion", displayName: "Champion", prefix: "[CHAMPION]", chatColor: "#D9B8FF", monthlyGems: 650n, queuePriority: true, extraPrivateGameSlots: 2, extraSavedKitLayouts: 4 } }),
+  create(EconomyProductSchema, { id: "lantern-monthly", displayName: "Lantern Monthly",
+    kind: Kind.SUPPORTER_RANK, price: { realMoney: usd(399n), monthlySubscription: true }, supporter: lantern }),
+  create(EconomyProductSchema, { id: "lantern-lifetime", displayName: "Lantern Lifetime",
+    kind: Kind.SUPPORTER_RANK, price: { realMoney: usd(3499n), gems: 3500n }, supporter: lantern }),
+  create(EconomyProductSchema, { id: "beacon-monthly", displayName: "Beacon Monthly",
+    kind: Kind.SUPPORTER_RANK, price: { realMoney: usd(799n), monthlySubscription: true }, supporter: beacon }),
+  create(EconomyProductSchema, { id: "beacon-lifetime", displayName: "Beacon Lifetime",
+    kind: Kind.SUPPORTER_RANK, price: { realMoney: usd(7499n), gems: 7500n }, supporter: beacon }),
   ...[[500, 499], [1100, 999], [2500, 1999]].map(([gems, cents]) => create(EconomyProductSchema, {
     id: `gems-${gems}`, displayName: `${gems.toLocaleString("en-US")} gems`, description: "Add a fixed gem balance to your Nexus wallet.",
     kind: Kind.GEM_PACK, packGems: BigInt(gems), price: { realMoney: usd(BigInt(cents)) },
@@ -53,7 +63,7 @@ type DemoAccess = {
 const storageKey = "nexus:demo-economy";
 const seed: StoreState = {
   coins: 2460, gems: 890, code: "CEDAR", items: ["mint-chat", "sea-glass", "lantern-sprite", "petal-pop", "ember-burst"],
-  equipped: { chat_color: "mint-chat", kill_effect: "ember-burst" }, rank: "supporter", pass: false,
+  equipped: { chat_color: "mint-chat", kill_effect: "ember-burst" }, rank: "lantern", pass: false,
   claimed: ["1/1"], checkout: {},
   orders: [
     { id: "demo-order-103", productId: "gems-1100", amount: 999, at: Date.now() - 3 * demoDay },
@@ -66,7 +76,16 @@ export function createMockStore(access: DemoAccess) {
   function readState(): StoreState {
     try {
       const saved = access.read(storageKey);
-      if (saved) return JSON.parse(saved) as StoreState;
+      if (saved) {
+        const state = JSON.parse(saved) as StoreState;
+        const legacy = new Map([["supporter", "lantern"], ["champion", "beacon"]]);
+        state.rank = legacy.get(state.rank) ?? state.rank;
+        for (const entry of [...state.orders, ...Object.values(state.checkout)]) {
+          const rank = legacy.get(entry.productId);
+          if (rank) entry.productId = `${rank}-monthly`;
+        }
+        return state;
+      }
     } catch { /* A fresh demo uses the seed. */ }
     return structuredClone(seed);
   }

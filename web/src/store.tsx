@@ -147,8 +147,8 @@ const perks: { label: string; value: (perk?: SupporterPerks) => string }[] = [
   { label: "Chat prefix · Cosmetic", value: (perk) => perk?.prefix?.replace(/<[^>]*>/g, "") || perk?.displayName || "—" },
   { label: "Chat color · Cosmetic", value: (perk) => perk?.chatColor ? displayLabel(perk.chatColor) : "—" },
   { label: "Monthly gems · Cosmetic currency", value: (perk) => perk?.monthlyGems.toLocaleString() || "—" },
-  { label: "Queue priority · Convenience", value: (perk) => perk?.queuePriority ? "Included" : "—" },
-  { label: "Extra private game slots · Convenience", value: (perk) => String(perk?.extraPrivateGameSlots ?? 0) },
+  { label: "Queue priority", value: (perk) => perk?.queuePriority ? "Casual and ranked" : "—" },
+  { label: "Private game slots added to your plan", value: (perk) => perk?.extraPrivateGameSlots ? `+${perk.extraPrivateGameSlots}` : "—" },
   { label: "Extra saved kit layouts · Convenience", value: (perk) => String(perk?.extraSavedKitLayouts ?? 0) },
 ];
 
@@ -158,6 +158,7 @@ export function RankComparison() {
   return <>
     <div className="page-heading"><div><h1>Supporter ranks</h1><p>Compare cosmetic perks and conveniences for your time on Nexus.</p></div></div>
     <CatalogStatus />
+    {ranks?.some((rank) => rank.supporter?.queuePriority) && <p>Priority tickets move ahead in the same queue. Players who reach the wait limit join the priority group in arrival order. Ranked rating and party-size rules still apply.</p>}
     {ranks?.length === 0 && <Empty title="Supporter ranks are currently unavailable" />}
     {!!ranks?.length && <div className="card table-wrap" tabIndex={0} role="region" aria-label="Supporter rank comparison">
       <table className="comparison"><caption className="sr-only">Supporter perks and prices</caption>
