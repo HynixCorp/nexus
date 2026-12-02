@@ -1,0 +1,62 @@
+game:
+  mode: tntrun
+  countdown-seconds: 8
+  disconnect-grace-seconds: 8
+tntgames:
+  arena:
+    radius: 16
+    layer-gap: 7
+    height: 112
+    blocks-per-tick: 512
+    theme: auto
+  themes:
+    copper:
+      pattern: checker
+      palette: [cut_copper, oxidized_cut_copper, waxed_weathered_cut_copper]
+    sandstone:
+      pattern: rings
+      palette: [smooth_sandstone, cut_sandstone, smooth_red_sandstone]
+    trial:
+      pattern: mosaic
+      palette: [polished_tuff, tuff_bricks, chiseled_tuff_bricks]
+  modes:
+    tntrun: {layers: 3}
+    tnttag: {layers: 1}
+    bowspleef: {layers: 2}
+    spleef: {layers: 2}
+    splegg: {layers: 2}
+    pvprun: {layers: 3}
+  anti-camp-ticks: 220
+  match-ticks: 12000
+  run:
+    vanish-ticks: 8
+  tag:
+    round-ticks: 500
+    reset-ticks: 60
+    pass-lock-ticks: 12
+    players-per-bomb: 5
+    runner-speed: 0.23
+    holder-speed: 0.29
+  spleef:
+    powder-snow-percent: 5
+    snowballs: 4
+    snowballs-per-block: 1
+    knockback: 0.65
+  splegg:
+    egg-cooldown-ticks: 6
+  pvprun:
+    lives: 3
+    knockback: 0.85
+  knockback:
+    hit-cooldown-ticks: 8
+  breeze:
+    start-ticks: 500
+    gust-ticks: 80
+    radius: 6
+    knockback: 0.60
+    move-per-tick: 0.14
+  powers:
+    double-jump: {cooldown-ticks: 90, uses: -1, strength: 0.80, lift: 0.66}
+    wind-charge: {cooldown-ticks: 20, uses: 3, strength: 1.12, lift: 0.57}
+    triple-shot: {cooldown-ticks: 160, uses: -1}
+    repulsor: {cooldown-ticks: 180, uses: -1, strength: 0.95, lift: 0.45, radius: 5}

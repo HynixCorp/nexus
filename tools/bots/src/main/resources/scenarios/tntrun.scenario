@@ -1,0 +1,16 @@
+# Paper removes both levels. The protocol clients supply the downward movement.
+join 200
+wait 30 chat Go! Last player standing wins
+pause 1
+move 0 -7 0
+pause 1
+move 0 -10 0
+wait 6 chat NexusBot01 was eliminated
+actor 2
+mark
+move 0 -7 0
+pause 1
+move 0 -10 0
+wait 6 chat NexusBot02 was eliminated
+wait 6 chat Victory for NexusBot03
+shutdown 15

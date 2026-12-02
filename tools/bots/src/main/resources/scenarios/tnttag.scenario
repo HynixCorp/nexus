@@ -1,0 +1,15 @@
+# Walk toward the opponent and try one hit from each side. Only the holder can pass.
+join 200
+wait 30 chat Tag round 1 started
+wait 6 chat Go! Last player standing wins
+move 3 0 0
+actor 2
+move -3 0 0
+pause 1
+attack
+actor 1
+attack
+wait 5 chat passed TNT to NexusBot
+wait 14 chat NexusBot0[12] exploded
+wait 6 chat Victory for NexusBot0[12]
+shutdown 15

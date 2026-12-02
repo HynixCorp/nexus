@@ -1,0 +1,11 @@
+name: NexusTNTGames
+version: '${version}'
+main: us.jcedeno.nexus.tntgames.TntGamesPlugin
+api-version: '26.3'
+description: Six TNT Games modes with procedural void arenas
+dependencies:
+  server:
+    NexusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
