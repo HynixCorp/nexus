@@ -518,8 +518,10 @@ final class BedWarsMatch {
 
     BedWarsTeam dragonOwner(org.bukkit.entity.Entity source) {
         if (source instanceof org.bukkit.entity.ComplexEntityPart part) source = part.getParent();
+        if (source instanceof org.bukkit.entity.Projectile projectile && projectile.getShooter() instanceof EnderDragon dragon)
+            return dragons.get(dragon);
         if (source instanceof org.bukkit.entity.AreaEffectCloud cloud && cloud.getSource() instanceof EnderDragon dragon)
-            source = dragon;
+            return dragons.get(dragon);
         return dragons.get(source);
     }
 

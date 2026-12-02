@@ -24,7 +24,7 @@ Only opponents can break a team's bed. A player who dies while the bed is intact
 
 The sidebar marks intact beds with ✔, eliminated teams with ✘, and bedless teams with their remaining player count. It also shows the next timed event. On default settings, the game destroys all intact beds at 22 minutes, spawns team dragons at 24 minutes, and draws at 29 minutes if multiple teams remain. Dragon Buff adds a second dragon. Dragons target enemies with fireballs and deal no damage to the owning team.
 
-Players can break beds and player-placed blocks. Building stays within the arena height limits and away from spawns, shops, generators and vaults. Opponents cannot enter active enemy spawn and shop areas. Players in their safe areas cannot damage opponents from inside them. Temporary respawn protection ends when the player attacks. Blast-proof glass, beds and the procedural terrain survive explosions.
+Players can break beds and player-placed blocks. Building stays within the arena height limits and away from spawns, shops, generators and vaults. Opponents cannot enter active enemy spawn and shop areas. Players in their safe areas cannot damage opponents from inside them, and enemy dragons can still hit those areas during sudden death. Temporary respawn protection ends when the player attacks. Blast-proof glass, beds and the procedural terrain survive explosions.
 
 ## Weekly mutators
 

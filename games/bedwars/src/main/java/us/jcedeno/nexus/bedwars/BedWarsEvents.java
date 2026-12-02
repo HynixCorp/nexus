@@ -102,9 +102,10 @@ final class BedWarsEvents implements Listener {
         Player source = attacker(origin);
         if (source == null) source = attacker(direct);
         var dragon = match.dragonOwner(origin);
-        if (dragon == null && direct instanceof Projectile projectile && projectile.getShooter() instanceof Entity shooter)
-            dragon = match.dragonOwner(shooter);
-        if (!allowed(victim, source) || (dragon != null && dragon.contains(victim))) {
+        if (dragon == null) dragon = match.dragonOwner(direct);
+        if (dragon != null) {
+            if (!match.fighter(victim) || dragon.contains(victim)) event.setCancelled(true);
+        } else if (!allowed(victim, source)) {
             event.setCancelled(true);
         } else if (event.getCause() == EntityDamageEvent.DamageCause.FALL) {
             event.setDamage(event.getDamage() * match.settings.mutator().fallMultiplier());
@@ -114,8 +115,11 @@ final class BedWarsEvents implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void knockback(EntityPushedByEntityAttackEvent event) {
         if (!(event.getEntity() instanceof Player victim) || !match.arena.contains(victim.getWorld())) return;
-        var source = attacker(event.getPushedBy());
-        if (!allowed(victim, source)) event.setCancelled(true);
+        var hit = event.getPushedBy();
+        var dragon = match.dragonOwner(hit);
+        if (dragon != null ? !match.fighter(victim) || dragon.contains(victim) : !allowed(victim, attacker(hit))) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
