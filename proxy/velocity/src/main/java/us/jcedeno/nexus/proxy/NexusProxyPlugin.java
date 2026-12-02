@@ -52,6 +52,7 @@ public final class NexusProxyPlugin {
             .maximumSize(4096).expireAfterWrite(Duration.ofMillis(250)).buildAsync();
     private Metrics metrics;
     private ProxyModeration moderation;
+    private ProxyRoles roles;
     private ScheduledTask maintenance;
     private long lastReconcile;
     private long lastRefresh;
@@ -72,6 +73,10 @@ public final class NexusProxyPlugin {
             events = new NatsNexusEvents(BrokerOptions.parse(settings.nats()), this::resubscribed);
             var startup = startRouting(new PlayerLocations(proxy, settings, log));
             new ProxyCommands(this).register();
+            if (settings.rolesEnabled()) {
+                roles = new ProxyRoles(this, api, startupCatalog());
+                roles.start();
+            }
             if (settings.moderation().enabled()) {
                 moderation = new ProxyModeration(this);
                 moderation.start();
@@ -84,6 +89,16 @@ public final class NexusProxyPlugin {
         } catch (Exception failure) {
             stop();
             throw failure;
+        }
+    }
+
+    /** A malformed role override must not keep the proxy down: fall back to the canonical catalog. */
+    private us.jcedeno.nexus.client.roles.RoleCatalog startupCatalog() {
+        try {
+            return ProxyRoles.loadCatalog(dir, log);
+        } catch (java.io.IOException | IllegalArgumentException invalid) {
+            log.error("Ignoring the roles.json override and using the canonical role catalog: {}", invalid.getMessage());
+            return us.jcedeno.nexus.client.roles.RoleCatalog.defaults();
         }
     }
 
@@ -102,13 +117,15 @@ public final class NexusProxyPlugin {
         var next = ProxySettings.load(dir, System.getenv());
         if (!settings.api().equals(next.api()) || !settings.nats().equals(next.nats())
                 || !settings.id().equals(next.id()) || !settings.token().equals(next.token())
-                || !settings.moderation().sameCredentials(next.moderation())
+                || !settings.moderation().sameCredentials(next.moderation()) || settings.rolesEnabled() != next.rolesEnabled()
                 || settings.port() != next.port() || !settings.bind().equals(next.bind())) return false;
         Messages lang = Messages.load(dir);
+        var catalog = roles == null ? null : ProxyRoles.loadCatalog(dir, log);
         resolver = resolver(next);
         messages = lang;
         settings = next;
         if (moderation != null) moderation.reload(next.moderation());
+        if (roles != null) roles.reload(catalog);
         reconcile();
         return true;
     }
@@ -146,6 +163,8 @@ public final class NexusProxyPlugin {
     boolean routingReady() { return online && subscriptionsReady; }
 
     synchronized void resubscribed() {
+        // Role events published while the broker was unreachable are lost.
+        if (roles != null) roles.refreshOnline();
         if (!routingReady()) return;
         resolver.invalidate();
         // If a page was requested before reconnect, follow it with a fresh snapshot.
@@ -164,6 +183,7 @@ public final class NexusProxyPlugin {
             proxy.getAllPlayers().forEach(locations::refresh);
         }
         wakes.tick(messages);
+        if (roles != null) roles.tick(settings.rolesRefresh());
     }
 
     private void subscribe() {
@@ -465,7 +485,12 @@ public final class NexusProxyPlugin {
         locations.login(player);
         var request = TouchProfileRequest.newBuilder().setPlayer(PlayerLocations.ref(player)).setProxyId(settings.id())
                 .setLocale(Optional.ofNullable(player.getEffectiveLocale()).orElse(Locale.US).toLanguageTag()).build();
-        api.touchProfile(request).exceptionally(failure -> { log.warn("TouchProfile failed for {}", player.getUniqueId(), failure); return null; });
+        // The login's profile carries the player's network roles.
+        long rolesTicket = roles == null ? 0 : roles.loginTicket();
+        api.touchProfile(request).whenComplete((profile, failure) -> {
+            if (failure != null) log.warn("TouchProfile failed for {}", player.getUniqueId(), failure);
+            if (roles != null) roles.login(player, failure == null ? profile : null, rolesTicket);
+        });
     }
 
     /** Publishes the new location and checks for a wake that completed during initial connection. */
@@ -502,6 +527,7 @@ public final class NexusProxyPlugin {
         if (locations != null) locations.close();
         if (registry != null) registry.close();
         if (moderation != null) moderation.close();
+        if (roles != null) roles.close();
         if (events != null) events.close();
         if (api != null) api.close();
         if (metrics != null) metrics.close();

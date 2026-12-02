@@ -16,7 +16,8 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 /** Configuration snapshot. A failed reload leaves the previous snapshot active. */
 record ProxySettings(String id, URI api, String token, String nats, List<String> domains, String fleet,
                      String game, int softCapacity, Duration reconcile, Duration refresh, Duration pingTtl,
-                     Duration loginTtl, Duration wakeTimeout, Duration estimate, String bind, int port, ModerationSettings moderation) {
+                     Duration loginTtl, Duration wakeTimeout, Duration estimate, String bind, int port, ModerationSettings moderation,
+                     boolean rolesEnabled, Duration rolesRefresh) {
     @Override public String toString() { return "ProxySettings[id=" + id + "]"; }
 
     Set<String> defaultHosts() { return Set.copyOf(domains); }
@@ -54,6 +55,15 @@ record ProxySettings(String id, URI api, String token, String nats, List<String>
         if (refresh.toSeconds() >= 60) throw new IllegalArgumentException("location-refresh-seconds must be below KV TTL (60)");
         int port = Integer.parseInt(value.apply("metrics-port", "9090"));
         if (port < 0 || port > 65535) throw new IllegalArgumentException("Invalid metrics-port");
+        boolean rolesEnabled = switch (value.apply("roles-enabled", "true").toLowerCase(java.util.Locale.ROOT)) {
+            case "true" -> true;
+            case "false" -> false;
+            default -> throw new IllegalArgumentException("Invalid boolean for roles-enabled");
+        };
+        Duration rolesRefresh = seconds.apply("roles-refresh-seconds", "60");
+        if (rolesRefresh.toSeconds() < 5 || rolesRefresh.toSeconds() > 3600) {
+            throw new IllegalArgumentException("roles-refresh-seconds must be 5 to 3600");
+        }
         String id = value.apply("proxy-id", "");
         if (id.isBlank()) id = env.getOrDefault("HOSTNAME", "velocity");
         return new ProxySettings(id, URI.create(value.apply("controlplane-url", "http://127.0.0.1:8080")),
@@ -62,7 +72,7 @@ record ProxySettings(String id, URI api, String token, String nats, List<String>
                 positive("soft-capacity", value.apply("soft-capacity", "80")), seconds.apply("reconcile-seconds", "30"),
                 refresh, seconds.apply("ping-cache-seconds", "5"), seconds.apply("login-cache-seconds", "2"),
                 seconds.apply("wake-timeout-seconds", "120"), seconds.apply("wake-estimate-seconds", "30"),
-                value.apply("metrics-bind", "0.0.0.0"), port, ModerationSettings.parse(value));
+                value.apply("metrics-bind", "0.0.0.0"), port, ModerationSettings.parse(value), rolesEnabled, rolesRefresh);
     }
 
     private static int positive(String name, String value) {

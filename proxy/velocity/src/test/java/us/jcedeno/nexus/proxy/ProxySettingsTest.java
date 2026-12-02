@@ -15,6 +15,11 @@ class ProxySettingsTest {
         assertThat(config.softCapacity()).isEqualTo(16);
         assertThatThrownBy(() -> ProxySettings.load(dir, Map.of("NEXUS_LOCATION_REFRESH_SECONDS", "60")))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThat(config.rolesEnabled()).isTrue();
+        assertThat(config.rolesRefresh()).isEqualTo(java.time.Duration.ofSeconds(60));
+        assertThat(ProxySettings.load(dir, Map.of("NEXUS_ROLES_ENABLED", "false")).rolesEnabled()).isFalse();
+        assertThatThrownBy(() -> ProxySettings.load(dir, Map.of("NEXUS_ROLES_REFRESH_SECONDS", "2")))
+                .isInstanceOf(IllegalArgumentException.class);
         var messages = Messages.load(dir);
         var text = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
         assertThat(text.serialize(messages.get("unknown", "host", "<red>world"))).contains("<red>world");

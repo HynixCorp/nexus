@@ -16,6 +16,11 @@ wake-estimate-seconds: 30
 metrics-bind: "0.0.0.0"
 metrics-port: 9090
 
+# Network roles grant their catalog permission bundles through Velocity's permission system.
+# Add roles.json to this folder to rename roles or adjust their nodes (see docs/roles.md).
+roles-enabled: true
+roles-refresh-seconds: 60
+
 moderation-enabled: false
 moderation-fail-closed: false
 moderation-cache-seconds: 5
