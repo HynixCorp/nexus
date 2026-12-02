@@ -49,4 +49,10 @@ CI runs the Java and Go builds and tests, Go vet and lint, Buf compatibility che
 
 A `vMAJOR.MINOR.PATCH` tag runs CI and publishes the corresponding images before packaging the Helm chart and its checksum as GitHub release assets. Pre-release suffixes produce a GitHub prerelease.
 
-The project's license is pending a decision by the repository owner.
+## License
+
+Nexus is licensed under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`). Contributions are accepted under the same license: by opening a pull request you agree that your change is licensed as AGPL-3.0-only, and you confirm you have the right to submit it (sign off each commit with `git commit -s`, per the [Developer Certificate of Origin](https://developercertificate.org/)).
+
+The AGPL's network clause (section 13) means anyone who runs a modified Nexus for players must offer those players the corresponding source. Nexus offers the source through the in-game `/source` command and the dashboard footer; keep that link pointing at your fork if you run one.
+
+Minecraft is a trademark of Mojang Synergies AB. Nexus is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft.
