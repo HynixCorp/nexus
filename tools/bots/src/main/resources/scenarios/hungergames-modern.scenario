@@ -1,0 +1,12 @@
+join
+wait 120 any match starts in|Lobby countdown
+wait 90 chat The border is closing toward the cornucopia
+wait 10 chat Supply drop descending
+pause 3
+fixture modern-drop
+wait 6 chat Supply chest landed
+wait 20 chat Deathmatch!
+fixture modern-finale
+wait 10 chat Deathmatch mace ready
+fight 100 chat Victory for NexusBot[0-9]{2}!$
+shutdown 45

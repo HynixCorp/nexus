@@ -1,0 +1,10 @@
+join
+wait 120 any Match starts in
+wait 90 any PvP is now enabled
+fixture modern-starter
+wait 10 chat Crafter ready
+pause 2
+fixture modern-wind
+wait 10 chat Wind charge ready
+fight 100 chat (Winner: |Victory for )NexusBot[0-9]{2}[!.]?$
+shutdown 45

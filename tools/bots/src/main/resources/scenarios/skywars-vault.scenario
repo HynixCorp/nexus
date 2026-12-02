@@ -1,0 +1,8 @@
+join
+wait 120 any ^([1-9]|Cages open in [0-9]+s)$
+wait 90 any The cages are open
+fixture modern-vault
+wait 10 chat Mid vault ready
+wait 10 chat You earned a trial key
+fight 120 chat Victory for NexusBot[0-9]{2}!$
+shutdown 45
