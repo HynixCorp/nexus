@@ -48,13 +48,56 @@ Use Helm values to persist changes to `serverFleets.<name>.spec.buffer`, `maxRep
 
 For burst incidents, inspect autoscaler node pools, overall limits and provider inventory. Confirm the overlay routes and k3s join endpoint from a canary node. Estimate spend from nodes times configured prices and compare it with the provider console. A cap of zero blocks new provisioning. Let the autoscaler drain existing nodes so active games and snapshots can complete. [Autoscaler flags and lifecycle](autoscaler.md)
 
-## Upgrade and roll back
+## Production objectives and alerting
 
-1. Record the current Helm revision, image tag, CRD versions, Postgres backup point and NATS health. Retain recent world snapshots. Verify the new tag and chart checksum.
-2. Render the new chart with the exact site values. Inspect changes to images, resource requests and fleet caps. Apply CRD updates before the Helm upgrade and wait for establishment.
-3. Schedule control-plane migration and proxy changes. Use `helm upgrade --install ... --wait` with the release image tag. Observe controller readiness, database migrations, JetStream and the operator Lease. Existing game pods can continue until the operator next replaces them.
-4. Smoke-test API health, a lobby join, a minigame assignment, and hibernation/wake of a canary world. Watch queue times, TPS and unexpected node provisioning during rollout.
-5. If rollback is needed, check schema and data compatibility first. `helm rollback nexus REVISION -n nexus --wait` rolls back Helm-managed resources. Plan database or CRD recovery separately with the corresponding backup and migration history.
+Install the Prometheus Operator and kube-state-metrics using the chart's [stack values](../deploy/helm/nexus/kube-prometheus-stack-values.yaml). Enable `monitoring.enabled` and set `monitoring.labels.release` to the label selected by your Prometheus installation. Prometheus must select the namespace for rules and monitors. Grafana's sidecar must watch it for dashboard ConfigMaps. Keep one network per game namespace. Point `monitoring.runbookBaseURL` at the published runbooks for the deployed revision. Verify target discovery in Prometheus and trigger a test notification through your site's Alertmanager receiver.
+
+| 30-day objective | Good event | Default target |
+| --- | --- | --- |
+| Control-plane availability | Instrumented Connect RPC completes without an internal, unknown, unavailable, deadline or data-loss error | 99.9% |
+| Control-plane latency | Instrumented Connect RPC completes within 500 ms | 99% |
+| Matchmaking | Committed assignment within 30 seconds of enqueue, counted once per new reservation | 99% |
+| Proxy joins | Authenticated session reaches a first backend before disconnect | 99% |
+| World saves | Agent periodic, recovery or hibernation write succeeds | 99% |
+
+Each page requires a fast burn above 14.4 times the error budget in **both** 5 minutes and 1 hour, or a sustained burn above 6 times in **both** 30 minutes and 6 hours. The condition must persist for two minutes. Evaluate the full 30-day SLI by summing good and total event increases before division. Short-lived game pods can exit between scrapes, so check persistent retirement state and the committed manifest when evaluating a final save. Zero traffic has no event-based ratio. A separate availability alarm watches ready API replicas/scrapes; the oldest waiting ticket alarm covers a queue where no assignments complete. RPC instrumentation covers the control-plane Connect interceptor. The join SLI begins after Velocity authentication and includes a first lobby/limbo connection. Edge handshake, login-provider outages and a subsequent dedicated-world transfer require a real client canary.
+
+Grafana provisions **Nexus network**, **revenue**, **matchmaking**, **realms**, and **per-server health**. Choose the namespace, then the server where applicable. Revenue uses the growth worker's current UTC-day gauges. Retain each currency in its own minor units. Enable growth analytics to populate this view. Failed scrape targets, disabled integrations and zero events have different meanings. Cert-manager alerts require scraping certificate metrics with their resource namespace preserved. CNPG monitoring targets the instance metrics port; for an external database, configure the provider's primary-availability, replication and backup alarms. The kube-state-metrics node-pressure alert covers every node in the cluster. Outbox gauges count up to 1001 pending rows, including only due work for the growth outbox. The broker sampler reads durable consumer metadata on the raw match, verified match and verified session streams with the control-plane NATS identity. [Alert runbooks](runbooks/)
+
+## Recovery objectives
+
+These are planning targets under healthy archiving and available replacement capacity. Record achieved RPO from the newest verified recoverable write, and achieved RTO from incident declaration to the successful application check.
+
+| State | Target RPO | Target RTO | Acceptance check |
+| --- | --- | --- | --- |
+| PostgreSQL ownership, routes and economy | 5 min plus WAL upload time with the default archive timeout | 60 min at rehearsed database size | PITR reaches the chosen UTC time, ledger verifies, before/after keys bracket it |
+| Active official realm | 5 min plus capture/upload | 30 min per realm at rehearsed archive size | Manifest and archive verify, realm plugin and player state match |
+| Other active snapshot worlds | Configured periodic interval (default 15 min) plus capture/upload | 30 min per world | Known server identity wakes with the expected world state |
+| Hibernated world | Last confirmed final save | 30 min per world | Receipt matches the original pod and retirement ID, copied archive restores |
+
+A failed archive or disabled periodic save extends the exposure until the next verified commit. Ephemeral matches have no world-recovery objective. Keep independent backups of JetStream configuration, streams, Kubernetes state, Secrets and immutable image versions. Preserve their relationships to the database and world snapshots. [PostgreSQL backup configuration and restore drill](runbooks/postgres-pitr.md)
+
+## World snapshot rehearsal
+
+1. Select a canary of the same template and representative world size. Record a marker in the world and a participating plugin store, and note a player's expected inventory. Observe a successful online snapshot or request a clean stop. Record `latest.json`, object version, size, SHA-256 and the corresponding ownership metadata.
+2. Copy the archive and then its manifest to an isolated bucket under the same server prefix. Point a recovery installation at copied metadata and that bucket, using separate broker, hostnames and credentials. Ensure known-snapshot restore is required. Keep original production storage read-only from the drill.
+3. Follow [Restore a persistent world](#restore-a-persistent-world) against the recovery installation. Measure time to Ready and first successful join. Verify the marker, inventory and plugin state, then save and wake the recovered world again. Record observed RPO/RTO, template version, archive size and outcome. A failed checksum or foreign prefix must stop restore and preserve existing local state.
+4. Run the agent's reproducible snapshot drill from `services/` with `go test ./internal/agent -run 'TestSnapshotRoundTrip|TestFinalSaveAndInterruptedRestore' -count=1`. It restores real compressed archives against an in-memory object store and exercises checksum, size, prefix and retirement checks. Rehearse cloud IAM, bandwidth and a real player join per site.
+
+## Upgrade without interrupting active sessions
+
+1. Record `helm history "$REL" -n "$NS"`, image digests, CRD stored versions, CNPG recovery window and a completed world rehearsal. Reserve surge capacity on separate failure domains for at least two control-plane, operator and proxy replicas and a warm game fleet. Verify healthy NATS, PostgreSQL replication, ready lobby seats and lease renewal. Take a fresh base backup when a schema migration is involved.
+2. Render exact old and new site values. Diff CRD schemas, resource requests, pod selectors, image tags and migrations. Ship backward-compatible schema expansions first. Install CRDs explicitly (`kubectl diff -f deploy/helm/nexus/crds`, then approved `kubectl apply -f deploy/helm/nexus/crds`); wait for Established. Preserve served versions and conversion webhooks needed by existing controllers. Migrate stored objects and retire old versions in a later release after all readers upgrade.
+3. **Drain the edge before a Helm change that replaces proxy pods.** Put a second healthy independently managed proxy pool behind the same connection-preserving L4 load balancer. Give it unique pod selectors, compatible forwarding/moderation credentials and capacity for all new sessions. For hostPort deployments use separate edge nodes. Test an authenticated lobby and dedicated-world join through the new pool. Disable new connections to the old targets at the balancer while preserving established TCP flows. Disable scale-in or automatic rotation of the old pool during the drain. Observe `nexus_proxy_players` on each old pod and active L4 connections until both reach zero. Long-lived sessions can extend this step indefinitely. An ordinary Deployment update, DNS-only switch or PDB cannot drain live TCP sessions by itself.
+4. Run `helm upgrade "$REL" deploy/helm/nexus -n "$NS" -f "$SITE_VALUES" --set-string global.imageTag="$TAG" --wait --timeout 15m` with the validated values and pinned release tag. The control plane rolls with one surge and zero unavailable. Ready replicas serve RPCs while the Kubernetes Lease elects one worker leader. Watch `kubectl -n "$NS" rollout status deployment/"$REL"-controlplane`, `kubectl -n "$NS" get lease -w`, and ready endpoints. The operator also uses leader election. Watch its rollout and lease handoff, fleet status, retirement receipts and reconciliation errors. If the new operator requires a different API contract, phase the controller and control-plane changes in compatible releases.
+5. Canary the new Paper template/runtime in a small fleet. Reserve seats before updating the next fleet. Keep `force-update` absent and let occupied or STARTING/IN_GAME servers finish. The operator closes admission and waits for the fresh empty drain acknowledgement before unforced replacement. Watch `kubectl -n "$NS" get mcf,mcs -w` and `nexusctl queues list`. For persistent worlds wait for a matching final receipt. A stalled retirement needs investigation before moving to the next fleet. Respect lifetime policies when scheduling long matches. [Operator replacement contract](operator.md)
+6. Run `helm test "$REL" -n "$NS" --logs`. The hook checks API readiness and service endpoints for the operator and enabled proxy/autoscaler. Run a real join, queue assignment, result delivery and canary world hibernate/wake. Shift new connections to the upgraded managed edge, then drain the temporary pool to zero before removal.
+
+## Rollback
+
+Freeze further rollout and record the first failing revision and SLI. Keep a healthy edge accepting new sessions, preserve established connections and let active matches finish. Confirm the previous binary can read current database and CRD state. If it can, drain the edge as above before running `helm rollback "$REL" "$REVISION" -n "$NS" --wait`. Recheck API and operator leases, fleet capacity, `helm test`, a real join and the world receipt. Preserve additive CRD fields and database migrations needed by either revision.
+
+For an incompatible schema, keep a compatible control plane serving while deploying a forward fix. If recovery requires PITR, declare a data-recovery incident, fence writers and follow the isolated restore drill before switching the DSN. Reconcile post-target payments, entitlements, queue messages and world ownership before opening writes. Record any write loss and obtain the incident commander's cutover decision.
 
 ## Incident checklist
 
