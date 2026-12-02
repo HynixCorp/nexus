@@ -37,6 +37,7 @@ RUNTIMES = {
     "velocity": ("4.3.1", 45, "0844bcabdcdb4f5b875906fd4c3365bc1bb76918e42bc595ed88ad195258dd75"),
 }
 SETTINGS = {
+    "pillars": {"modifier": "only-blocks", "interval-ticks": 40, "seed": "17", "height": 6},
     "bedwars": bedwars_fixture.SETTINGS,
     "eggwars": bedwars_fixture.SETTINGS,
     "lobby": {},

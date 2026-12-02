@@ -1,0 +1,15 @@
+# Seed 17, only-blocks. The first delivery fills hotbar slot 2 on both clients.
+join ordered
+wait 60 chat Only Blocks!
+inventory 37 690
+actor 2
+inventory 37 1
+actor 1
+move 3 0 0
+pause 1
+move 0 -4 0
+pause 1
+move 0 -4 0
+wait 8 chat NexusBot01 was eliminated
+wait 8 chat Victory for NexusBot02
+shutdown 25
