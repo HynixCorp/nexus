@@ -30,14 +30,18 @@ final class NameTags {
             for (Player subject : online) {
                 var id = subject.getUniqueId();
                 var team = teams.get(id);
-                Team current = board.getEntryTeam(subject.getName());
                 boolean differentWorld = !view.shared() && !subject.getWorld().equals(view.viewer().getWorld());
-                if (differentWorld || (current != null && !sameTeam(team, current))) {
+                if (differentWorld) {
                     unregister(teams.remove(id));
                     continue;
                 }
                 var tag = compose.apply(subject, view.shared() ? Audience.empty() : view.viewer());
                 if (tag.empty()) {
+                    unregister(teams.remove(id));
+                    continue;
+                }
+                Team current = board.getEntryTeam(subject.getName());
+                if (current != null && !sameTeam(team, current)) {
                     unregister(teams.remove(id));
                     continue;
                 }

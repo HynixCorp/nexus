@@ -100,6 +100,17 @@ class PaperIdentityTest {
         assertThat(PLAIN.serialize(render(subject, viewer, Component.text("Staff")))).isEqualTo("Staff: hi");
     }
 
+    @Test void undecoratedNameTagRetainsCosmeticColorWhenPresent() {
+        var format = new IdentityFormat(new FormatMessages(), IdentityFormat.DEFAULT_ORDER);
+        var undecorated = format.nameTag(Audience.empty(), IdentityFormat.Tags.EMPTY, null);
+        assertThat(undecorated.empty()).isTrue();
+        var color = format.nameTag(Audience.empty(), IdentityFormat.Tags.EMPTY, NamedTextColor.LIGHT_PURPLE);
+        assertThat(color.empty()).isFalse();
+        assertThat(color.prefix()).isEqualTo(Component.empty());
+        assertThat(color.suffix()).isEqualTo(Component.empty());
+        assertThat(color.color()).isEqualTo(NamedTextColor.LIGHT_PURPLE);
+    }
+
     @Test void supporterChatColorFollowsActiveEntitlementAndRespectsFormatting() {
         start(IdentityFormat.DEFAULT_ORDER);
         var subject = paper.server().addPlayer("Supporter");

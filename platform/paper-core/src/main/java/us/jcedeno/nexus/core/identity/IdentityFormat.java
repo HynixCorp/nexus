@@ -53,6 +53,8 @@ final class IdentityFormat {
     }
 
     record NameTag(Component prefix, Component suffix, TextColor color) {
+        private static final NameTag EMPTY = new NameTag(Component.empty(), Component.empty(), null);
+
         boolean empty() {
             return prefix.equals(Component.empty()) && suffix.equals(Component.empty()) && color == null;
         }
@@ -72,6 +74,11 @@ final class IdentityFormat {
     }
 
     NameTag nameTag(Audience viewer, Tags tags, TextColor color) {
+        // Most players have no prefix or suffix. Skip composition for every
+        // viewer's scoreboard in that common case.
+        if (tags.role().equals(Component.empty()) && tags.supporter().prefix().equals(Component.empty()) && tags.guild().isEmpty()) {
+            return color == null ? NameTag.EMPTY : new NameTag(Component.empty(), Component.empty(), color);
+        }
         int center = order.indexOf(Part.NAME);
         var before = tagRange(viewer, tags, Component.empty(), order.subList(0, center));
         var after = tagRange(viewer, tags, Component.empty(), order.subList(center + 1, order.size()));
