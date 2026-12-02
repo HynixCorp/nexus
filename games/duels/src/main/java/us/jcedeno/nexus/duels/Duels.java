@@ -41,14 +41,14 @@ final class Duels implements AutoCloseable {
     private volatile Map<UUID, UUID> chatRooms = Map.of();
     private long tick;
 
-    Duels(Plugin plugin, NexusApi api, DuelRules rules, World world, Location lobby, Clock clock) {
+    Duels(Plugin plugin, NexusApi api, DuelRules rules, World world, Location lobby, Clock clock, HotbarLayouts layouts) {
         this.plugin = plugin;
         this.api = api;
         this.rules = rules;
         this.lobby = lobby;
         this.clock = clock;
         text = new DuelText(plugin);
-        layouts = new HotbarLayouts.Memory();
+        this.layouts = layouts;
         arenas = new ArenaPool(plugin, world, rules);
     }
 

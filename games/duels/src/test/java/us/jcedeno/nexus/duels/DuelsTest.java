@@ -50,7 +50,7 @@ class DuelsTest {
             paper.enable(plugin -> {
                 api = FakeNexusApi.install(plugin, context, false);
                 game = new Duels(plugin, api, DuelRules.read(yaml, context), arenas, lobby.getSpawnLocation(),
-                    Clock.fixed(Instant.parse("2026-12-02T12:00:00Z"), ZoneOffset.UTC));
+                    Clock.fixed(Instant.parse("2026-12-02T12:00:00Z"), ZoneOffset.UTC), new HotbarLayouts.Memory());
                 plugin.getServer().getPluginManager().registerEvents(new DuelEvents(game), plugin);
             });
         } catch (java.io.IOException ex) {

@@ -39,7 +39,7 @@ public final class DuelsPlugin extends JavaPlugin {
         world.setGameRule(GameRules.ADVANCE_WEATHER, false);
         world.setGameRule(GameRules.IMMEDIATE_RESPAWN, true);
         world.setTime(6000);
-        game = new Duels(this, api, rules, world, lobby, Clock.systemUTC());
+        game = new Duels(this, api, rules, world, lobby, Clock.systemUTC(), new HotbarLayouts.Memory());
         ratings = new DuelRatings(game, api.standalone());
         if (!api.standalone()) assignments = MatchAssignments.listen(this, api.context(), rules.mode(), game::arrive);
         getServer().getPluginManager().registerEvents(new DuelEvents(game), this);

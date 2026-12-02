@@ -58,7 +58,7 @@ Every report contains the fixed fighter UUID/name roster, all members of the win
 | `kills` | Credited eliminations across all rounds |
 | `deaths` | Eliminations suffered across all rounds |
 
-Draws emit neither kit wins nor kit losses. Forfeits assign the match win and preserve completed combat deltas. Progression computes `best_winstreak` from result order. A missing service or rank omits the join message. With the scoped game-server read enabled, players on this backend can read their own private progression profile. Ranked eligibility also depends on the control plane's fleet settings and active season.
+Draws emit neither kit wins nor kit losses. Forfeits assign the match win and preserve completed combat deltas. Progression derives `current_winstreak` and `best_winstreak` from ordered results for each game and mode. A missing service or rank omits the join message. With the scoped game-server read enabled, players on this backend can read their own private progression profile. Ranked eligibility also depends on the control plane's fleet settings and active season.
 
 ## Verification
 
