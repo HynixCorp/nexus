@@ -49,6 +49,12 @@ include(":games:skyblock")
 include(":games:prison")
 include(":games:lifesteal")
 include(":games:kitpvp")
+include(":games:walls")
+include(":games:ctw")
+include(":games:races")
+include(":games:pillars")
+include(":games:woolbattle")
+include(":games:defusal")
 include(":features:guard")      // "nexus-guard" Paper plugin: server-side anti-cheat checks
 include(":features:cosmetics")  // "nexus-cosmetics" Paper plugin: equipped cosmetics and wardrobe
 

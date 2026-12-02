@@ -687,6 +687,66 @@ serverTemplates:
       maxPlayers: 60
       defaultSettings: {"game.mode": "ffa"}
       placement: {priorityClassName: nexus-minigame}
+  walls:
+    spec:
+      displayName: Walls
+      kind: Minigame
+      gameType: walls
+      icon: STONE_BRICKS
+      plugins: [nexus-core.jar, nexus-walls.jar, nexus-cosmetics.jar, nexus-guard.jar]
+      memoryMB: 2048
+      maxPlayers: 40
+      placement: {priorityClassName: nexus-minigame}
+  ctw:
+    spec:
+      displayName: Capture the Wool
+      kind: Minigame
+      gameType: ctw
+      icon: WHITE_WOOL
+      plugins: [nexus-core.jar, nexus-ctw.jar, nexus-cosmetics.jar, nexus-guard.jar]
+      memoryMB: 1536
+      maxPlayers: 16
+      placement: {priorityClassName: nexus-minigame}
+  races:
+    spec:
+      displayName: Races
+      kind: Minigame
+      gameType: races
+      icon: FEATHER
+      plugins: [nexus-core.jar, nexus-races.jar, nexus-cosmetics.jar, nexus-guard.jar]
+      memoryMB: 1024
+      maxPlayers: 16
+      placement: {priorityClassName: nexus-minigame}
+  pillars:
+    spec:
+      displayName: Pillars
+      kind: Minigame
+      gameType: pillars
+      icon: QUARTZ_PILLAR
+      plugins: [nexus-core.jar, nexus-pillars.jar, nexus-cosmetics.jar, nexus-guard.jar]
+      memoryMB: 1024
+      maxPlayers: 12
+      placement: {priorityClassName: nexus-minigame}
+  woolbattle:
+    spec:
+      displayName: Wool Battle
+      kind: Minigame
+      gameType: woolbattle
+      icon: SHEARS
+      plugins: [nexus-core.jar, nexus-woolbattle.jar, nexus-cosmetics.jar, nexus-guard.jar]
+      memoryMB: 1536
+      maxPlayers: 16
+      placement: {priorityClassName: nexus-minigame}
+  defusal:
+    spec:
+      displayName: Defusal
+      kind: Minigame
+      gameType: defusal
+      icon: TNT_MINECART
+      plugins: [nexus-core.jar, nexus-defusal.jar, nexus-cosmetics.jar, nexus-guard.jar]
+      memoryMB: 1536
+      maxPlayers: 10
+      placement: {priorityClassName: nexus-minigame}
   survival-vanilla:
     spec:
       displayName: Vanilla Survival
@@ -794,6 +854,26 @@ serverFleets:
     spec: {templateRef: arcade, maxReplicas: 3, buffer: 0, settings: {game.mode: prophunt, teams.size: "1"}}
   kitpvp-ffa:
     spec: {templateRef: kitpvp, minReplicas: 1, maxReplicas: 4, buffer: 1, softCapacity: 50, settings: {game.mode: ffa}}
+  walls-classic:
+    spec: {templateRef: walls, maxReplicas: 3, buffer: 0, settings: {game.mode: classic, teams.size: "4"}}
+  walls-classes:
+    spec: {templateRef: walls, maxReplicas: 3, buffer: 0, settings: {game.mode: classes, teams.size: "10"}}
+  ctw-classic:
+    spec: {templateRef: ctw, maxReplicas: 3, buffer: 0, settings: {game.mode: classic, teams.size: "8"}}
+  races-dropper:
+    spec: {templateRef: races, maxReplicas: 3, buffer: 0, settings: {game.mode: dropper, teams.size: "1"}}
+  races-deathrun:
+    spec: {templateRef: races, maxReplicas: 3, buffer: 0, settings: {game.mode: deathrun, teams.size: "1"}}
+  races-parkour:
+    spec: {templateRef: races, maxReplicas: 3, buffer: 0, settings: {game.mode: parkour, teams.size: "1"}}
+  races-boat:
+    spec: {templateRef: races, maxReplicas: 3, buffer: 0, settings: {game.mode: boat, teams.size: "1"}}
+  pillars-solo:
+    spec: {templateRef: pillars, maxReplicas: 3, buffer: 0, settings: {game.mode: solo, teams.size: "1"}}
+  woolbattle-teams:
+    spec: {templateRef: woolbattle, maxReplicas: 3, buffer: 0, settings: {game.mode: teams, teams.size: "4"}}
+  defusal-classic:
+    spec: {templateRef: defusal, maxReplicas: 3, buffer: 0, settings: {game.mode: classic, teams.size: "5"}}
 
 nodePools:
   dedicated:

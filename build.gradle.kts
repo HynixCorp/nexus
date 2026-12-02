@@ -2,7 +2,7 @@
 val deployablePlugins = listOf(
     ":platform:paper-core", ":proxy:velocity", ":lobby", ":servers:survival",
     ":games:uhc", ":games:meetup", ":games:hungergames", ":games:skywars", ":games:fightclub",
-    ":games:bedwars", ":games:duels", ":games:bridge", ":games:buildbattle", ":games:murdermystery", ":games:tntgames", ":games:arcade", ":games:skyblock", ":games:prison", ":games:lifesteal", ":games:kitpvp", ":features:guard", ":features:cosmetics",
+    ":games:bedwars", ":games:duels", ":games:bridge", ":games:buildbattle", ":games:murdermystery", ":games:tntgames", ":games:arcade", ":games:skyblock", ":games:prison", ":games:lifesteal", ":games:kitpvp", ":games:walls", ":games:ctw", ":games:races", ":games:pillars", ":games:woolbattle", ":games:defusal", ":features:guard", ":features:cosmetics",
 )
 
 // Sync keeps build/plugins/ to exactly one jar per plugin, which the runtime images require.
