@@ -53,6 +53,11 @@ type ServerTemplateSpec struct {
 	PlayerCreatable bool `json:"playerCreatable,omitempty"`
 	// Minimum plan id required ("free", "plus", "pro").
 	RequiredPlan string `json:"requiredPlan,omitempty"`
+	// Visibility of servers created from this template when the request does not choose one.
+	// Custom games use Private so a host's lobby stays invite-only until they open it.
+	// +kubebuilder:validation:Enum=Public;Unlisted;Private
+	// +optional
+	DefaultVisibility string `json:"defaultVisibility,omitempty"`
 }
 
 // +kubebuilder:object:root=true

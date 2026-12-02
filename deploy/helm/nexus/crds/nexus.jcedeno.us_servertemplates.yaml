@@ -57,6 +57,15 @@ spec:
                   type: string
                 description: Default settings merged under MinecraftServer.spec.settings.
                 type: object
+              defaultVisibility:
+                description: |-
+                  Visibility of servers created from this template when the request does not choose one.
+                  Custom games use Private so a host's lobby stays invite-only until they open it.
+                enum:
+                - Public
+                - Unlisted
+                - Private
+                type: string
               description:
                 type: string
               displayName:

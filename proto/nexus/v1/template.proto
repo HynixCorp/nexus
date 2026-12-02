@@ -22,6 +22,9 @@ message Template {
   // Minimum plan id required ("free", "plus", "pro").
   string required_plan = 10;
   bool player_creatable = 11;
+  // Visibility of servers created from this template when the request leaves it unspecified.
+  // Unspecified here means VISIBILITY_UNLISTED.
+  Visibility default_visibility = 12;
 }
 
 message TemplateOption {

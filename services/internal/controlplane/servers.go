@@ -35,8 +35,7 @@ func (s *Service) CreateServer(ctx context.Context, req *connect.Request[v1.Crea
 	if msg.Region != "" && len(validation.IsValidLabelValue(msg.Region)) != 0 {
 		return nil, invalid("region must be a Kubernetes label value")
 	}
-	visibility := cmp.Or(msg.Visibility, v1.Visibility_VISIBILITY_UNLISTED)
-	if !validVisibility(visibility) {
+	if msg.Visibility != v1.Visibility_VISIBILITY_UNSPECIFIED && !validVisibility(msg.Visibility) {
 		return nil, invalid("unknown visibility")
 	}
 	template, err := s.template(ctx, msg.TemplateId)
@@ -45,6 +44,7 @@ func (s *Service) CreateServer(ctx context.Context, req *connect.Request[v1.Crea
 	}
 	spec := template.Spec
 	t := templateMessage(template)
+	visibility := cmp.Or(msg.Visibility, t.DefaultVisibility, v1.Visibility_VISIBILITY_UNLISTED)
 	if t.Kind == v1.ServerKind_SERVER_KIND_UNSPECIFIED || spec.GameType == "" || spec.Image == "" ||
 		spec.MemoryMB < 0 || spec.MaxPlayers < 0 {
 		return nil, rpcError(connect.CodeFailedPrecondition, "template lacks a valid game, image or resource limit")

@@ -84,6 +84,7 @@ func templateMessage(template *api.ServerTemplate) *v1.Template {
 		DefaultMaxPlayers: cmp.Or(spec.MaxPlayers, 20),
 		RequiredPlan:      cmp.Or(spec.RequiredPlan, "free"),
 		PlayerCreatable:   spec.PlayerCreatable && (spec.Kind == api.KindPersistent || spec.Kind == api.KindCustomGame),
+		DefaultVisibility: templateVisibility(spec.DefaultVisibility),
 	}
 	for _, option := range spec.Options {
 		value, found := spec.DefaultSettings[option.Key]
@@ -173,4 +174,19 @@ func validateOption(option api.TemplateOption, value string) error {
 		return invalid(fmt.Sprintf("setting %q requires a valid %s value", option.Key, option.Type))
 	}
 	return nil
+}
+
+// templateVisibility maps a ServerTemplate's defaultVisibility to the API enum.
+// An empty or unknown value leaves it unspecified, which creation treats as unlisted.
+func templateVisibility(value string) v1.Visibility {
+	switch value {
+	case "Public":
+		return v1.Visibility_VISIBILITY_PUBLIC
+	case "Unlisted":
+		return v1.Visibility_VISIBILITY_UNLISTED
+	case "Private":
+		return v1.Visibility_VISIBILITY_PRIVATE
+	default:
+		return v1.Visibility_VISIBILITY_UNSPECIFIED
+	}
 }

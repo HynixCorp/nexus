@@ -37,8 +37,11 @@ type Template struct {
 	// Minimum plan id required ("free", "plus", "pro").
 	RequiredPlan    string `protobuf:"bytes,10,opt,name=required_plan,json=requiredPlan,proto3" json:"required_plan,omitempty"`
 	PlayerCreatable bool   `protobuf:"varint,11,opt,name=player_creatable,json=playerCreatable,proto3" json:"player_creatable,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Visibility of servers created from this template when the request leaves it unspecified.
+	// Unspecified here means VISIBILITY_UNLISTED.
+	DefaultVisibility Visibility `protobuf:"varint,12,opt,name=default_visibility,json=defaultVisibility,proto3,enum=nexus.v1.Visibility" json:"default_visibility,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Template) Reset() {
@@ -146,6 +149,13 @@ func (x *Template) GetPlayerCreatable() bool {
 		return x.PlayerCreatable
 	}
 	return false
+}
+
+func (x *Template) GetDefaultVisibility() Visibility {
+	if x != nil {
+		return x.DefaultVisibility
+	}
+	return Visibility_VISIBILITY_UNSPECIFIED
 }
 
 type TemplateOption struct {
@@ -349,7 +359,7 @@ var File_nexus_v1_template_proto protoreflect.FileDescriptor
 
 const file_nexus_v1_template_proto_rawDesc = "" +
 	"\n" +
-	"\x17nexus/v1/template.proto\x12\bnexus.v1\x1a\x15nexus/v1/common.proto\"\xb0\x03\n" +
+	"\x17nexus/v1/template.proto\x12\bnexus.v1\x1a\x15nexus/v1/common.proto\"\xf5\x03\n" +
 	"\bTemplate\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12 \n" +
@@ -362,7 +372,8 @@ const file_nexus_v1_template_proto_rawDesc = "" +
 	"\aoptions\x18\t \x03(\v2\x18.nexus.v1.TemplateOptionR\aoptions\x12#\n" +
 	"\rrequired_plan\x18\n" +
 	" \x01(\tR\frequiredPlan\x12)\n" +
-	"\x10player_creatable\x18\v \x01(\bR\x0fplayerCreatable\"\xde\x01\n" +
+	"\x10player_creatable\x18\v \x01(\bR\x0fplayerCreatable\x12C\n" +
+	"\x12default_visibility\x18\f \x01(\x0e2\x14.nexus.v1.VisibilityR\x11defaultVisibility\"\xde\x01\n" +
 	"\x0eTemplateOption\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12 \n" +
@@ -402,19 +413,21 @@ var file_nexus_v1_template_proto_goTypes = []any{
 	(*ListTemplatesResponse)(nil), // 3: nexus.v1.ListTemplatesResponse
 	(ServerKind)(0),               // 4: nexus.v1.ServerKind
 	(*Resources)(nil),             // 5: nexus.v1.Resources
+	(Visibility)(0),               // 6: nexus.v1.Visibility
 }
 var file_nexus_v1_template_proto_depIdxs = []int32{
 	4, // 0: nexus.v1.Template.kind:type_name -> nexus.v1.ServerKind
 	5, // 1: nexus.v1.Template.default_resources:type_name -> nexus.v1.Resources
 	1, // 2: nexus.v1.Template.options:type_name -> nexus.v1.TemplateOption
-	0, // 3: nexus.v1.ListTemplatesResponse.templates:type_name -> nexus.v1.Template
-	2, // 4: nexus.v1.TemplateService.ListTemplates:input_type -> nexus.v1.ListTemplatesRequest
-	3, // 5: nexus.v1.TemplateService.ListTemplates:output_type -> nexus.v1.ListTemplatesResponse
-	5, // [5:6] is the sub-list for method output_type
-	4, // [4:5] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	6, // 3: nexus.v1.Template.default_visibility:type_name -> nexus.v1.Visibility
+	0, // 4: nexus.v1.ListTemplatesResponse.templates:type_name -> nexus.v1.Template
+	2, // 5: nexus.v1.TemplateService.ListTemplates:input_type -> nexus.v1.ListTemplatesRequest
+	3, // 6: nexus.v1.TemplateService.ListTemplates:output_type -> nexus.v1.ListTemplatesResponse
+	6, // [6:7] is the sub-list for method output_type
+	5, // [5:6] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_nexus_v1_template_proto_init() }
