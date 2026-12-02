@@ -41,6 +41,8 @@ _CHECKS = {
     "skywars-vault": {
         "modern-vault": (
             "minecraft:execute at NexusBot01 if block 4 81 4 minecraft:vault run minecraft:say Mid vault ready",
+        ),
+        "modern-vault-kill": (
             "minecraft:damage NexusBot02 100 minecraft:player_attack by NexusBot01",
         ),
     },
