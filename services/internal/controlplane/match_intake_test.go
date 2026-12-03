@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"math"
 	"testing"
 
 	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
@@ -54,5 +55,24 @@ func TestRankedReviewAdmission(t *testing.T) {
 	r.Participants = nil
 	if _, err := matchRoster(r); err == nil {
 		t.Fatal("accepted nonparticipant hold")
+	}
+}
+
+func TestMatchStatBounds(t *testing.T) {
+	result := &v1.MatchResult{DurationSeconds: 90, Participants: []*v1.PlayerRef{{Uuid: ownerID}}}
+	for _, tc := range []struct {
+		stat  string
+		delta int64
+		valid bool
+	}{
+		{"wins", 1, true}, {"losses", 0, true}, {"games_played", 2, false}, {"matches_played", -1, false},
+		{"seconds_played", 90, true}, {"seconds_played", 91, false}, {"seconds_played", -1, false},
+		{"best_time_ms", 85400, true}, {"adjustment", -1, true}, {"kills", math.MaxInt64, false}, {"adjustment", math.MinInt64, false},
+	} {
+		result.Stats = map[string]*v1.StatDeltas{ownerID: {Deltas: map[string]int64{tc.stat: tc.delta}}}
+		_, err := matchRoster(result)
+		if (err == nil) != tc.valid {
+			t.Errorf("%s delta %d: %v", tc.stat, tc.delta, err)
+		}
 	}
 }

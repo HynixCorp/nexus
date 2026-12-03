@@ -192,11 +192,26 @@ func matchRoster(result *v1.MatchResult) (map[string]bool, error) {
 			return nil, invalid
 		}
 		statPlayers[id] = true
-		for stat := range stats.GetDeltas() {
-			if !validStatKey(stat) {
+		for stat, delta := range stats.GetDeltas() {
+			if !validStatKey(stat) || !validMatchDelta(stat, delta, result.DurationSeconds) {
 				return nil, invalid
 			}
 		}
 	}
 	return players, nil
+}
+
+// validMatchDelta bounds a single player's contribution before any consumer
+// sees it. The general ceiling accommodates millisecond measurements across
+// the longest supported round. Custom signed counters may include corrections.
+func validMatchDelta(stat string, delta, seconds int64) bool {
+	switch stat {
+	case "wins", "losses", "games_played", "matches_played":
+		return delta == 0 || delta == 1
+	case "seconds_played":
+		return delta >= 0 && delta <= seconds
+	default:
+		limit := matchresult.MaxDuration.Milliseconds()
+		return delta >= -limit && delta <= limit
+	}
 }
