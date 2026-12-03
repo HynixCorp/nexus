@@ -93,3 +93,19 @@ func TestArchiveEntrySkipsAFileThatVanished(t *testing.T) {
 		t.Fatalf("vanished file was archived: %v", err)
 	}
 }
+
+func TestArchiveDirectoriesRespectRestoreEntryLimit(t *testing.T) {
+	root := testRoot(t)
+	if err := root.Mkdir("world", 0750); err != nil {
+		t.Fatal(err)
+	}
+	entry := staleEntry(t, root, "world")
+	budget := archiveBudget{entries: maxArchiveEntries - 1}
+	archive := tar.NewWriter(io.Discard)
+	if err := archiveEntry(t.Context(), archive, root, "world", entry, &budget); err != nil {
+		t.Fatal(err)
+	}
+	if err := archiveEntry(t.Context(), archive, root, "world", entry, &budget); err == nil {
+		t.Fatal("snapshot writer accepted more entries than restore can extract")
+	}
+}

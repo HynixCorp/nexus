@@ -228,6 +228,9 @@ func archiveEntry(ctx context.Context, archive *tar.Writer, data *os.Root, name 
 		return err
 	}
 	if entry.IsDir() {
+		if err := budget.add(0); err != nil {
+			return err
+		}
 		info, err := entry.Info()
 		if err != nil {
 			return err
