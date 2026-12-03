@@ -35,8 +35,10 @@ class GuardStateTest {
         service.exempt(p.getUniqueId(), 80);
         service.exempt(p.getUniqueId(), 5);
         guard.tick += 79;
+        assertThat(guard.motionExempt(p)).as("combat checks against an exempt target").isTrue();
         assertThat(guard.observe(p)).isNull();
         guard.tick++;
+        assertThat(guard.motionExempt(p)).isFalse();
         assertThat(guard.observe(p)).isNotNull().isNotSameAs(before);
         assertThat(guard.policy.kick || guard.policy.flag).isFalse();
         var after = guard.observe(p);

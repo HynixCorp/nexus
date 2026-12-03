@@ -124,7 +124,10 @@ public class GuardPlugin extends JavaPlugin implements GuardExemptions, Listener
 
     void impulse(Player p) { session(p).motionUntil = tick + policy.grace; }
 
-    boolean motionExempt(Player p) { return tick < session(p).motionUntil; }
+    boolean motionExempt(Player p) {
+        var state = session(p);
+        return tick < state.motionUntil || tick < state.exemptUntil;
+    }
 
     private void latency(Player p, Session s, long now) {
         if (s.awaitingProbe) {
