@@ -213,6 +213,21 @@ class DuelsTest {
             .containsExactlyInAnyOrder(a.getUniqueId().toString(), b.getUniqueId().toString());
     }
 
+    @Test void fallAfterKnockbackCreditsTheAttackerEvenWhenTheVictimNeverHitBack() {
+        setup(1);
+        var attacker = paper.server().addPlayer("Attacker");
+        var victim = paper.server().addPlayer("Victim");
+        duel(attacker, victim, "classic", 1);
+        advance(50);
+        game.hit(game.match(attacker), attacker.getUniqueId(), victim.getUniqueId());
+        game.eliminate(victim, null);
+        advance(1);
+
+        assertThat(api.status().results()).singleElement().satisfies(result ->
+            assertThat(result.getStatsOrThrow(attacker.getUniqueId().toString()).getDeltasMap())
+                .containsEntry("kills", 1L));
+    }
+
     @Test void layoutSavesAnIsolatedPermutationAndDoesNotAlterKitContents() {
         setup(1);
         var player = paper.server().addPlayer("Editor");

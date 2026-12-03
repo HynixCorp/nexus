@@ -448,7 +448,7 @@ final class Duels implements AutoCloseable {
         if (match == null || !match.active(id(victim))) return;
         if (killer == null) {
             var score = match.scores.get(id(victim));
-            if (tick - score.lastHit <= rules.killCredit()) killer = score.lastOpponent;
+            if (tick - score.lastDamaged <= rules.killCredit()) killer = score.lastAttacker;
         }
         match.snapshots.put(id(victim), InventoryView.Snapshot.take(victim, 0));
         match.eliminate(id(victim), killer);

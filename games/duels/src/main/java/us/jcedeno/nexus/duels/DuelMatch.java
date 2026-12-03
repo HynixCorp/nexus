@@ -17,6 +17,8 @@ final class DuelMatch {
     static final class Score {
         int hits, roundHits, combo, longestCombo, potions, launches, landed, kills, deaths;
         UUID lastOpponent;
+        UUID lastAttacker;
+        long lastDamaged;
         long lastHit;
         long lastTag;
     }
@@ -79,6 +81,7 @@ final class DuelMatch {
             score.roundHits = 0;
             score.combo = 0;
             score.lastOpponent = null;
+            score.lastAttacker = null;
             score.lastHit = 0;
             score.lastTag = Long.MIN_VALUE / 2;
         });
@@ -100,6 +103,8 @@ final class DuelMatch {
         hitter.lastOpponent = target;
         hitter.lastHit = tick;
         victim.combo = 0;
+        victim.lastAttacker = source;
+        victim.lastDamaged = tick;
     }
 
     void eliminate(UUID player, UUID killer) {
