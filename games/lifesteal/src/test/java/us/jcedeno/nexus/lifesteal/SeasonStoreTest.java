@@ -86,6 +86,23 @@ class SeasonStoreTest {
         }
     }
 
+    @Test void partialCurrentLedgersCannotResetHeartsOrTheRoster() throws Exception {
+        Path file = data.resolve("season.json");
+        try (var db = new SeasonStore(file, ex -> fail("write failed", ex))) {
+            var season = db.open("winter", 1, 99).join();
+            var id = UUID.randomUUID();
+            season.join(id, "Ranger", 7, 1);
+            var json = new com.google.gson.Gson().toJsonTree(season).getAsJsonObject();
+            json.getAsJsonObject("members").getAsJsonObject(id.toString()).remove("hearts");
+            Files.writeString(file, json.toString());
+            assertThatThrownBy(() -> db.open("winter", 1, 99).join()).hasRootCauseMessage("Missing season field hearts");
+            json.remove("members");
+            Files.writeString(file, json.toString());
+            assertThatThrownBy(() -> db.open("winter", 1, 99).join()).hasRootCauseMessage("Missing season field members");
+            assertThat(Files.readString(file)).isEqualTo(json.toString());
+        }
+    }
+
     @Test void migrateVersionOneAndRefuseFutureOrMismatchedLedger() throws Exception {
         Path file = data.resolve("season.json");
         Files.writeString(file, "{\"version\":1,\"id\":\"winter\",\"starts\":1,\"ends\":99}");

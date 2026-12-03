@@ -45,6 +45,14 @@ final class SeasonStore implements AutoCloseable {
                     root.add("chambers", new JsonArray());
                     root.addProperty("version", 2);
                 } else if (version != 2) throw new IOException("Unsupported ledger version " + version);
+                if (version == 2) {
+                    requireFields(root, "id", "starts", "ends", "closed", "members", "claims", "pairs",
+                        "bounties", "chambers", "podium");
+                    // inventoryEscrow was introduced during v2. Older saves legitimately omit it.
+                    for (var value : root.getAsJsonObject("members").asMap().values()) {
+                        requireFields(value.getAsJsonObject(), "name", "hearts", "purse", "joined", "needsSpawn", "stats");
+                    }
+                }
                 var saved = JSON.fromJson(root, Season.class);
                 if (!season.equals(saved.id) || saved.ends <= saved.starts)
                     throw new IOException("Season ledger mismatch. Restore the matching realm and configuration.");
@@ -59,6 +67,12 @@ final class SeasonStore implements AutoCloseable {
             } catch (IOException ex) { throw new UncheckedIOException(ex); }
         }, io);
     }
+    private static void requireFields(JsonObject object, String... keys) throws IOException {
+        for (String key : keys) {
+            if (!object.has(key) || object.get(key).isJsonNull()) throw new IOException("Missing season field " + key);
+        }
+    }
+
     synchronized void save(Season state) {
         pending = checkpoint(state);
         if (writing) return;
