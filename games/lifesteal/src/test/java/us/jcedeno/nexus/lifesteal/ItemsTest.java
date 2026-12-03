@@ -10,7 +10,9 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.*;
 import org.bukkit.plugin.ServicePriority;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import us.jcedeno.nexus.core.NexusApi;
 import us.jcedeno.nexus.core.cosmetics.CosmeticHooks;
@@ -20,7 +22,9 @@ import static org.mockito.Mockito.*;
 
 class ItemsTest {
     @RegisterExtension final PaperExtension paper = new PaperExtension();
-    @Test void onlyTaggedRecipeOutputIsConsumedAndAnItemAtTheCapIsRetained() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = EquipmentSlot.class, names = {"HAND", "OFF_HAND"})
+    void restartConsumesOneHeartFromTheOriginalHand(EquipmentSlot hand) throws Exception {
         var game = mock(LifestealPlugin.class);
         when(game.namespace()).thenReturn("nexuslifesteal");
         try (var reader = new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream("/config.yml")),
@@ -38,23 +42,36 @@ class ItemsTest {
         assertThat(recipe.getShape()).containsExactly("DGD","GTG","DGD");
         var item = recipe.getResult().asQuantity(2);
         assertThat(items.marked(new ItemStack(item.getType()), "heart")).isFalse();
-        var player = paper.server().addPlayer("Miner");
+        var player = new PlayerMock(paper.server(), "Miner") {
+            @Override public void saveData() { /* MockBukkit stores slots and receipt in memory. */ }
+        };
+        paper.server().addPlayer(player);
         var season = new Season();
         season.ends = 10000;
         var member = season.join(player.getUniqueId(), player.getName(), 1, 1000);
         game.season = season;
-        game.escrow = mock(InventoryEscrow.class);
+        game.escrow = spy(new InventoryEscrow(game));
+        doAnswer(call -> !game.escrow.locked(player)).when(game.escrow).available(player);
         game.cap = 2;
         when(game.playing(player)).thenReturn(true);
         when(game.member(player)).thenReturn(member);
-        player.getInventory().setItemInMainHand(item);
+        player.getInventory().setItem(hand, item);
         for (int clicks = 0; clicks < 2; clicks++) {
-            var event = new PlayerInteractEvent(player, Action.RIGHT_CLICK_AIR, player.getInventory().getItemInMainHand(),
-                null, org.bukkit.block.BlockFace.SELF, EquipmentSlot.HAND);
+            var event = new PlayerInteractEvent(player, Action.RIGHT_CLICK_AIR, player.getInventory().getItem(hand),
+                null, org.bukkit.block.BlockFace.SELF, hand);
             items.interact(event);
         }
         assertThat(member.hearts).isEqualTo(2);
-        assertThat(player.getInventory().getItemInMainHand().getAmount()).isOne();
-        verify(game, times(1)).save();
+        verify(game, times(1)).commitExchange(any());
+        assertThat(player.getInventory().getItem(hand).getAmount()).isEqualTo(2);
+        game.escrow = spy(new InventoryEscrow(game));
+        game.escrow.recover(player);
+        game.escrow.recover(player);
+        assertThat(player.getInventory().getItem(hand).getAmount()).isOne();
+        doReturn(true).when(game.escrow).available(player);
+        items.interact(new PlayerInteractEvent(player, Action.RIGHT_CLICK_AIR, player.getInventory().getItem(hand),
+            null, org.bukkit.block.BlockFace.SELF, hand));
+        assertThat(player.getInventory().getItem(hand).getAmount()).isOne();
+        verify(game).tell(player, "cap");
     }
 }

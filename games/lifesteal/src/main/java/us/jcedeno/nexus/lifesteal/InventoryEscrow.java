@@ -74,7 +74,15 @@ final class InventoryEscrow implements Listener {
         if (checkpoint.receipt().equals(pdc.get(receiptKey, PersistentDataType.STRING))) return;
         try {
             var contents = ItemStack.deserializeItemsFromBytes(Base64.getDecoder().decode(checkpoint.contents()));
-            player.getInventory().setStorageContents(contents);
+            var inventory = player.getInventory();
+            int storageSize = inventory.getStorageContents().length;
+            if (contents.length == storageSize + 1) {
+                // Offhand heart transactions include one extra slot after the normal storage receipt.
+                inventory.setStorageContents(Arrays.copyOf(contents, storageSize));
+                inventory.setItemInOffHand(contents[storageSize]);
+            } else {
+                inventory.setStorageContents(contents);
+            }
             pdc.set(receiptKey, PersistentDataType.STRING, checkpoint.receipt());
             // Save the receipt with the slots before the inventory can interact with the world.
             player.saveData();

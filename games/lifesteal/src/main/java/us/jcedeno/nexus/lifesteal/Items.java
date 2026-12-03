@@ -37,12 +37,25 @@ final class Items implements Listener {
         if (!event.getAction().isRightClick() || !marked(event.getItem(), "heart")) return;
         event.setCancelled(true);
         Player p = event.getPlayer();
-        if (game.escrow.locked(p) || !game.playing(p)) return;
-        if (!game.season.gain(p.getUniqueId(), game.cap)) { game.tell(p, "cap"); return; }
-        p.getInventory().setItem(Objects.requireNonNull(event.getHand()), event.getItem().subtract());
-        game.apply(p);
-        game.tell(p, "gain", LifestealPlugin.arg("n", game.member(p).hearts));
-        game.save();
-        us.jcedeno.nexus.core.NexusApi.get().cosmetics().objective(p, p.getLocation(), "heart");
+        if (!game.playing(p) || !game.escrow.available(p)) return;
+        var inventory = p.getInventory();
+        var hand = Objects.requireNonNull(event.getHand());
+        var held = inventory.getItem(hand);
+        if (!marked(held, "heart")) return;
+        var contents = inventory.getStorageContents();
+        int slot = inventory.getHeldItemSlot();
+        if (hand == EquipmentSlot.OFF_HAND) {
+            slot = contents.length;
+            contents = Arrays.copyOf(contents, slot + 1);
+        }
+        contents[slot] = held.getAmount() == 1 ? null : held.asQuantity(held.getAmount() - 1);
+        UUID id = p.getUniqueId();
+        if (!game.escrow.stage(p, contents, () -> game.season.gain(id, game.cap), () -> {
+            Player online = Bukkit.getPlayer(id);
+            if (online == null) return;
+            game.apply(online);
+            game.tell(online, "gain", LifestealPlugin.arg("n", game.member(online).hearts));
+            us.jcedeno.nexus.core.NexusApi.get().cosmetics().objective(online, online.getLocation(), "heart");
+        })) game.tell(p, "cap");
     }
 }
