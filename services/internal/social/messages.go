@@ -47,14 +47,14 @@ func (s *Service) SendSocialMessage(ctx context.Context, req *connect.Request[v1
 		if a == b {
 			return invalid("choose another player")
 		}
+		if err := allowDM(tx, a, b); err != nil {
+			return err
+		}
 		location := s.deps.Directory.Location(b)
 		if location == nil {
 			return precondition("this player is unavailable")
 		}
 		target = location.Player
-		if err := allowDM(tx, a, b); err != nil {
-			return err
-		}
 		if err := allowRate(tx, a, "messages", now, s.cfg.MessageWindow, s.cfg.MessageLimit); err != nil {
 			return err
 		}
