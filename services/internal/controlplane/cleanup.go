@@ -1,13 +1,14 @@
 package controlplane
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
-	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -153,12 +154,32 @@ func (s *Service) purgeSnapshot(ctx context.Context, cleanup snapshotCleanup) er
 	}
 	attempt, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	var current api.MinecraftServer
-	key := client.ObjectKey{Namespace: s.config.Namespace, Name: cleanup.ServerID}
-	if err := s.kube.Get(attempt, key, &current); err == nil {
-		return errors.New("a MinecraftServer still exists with this ID")
-	} else if !kerrors.IsNotFound(err) {
-		return fmt.Errorf("verify MinecraftServer absence: %w", err)
+	// A recovery CR can use another name and inherit its archive path from a template.
+	var live api.MinecraftServerList
+	namespace := client.InNamespace(s.config.Namespace)
+	if err := s.kube.List(attempt, &live, namespace); err != nil {
+		return fmt.Errorf("verify live MinecraftServers: %w", err)
+	}
+	var templates api.ServerTemplateList
+	if len(live.Items) != 0 {
+		if err := s.kube.List(attempt, &templates, namespace); err != nil {
+			return fmt.Errorf("verify snapshot template prefixes: %w", err)
+		}
+	}
+	defaults := make(map[string]string, len(templates.Items))
+	for _, template := range templates.Items {
+		defaults[template.Name] = template.Spec.Persistence.SnapshotPrefix
+	}
+	for _, cr := range live.Items {
+		if cr.Name == cleanup.ServerID {
+			return errors.New("a MinecraftServer still exists with this ID")
+		}
+		prefix := cmp.Or(cr.Spec.Persistence.SnapshotPrefix, defaults[cr.Spec.TemplateRef], snapshotPrefix(cr.Name))
+		prefix = strings.TrimSuffix(prefix, "/") + "/"
+		if strings.HasPrefix(prefix, cleanup.Prefix) || strings.HasPrefix(cleanup.Prefix, prefix) ||
+			cr.Status.LastSnapshot != nil && strings.HasPrefix(cr.Status.LastSnapshot.Key, cleanup.Prefix) {
+			return fmt.Errorf("MinecraftServer %s still references this storage prefix", cr.Name)
+		}
 	}
 	return s.purgeSnapshots(attempt, cleanup.Target, cleanup.Prefix)
 }

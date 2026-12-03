@@ -67,3 +67,38 @@ func TestDeletingReplacedServerDoesNotQueueItsSharedPrefix(t *testing.T) {
 		return err
 	}))
 }
+
+func TestCleanupProtectsRenamedWorld(t *testing.T) {
+	const original = "srv-original"
+	cleanup := snapshotCleanup{ServerID: original, Prefix: snapshotPrefix(original), Target: SnapshotTarget{Bucket: "worlds"}}
+	for _, source := range []string{"spec", "template", "last snapshot"} {
+		t.Run(source, func(t *testing.T) {
+			cr := credentialServer("restored-world", api.KindPersistent, api.PersistenceSnapshot)
+			template := survivalTemplate()
+			template.Name = "recovery"
+			cr.Spec.TemplateRef = template.Name
+			switch source {
+			case "spec":
+				cr.Spec.Persistence.SnapshotPrefix = cleanup.Prefix
+			case "template":
+				template.Spec.Persistence.SnapshotPrefix = cleanup.Prefix + "nested"
+			case "last snapshot":
+				cr.Status.LastSnapshot = &api.SnapshotRef{Key: cleanup.Prefix + "snapshots/committed.tar.zst"}
+			}
+			s, _ := testService(t, cr, template)
+			purged := false
+			s.UseSnapshotCleanup(cleanup.Target, func(context.Context, SnapshotTarget, string) error {
+				purged = true
+				return nil
+			})
+			if err := s.purgeSnapshot(t.Context(), cleanup); err == nil || purged {
+				t.Fatal("cleanup reached archives referenced by a live world")
+			}
+			must(t, s.kube.Delete(t.Context(), cr))
+			must(t, s.purgeSnapshot(t.Context(), cleanup))
+			if !purged {
+				t.Fatal("cleanup did not resume after the reference was removed")
+			}
+		})
+	}
+}
