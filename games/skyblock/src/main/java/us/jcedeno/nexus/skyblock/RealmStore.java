@@ -48,7 +48,16 @@ final class RealmStore implements AutoCloseable {
                 // Version 1 used the same island and wallet records, before the market outbox existed.
                 json.addProperty("version", 2);
             }
-            case RealmState.VERSION -> {}
+            case RealmState.VERSION -> {
+                requireFields(json, "grid", "world", "nextSlot", "nextListing", "nextCheckpoint", "islands", "wallets",
+                    "listings", "mail", "checkpoints", "invites", "starterClaims", "audit");
+                for (var value : json.getAsJsonObject("islands").asMap().values()) {
+                    requireFields(value.getAsJsonObject(), "id", "slot", "owner", "season", "nextReset", "visitors",
+                        "pvp", "mobs", "time", "weather", "size", "members", "generator", "placed", "completed",
+                        "reportedLevel", "trialWindow", "trialKills", "trialPaid", "roster", "warps", "chunks",
+                        "devices", "claims");
+                }
+            }
             default -> throw new IllegalStateException("Unsupported SkyBlock data version " + version);
         }
         var state = GSON.fromJson(json, RealmState.class);
@@ -73,6 +82,14 @@ final class RealmStore implements AutoCloseable {
             });
         });
         return state;
+    }
+
+    private static void requireFields(JsonObject object, String... keys) {
+        for (String key : keys) {
+            if (!object.has(key) || object.get(key).isJsonNull()) {
+                throw new IllegalStateException("Missing SkyBlock field " + key);
+            }
+        }
     }
 
     CompletableFuture<Void> write(RealmState snapshot) {

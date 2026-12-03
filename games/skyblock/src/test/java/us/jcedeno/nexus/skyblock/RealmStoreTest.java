@@ -59,6 +59,19 @@ final class RealmStoreTest {
     }
 
     @Test
+    void partialCurrentLedgersCannotResetWalletsOrIslandMembership() {
+        var realm = new RealmState(new PlotGrid(192, 256, 80), "skyblock");
+        var island = new Island(UUID.randomUUID(), realm.allocate(), "winter", 1234);
+        realm.islands.put(island.id, island);
+        var json = new com.google.gson.Gson().toJsonTree(realm).getAsJsonObject();
+        var partial = json.deepCopy();
+        partial.remove("wallets");
+        assertThatThrownBy(() -> RealmStore.decode(partial)).hasMessage("Missing SkyBlock field wallets");
+        json.getAsJsonObject("islands").getAsJsonObject(island.id.toString()).remove("roster");
+        assertThatThrownBy(() -> RealmStore.decode(json)).hasMessage("Missing SkyBlock field roster");
+    }
+
+    @Test
     void staleQuotesAndInsufficientFundsLeaveEscrowIntactAndOnlySellerCanReclaimIt() {
         var realm = new RealmState(new PlotGrid(192, 256, 80), "skyblock");
         var seller = UUID.randomUUID();
