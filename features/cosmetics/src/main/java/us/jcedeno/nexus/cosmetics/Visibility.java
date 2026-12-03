@@ -2,6 +2,7 @@ package us.jcedeno.nexus.cosmetics;
 
 import com.google.protobuf.ByteString;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -23,6 +24,7 @@ final class Visibility {
     private final Consumer<Player> saveFailed;
     private final Set<UUID> hidden = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Boolean> edits = new HashMap<>();
+    private final Set<UUID> initialReadFinished = new HashSet<>();
     private PaperPreferences.Watch watch;
 
     Visibility(Plugin plugin, Consumer<Player> hideDisplays, Consumer<Player> saveFailed) {
@@ -34,7 +36,10 @@ final class Visibility {
 
     void bind(PaperPreferences preferences) {
         if (preferences != null) {
-            watch = preferences.watch(plugin, "cosmetics.visibility", this::loaded, (player, failure) -> {});
+            watch = preferences.watch(plugin, "cosmetics.visibility", this::loaded, (player, failure) -> {
+                if (initialReadFinished.add(player.getUniqueId()) && edits.containsKey(player.getUniqueId()))
+                    saveFailed.accept(player);
+            });
         }
     }
 
@@ -48,6 +53,7 @@ final class Visibility {
 
     void quit(UUID id) {
         hidden.remove(id);
+        initialReadFinished.remove(id);
         if (watch != null) edits.remove(id);
     }
 
@@ -56,7 +62,7 @@ final class Visibility {
         boolean hide = !hidden(id);
         edits.put(id, hide);
         apply(player, hide);
-        if (watch != null) save(player, hide, true);
+        if (watch != null && initialReadFinished.contains(id)) save(player, hide, true);
         return hide;
     }
 
@@ -75,7 +81,11 @@ final class Visibility {
 
     private void loaded(Player player, ListPreferencesResponse state) {
         UUID id = player.getUniqueId();
-        if (edits.containsKey(id)) return;
+        boolean firstRead = initialReadFinished.add(id);
+        if (edits.containsKey(id)) {
+            if (firstRead) save(player, edits.get(id), true);
+            return;
+        }
         var saved = state.getDocumentsList().stream().filter(doc -> doc.getSlot() == 0).findFirst();
         if (saved.isEmpty()) {
             if (legacyHidden(player)) {

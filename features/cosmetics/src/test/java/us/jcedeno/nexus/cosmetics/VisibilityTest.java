@@ -28,7 +28,7 @@ class VisibilityTest {
     private Visibility visibility;
     private BiConsumer<Player, ListPreferencesResponse> loaded;
 
-    @Test void loadsPrivacyAndRetainsChangesAfterAConflict() {
+    private void bind() {
         paper.server().addSimpleWorld("wardrobe");
         paper.enable(plugin -> {
             Schedulers.initialize(plugin);
@@ -40,6 +40,26 @@ class VisibilityTest {
             });
             visibility.bind(preferences);
         });
+    }
+
+    @Test void savesTheLatestToggleMadeBeforeJoinReadCompletes() {
+        bind();
+        var player = paper.server().addPlayer("EarlyViewer");
+        visibility.join(player);
+        visibility.toggle(player);
+        visibility.toggle(player);
+        org.mockito.Mockito.verify(watch, org.mockito.Mockito.never()).save(any(), eq(0), any());
+        when(watch.save(player, 0, bytes(0))).thenReturn(CompletableFuture.completedFuture(
+            PreferenceDocument.newBuilder().setData(bytes(0)).build()));
+        loaded.accept(player, ListPreferencesResponse.newBuilder().setWritableSlots(1)
+            .addDocuments(PreferenceDocument.newBuilder().setSlot(0).setData(bytes(1))).build());
+        org.mockito.Mockito.verify(watch).save(player, 0, bytes(0));
+        assertThat(visibility.hidden(player.getUniqueId())).isFalse();
+        assertThat(failed).isEmpty();
+    }
+
+    @Test void loadsPrivacyAndRetainsChangesAfterAConflict() {
+        bind();
         var player = paper.server().addPlayer("Viewer");
         var id = player.getUniqueId();
         visibility.join(player);
