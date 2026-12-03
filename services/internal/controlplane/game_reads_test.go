@@ -12,6 +12,7 @@ import (
 	"github.com/HynixCorp/nexus/services/gen/nexus/v1/nexusv1connect"
 	"github.com/HynixCorp/nexus/services/internal/economy"
 	"github.com/HynixCorp/nexus/services/internal/moderation"
+	"github.com/HynixCorp/nexus/services/internal/platform"
 	"github.com/HynixCorp/nexus/services/internal/platform/workload"
 	"github.com/HynixCorp/nexus/services/internal/preferences"
 	core "k8s.io/api/core/v1"
@@ -167,4 +168,43 @@ func TestOfficialPersistentGameReadCredential(t *testing.T) {
 	_, err = wallet.GetLoadout(t.Context(), bearer(&v1.GetLoadoutRequest{PlayerUuid: friendID}, tokens[playerOwned.Name]))
 	code(t, err, connect.CodePermissionDenied)
 	code(t, read(tokens[playerOwned.Name], friendID, "prison.hotbar"), connect.CodePermissionDenied)
+}
+
+func TestIssuedLobbyActorPresence(t *testing.T) {
+	lobby := credentialServer("actor-lobby", api.KindLobby, api.PersistenceEphemeral)
+	s, bus := testService(t, lobby)
+	bus.locations = map[string]string{ownerID: lobby.Name, friendID: "second-lobby"}
+	claims := platform.Claims{Role: "lobby", Subject: "server:" + lobby.Name, ServerUID: string(lobby.UID)}
+	for _, actor := range []string{ownerID, friendID, otherID} {
+		for _, req := range []any{
+			&v1.CreateServerRequest{ActorUuid: actor}, &v1.UpdateServerRequest{ActorUuid: actor},
+			&v1.DeleteServerRequest{ActorUuid: actor}, &v1.StartServerRequest{ActorUuid: actor},
+			&v1.StopServerRequest{ActorUuid: actor}, &v1.AddCustomDomainRequest{ActorUuid: actor},
+			&v1.EnqueueRequest{Players: []*v1.PlayerRef{{Uuid: actor}, {Uuid: friendID}}},
+			&v1.GetTicketRequest{PlayerUuid: actor}, &v1.DequeueRequest{PlayerUuid: actor},
+			&v1.GetPartyRequest{PlayerUuid: actor}, &v1.InviteToPartyRequest{LeaderUuid: actor},
+			&v1.AcceptPartyInviteRequest{PlayerUuid: actor}, &v1.LeavePartyRequest{PlayerUuid: actor},
+			&v1.GetProfileRequest{Uuid: actor}, &v1.GetStatsRequest{Uuid: actor},
+			&v1.ListServersRequest{ViewerUuid: actor}, &v1.ListTemplatesRequest{ViewerUuid: actor},
+		} {
+			err := s.checkLobbyActor(claims, req)
+			if actor == ownerID {
+				must(t, err)
+			} else if connect.CodeOf(err) != connect.CodePermissionDenied {
+				t.Fatalf("%T for absent actor: got %v", req, err)
+			}
+		}
+	}
+	// Verify the generated Connect service invokes the same guard.
+	public, private, err := ed25519.GenerateKey(nil)
+	must(t, err)
+	token, err := platform.SignToken(private, claims)
+	must(t, err)
+	server := httptest.NewServer(s.Handler(public, nil))
+	defer server.Close()
+	rpc := nexusv1connect.NewPlayerServiceClient(server.Client(), server.URL)
+	_, err = rpc.GetProfile(t.Context(), bearer(&v1.GetProfileRequest{Uuid: ownerID}, token))
+	must(t, err)
+	_, err = rpc.GetProfile(t.Context(), bearer(&v1.GetProfileRequest{Uuid: friendID}, token))
+	code(t, err, connect.CodePermissionDenied)
 }

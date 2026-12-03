@@ -241,6 +241,11 @@ func (s *Service) interceptor(publicKey ed25519.PublicKey) connect.UnaryIntercep
 				if !current {
 					return nil, rpcError(connect.CodeUnauthenticated, "service credential has no active MinecraftServer")
 				}
+				if claims.Role == "lobby" {
+					if err := s.checkLobbyActor(claims, req.Any()); err != nil {
+						return nil, err
+					}
+				}
 				if err := s.checkGameWorkload(cr, claims, procedure, req.Any()); err != nil {
 					return nil, err
 				}
