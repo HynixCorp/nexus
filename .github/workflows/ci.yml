@@ -59,6 +59,8 @@ jobs:
       - uses: bufbuild/buf-setup-action@v1
         with:
           version: '1.75.0'
+          # Authenticated release lookups avoid the shared runner IP's anonymous API limit.
+          github_token: ${{ github.token }}
       - run: buf lint proto
       - name: Check wire and source compatibility against main
         env:

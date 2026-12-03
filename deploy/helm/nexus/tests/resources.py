@@ -8,7 +8,7 @@ import yaml
 chart = pathlib.Path(__file__).resolve().parents[1]
 for values in ("values.yaml", "values-dev.yaml", "values-prod.yaml"):
     manifest = subprocess.check_output([
-        "helm", "template", "budget-test", str(chart), "-f", str(chart / values),
+        "helm", "template", "budget-test", str(chart), "--kube-version", "1.35.0", "-f", str(chart / values),
         "--set", "autoscaler.enabled=true",
     ])
     for obj in yaml.safe_load_all(manifest):
