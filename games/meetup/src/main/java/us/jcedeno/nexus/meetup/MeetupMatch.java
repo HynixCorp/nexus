@@ -32,6 +32,7 @@ import us.jcedeno.nexus.game.GameSession.EliminationCause;
 import us.jcedeno.nexus.game.GameSession;
 import us.jcedeno.nexus.game.assignment.MatchAssignments.Arrival;
 import us.jcedeno.nexus.game.participant.Participant;
+import us.jcedeno.nexus.game.phase.EndingPhase;
 import us.jcedeno.nexus.game.phase.Phase;
 import us.jcedeno.nexus.game.team.Team;
 import us.jcedeno.nexus.game.vote.Ballot;
@@ -338,13 +339,16 @@ final class MeetupMatch {
     }
 
     private void tickScatter(long ticks) {
-        if (finishIfDecided()) return;
+        if (Victory.decide(roster, remaining(), p -> sides.get(p.uuid())).isPresent()) {
+            session.transition(new EndingPhase(session, List.of()));
+            return;
+        }
         if (freezeAt < 0) {
             if (remaining().stream().allMatch(p -> arrived.contains(p.uuid()))) {
                 freezeAt = ticks;
             } else if (ticks >= settings.scatterTimeout() * 20L) {
                 broadcast("meetup.scatter-failure");
-                finish(List.of());
+                session.transition(new EndingPhase(session, List.of()));
                 return;
             } else {
                 return;

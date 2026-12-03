@@ -86,6 +86,18 @@ class MeetupMatchTest {
             .doesNotContain(org.bukkit.Material.CROSSBOW, org.bukkit.Material.ARROW);
     }
 
+    @Test void losingTheOpponentBeforeScatterReleaseRecyclesWithoutReportingAMatch() {
+        start("solo");
+        match.join("Aster");
+        var departing = match.join("Birch");
+        match.awaitPhase("scatter", 30);
+        departing.disconnect();
+        match.awaitPhase("ending", 3);
+        match.tick(2);
+        assertThat(core.status().results()).isEmpty();
+        assertThat(core.status().shutdowns()).hasSize(1);
+    }
+
     @Test void aMatchmakingPartyStaysTogetherWhenAnOpponentArrives() {
         start("teams-4");
         var first = match.join("Aster");
