@@ -53,6 +53,9 @@ final class QueueState {
 
     void sync(long requestedRevision, GetTicketResponse result) {
         if (revision != requestedRevision || phase == Phase.JOINING || phase == Phase.LEAVING) return;
+        // The matchmaker reuses a ticket ID after a failed transfer. A fresh positive
+        // queue position is authoritative even if this connection saw its first assignment.
+        if (result.getPosition() > 0) assignments.remove(result.getTicketId());
         set(assignments.contains(result.getTicketId()) ? GetTicketResponse.getDefaultInstance() : result);
     }
 

@@ -35,7 +35,7 @@ class QueueStateTest {
         queue.joined(TICKET);
         assertThat(queue.phase()).isEqualTo(IDLE);
         queue.assigned("older-ticket");
-        queue.sync(queue.revision(), TICKET);
+        queue.sync(queue.revision(), TICKET.toBuilder().setPosition(0).build());
         assertThat(queue.phase()).isEqualTo(IDLE);
     }
 
@@ -61,6 +61,19 @@ class QueueStateTest {
         queue.left(false);
         queue.sync(stale, TICKET);
         assertThat(queue.phase()).isEqualTo(IDLE);
+    }
+
+    @Test
+    void timedOutPartyAssignmentRestoresTheOriginalTicketAndCanBeCancelled() {
+        var queue = new QueueState();
+        queue.sync(queue.revision(), TICKET);
+        long beforeAssignment = queue.revision();
+        queue.assigned(TICKET.getTicketId());
+        queue.sync(beforeAssignment, TICKET);
+        assertThat(queue.phase()).isEqualTo(IDLE);
+        queue.sync(queue.revision(), TICKET);
+        assertThat(queue.ticket()).isEqualTo(TICKET);
+        assertThat(queue.leave()).isTrue();
     }
 
     @Test
