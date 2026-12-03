@@ -32,11 +32,11 @@ func guildByID(tx transaction, id string) (*v1.SocialGuild, error) {
 }
 
 func findGuild(tx transaction, query string) (*v1.SocialGuild, error) {
-	if !validText(query, 32) || query == "" {
-		return nil, invalid("enter a guild name, tag or ID")
-	}
 	if id, err := playerID(query); err == nil {
 		return guildByID(tx, id)
+	}
+	if !validText(query, 32) || query == "" {
+		return nil, invalid("enter a guild name, tag or ID")
 	}
 	id, exists, err := load[string](tx, key{"guild-name", "", strings.ToLower(query)})
 	if err != nil || !exists {

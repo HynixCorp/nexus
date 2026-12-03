@@ -292,7 +292,7 @@ func exerciseGuild(t *testing.T, store Store) {
 	_, err = f.guild(t, samID, create, "", "Another Guild", "tw", "")
 	require.Equal(t, connect.CodeAlreadyExists, connect.CodeOf(err))
 
-	_, err = f.guild(t, steveID, v1.SocialGuildAction_SOCIAL_GUILD_ACTION_REQUEST_JOIN, "TW", "", "", "")
+	_, err = f.guild(t, steveID, v1.SocialGuildAction_SOCIAL_GUILD_ACTION_REQUEST_JOIN, guild.Id, "", "", "")
 	require.NoError(t, err)
 	_, err = f.guild(t, alexID, v1.SocialGuildAction_SOCIAL_GUILD_ACTION_APPROVE_JOIN, steveID, "", "", "")
 	require.NoError(t, err)
