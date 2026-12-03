@@ -44,6 +44,19 @@ Eleven reviewers, one per area, each reviewed its area for production readiness 
 | Lifesteal | cef74bde | Using a heart commits the inventory and the heart gain together through the escrow |
 | chart | 8a7192a2 | The Helm test pod and MinIO job have resource budgets; CI checks every explicit pod spec |
 
+## Verification
+
+- **Go:** all 22 packages pass against PostgreSQL 18. golangci-lint finds 0 issues with `.github/golangci.yml`.
+- **JVM:** `./gradlew build pluginJars` passes 689 tests with 0 failures and builds all 28 plugin jars.
+- **Chart:** strict lint passes for default, dev and prod values, and every explicit pod spec has a resource budget.
+- **Real clients:** the release suite passed 45 of 47 runs on the arm64 Mac. Both failures came from the test fixtures:
+  - Races fixtures finished courses faster than the new personal-best floors (1f375df7).
+  - SkyBlock's island rescan outlasted a fixed scenario pause (ab669193).
+- **Reruns after the fixture fixes:** all four Races modes passed, and SkyBlock passed 4 of 4 runs.
+- **Integrator changes:**
+  - one existing test that reported six wins in a single match now reports one (f9cda4a8);
+  - the client RPC cap was raised from 128 to 1024 so a full lobby rejoining after a restart stays under it.
+
 ## Upgrade notes
 
 - **NATS reconnect:** the first control plane running bcabd51e computes new grant versions, so the revoker reconnects every workload's NATS connection once. Clients reconnect automatically.

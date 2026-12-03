@@ -1,6 +1,6 @@
 # Project status · 2026-12-02
 
-Nexus is a working monorepo for a Minecraft network: a Go control plane, Kubernetes operator, pod agent and autoscaler, Java Paper and Velocity plugins, and a React dashboard. Every component builds and its unit and contract tests pass. Real-client scenarios pass in local fixtures, and the core hosted-world lifecycle (create → hostname ping → idle hibernation with a verified final save → wake on ping with the world restored → delete with cleanup) passed twice on a local k3d cluster. The code is public at [HynixCorp/nexus](https://github.com/HynixCorp/nexus), where CI and image builds pass on `main`. The 2026-12-02 wave added seven classic games with modern twists, the money loop (economy and store, cosmetics, progression with a battle pass and ranked play, social, growth) and a storefront in the lobby and on the web; review 4 of that work is closed. A third wave added persistent modes (SkyBlock, Prison, Lifesteal SMP, KitPvP) on declarative official realms, tournaments and seasonal events, Hosting v2, the NexusGuard fair-play plugin, consistent online snapshots, load testing and four translations; review 5 of that work is closed. A fourth wave added seven more classic games (Walls, Capture the Wool, Races, Pillars, Wool Battle, Defusal, Egg Wars), opt-in Bedrock crossplay, a staff web panel, production alerts, backups and runbooks, Stripe verification against stripe-mock, prerendered localized web pages, official-only game-server moderation and the AGPL-3.0-only license; review 6 is closed and the full network passed a live k3d run. Nexus has not run in production.
+Nexus is a working monorepo for a Minecraft network: a Go control plane, Kubernetes operator, pod agent and autoscaler, Java Paper and Velocity plugins, and a React dashboard. Every component builds and its unit and contract tests pass. Real-client scenarios pass in local fixtures, and the core hosted-world lifecycle (create → hostname ping → idle hibernation with a verified final save → wake on ping with the world restored → delete with cleanup) passed twice on a local k3d cluster. The code is public at [HynixCorp/nexus](https://github.com/HynixCorp/nexus), where CI and image builds pass on `main`. The 2026-12-02 wave added seven classic games with modern twists, the money loop (economy and store, cosmetics, progression with a battle pass and ranked play, social, growth) and a storefront in the lobby and on the web; review 4 of that work is closed. A third wave added persistent modes (SkyBlock, Prison, Lifesteal SMP, KitPvP) on declarative official realms, tournaments and seasonal events, Hosting v2, the NexusGuard fair-play plugin, consistent online snapshots, load testing and four translations; review 5 of that work is closed. A fourth wave added seven more classic games (Walls, Capture the Wool, Races, Pillars, Wool Battle, Defusal, Egg Wars), opt-in Bedrock crossplay, a staff web panel, production alerts, backups and runbooks, Stripe verification against stripe-mock, prerendered localized web pages, official-only game-server moderation and the AGPL-3.0-only license; review 6 is closed and the full network passed a live k3d run. Review 7, a production-readiness pass, fixed 35 defects across every area; it stopped early, so some areas still need review. Nexus has not run in production.
 
 ## What is implemented
 
@@ -37,6 +37,17 @@ Nexus is a working monorepo for a Minecraft network: a Go control plane, Kuberne
 | Deployment | Helm chart with bundled NATS roles, NetworkPolicy and admission policy, plus runtime images, Terraform, Ansible and the local stack. | [Deployment](deployment.md) |
 
 ## Verification evidence
+
+Review 7, at `ab669193`:
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Go build, vet and tests with PostgreSQL | `cd services && go build ./... && go vet ./... && NEXUS_TEST_POSTGRES_URL=… go test -count=1 ./...` | Pass, every package (22) |
+| Go lint | golangci-lint v2.14.0 with `.github/golangci.yml` | 0 issues |
+| JVM build and plugin jars | `./gradlew build pluginJars` | Pass. 689 tests, 0 failures, 5 skipped; 28 plugin jars. |
+| Chart | strict `helm lint` (default, dev, prod), yamllint on renders, `deploy/helm/nexus/tests/resources.py` | Pass |
+| Real clients on a separate arm64 Mac | `tools/bots/release-smoke.sh --built-plugins` | 45 of 47 passed in the full run. The two failures were in the fixtures and are fixed: Races fixtures finished below the new personal-best floors, and SkyBlock's island rescan outlasted a fixed pause. After the fixes, all four Races modes passed, and SkyBlock passed 4 of 4 repeat runs. |
+| Review 7 | [Record](reviews/2026-12-02-review-7/README.md) | 35 fixes. Open: moderation lookups and reports from game servers aren't bound to players on that server. |
 
 Wave four, at `5ab5ca7a`:
 
@@ -126,10 +137,11 @@ GitHub, at `10ba23e`:
 
 ## Next steps
 
-1. Add the k3d suite to CI on a runner with a dedicated memory budget (it passed locally in run 10).
-2. Switch `survival-managed` to a bound token via `controlplane token --generation`.
-3. Run a staging load test with realistic UHC movement and mining, size cgroups from it, and raise the matchmaking dispatch batch if queues need more than 64 tickets/s.
-4. Replace placeholder maps; run `terraform validate`, then a staging deployment on the dedicated servers with one cloud burst pool.
-5. Configure Stripe test mode with real Price IDs and run checkout, subscription renewal, refund and chargeback end to end; then Discord and one real server list.
-6. Get native-speaker review of the four translations before promoting in those markets.
-7. Watch the first nightly `e2e.yml` run and the stripe-mock job on GitHub. The license is AGPL-3.0-only.
+1. Finish review 7: bind moderation lookups and reports from game servers to players on that server, then review the operator, web dashboard, Helm network policies and alerts, and the games it did not reach (see the [record](reviews/2026-12-02-review-7/README.md)).
+2. Add the k3d suite to CI on a runner with a dedicated memory budget (it passed locally in run 10).
+3. Switch `survival-managed` to a bound token via `controlplane token --generation`.
+4. Run a staging load test with realistic UHC movement and mining, size cgroups from it, and raise the matchmaking dispatch batch if queues need more than 64 tickets/s.
+5. Replace placeholder maps; run `terraform validate`, then a staging deployment on the dedicated servers with one cloud burst pool.
+6. Configure Stripe test mode with real Price IDs and run checkout, subscription renewal, refund and chargeback end to end; then Discord and one real server list.
+7. Get native-speaker review of the four translations before promoting in those markets.
+8. Watch the first nightly `e2e.yml` run and the stripe-mock job on GitHub. The license is AGPL-3.0-only.
