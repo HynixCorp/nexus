@@ -262,7 +262,7 @@ public final class NexusProxyPlugin {
             if (player == null || !player.isActive()) continue;
             RoutingSession session = routes.get(player);
             if (session == null) continue;
-            long generation = session.beginTransfer(ticket);
+            long generation = session.beginTransfer(ticket, id);
             if (generation != 0) wakes.cancel(player);
             if (id.equals(currentId(player)) && !id.isEmpty()) {
                 if (generation != 0) player.getCurrentServer().ifPresent(connection -> assignments.deliver(connection, match));

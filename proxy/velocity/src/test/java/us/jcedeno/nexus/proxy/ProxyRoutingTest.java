@@ -118,6 +118,25 @@ class ProxyRoutingTest {
         verify(player, never()).createConnectionRequest(any());
     }
 
+    @Test void reallocatedReservationMovesThePartyAndAnExplicitHubStillWins() throws Exception {
+        start();
+        var first = new CompletableFuture<Server>();
+        var replacement = new CompletableFuture<Server>();
+        when(api.getServer("match")).thenReturn(first);
+        when(api.getServer("replacement")).thenReturn(replacement);
+        assignment();
+        plugin.transfer(List.of(id.toString()), "replacement", "ticket", "");
+        plugin.transfer(List.of(id.toString()), "replacement", "ticket", "");
+        verify(api).getServer("replacement");
+        first.complete(server);
+        verify(proxy, never()).registerServer(any());
+        plugin.hub(player);
+        replacement.complete(server.toBuilder().setId("replacement").build());
+        plugin.transfer(List.of(id.toString()), "third", "ticket", "");
+        verify(api, never()).getServer("third");
+        verify(player, never()).createConnectionRequest(any());
+    }
+
     @Test void anAssignmentSupersedesPartyWarpAndPendingJoin() throws Exception {
         start();
         var login = new CompletableFuture<ResolveHostResponse>();
