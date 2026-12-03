@@ -144,4 +144,8 @@ GitHub, at `10ba23e`:
 5. Replace placeholder maps; run `terraform validate`, then a staging deployment on the dedicated servers with one cloud burst pool.
 6. Configure Stripe test mode with real Price IDs and run checkout, subscription renewal, refund and chargeback end to end; then Discord and one real server list.
 7. Get native-speaker review of the four translations before promoting in those markets.
-8. Watch the first nightly `e2e.yml` run and the stripe-mock job on GitHub. The license is AGPL-3.0-only.
+8. Fix the two remaining GitHub end-to-end failures. The nightly suite (`e2e.yml`) passes 45 of 47 on GitHub's Linux runners:
+   - `social` fails on every Linux run but passes on the arm64 Mac. The proxy handles `/party invite` and `/party accept`, but forwards `/party queue` to the lobby server, which answers with an unknown-command error.
+   - The `survival-managed` and `survival-moderation` menu and shutdown checks time out intermittently on the slower runner.
+
+   The stripe-mock job passes. The license is AGPL-3.0-only.
