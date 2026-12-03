@@ -72,7 +72,7 @@ class CatalogTest {
     @Test
     void storeLinksAlwaysUseTheDashboardOriginAndProductPath() {
         var settings = Settings.read(new YamlConfiguration(), "https://store.example.test/another-page");
-        assertThat(settings.itemUrl("sea-glass")).hasToString("https://store.example.test/store/sea-glass");
+        assertThat(settings.itemUrl("sea-glass")).hasToString("https://store.example.test/store/product/sea-glass");
         assertThatThrownBy(() -> Settings.read(new YamlConfiguration(), "http://store.example.test/"))
             .hasMessageContaining("HTTPS");
     }

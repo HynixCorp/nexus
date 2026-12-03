@@ -1,5 +1,5 @@
 # Absolute HTTPS dashboard origin. Per-server cosmetics.store-base-url and NEXUS_STORE_BASE_URL
-# can also provide this setting. The wardrobe builds /store/<product-id> links on that origin.
+# can also provide this setting. The wardrobe builds /store/product/<product-id> links on that origin.
 store-base-url: ""
 performance:
   minimum-tps: 17.5

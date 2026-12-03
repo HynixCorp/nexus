@@ -30,7 +30,7 @@ record Settings(double minimumTps, int viewDistance, int particlesPerPlayer, int
     }
 
     URI itemUrl(String id) {
-        return store == null ? null : store.resolve("/store/" + id);
+        return store == null ? null : store.resolve("/store/product/" + id);
     }
 
     private static URI storeUri(String url) {
