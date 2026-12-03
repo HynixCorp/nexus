@@ -3,6 +3,7 @@ package autoscaler
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -18,23 +19,27 @@ import (
 
 const cpuAnnotation = "nexus.jcedeno.us/allocatable-millicpu"
 
-type capacity struct{ memory, cpu int64 }
+type capacity struct{ memory, cpu, pods int64 }
 
 func requests(p *core.Pod) capacity {
 	r := resource.PodRequests(p, resource.PodResourcesOptions{})
-	return capacity{r.Memory().Value(), r.Cpu().MilliValue()}
+	return capacity{r.Memory().Value(), r.Cpu().MilliValue(), 1}
 }
 
 func (a *capacity) take(b capacity) {
 	a.memory -= b.memory
 	a.cpu -= b.cpu
+	a.pods -= b.pods
 }
 
-func (a capacity) fits(b capacity) bool { return a.memory >= b.memory && a.cpu >= b.cpu }
+func (a capacity) fits(b capacity) bool {
+	return a.memory >= b.memory && a.cpu >= b.cpu && a.pods >= b.pods
+}
 
 func (a poolView) capacity() capacity {
 	cpu, _ := strconv.ParseInt(a.pool.Annotations[cpuAnnotation], 10, 32)
-	return capacity{int64(a.pool.Spec.NodeMemoryMB) << 20, cpu}
+	// A VM has no reported kubelet pod limit until it registers.
+	return capacity{int64(a.pool.Spec.NodeMemoryMB) << 20, cpu, math.MaxInt64}
 }
 
 func validatePool(p *api.NodePool) error {
@@ -200,6 +205,7 @@ func plan(views []*poolView, nodes []core.Node, pods []core.Pod, lim limits, now
 		if active(p) && p.Spec.NodeName != "" {
 			r := requests(p)
 			u := used[p.Spec.NodeName]
+			u.pods += r.pods
 			u.cpu += r.cpu
 			u.memory += r.memory
 			used[p.Spec.NodeName] = u
@@ -210,7 +216,8 @@ func plan(views []*poolView, nodes []core.Node, pods []core.Pod, lim limits, now
 		if !ready(n) || n.Spec.Unschedulable || n.DeletionTimestamp != nil {
 			continue
 		}
-		c := capacity{n.Status.Allocatable.Memory().Value(), n.Status.Allocatable.Cpu().MilliValue()}
+		slots := n.Status.Allocatable[core.ResourcePods]
+		c := capacity{n.Status.Allocatable.Memory().Value(), n.Status.Allocatable.Cpu().MilliValue(), slots.Value()}
 		c.take(used[n.Name])
 		bins = append(bins, bin{n, c})
 	}

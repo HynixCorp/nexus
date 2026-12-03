@@ -158,6 +158,7 @@ func TestReadyCapacitySubtractsBoundRequests(t *testing.T) {
 	n.Status.Allocatable = core.ResourceList{
 		core.ResourceMemory: resource.MustParse("2Gi"),
 		core.ResourceCPU:    resource.MustParse("1500m"),
+		core.ResourcePods:   resource.MustParse("110"),
 	}
 	bound := job()
 	bound.Spec.NodeName = n.Name
@@ -170,5 +171,22 @@ func TestReadyCapacitySubtractsBoundRequests(t *testing.T) {
 		if alloc["cheap"] != count-1 {
 			t.Fatalf("bound requests: %v", alloc)
 		}
+	}
+}
+
+func TestPlanRespectsRemainingPodSlots(t *testing.T) {
+	v := testPool("cheap", 10)
+	n := templateNode(v.pool, "dedicated")
+	n.Status.Conditions = []core.NodeCondition{{Type: core.NodeReady, Status: core.ConditionTrue}}
+	n.Status.Allocatable = core.ResourceList{
+		core.ResourceCPU: resource.MustParse("8"), core.ResourceMemory: resource.MustParse("8Gi"),
+		core.ResourcePods: resource.MustParse("2"),
+	}
+	bound := job()
+	bound.Spec.NodeName = n.Name
+	pods := []core.Pod{bound, job(), job()}
+	alloc := plan([]*poolView{v}, []core.Node{*n}, pods, limits{4, 200, 0, time.Hour}, time.Now())
+	if alloc["cheap"] != 1 {
+		t.Fatalf("one pending game exceeds the remaining pod slot, got %v", alloc)
 	}
 }
