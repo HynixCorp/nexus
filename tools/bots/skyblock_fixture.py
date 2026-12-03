@@ -26,6 +26,14 @@ def run(reports, fixture):
         plugins.mkdir()
         local.plugin("platform/paper-core", plugins, fixture)
         local.plugin("games/skyblock", plugins, fixture)
+        # A join or wake rescans the island before challenges and upgrades unlock. Scan at the configured
+        # maximum so the fixed scenario pauses also hold on a slower runner.
+        defaults = (local.ROOT / "games/skyblock/src/main/resources/config.yml").read_text()
+        if "scan-chunks-per-cycle: 2\n" not in defaults:
+            raise RuntimeError("games/skyblock config.yml no longer sets scan-chunks-per-cycle: 2")
+        (plugins / "NexusSkyBlock").mkdir()
+        (plugins / "NexusSkyBlock/config.yml").write_text(
+            defaults.replace("scan-chunks-per-cycle: 2\n", "scan-chunks-per-cycle: 8\n"))
         players = ("NexusBot01", "NexusBot02")
         whitelist = [{"name": player, "uuid": local.offline_uuid(player)} for player in players]
         (paper / "whitelist.json").write_text(json.dumps(whitelist))
