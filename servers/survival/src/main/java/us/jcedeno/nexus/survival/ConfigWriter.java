@@ -1,9 +1,11 @@
 package us.jcedeno.nexus.survival;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -21,8 +23,8 @@ final class ConfigWriter {
         this.logger = logger;
     }
 
-    void save(String yaml) {
-        worker.execute(() -> {
+    CompletableFuture<Void> save(String yaml) {
+        return CompletableFuture.runAsync(() -> {
             Path temp = null;
             try {
                 temp = Files.createTempFile(path.getParent(), "settings-", ".tmp");
@@ -30,13 +32,14 @@ final class ConfigWriter {
                 Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException error) {
                 logger.log(Level.SEVERE, "Could not persist survival settings", error);
+                throw new UncheckedIOException(error);
             } finally {
                 if (temp != null) {
                     try { Files.deleteIfExists(temp); }
                     catch (IOException error) { logger.log(Level.WARNING, "Could not remove temporary settings", error); }
                 }
             }
-        });
+        }, worker);
     }
 
     /**

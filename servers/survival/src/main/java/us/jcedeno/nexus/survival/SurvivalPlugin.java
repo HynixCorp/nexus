@@ -20,6 +20,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.world.WorldInitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import us.jcedeno.nexus.core.NexusApi;
+import us.jcedeno.nexus.core.persistence.SnapshotPrepareEvent;
 import us.jcedeno.nexus.core.scheduler.Schedulers;
 
 /** In-world owner console for a persistent Nexus Paper server. */
@@ -71,6 +72,11 @@ public final class SurvivalPlugin extends JavaPlugin implements Listener {
     }
 
     void persist() { writer.save(getConfig().saveToString()); }
+
+    @EventHandler
+    void prepareSnapshot(SnapshotPrepareEvent event) {
+        event.flush(() -> writer.save(getConfig().saveToString()));
+    }
 
     Component msg(Audience audience, String key, Object... pairs) {
         var resolvers = new TagResolver[pairs.length / 2];
