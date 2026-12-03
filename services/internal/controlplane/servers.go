@@ -705,6 +705,8 @@ func (s *Service) deleteServer(ctx context.Context, msg *v1.DeleteServerRequest,
 			return nil
 		}
 		record.Deleting = true
+		// The informer may still project a hibernation that a recent wake superseded.
+		record.Retired = false
 		if officialKey != "" {
 			record.Server.Tags = append(record.Server.Tags, "retiring")
 		}

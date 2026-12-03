@@ -459,3 +459,18 @@ func TestEd25519AuthAcrossProtocols(t *testing.T) {
 		}
 	})
 }
+
+func TestDeleteAfterWakeKeepsSlotDuringInformerLag(t *testing.T) {
+	stores(t, func(t *testing.T, store Store) {
+		s, _ := testServiceWith(t, store)
+		world := create(t, s, ownerID, "Waking", v1.Visibility_VISIBILITY_PRIVATE)
+		stopAndHibernate(t, s, world.Id)
+		_, err := s.StartServer(lobby(t), connect.NewRequest(&v1.StartServerRequest{Id: world.Id, ActorUuid: ownerID}))
+		must(t, err)
+		// Kubernetes accepted the wake. The informer still projects the preceding hibernation.
+		_, err = s.DeleteServer(lobby(t), connect.NewRequest(&v1.DeleteServerRequest{Id: world.Id, ActorUuid: ownerID}))
+		must(t, err)
+		_, err = s.CreateServer(lobby(t), connect.NewRequest(&v1.CreateServerRequest{TemplateId: "survival", ActorUuid: ownerID}))
+		code(t, err, connect.CodeResourceExhausted)
+	})
+}

@@ -135,16 +135,15 @@ func (s *Service) applyOperation(ctx context.Context, id string) error {
 				current.Spec.Lifecycle.DesiredState = api.DesiredTerminated
 				return s.kube.Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 			}
-			// The runtime is confirmed gone: release the owner's quota even if
-			// finalizers keep the object around for a while.
-			if err := s.markRetired(ctx, id); err != nil {
-				return err
-			}
 			propagation := metav1.DeletePropagationForeground
 			uid, version := current.UID, current.ResourceVersion
 			err = s.kube.Delete(ctx, &current, client.PropagationPolicy(propagation),
 				client.Preconditions{UID: &uid, ResourceVersion: &version})
 			if err != nil && !kerrors.IsNotFound(err) {
+				return err
+			}
+			// A successful conditional deletion fences competing wakes before we release quota.
+			if err := s.markRetired(ctx, id); err != nil {
 				return err
 			}
 			if err := s.kube.Get(ctx, key, &current); kerrors.IsNotFound(err) {
@@ -580,10 +579,9 @@ func (s *Service) observeServer(ctx context.Context, cr *api.MinecraftServer) er
 		record.OfficialLost = false
 		record.WakeOnPing = cr.Spec.Lifecycle.WakeOnPing
 		charged := found && chargesSlot(record)
-		retired := record.Retired
-		// Starting the deletion changes the generation, which must not revoke a
-		// confirmation already recorded: no pod is created for an object being deleted.
-		record.Retired = retirementConfirmed(cr) || retired && record.Deleting && !cr.DeletionTimestamp.IsZero()
+		if !record.Deleting {
+			record.Retired = retirementConfirmed(cr)
+		}
 		if record.Deleting && !record.Retired && cr.Status.Phase == api.PhaseFailed && cr.Status.PodName == "" {
 			s.log.WarnContext(ctx, "deleted server lost its pod before its final save was verified; "+
 				"it keeps charging its owner's quota until the operator confirms retirement", "server_id", cr.Name)
