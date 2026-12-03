@@ -1,10 +1,13 @@
 """Stage positions for clients without falling or boat physics. The plugin still validates every gate."""
 
+# Fixtures teleport clients through shortened courses far faster than a player can move, so the
+# per-mode personal-best floors are lowered to 1 ms here.
 SETTINGS = {
-    "races-dropper": {"dropper.shafts": 2},
-    "races-deathrun": {"seed": 17, "deathrun.sections": 1, "deathrun.rounds": 2, "deathrun.intermission-seconds": 2},
-    "races-parkour": {"seed": 17, "parkour.sections": 3},
-    "races-boat": {"boat.laps": 2},
+    "races-dropper": {"dropper.shafts": 2, "dropper.minimum-best-ms": 1},
+    "races-deathrun": {"seed": 17, "deathrun.sections": 1, "deathrun.rounds": 2, "deathrun.intermission-seconds": 2,
+                       "deathrun.minimum-best-ms": 1},
+    "races-parkour": {"seed": 17, "parkour.sections": 3, "parkour.minimum-best-ms": 1},
+    "races-boat": {"boat.laps": 2, "boat.minimum-best-ms": 1},
 }
 
 
