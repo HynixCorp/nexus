@@ -13,8 +13,10 @@ races:
   afk-warning-seconds: 10
   build-blocks-per-tick: 1024
   dropper:
+    minimum-best-ms: 2000
     shafts: 3
   deathrun:
+    minimum-best-ms: 6000
     sections: 8
     rounds: 3
     trappers: 2
@@ -24,10 +26,12 @@ races:
     arrow-speed: 1.5
     gust-speed: 1.0
   parkour:
+    minimum-best-ms: 4000
     sections: 6
     wind-horizontal: 0.66
     wind-vertical: 1.0
   boat:
+    minimum-best-ms: 8000
     laps: 3
     item-cooldown-ticks: 120
     item-weights: {boost: 1, gust: 1, slow: 1}

@@ -46,7 +46,7 @@ class RaceMatchTest {
                 .thenAnswer(ignored -> CompletableFuture.completedFuture(null));
             var session = GameBootstrap.start(plugin, new GameDefinition("races", "Races", 2, 2,
                 RaceSettings.Mode.ids()), game -> {
-                var match = new RaceMatch(game, api, rules, course, arena, new RaceRecords(storage), world, lobby.getSpawnLocation());
+                var match = new RaceMatch(game, api, rules, course, arena, new RaceRecords(storage, 900_000), world, lobby.getSpawnLocation());
                 paper.server().getPluginManager().registerEvents(new RaceEvents(match), plugin);
                 return match.waiting();
             });
@@ -70,7 +70,7 @@ class RaceMatchTest {
                 assertThat(result.getWinnersList()).extracting(p -> p.getName()).containsExactly("Birch");
                 var counts = result.getStatsOrThrow(first.getUniqueId().toString()).getDeltasMap();
                 assertThat(counts).containsAllEntriesOf(Map.of("games_played", 1L, "wins", 1L, "resets", 1L, "deaths", 1L, "finishes", 1L));
-                assertThat(counts.get("best_time_ms")).isPositive();
+                assertThat(counts).doesNotContainKey("best_time_ms");
                 assertThat(result.getParticipantsList()).extracting(p -> p.getName()).containsExactlyElementsOf(List.of("Birch", "Cedar"));
             });
         });

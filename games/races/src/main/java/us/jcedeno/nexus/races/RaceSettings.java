@@ -7,7 +7,7 @@ import org.bukkit.configuration.Configuration;
 import us.jcedeno.nexus.core.status.ServerContext;
 
 record RaceSettings(Mode mode, int minimum, int capacity, long seed, long limit, long finishWindow, long afk,
-                    long afkWarning, int buildBudget, int shafts, Deathrun deathrun, Parkour parkour, Boat boat) {
+                    long afkWarning, long minimumBestMillis, int buildBudget, int shafts, Deathrun deathrun, Parkour parkour, Boat boat) {
     enum Mode {
         DROPPER, DEATHRUN, PARKOUR, BOAT;
 
@@ -45,6 +45,12 @@ record RaceSettings(Mode mode, int minimum, int capacity, long seed, long limit,
             values.number("races.seed", 173), values.seconds("limit-seconds", 180, 10, 900),
             values.seconds("finish-window-seconds", 25, 1, 120), afk,
             Math.min(afk, values.seconds("afk-warning-seconds", 10, 0, 60)),
+            values.race(mode.id() + ".minimum-best-ms", switch (mode) {
+                case DROPPER -> 2000;
+                case DEATHRUN -> 6000;
+                case PARKOUR -> 4000;
+                case BOAT -> 8000;
+            }, 1, 900_000),
             values.race("build-blocks-per-tick", 1024, 64, 4096),
             values.race("dropper.shafts", 3, 1, 8),
             new Deathrun(values.race("deathrun.sections", 8, 1, 16), values.race("deathrun.rounds", 3, 1, 9),

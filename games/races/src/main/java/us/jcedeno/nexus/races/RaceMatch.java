@@ -456,11 +456,11 @@ final class RaceMatch {
                 var finish = round.order().getLast();
                 session.stat(id, "finishes", 1);
                 if (deathrun()) roundWins.merge(id, 1, Integer::sum);
-                bestTimes.merge(id, finish.elapsedMs(), Math::min);
                 var objective = player.getLocation();
                 api.cosmetics().objective(player, objective, "finish");
                 messages.broadcast("races.finish", number("place", finish.place()), Placeholder.unparsed("player", player.getName()),
                     time(finish.elapsedMs()));
+                if (records.plausible(finish.elapsedMs())) bestTimes.merge(id, finish.elapsedMs(), Math::min);
                 watch(player, records.record(id, finish.elapsedMs()), improved -> {
                     if (improved) tell(player, "races.personal-best", time(finish.elapsedMs()));
                 });

@@ -25,25 +25,33 @@ final class RaceRecords implements AutoCloseable {
 
     private final Storage storage;
 
-    RaceRecords(Storage storage) { this.storage = storage; }
+    private final long minimumMillis;
+
+    RaceRecords(Storage storage, long minimumMillis) {
+        this.storage = storage;
+        this.minimumMillis = minimumMillis;
+    }
+
+    boolean plausible(long millis) { return millis >= minimumMillis; }
 
     static RaceRecords open(PreferencesClient client, Path directory, RaceSettings settings) {
         String namespace = "races.best." + settings.mode().id() + "." + settings.course();
-        return new RaceRecords(client == null ? new Local(directory.resolve(namespace + ".properties")) : new Remote(client, namespace));
+        return new RaceRecords(client == null ? new Local(directory.resolve(namespace + ".properties")) : new Remote(client, namespace), settings.minimumBestMillis());
     }
 
     CompletableFuture<Long> best(UUID player) {
-        return storage.read(player).thenApply(Value::millis);
+        return storage.read(player).thenApply(value -> plausible(value.millis()) ? value.millis() : 0L);
     }
 
     CompletableFuture<Boolean> record(UUID player, long millis) {
         if (millis <= 0) throw new IllegalArgumentException("Elapsed time must be positive");
+        if (!plausible(millis)) return CompletableFuture.completedFuture(false);
         return improve(player, millis, 3);
     }
 
     private CompletableFuture<Boolean> improve(UUID player, long millis, int attempts) {
         return storage.read(player).thenCompose(previous -> {
-            if (previous.millis() > 0 && previous.millis() <= millis) return CompletableFuture.completedFuture(false);
+            if (plausible(previous.millis()) && previous.millis() <= millis) return CompletableFuture.completedFuture(false);
             return storage.write(player, millis, previous.version()).thenApply(ignored -> true)
                 .exceptionallyCompose(error -> attempts > 1
                     ? improve(player, millis, attempts - 1) : CompletableFuture.failedFuture(error));

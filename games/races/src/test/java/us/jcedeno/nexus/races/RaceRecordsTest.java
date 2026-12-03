@@ -46,13 +46,26 @@ class RaceRecordsTest {
     }
 
     @Test
+    void belowFloorLegacyTimeCanBeReplacedAtTheFloor() {
+        UUID player = UUID.randomUUID();
+        var store = mock(Storage.class);
+        when(store.read(player)).thenReturn(CompletableFuture.completedFuture(new Value(17, 4)));
+        when(store.write(player, 2000, 4)).thenAnswer(call -> CompletableFuture.completedFuture(null));
+        try (var records = new RaceRecords(store, 2000)) {
+            assertThat(records.best(player).join()).isZero();
+            assertThat(records.record(player, 1999).join()).isFalse();
+            assertThat(records.record(player, 2000).join()).isTrue();
+        }
+    }
+
+    @Test
     void versionConflictNeverOverwritesAConcurrentFasterRemoteTime() {
         UUID player = UUID.randomUUID();
         var store = mock(Storage.class);
         when(store.read(player)).thenReturn(CompletableFuture.completedFuture(new Value(4000, 2)))
             .thenReturn(CompletableFuture.completedFuture(new Value(2500, 3)));
         when(store.write(player, 3000, 2)).thenReturn(CompletableFuture.failedFuture(new IllegalStateException("conflict")));
-        try (var records = new RaceRecords(store)) {
+        try (var records = new RaceRecords(store, 2000)) {
             assertThat(records.record(player, 3000).join()).isFalse();
             assertThat(records.best(player).join()).isEqualTo(2500);
         }
