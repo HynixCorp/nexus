@@ -173,6 +173,14 @@ func (s *Service) AcceptPartyInvite(ctx context.Context, req *connect.Request[v1
 		if len(party.Members) >= maxPartySize {
 			return rpcError(connect.CodeResourceExhausted, "party is full")
 		}
+		if err := tx.lockMatches(); err != nil {
+			return err
+		}
+		for _, id := range []string{party.Leader.Uuid, player} {
+			if err := cancelPartyTicket(tx, id, s.now()); err != nil {
+				return err
+			}
+		}
 		if err := put(tx, partyMembers, player, party.Id, invite.Invitee); err != nil {
 			return err
 		}
@@ -207,7 +215,7 @@ func (s *Service) LeaveParty(ctx context.Context, req *connect.Request[v1.LeaveP
 		if err := tx.lockMatches(); err != nil {
 			return err
 		}
-		if _, err := dequeueMatchTicket(tx, player, s.now()); err != nil {
+		if err := cancelPartyTicket(tx, player, s.now()); err != nil {
 			return err
 		}
 		if party.Leader.Uuid == player {
@@ -237,6 +245,14 @@ func (s *Service) LeaveParty(ctx context.Context, req *connect.Request[v1.LeaveP
 		return nil, err
 	}
 	return connect.NewResponse(&v1.LeavePartyResponse{}), nil
+}
+
+func cancelPartyTicket(tx transaction, player string, now time.Time) error {
+	removed, err := dequeueMatchTicket(tx, player, now)
+	if err == nil && !removed {
+		return rpcError(connect.CodeFailedPrecondition, "match assignment is already in progress")
+	}
+	return err
 }
 
 func emitParty(tx transaction, party *v1.Party, eventType string, actor *v1.PlayerRef) error {

@@ -411,3 +411,26 @@ func TestDispatchRotatesQueuesAcrossBatches(t *testing.T) {
 		})
 	}
 }
+
+func TestLegacyPartyChangesRespectMatchTickets(t *testing.T) {
+	stores(t, func(t *testing.T, store Store) {
+		template, fleet := skywars()
+		s, _ := testServiceWith(t, store, template, fleet)
+		ctx := lobby(t)
+		invite, err := s.InviteToParty(ctx, connect.NewRequest(&v1.InviteToPartyRequest{
+			LeaderUuid: ownerID, Invitee: &v1.PlayerRef{Uuid: friendID},
+		}))
+		must(t, err)
+		for _, player := range []string{ownerID, friendID} {
+			_, err := s.Enqueue(ctx, connect.NewRequest(&v1.EnqueueRequest{GameType: "skywars", Players: []*v1.PlayerRef{{Uuid: player}}}))
+			must(t, err)
+		}
+		_, err = s.AcceptPartyInvite(ctx, connect.NewRequest(&v1.AcceptPartyInviteRequest{PlayerUuid: friendID, PartyId: invite.Msg.Party.Id}))
+		must(t, err)
+		_, err = s.Enqueue(ctx, connect.NewRequest(&v1.EnqueueRequest{GameType: "skywars", Players: []*v1.PlayerRef{{Uuid: ownerID}, {Uuid: friendID}}}))
+		must(t, err)
+		must(t, s.assignTickets(ctx, []LiveServer{heartbeat("game", fleet.Name, "", true, waiting, 0, 2)}))
+		_, err = s.LeaveParty(ctx, connect.NewRequest(&v1.LeavePartyRequest{PlayerUuid: friendID}))
+		code(t, err, connect.CodeFailedPrecondition)
+	})
+}
