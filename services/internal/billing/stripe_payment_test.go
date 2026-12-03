@@ -44,6 +44,7 @@ func TestStripeMockPayments(t *testing.T) {
 		run  func(*stripePaymentTest)
 	}{
 		{"gem_pack_dispute", (*stripePaymentTest).gemDispute},
+		{"failed_refund", (*stripePaymentTest).failedRefund},
 		{"refund_and_mismatch", (*stripePaymentTest).refundAndMismatch},
 		{"pass_refund_and_dispute_win", (*stripePaymentTest).passReversal},
 		{"lantern_subscription", func(p *stripePaymentTest) { p.monthly("lantern", 399, 100) }},
@@ -409,6 +410,22 @@ func (p *stripePaymentTest) passReversal() {
 	p.wallet(0, 0)
 	p.inventory(testPlayer)
 	p.payout(799, 799, 0)
+}
+
+func (p *stripePaymentTest) failedRefund() {
+	checkout := p.checkout("gems-500", false)
+	const intent = "pi_refundfailed"
+	p.setCharge(checkout, intent, "usd", 499, 0, "")
+	p.complete(checkout, intent)
+	p.setCharge(checkout, intent, "usd", 499, 499, "")
+	p.event("charge.refunded", stripeObject{PaymentIntent: intent})
+	p.wallet(0, 0)
+	p.setCharge(checkout, intent, "usd", 499, 0, "")
+	for range 2 {
+		p.event("refund.failed", stripeObject{PaymentIntent: intent})
+	}
+	p.wallet(0, 500)
+	p.payout(499, 0, 49)
 }
 
 func (p *stripePaymentTest) monthly(rank string, amount, stipend int64) {

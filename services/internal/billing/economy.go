@@ -179,7 +179,7 @@ func (s *Stripe) economyWebhook(ctx context.Context, kind string, object stripeO
 	case "invoice.paid", "invoice.payment_succeeded":
 		return s.syncInvoice(ctx, object.ID)
 	case "charge.refunded", "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed",
-		"refund.created", "refund.updated":
+		"refund.created", "refund.updated", "refund.failed":
 		return s.syncIntent(ctx, object.PaymentIntent, object.Metadata, true)
 	default:
 		return nil

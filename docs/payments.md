@@ -16,7 +16,7 @@
    - `checkout.session.completed` and `checkout.session.async_payment_succeeded`
    - `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, and `customer.subscription.resumed`
    - `invoice.paid` and `invoice.payment_succeeded`
-   - `charge.refunded`, `refund.created`, and `refund.updated`
+   - `charge.refunded`, `refund.created`, `refund.updated`, and `refund.failed`
    - `charge.dispute.created`, `charge.dispute.updated`, and `charge.dispute.closed`
 
 4. Configure PostgreSQL and browser auth for the dashboard. Paste the complete generated mapping under `economy.config` in Helm values. For a standalone deployment, merge it into the full catalog file read via `NEXUS_ECONOMY_CONFIG`, including when the catalog is mounted from a Secret. In Helm, use `controlplane.env` for the Stripe variables and keep the API and webhook secrets in a Kubernetes Secret. The integration also requires distinct recurring Plus and Pro hosting Price IDs from the same Stripe mode. Configure the billing portal to allow plan changes for hosting prices and cancellation for supporter subscriptions. [Nexus dashboard deployment](web.md#configuration) · [Stripe customer portal](https://docs.stripe.com/customer-management)
