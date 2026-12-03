@@ -52,6 +52,17 @@ class ArcadeMatchTest {
         });
     }
 
+    @Test void failedRoundClosesAdmissionAndRecyclesWithoutPayingParticipation() {
+        start(Map.of("game.mode", "quake"));
+        await(Quake.class);
+        match.fail(new IllegalStateException("fixture arena failure"));
+        driver.tick(3);
+        assertThat(driver.session().state()).isEqualTo(us.jcedeno.nexus.proto.v1.GameState.GAME_STATE_ENDING);
+        assertThat(api.status().results()).isEmpty();
+        assertThat(api.status().shutdowns()).hasSize(1);
+        assertThat(match.playing()).isNull();
+    }
+
     @Test void mixedRestoresEliminatedPlayersAndReportsACombinedPodium() {
         start(Map.of("game.mode", "mixed", "arcade.rotation", "blockparty,prophunt",
             "arcade.prophunt.hide-seconds", "1", "arcade.prophunt.hunt-seconds", "2"));

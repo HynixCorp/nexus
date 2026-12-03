@@ -27,6 +27,7 @@ import us.jcedeno.nexus.game.GameSession;
 import us.jcedeno.nexus.game.GameSettings;
 import us.jcedeno.nexus.game.participant.Participant;
 import us.jcedeno.nexus.game.participant.Participant.State;
+import us.jcedeno.nexus.game.phase.EndingPhase;
 import us.jcedeno.nexus.game.phase.Phase;
 import us.jcedeno.nexus.proto.v1.GameState;
 import us.jcedeno.nexus.proto.v1.ServerKind;
@@ -287,15 +288,15 @@ final class ArcadeMatch {
         }
     }
 
-    private void fail(RuntimeException error) {
+    void fail(RuntimeException error) {
         failed = true;
         plugin.getLogger().log(Level.SEVERE, "Arcade match failed", error);
         announce("failed");
-        if (session.state() == GameState.GAME_STATE_IN_GAME) {
-            end(List.of());
-        } else {
-            session.recycle(Duration.ofSeconds(3));
-        }
+        session.transition(new EndingPhase(session, List.of()) {
+            @Override public void onEnter() {
+                session.recycle(Duration.ofSeconds(3));
+            }
+        });
     }
 
     void close() {
