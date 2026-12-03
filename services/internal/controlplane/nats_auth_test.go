@@ -445,6 +445,8 @@ func exercisePerServerNATS(t *testing.T, config string, keys calloutKeys) {
 	stopAuth, err = s.StartNATSAuth(ctx, control)
 	must(t, err)
 	t.Cleanup(stopAuth)
+	hub.Close()
+	hub = connect(lobby.Name) // The enabled moderation policy now gives the lobby a new grant.
 	moderated := connect(arena.Name)
 	for _, subject := range []string{punishmentSubject, reportSubject} {
 		subscription, err := moderated.SubscribeSync(subject)
@@ -542,5 +544,24 @@ func exerciseNATSLoginIsolation(t *testing.T, ctx context.Context, floodURL, oth
 	legit.Close()
 	if elapsed := time.Since(started); elapsed >= 4*time.Second {
 		t.Fatalf("legitimate login took %s during the flood", elapsed)
+	}
+}
+
+func TestNATSGrantVersionTracksEffectivePermissions(t *testing.T) {
+	cr := credentialServer("game", api.KindMinigame, api.PersistenceEphemeral)
+	cr.Spec.Fleet = "games"
+	s, _ := testService(t, cr)
+	s.config.OfficialModeration = true
+	secret := &core.Secret{}
+	version := func() string { return natsGrantVersion(cr, secret, s.natsPermissions(cr)) }
+	official := version()
+	cr.Spec.Fleet = ""
+	if official == version() {
+		t.Fatal("removing moderation scope must invalidate the active broker grant")
+	}
+	current := version()
+	cr.Spec.GameType = "other"
+	if current != version() {
+		t.Fatal("metadata independent of the granted subjects must preserve connections")
 	}
 }

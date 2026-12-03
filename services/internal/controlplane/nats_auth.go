@@ -271,15 +271,11 @@ func (a *NATSAuth) grant(ctx context.Context, s *Service, req *jwt.Authorization
 	}
 
 	claims := jwt.NewUserClaims(req.UserNkey)
-	claims.Name = workload.NATSUser(id) + "@" + natsGrantVersion(cr, secret)
+	claims.Permissions = s.natsPermissions(cr)
+	claims.Name = workload.NATSUser(id) + "@" + natsGrantVersion(cr, secret, claims.Permissions)
 	claims.Audience = a.account
 	// Spread out expiries if a broker restart reconnects many workloads.
 	claims.Expires = time.Now().Add(a.connectionTTL + mathrand.N(a.connectionTTL/4+1)).Unix()
-	workloadPermissions(&claims.Permissions, id, cr.Spec.Kind, s.moderationEnabled(cr))
-	if s.hosting != nil && isHostedWorld(cr) {
-		claims.Permissions.Sub.Allow.Add(hostingConsoleSubject + id)
-		claims.Permissions.Pub.Allow.Add(hostingReplySubject + id + ".*")
-	}
 	token, err := claims.Encode(a.signer)
 	if err != nil {
 		return "", fmt.Errorf("sign workload NATS grant: %w", err)
@@ -312,6 +308,18 @@ func (s *Service) natsCredential(ctx context.Context, reader client.Reader, id s
 func validNATSSecret(cr *api.MinecraftServer, secret *core.Secret) bool {
 	return ownedCredential(secret, cr) && secret.DeletionTimestamp.IsZero() && secret.Labels[NATSWorkloadSecretLabel] == "true" &&
 		secret.Annotations[tokenGeneration] == strconv.FormatInt(tokenGenerationOf(cr), 10)
+}
+
+// natsPermissions derives both the signed broker grant and the permissions
+// that the active-connection revoker expects for this workload.
+func (s *Service) natsPermissions(cr *api.MinecraftServer) jwt.Permissions {
+	var permissions jwt.Permissions
+	workloadPermissions(&permissions, cr.Name, cr.Spec.Kind, s.moderationEnabled(cr))
+	if s.hosting != nil && isHostedWorld(cr) {
+		permissions.Sub.Allow.Add(hostingConsoleSubject + cr.Name)
+		permissions.Pub.Allow.Add(hostingReplySubject + cr.Name + ".*")
+	}
+	return permissions
 }
 
 // workloadPermissions limits a pod's agent and Paper connections to its own

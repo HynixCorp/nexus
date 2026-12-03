@@ -12,20 +12,23 @@ import (
 
 	api "github.com/HynixCorp/nexus/services/api/v1alpha1"
 	"github.com/HynixCorp/nexus/services/internal/platform/workload"
+	"github.com/nats-io/jwt/v2"
 	"github.com/nats-io/nats.go"
 	core "k8s.io/api/core/v1"
 )
 
 const natsConnzPing = "$SYS.REQ.SERVER.PING.CONNZ"
 
-// natsGrantVersion identifies the Secret incarnation and password. The
+// natsGrantVersion identifies the Secret incarnation, password and effective ACL. The
 // broker exposes the signed grant name in CONNZ, so put the version there.
-func natsGrantVersion(cr *api.MinecraftServer, secret *core.Secret) string {
+func natsGrantVersion(cr *api.MinecraftServer, secret *core.Secret, permissions jwt.Permissions) string {
 	hash := sha256.New()
 	for _, value := range []string{string(cr.UID), string(secret.UID), secret.Annotations[tokenGeneration]} {
 		hash.Write([]byte(value))
 		hash.Write([]byte{0})
 	}
+	// Permissions are a concrete JWT structure containing only JSON scalar and list fields.
+	_ = json.NewEncoder(hash).Encode(permissions)
 	hash.Write(secret.Data[workload.NATSURLKey])
 	return hex.EncodeToString(hash.Sum(nil))
 }
@@ -117,7 +120,7 @@ func (s *Service) revokeNATSGrants(ctx context.Context, system *nats.Conn) error
 					continue
 				}
 				if secret != nil {
-					version = natsGrantVersion(cr, secret)
+					version = natsGrantVersion(cr, secret, s.natsPermissions(cr))
 				}
 				expected[id] = version
 			}
@@ -134,7 +137,7 @@ func (s *Service) revokeNATSGrants(ctx context.Context, system *nats.Conn) error
 					continue
 				}
 				if secret != nil {
-					version = natsGrantVersion(cr, secret)
+					version = natsGrantVersion(cr, secret, s.natsPermissions(cr))
 				}
 				verified[id] = version
 			}
