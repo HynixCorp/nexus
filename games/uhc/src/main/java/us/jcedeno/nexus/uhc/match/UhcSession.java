@@ -344,8 +344,18 @@ public final class UhcSession implements GameSession {
 
     @Override
     public void end(Collection<Participant> winners) {
+        end(winners, true);
+    }
+
+    void abort() {
+        end(List.of(), false);
+    }
+
+    private void end(Collection<Participant> winners, boolean completed) {
         if (ended) return;
-        List<Participant> awarded = winners.stream().distinct().filter(p -> roster.get(p.uuid()) == p).toList();
+        boolean reportable = completed && started && roster.values().stream().filter(p -> p.state != SPECTATING).count() >= 2;
+        List<Participant> awarded = winners.stream().distinct()
+                .filter(p -> roster.get(p.uuid()) == p && p.state() != SPECTATING).toList();
         awarded.forEach(p -> stat(p.uuid(), "wins", 1));
         ended = true;
         roster.values().forEach(Entrant::stopPlaying);
@@ -356,7 +366,7 @@ public final class UhcSession implements GameSession {
         for (Entrant entrant : roster.values()) {
             if (entrant.state == SPECTATING) continue;
             result.addParticipants(entrant.ref());
-            if (!rules.enabled(Rule.STATELESS)) {
+            if (reportable && !rules.enabled(Rule.STATELESS)) {
                 var deltas = StatDeltas.newBuilder().putAllDeltas(entrant.stats)
                         .putDeltas("damage_dealt", (long) entrant.damageDealt)
                         .putDeltas("damage_taken", (long) entrant.damageTaken)
@@ -372,7 +382,7 @@ public final class UhcSession implements GameSession {
         awarded.forEach(p -> result.addWinners(roster.get(p.uuid()).ref()));
         if (resultId != null) result.setResultId(resultId.toString());
         MatchResult report = result.build();
-        if (started) outbox.submit(report);
+        if (reportable) outbox.submit(report);
         dispatchingEnd = true;
         try {
             new GameEndEvent(this, awarded, report).callEvent();

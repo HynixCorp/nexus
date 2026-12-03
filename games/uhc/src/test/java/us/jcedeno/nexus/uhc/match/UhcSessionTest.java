@@ -104,6 +104,7 @@ class UhcSessionTest {
                     .thenReturn(CompletableFuture.completedFuture(null));
             when(scheduler.runTaskLater(eq(plugin), any(Runnable.class), eq(600L))).thenReturn(timeout);
 
+            session.restore(savedMatch(2));
             session.transition(phase("grace", GAME_STATE_IN_GAME));
             session.end(List.of());
             session.recycle(Duration.ZERO);
@@ -113,6 +114,27 @@ class UhcSessionTest {
             verify(timeout).cancel();
             verify(status).requestShutdown("UHC match ended", Duration.ZERO);
         });
+    }
+
+    @Test void soloMatchAndAbortedMultiplayerMatchFinishLocallyWithoutReportingStats() {
+        for (int players : List.of(1, 2)) {
+            withSession(session -> {
+                session.restore(savedMatch(players));
+                session.transition(phase("grace", GAME_STATE_IN_GAME));
+                if (players == 1) session.end(session.alive());
+                else session.abort();
+                assertThat(session.state()).isEqualTo(GAME_STATE_ENDING);
+                verify(status, never()).reportMatchResult(any());
+            });
+        }
+    }
+
+    private static UhcSession.Saved savedMatch(int count) {
+        var entrants = java.util.stream.IntStream.range(0, count).mapToObj(i ->
+                new UhcSession.SavedEntrant(UUID.randomUUID(), "Player" + i,
+                        us.jcedeno.nexus.game.participant.Participant.State.ALIVE,
+                        Map.of("kills", 1L), Map.of(), 0, 0, 0, 0)).toList();
+        return new UhcSession.Saved(UUID.randomUUID(), 600, entrants);
     }
 
     private void withSession(Consumer<UhcSession> action) {

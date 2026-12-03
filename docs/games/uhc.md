@@ -225,7 +225,7 @@ An on-time reconnect restores the saved inventory and remaining body health. Sla
 
 ## Stats
 
-A match result carries these per-player deltas unless `statless` is on: `wins`, `kills`, `deaths`, `assists`, `damage_dealt`, `damage_taken`, `matches_played`, `seconds_played`, `diamonds`, `gold`, `gapples_eaten`, `enchanted_gapples_eaten`, `heads_eaten`, `projectile_shots`, `projectile_hits`, `hostile_mob_kills` and `passive_mob_kills`. Ore counters skip blocks a player placed. Play time counts from the end of scatter, or from a late entry, until elimination, and keeps running through a disconnect grace period. `/uhcstats` reads recorded totals from Nexus. `/uhcstats match` shows the live match for any contender and works in statless games. `/kt` lists the top ten killers.
+Aborted matches and one-player practice runs finish locally without publishing a result. A completed multiplayer match carries these per-player deltas unless `statless` is on: `wins`, `kills`, `deaths`, `assists`, `damage_dealt`, `damage_taken`, `matches_played`, `seconds_played`, `diamonds`, `gold`, `gapples_eaten`, `enchanted_gapples_eaten`, `heads_eaten`, `projectile_shots`, `projectile_hits`, `hostile_mob_kills` and `passive_mob_kills`. Ore counters skip blocks a player placed. Play time counts from the end of scatter, or from a late entry, until elimination, and keeps running through a disconnect grace period. `/uhcstats` reads recorded totals from Nexus. `/uhcstats match` shows the live match for any contender and works in statless games. `/kt` lists the top ten killers.
 
 ## Crash and restart recovery
 

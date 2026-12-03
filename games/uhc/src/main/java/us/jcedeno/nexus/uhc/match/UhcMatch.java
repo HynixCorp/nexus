@@ -746,7 +746,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
             plugin.getLogger().log(Level.SEVERE, "UHC failed in " + stage.id(), failure);
             if (stage != ENDING) {
                 text.broadcast("match.failed");
-                finish(List.of(), false);
+                abort();
             }
         } finally {
             long spent = System.nanoTime() - start;
@@ -809,7 +809,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                 if (preparationCancelled) {
                     if (preparation.idle() && worlds.unload()) returnToLobby();
                 } else if (api.status().drainRequested()) {
-                    finish(List.of(), false);
+                    abort();
                 } else if (preparation.tick()) {
                     if (session.contenders() < rules.number(MIN_PLAYERS) || !hasQueuedOpponents()) {
                         if (worlds.unload()) returnToLobby();
@@ -875,7 +875,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                                 "milestone", text.get(Bukkit.getConsoleSender(), milestoneKey(next)),
                                 "time", formatTime(remaining));
                     });
-                    decideWinner(false).ifPresent(winners -> finish(winners, true));
+                    decideWinner(false).ifPresent(winners -> finish(winners));
                     secondTimings.add(System.nanoTime() - second);
                     // Capturing 100 inventories costs milliseconds, so a burst of deaths shares one checkpoint.
                     if (matchTicks % (20L * rules.number(CHECKPOINT)) == 0
@@ -975,7 +975,7 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
                     }
                     text.broadcast("match.deathmatch");
                 }
-                case TIME_LIMIT -> finish(decideWinner(true).orElse(List.of()), true);
+                case TIME_LIMIT -> finish(decideWinner(true).orElse(List.of()));
             }
             if (stage != ENDING) announcer.reached(milestone);
         }
@@ -985,8 +985,13 @@ public final class UhcMatch implements ScenarioContext, AutoCloseable {
         return WinnerDecider.decide(session.participants(), timeExpired, this::side);
     }
 
-    private void finish(Collection<Participant> winners, boolean announce) {
-        announceResult = announce;
+    private void abort() {
+        announceResult = false;
+        session.abort();
+    }
+
+    private void finish(Collection<Participant> winners) {
+        announceResult = true;
         if (started() && scenarios.enabledCount() > 0) {
             winners.forEach(winner -> session.stat(winner.uuid(), "scenario_wins", 1));
         }
