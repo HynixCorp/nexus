@@ -310,18 +310,29 @@ func (s *Service) stipend(tx transaction, player string, period time.Time, amoun
 		return 0, nil
 	}
 	month := firstOfMonth(period)
-	if month.Before(a.StipendMonth) {
+	credited := a.StipendGems
+	switch {
+	case month.Before(a.StipendMonth):
+		// Stripe can deliver a paid invoice after a newer month's invoice.
+		// Earlier months are immutable in the wallet cache but present in the journal.
+		entries, err := tx.rewardEntries(player, "stipend:"+month.Format("2006-01")+":")
+		if err != nil {
+			return 0, err
+		}
+		credited = 0
+		for _, e := range entries {
+			credited += e.Gems + repaidDebt(e.Reason, "gem")
+		}
+	case month.After(a.StipendMonth):
+		credited = 0
+	}
+	delta := amount - credited
+	if delta <= 0 {
 		return 0, nil
 	}
-	if month.After(a.StipendMonth) {
-		a.StipendMonth = month
-		a.StipendGems = 0
+	if !month.Before(a.StipendMonth) {
+		a.StipendMonth, a.StipendGems = month, amount
 	}
-	delta := max(int64(0), amount-a.StipendGems)
-	if delta == 0 {
-		return 0, nil
-	}
-	a.StipendGems = amount
 	return delta, s.changeBalance(tx, journalEntry{
 		Player: player, Key: "stipend:" + month.Format("2006-01") + ":" + source,
 		Actor: "economy", Reason: "Monthly supporter stipend", Gems: delta, At: s.now(),

@@ -284,7 +284,9 @@ func (s *Service) reconcilePurchase(tx transaction, pay Payment, order CheckoutO
 		}
 		p.ClawedGems = packLoss
 	}
-	if hasGrant && p.RankID != "" && (fresh || oldReversed) && p.StipendGems == 0 {
+	// A settled invoice earns its billing-period stipend even when delivery
+	// follows cancellation or expiry. Access still follows the current subscription.
+	if p.RankID != "" && !p.Reversed && p.StipendGems == 0 && (order.Monthly || hasGrant && (fresh || oldReversed)) {
 		period := pay.PeriodStart
 		if period.IsZero() {
 			period = pay.PaidAt

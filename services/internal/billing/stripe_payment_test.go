@@ -44,6 +44,7 @@ func TestStripeMockPayments(t *testing.T) {
 		run  func(*stripePaymentTest)
 	}{
 		{"gem_pack_dispute", (*stripePaymentTest).gemDispute},
+		{"late_paid_invoice", (*stripePaymentTest).lateInvoice},
 		{"failed_refund", (*stripePaymentTest).failedRefund},
 		{"refund_and_mismatch", (*stripePaymentTest).refundAndMismatch},
 		{"pass_refund_and_dispute_win", (*stripePaymentTest).passReversal},
@@ -426,6 +427,22 @@ func (p *stripePaymentTest) failedRefund() {
 	}
 	p.wallet(0, 500)
 	p.payout(499, 0, 49)
+}
+
+func (p *stripePaymentTest) lateInvoice() {
+	checkout := p.checkout("lantern-monthly", true)
+	const sub = "sub_late"
+	start := time.Date(p.now.Year(), p.now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	p.setSubscription(checkout, sub, "in_new", "active")
+	p.setInvoice(checkout, sub, "in_new", 399, start, start.AddDate(0, 1, 0))
+	p.event("invoice.paid", stripeObject{ID: "in_new"})
+	p.wallet(0, 100)
+	p.setInvoice(checkout, sub, "in_old", 399, start.AddDate(0, -1, 0), start)
+	for range 2 {
+		p.event("invoice.paid", stripeObject{ID: "in_old"})
+	}
+	p.wallet(0, 200)
+	p.access("lantern", false)
 }
 
 func (p *stripePaymentTest) monthly(rank string, amount, stipend int64) {
