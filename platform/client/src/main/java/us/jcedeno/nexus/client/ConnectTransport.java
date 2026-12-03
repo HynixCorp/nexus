@@ -20,11 +20,14 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -37,6 +40,9 @@ public final class ConnectTransport implements AutoCloseable {
     private final String token;
     private final Duration timeout;
     private final int maxResponseBytes;
+    // One permit covers serialization, the exchange, and all backoff attempts.
+    private final Semaphore requests;
+    private final ThreadPoolExecutor io;
     private final HttpClient http;
     private volatile boolean closed;
 
@@ -47,6 +53,10 @@ public final class ConnectTransport implements AutoCloseable {
 
     /** Creates a transport with a positive byte limit for both successful and error responses. */
     public ConnectTransport(URI baseUrl, String token, Duration timeout, int maxResponseBytes) {
+        this(baseUrl, token, timeout, maxResponseBytes, 1024);
+    }
+
+    ConnectTransport(URI baseUrl, String token, Duration timeout, int maxResponseBytes, int maxRequests) {
         Objects.requireNonNull(baseUrl);
         if ((!"http".equalsIgnoreCase(baseUrl.getScheme()) && !"https".equalsIgnoreCase(baseUrl.getScheme()))
             || baseUrl.getHost() == null || baseUrl.getRawQuery() != null || baseUrl.getRawFragment() != null
@@ -61,7 +71,11 @@ public final class ConnectTransport implements AutoCloseable {
         this.token = token == null ? "" : token;
         this.timeout = timeout;
         this.maxResponseBytes = maxResponseBytes;
-        this.http = HttpClient.newBuilder().connectTimeout(timeout.dividedBy(2).isZero() ? timeout : timeout.dividedBy(2))
+        this.requests = new Semaphore(maxRequests);
+        this.io = new ThreadPoolExecutor(4, 4, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(maxRequests * 16),
+            Thread.ofPlatform().daemon().name("nexus-connect-io-", 0).factory());
+        io.allowCoreThreadTimeOut(true);
+        this.http = HttpClient.newBuilder().executor(io).connectTimeout(timeout.dividedBy(2).isZero() ? timeout : timeout.dividedBy(2))
             .version(HttpClient.Version.HTTP_1_1).followRedirects(HttpClient.Redirect.NEVER).build();
     }
 
@@ -80,7 +94,15 @@ public final class ConnectTransport implements AutoCloseable {
         }
         URI endpoint = URI.create(baseUrl.toASCIIString().replaceAll("/+$", "") + "/nexus.v1." + service + "/" + method);
         CompletableFuture<T> result = new CompletableFuture<>();
-        attempt(endpoint, body.toByteArray(), parser, idempotent, System.nanoTime() + callTimeout.toNanos(), 1, result);
+        if (!requests.tryAcquire()) {
+            return CompletableFuture.failedFuture(new NexusRpcException("resource_exhausted", "Too many outstanding RPCs"));
+        }
+        result.whenComplete((value, error) -> requests.release());
+        try {
+            attempt(endpoint, body.toByteArray(), parser, idempotent, System.nanoTime() + callTimeout.toNanos(), 1, result);
+        } catch (RuntimeException failure) {
+            result.completeExceptionally(failure);
+        }
         return result;
     }
 
@@ -267,5 +289,6 @@ public final class ConnectTransport implements AutoCloseable {
     public void close() {
         closed = true;
         http.shutdownNow();
+        io.shutdown();
     }
 }

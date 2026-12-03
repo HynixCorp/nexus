@@ -191,6 +191,34 @@ class ConnectTransportTest {
     }
 
     @Test
+    void slowRequestsHaveBoundedAdmissionAndCapacityRecovers() throws Exception {
+        var release = new CountDownLatch(1);
+        server.createContext(SERVICE + "GetServer", exchange -> {
+            try {
+                release.await(3, TimeUnit.SECONDS);
+                respond(exchange, 200, "application/proto", GetServerResponse.getDefaultInstance().toByteArray());
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try (var transport = new ConnectTransport(base, "", Duration.ofSeconds(5), 1024, 1)) {
+            var pending = transport.call("ServerService", "GetServer", GetServerRequest.getDefaultInstance(),
+                GetServerResponse.parser(), true);
+            var excess = transport.call("ServerService", "GetServer", GetServerRequest.getDefaultInstance(),
+                GetServerResponse.parser(), true);
+            assertThat(excess).isCompletedExceptionally();
+            assertThat(assertThrows(ExecutionException.class, excess::get).getCause())
+                .isInstanceOfSatisfying(NexusRpcException.class, e -> assertThat(e.code()).isEqualTo("resource_exhausted"));
+            release.countDown();
+            pending.get(3, TimeUnit.SECONDS);
+            transport.call("ServerService", "GetServer", GetServerRequest.getDefaultInstance(),
+                GetServerResponse.parser(), true).get(3, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
     void acceptsAResponseExactlyAtTheLimit() throws Exception {
         var expected = Server.newBuilder().setId("exact").build();
         byte[] bytes = GetServerResponse.newBuilder().setServer(expected).build().toByteArray();
