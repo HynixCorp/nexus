@@ -397,3 +397,23 @@ func TestPurchaseChecksReviewedCatalogEntry(t *testing.T) {
 		balance(t, store, alice, 100, 0)
 	})
 }
+
+func TestResumeReservedRankCheckout(t *testing.T) {
+	eachStore(t, func(t *testing.T, store Store) {
+		s := fixture(t, store)
+		provider := new(testCheckout)
+		s.UseCheckout(provider)
+		s.config.StripePrices["lantern-monthly"] = "price_monthly"
+		s.config.StripePrices["lantern-lifetime"] = "price_lifetime"
+		ctx := t.Context()
+		first, err := s.createCheckout(ctx, alice, "lantern-monthly", "first-key")
+		require.NoError(t, err)
+		second, err := s.createCheckout(ctx, alice, "lantern-monthly", "after-cancel")
+		require.NoError(t, err)
+		require.Equal(t, first, second)
+		_, err = s.createCheckout(ctx, alice, "lantern-lifetime", "another-product")
+		require.ErrorIs(t, err, errUnavailable)
+		_, err = s.createCheckout(ctx, alice, "lantern-lifetime", "after-cancel")
+		require.ErrorIs(t, err, errConflict)
+	})
+}

@@ -84,7 +84,7 @@ func (s *Service) createCheckout(ctx context.Context, player, productID, key str
 		if err != nil {
 			return err
 		}
-		op, err := tx.operation(player, "checkout-url:"+id)
+		op, err := tx.operation(player, "checkout-url:"+order.ID)
 		if err == nil && op.Fingerprint != "" {
 			err = json.Unmarshal(op.Receipt, &address)
 		}
@@ -107,7 +107,7 @@ func (s *Service) createCheckout(ctx context.Context, player, productID, key str
 		return "", err
 	}
 	err = s.store.transact(ctx, []string{player}, func(tx transaction) error {
-		_, err := once(tx, player, "checkout-url:"+id, id, func() (string, error) { return address, nil })
+		_, err := once(tx, player, "checkout-url:"+order.ID, order.ID, func() (string, error) { return address, nil })
 		return err
 	})
 	return address, err
@@ -136,7 +136,12 @@ func (s *Service) reserveCheckout(tx transaction, id, player, productID string) 
 	order.RankID, order.MonthlyGems, order.SeasonID = p.GetSupporter().GetRankId(), p.GetSupporter().GetMonthlyGems(), p.SeasonId
 	order.ExpiresAt = now.Add(2 * time.Hour).Truncate(time.Second)
 	if group := checkoutGroup(order); group != "" {
-		if a.Pending[group].ExpiresAt.After(now) {
+		if pending := a.Pending[group]; pending.ExpiresAt.After(now) {
+			if pending.Product == productID {
+				// A player who left the provider's page resumes the reserved order
+				// instead of waiting up to two hours for the reservation to lapse.
+				return pending, nil
+			}
 			return order, errUnavailable
 		}
 		for _, grant := range a.Entitlements {
