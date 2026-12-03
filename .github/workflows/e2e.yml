@@ -29,12 +29,21 @@ jobs:
         with:
           go-version-file: services/go.mod
           cache-dependency-path: services/go.sum
-      - name: Install local JetStream broker
-        run: go install github.com/nats-io/nats-server/v2@v2.12.4
+      # The persistent-mode and ranked fixtures start the pod agent and control plane directly, so stage
+      # every plugin jar and Go tool first and run the suite exactly as on a shared runner.
+      - name: Build plugins, bot client and Go tools
+        run: |
+          ./gradlew --console=plain pluginJars :tools:bots:installDist
+          export GOBIN="$PWD/tools/bots/build/bin"
+          mkdir -p "$GOBIN"
+          go install github.com/nats-io/nats-server/v2@v2.12.4
+          cd services
+          for tool in controlplane nexusctl agent; do go build -o "$GOBIN/$tool" "./cmd/$tool"; done
+          go build -o "$GOBIN/moderation-token" ./internal/moderation/cmd/moderation-token
       - name: Run serial release smoke
         env:
           E2E_BUDGET_SECONDS: '3600'
-        run: tools/bots/release-smoke.sh
+        run: tools/bots/release-smoke.sh --built-plugins
       - uses: actions/upload-artifact@v6
         if: always()
         with:

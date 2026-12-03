@@ -21,7 +21,7 @@ tools/bots/release-smoke.sh            # every scenario serially, then FightClub
 E2E_BUDGET_SECONDS=5400 tools/bots/release-smoke.sh
 ```
 
-The script runs one fixture at a time within a shared time budget (default 3600 s). It prints a Markdown table of results and wall-clock seconds, including any time spent waiting for the fixture lock, and writes the table to `tools/bots/build/reports/e2e/summary.md`. Exit status 77 from a fixture is reported as `SKIP`. Any `FAIL`, `TIMEOUT` or `BUDGET EXHAUSTED` makes the script exit nonzero. GitHub Actions (`.github/workflows/e2e.yml`) runs it nightly at 05:23 UTC and on manual dispatch, adds the table to the job summary and uploads `tools/bots/build/reports/e2e/` even when a scenario fails.
+The script runs one fixture at a time within a shared time budget (default 3600 s). It prints a Markdown table of results and wall-clock seconds, including any time spent waiting for the fixture lock, and writes the table to `tools/bots/build/reports/e2e/summary.md`. Exit status 77 from a fixture is reported as `SKIP`. Any `FAIL`, `TIMEOUT` or `BUDGET EXHAUSTED` makes the script exit nonzero. GitHub Actions (`.github/workflows/e2e.yml`) builds every plugin jar, the bot client and the Go tools (including the pod agent and `nats-server`) into `tools/bots/build/bin`, then runs it with `--built-plugins` nightly at 05:23 UTC and on manual dispatch. It adds the table to the job summary and uploads `tools/bots/build/reports/e2e/` even when a scenario fails.
 
 ### Proxy prerequisites
 
