@@ -458,6 +458,7 @@ lobby:
       filter: "<gray>Filtro actual <white><game>"
       search: "<gray>Búsqueda actual <white><search>"
     server:
+      hosting-tools: "<gray>Abre las herramientas de tu servidor en el panel"
       join: "<gray>Viaja al servidor cuando esté listo"
       start: "<gray>Potencia en este servidor"
       stop: "<gray>Salvar el mundo y hibernar"
@@ -486,6 +487,12 @@ lobby:
       keep: "<gray>Regrese sin hacer el cambio"
       apply: "<gray>Aplicar este cambio ahora"
     profile:
+      store: "<gray>Examine cosméticos, rangos de soporte y más"
+      quests: "<gray>Ver y reclamar misiones diarias y semanales"
+      pass: "<gray>Ver tanto las pistas de recompensa y reclamar recompensas"
+      daily: "<gray>Reclamar la recompensa de inicio de sesión de hoy"
+      social: "<gray>Amigos abiertos, fiesta y gremio"
+      parkour: "<gray>Hora de correr por el curso del vestíbulo"
       plan: "<gray>Compare los planes de hospedaje y sus límites actuales"
       upgrade: "<gray>Abrir la página de planes de red"
     stats:

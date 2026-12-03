@@ -458,6 +458,7 @@ lobby:
       filter: "<gray>Current filter <white><game>"
       search: "<gray>Current search <white><search>"
     server:
+      hosting-tools: "<gray>Open your server’s dashboard tools"
       join: "<gray>Travel to the server when it's ready"
       start: "<gray>Power on this server"
       stop: "<gray>Save the world and hibernate"
@@ -486,6 +487,12 @@ lobby:
       keep: "<gray>Return without making the change"
       apply: "<gray>Apply this change now"
     profile:
+      store: "<gray>Browse cosmetics, supporter ranks and more"
+      quests: "<gray>View and claim daily and weekly quests"
+      pass: "<gray>See both reward tracks and claim rewards"
+      daily: "<gray>Claim today's login reward"
+      social: "<gray>Open friends, party and guild"
+      parkour: "<gray>Time your run through the lobby course"
       plan: "<gray>Compare hosting plans and your current limits"
       upgrade: "<gray>Open the network plans page"
     stats:

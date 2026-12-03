@@ -115,6 +115,16 @@ class LobbyStorefrontTest {
         assertThat(plain(menus.tierLore(player, pass, pass.getTiers(0), BATTLE_PASS_TRACK_PREMIUM))).contains("Claimed");
     }
 
+    @Test void profileActionsAndHostingToolsHaveLocalizedHelp() throws Exception {
+        for (String locale : List.of("en_US", "es_ES", "de_DE", "fr_FR", "pt_BR")) {
+            var lang = resource("lang/" + locale + ".yml");
+            for (String action : List.of("profile.store", "profile.quests", "profile.pass", "profile.daily",
+                "profile.social", "profile.parkour", "server.hosting-tools")) {
+                assertThat(lang.getString("lobby.help." + action)).as("%s %s", locale, action).isNotBlank();
+            }
+        }
+    }
+
     @Test void rendersLeaderboardWithRankedRowsOrAnEmptyState() throws Exception {
         var config = resource("config.yml");
         var board = LobbyDisplays.request(config.getConfigurationSection("leaderboards.uhc-wins.rotation.bedwars"));

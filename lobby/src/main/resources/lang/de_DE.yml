@@ -458,6 +458,7 @@ lobby:
       filter: "<gray>Stromfilter <white><game>"
       search: "<gray>Aktuelle Suche <white><search>"
     server:
+      hosting-tools: "<gray>Die Werkzeuge für deinen Server im Dashboard öffnen"
       join: "<gray>Reise zum Server, wenn er bereit ist"
       start: "<gray>Power auf diesem Server"
       stop: "<gray>Rettet die Welt und überwintern"
@@ -486,6 +487,12 @@ lobby:
       keep: "<gray>Rückkehr, ohne die Änderung vorzunehmen"
       apply: "<gray>Diese Änderung jetzt anwenden"
     profile:
+      store: "<gray>Durchsuchen Sie Kosmetik, Supporter-Ränge und mehr"
+      quests: "<gray>Ansehen und Beanspruchen von täglichen und wöchentlichen Quests"
+      pass: "<gray>Siehe sowohl Belohnungstracks als auch Claim Rewards"
+      daily: "<gray>Beanspruchen Sie die heutige Login-Belohnung"
+      social: "<gray>Offene Freunde, Party und Gilde"
+      parkour: "<gray>Zeit, die Sie durch den Lobby-Kurs laufen"
       plan: "<gray>Vergleichen Sie Hosting-Pläne und Ihre aktuellen Limits"
       upgrade: "<gray>Öffnen Sie die Seite Netzwerkpläne"
     stats:

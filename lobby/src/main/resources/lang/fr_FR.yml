@@ -458,6 +458,7 @@ lobby:
       filter: "<gray> Filtre actuel <white><game>"
       search: "<gray>Recherche actuelle <white><search>"
     server:
+      hosting-tools: "<gray>Ouvrez les outils de votre serveur dans le tableau de bord"
       join: "<gray>Voyagez sur le serveur quand il est prêt"
       start: "<gray> Puissance sur ce serveur"
       stop: "<gray> Sauvez le monde et hibernez"
@@ -486,6 +487,12 @@ lobby:
       keep: "<gray> Retourne sans changer"
       apply: "<gray>Appliquez ce changement maintenant"
     profile:
+      store: "<gray> Parcourir les produits cosmétiques, les rangs de soutien et plus encore"
+      quests: "<gray> Voir et réclamer des quêtes quotidiennes et hebdomadaires"
+      pass: "<gray> Voir à la fois les titres de récompense et les récompenses de réclamation"
+      daily: "<gray>Réclamation de la récompense de connexion d'aujourd'hui"
+      social: "<gray> Amis ouverts, fête et guilde"
+      parkour: "<gray> Temps de course dans le hall"
       plan: "<gray> Comparez les plans d'hébergement et vos limites actuelles"
       upgrade: "<gray> Ouvrir la page des plans réseau"
     stats:
