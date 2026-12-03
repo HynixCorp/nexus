@@ -144,7 +144,7 @@ func testProgressionMatchToWallet(t *testing.T, pool *pgxpool.Pool) {
 	event := &v1.MatchResultEvent{ServerId: "official", Result: &v1.MatchResult{
 		ResultId: "result-1", GameType: "duels", Mode: "ranked", DurationSeconds: 120,
 		Participants: []*v1.PlayerRef{ref, opponent}, Winners: []*v1.PlayerRef{ref},
-		Stats: map[string]*v1.StatDeltas{ref.Uuid: {Deltas: map[string]int64{"games_played": 1, "wins": 6}}},
+		Stats: map[string]*v1.StatDeltas{ref.Uuid: {Deltas: map[string]int64{"games_played": 1, "wins": 1}}},
 	}}
 	js, err := jetstream.New(conn)
 	require(t, err)
@@ -211,10 +211,18 @@ func testProgressionMatchToWallet(t *testing.T, pool *pgxpool.Pool) {
 			return false
 		}
 		p := res.Msg.Profile
-		return p.Level.TotalXp == 105 && p.Games[0].Lifetime["wins"] == 6 && p.Ranks[0].Matches == 1
+		// Duels awards 15 XP for the match and 15 for the single win.
+		return p.Level.TotalXp == 30 && p.Games[0].Lifetime["wins"] == 1 && p.Ranks[0].Matches == 1
 	}, 5*time.Second, 25*time.Millisecond) {
 		return
 	}
+	// Reach level 2 and the first pass tier without inflating the match's win count.
+	adminToken, err := platform.SignToken(secret, platform.Claims{Role: "admin", Subject: "admin:test"})
+	require(t, err)
+	_, err = profiles.GrantProgressionXp(ctx, authorized(&v1.GrantProgressionXpRequest{
+		PlayerUuid: ref.Uuid, Xp: 75, IdempotencyKey: "fixture-level-2", Reason: "fixture",
+	}, adminToken))
+	require(t, err)
 
 	token, err := platform.SignToken(secret, platform.Claims{Role: "lobby", Subject: "server:lobby"})
 	require(t, err)
