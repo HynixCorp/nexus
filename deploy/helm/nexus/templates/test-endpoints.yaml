@@ -17,6 +17,9 @@ spec:
     - name: probe
       image: {{ (.Values.smokeTest | default dict).image | default "busybox:1.37.0" | quote }}
       securityContext:{{ include "nexus.restricted" . | nindent 8 }}
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {memory: 32Mi}
       command: [sh, -ec]
       args:
         - |

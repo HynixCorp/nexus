@@ -113,6 +113,7 @@ jobs:
           mapfile -d '' -t configs < <(git ls-files -z -- '*.yml' '*.yaml' ':!deploy/helm/nexus/templates/**')
           "$RUNNER_TEMP/yaml-lint/bin/yamllint" -c .github/yamllint.yml \
             "${configs[@]}" "$RUNNER_TEMP"/nexus-{dev,prod,b2,edge}.yaml
+          "$RUNNER_TEMP/yaml-lint/bin/python" deploy/helm/nexus/tests/resources.py
           docker compose --profile controlplane -f deploy/local/compose.yaml config --quiet
           bash -n deploy/local/up.sh
           bash -n deploy/local/compose-up.sh

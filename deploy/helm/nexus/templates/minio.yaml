@@ -76,7 +76,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ $name }}-bucket-{{ list $clientImage .Values.s3.bucket $secret .Values.s3.snapshotReaderSecret .Values.s3.templateReaderSecret "iam-v1" | toJson | sha256sum | trunc 8 }}
+  name: {{ $name }}-bucket-{{ list $clientImage .Values.s3.bucket $secret .Values.s3.snapshotReaderSecret .Values.s3.templateReaderSecret "iam-v1" "resources-v1" | toJson | sha256sum | trunc 8 }}
   namespace: {{ .Release.Namespace }}
   labels:{{ include "nexus.labels" . | nindent 4 }}
 spec:
@@ -136,6 +136,9 @@ spec:
               valueFrom:
                 secretKeyRef: {name: {{ .Values.s3.templateReaderSecret | quote }}, key: AWS_SECRET_ACCESS_KEY}
           securityContext:{{ include "nexus.restricted" . | nindent 12 }}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
       volumes:
