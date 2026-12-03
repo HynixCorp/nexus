@@ -205,3 +205,18 @@ func TestPerServerNATSConfigurationIsAllOrNothing(t *testing.T) {
 		t.Fatalf("complete configuration = %+v, %v", cfg, err)
 	}
 }
+
+func TestFlagHelpOmitsEndpointCredentials(t *testing.T) {
+	for _, name := range []string{"NEXUS_NATS_SYSTEM_URL", "NEXUS_NATS_WORKLOAD_URL", "NEXUS_S3_ENDPOINT", "NEXUS_NATS_URL", "NEXUS_DATABASE_URL"} {
+		t.Setenv(name, "nats://user:fixture-secret@localhost")
+	}
+	for _, arg := range []string{"--help", "--unknown-option"} {
+		var usage bytes.Buffer
+		if _, err := parseConfigTo([]string{arg}, &usage); err == nil {
+			t.Fatal("expected flag parser to stop")
+		}
+		if !strings.Contains(usage.String(), "-nats-system-url") || strings.Contains(usage.String(), "fixture-secret") {
+			t.Fatal("usage should list the system URL option without its credentials")
+		}
+	}
+}

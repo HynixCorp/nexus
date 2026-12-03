@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"strconv"
@@ -35,6 +36,10 @@ type config struct {
 }
 
 func parseConfig(args []string) (config, error) {
+	return parseConfigTo(args, os.Stderr)
+}
+
+func parseConfigTo(args []string, output io.Writer) (config, error) {
 	cfg := config{Config: cp.DefaultConfig(), workloadTokenTTL: cp.DefaultWorkloadTokenTTL}
 	cfg.SourceURL = os.Getenv("NEXUS_SOURCE_URL")
 	kube := true
@@ -62,6 +67,7 @@ func parseConfig(args []string) (config, error) {
 		cfg.GameServerReads = enabled
 	}
 	fs := flag.NewFlagSet("controlplane", flag.ContinueOnError)
+	fs.SetOutput(output)
 	fs.StringVar(&cfg.apiAddr, "addr", platform.Env("NEXUS_CONTROLPLANE_ADDR", ":8080"), "Connect and probe listen address")
 	fs.StringVar(&cfg.metricsAddr, "metrics-addr", platform.Env("NEXUS_METRICS_ADDR", ":9090"), "Prometheus listen address")
 	fs.StringVar(&cfg.store, "store", platform.Env("NEXUS_STORE", "postgres"), "metadata store (postgres or memory)")
@@ -74,15 +80,15 @@ func parseConfig(args []string) (config, error) {
 	fs.StringVar(&cfg.privateKeyFile, "jwt-private-key-file", platform.Env("NEXUS_JWT_PRIVATE_KEY_FILE", ""), "Ed25519 signing key file")
 	fs.StringVar(&cfg.publicKeyFile, "jwt-public-key-file", platform.Env("NEXUS_JWT_PUBLIC_KEY_FILE", ""), "Ed25519 verification key file")
 	fs.StringVar(&cfg.snapshotMode, "snapshot-issuer", platform.Env("NEXUS_SNAPSHOT_ISSUER", "disabled"), "snapshot credential issuer (disabled, shared, minio, or b2)")
-	fs.StringVar(&cfg.natsWorkloadURL, "nats-workload-url", os.Getenv("NEXUS_NATS_WORKLOAD_URL"), "broker URL written into per-server workload Secrets; enables the NATS auth callout")
+	fs.StringVar(&cfg.natsWorkloadURL, "nats-workload-url", "", "broker URL written into per-server workload Secrets; enables the NATS auth callout")
 	fs.StringVar(&cfg.natsAuthAccount, "nats-auth-account", platform.Env("NEXUS_NATS_AUTH_ACCOUNT", "$G"), "NATS account that per-server workload logins join")
 	fs.StringVar(&cfg.natsSigningSeed, "nats-signing-seed-file", os.Getenv("NEXUS_NATS_AUTH_SIGNING_SEED_FILE"), "NATS account seed file for the auth callout")
 	fs.StringVar(&cfg.natsCurveSeed, "nats-curve-seed-file", os.Getenv("NEXUS_NATS_AUTH_CURVE_SEED_FILE"), "NATS curve seed file for the auth callout")
-	fs.StringVar(&cfg.natsSystemURL, "nats-system-url", os.Getenv("NEXUS_NATS_SYSTEM_URL"), "system-account broker URL for active grant revocation")
+	fs.StringVar(&cfg.natsSystemURL, "nats-system-url", "", "system-account broker URL for active grant revocation")
 	fs.StringVar(&cfg.natsSystemURLFile, "nats-system-url-file", os.Getenv("NEXUS_NATS_SYSTEM_URL_FILE"), "file containing the authenticated system-account broker URL")
 	fs.BoolVar(&cfg.OfficialModeration, "paper-moderation", cfg.OfficialModeration, "legacy alias for --official-moderation")
 	fs.BoolVar(&cfg.OfficialModeration, "official-moderation", cfg.OfficialModeration, "enable Paper moderation for network-operated servers")
-	fs.StringVar(&cfg.s3Endpoint, "s3-endpoint", os.Getenv("NEXUS_S3_ENDPOINT"), "MinIO endpoint for snapshot credential issuance")
+	fs.StringVar(&cfg.s3Endpoint, "s3-endpoint", "", "MinIO endpoint for snapshot credential issuance")
 	fs.StringVar(&cfg.s3Bucket, "s3-bucket", os.Getenv("NEXUS_S3_BUCKET"), "bucket for the MinIO snapshot policy")
 	fs.BoolVar(&cfg.kube, "kube", kube, "use the Kubernetes API; false starts the single-process development mode")
 	fs.StringVar(&cfg.staticCatalog, "static-catalog", os.Getenv("NEXUS_STATIC_CATALOG"), "development mode only: ServerTemplate, MinecraftServer and ServerFleet YAML file or directory")
@@ -128,6 +134,17 @@ func parseConfig(args []string) (config, error) {
 	}
 	configured := make(map[string]bool)
 	fs.Visit(func(f *flag.Flag) { configured[f.Name] = true })
+	// FlagSet includes registered defaults in help and parse-error output.
+	// Read potentially credential-bearing endpoints only after parsing.
+	if !configured["nats-system-url"] {
+		cfg.natsSystemURL = os.Getenv("NEXUS_NATS_SYSTEM_URL")
+	}
+	if !configured["nats-workload-url"] {
+		cfg.natsWorkloadURL = os.Getenv("NEXUS_NATS_WORKLOAD_URL")
+	}
+	if !configured["s3-endpoint"] {
+		cfg.s3Endpoint = os.Getenv("NEXUS_S3_ENDPOINT")
+	}
 	if !configured["database-url"] {
 		cfg.database = platform.Env("NEXUS_DATABASE_URL", "")
 	}
