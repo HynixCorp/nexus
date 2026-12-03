@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,6 +45,11 @@ func (s *Service) observeEconomy(ctx context.Context, fact event) error {
 	return s.recordEconomy(ctx, fact, "")
 }
 
+type purchaseShoutout struct {
+	Product     string
+	PurchasedAt time.Time
+}
+
 func (s *Service) recordEconomy(ctx context.Context, fact event, delivery string) error {
 	if playerID(fact.Player) != fact.Player || fact.At.IsZero() || len(fact.ID) > 160 ||
 		(fact.Kind != "checkout" && fact.Kind != "purchase" && fact.Kind != "refund") ||
@@ -68,30 +74,37 @@ func (s *Service) recordEconomy(ctx context.Context, fact event, delivery string
 		if err != nil || !prefs.Shoutouts || prefs.ShoutoutsSince.After(fact.At) {
 			return err
 		}
-		return enqueue(tx, "shoutout", key, fact.Player, fact.Product, s.now())
+		return enqueue(tx, "shoutout", key, fact.Player, purchaseShoutout{Product: fact.Product, PurchasedAt: fact.At}, s.now())
 	})
 }
 
 func (s *Service) shoutout(ctx context.Context, j job) error {
-	// Recheck consent immediately before delivery in case the player opted
-	// out while the purchase event was waiting for the webhook.
-	prefs, err := s.discordStatus(ctx, j.Player, nil)
-	if err != nil || !prefs.PurchaseShoutouts || s.deps.Profile == nil {
-		return err
-	}
-	profile, err := s.deps.Profile(ctx, j.Player)
-	if err != nil {
-		return err
-	}
-	if !namePattern.MatchString(profile.GetName()) {
+	// Older jobs carried only a product ID, so their consent period cannot be verified.
+	if len(j.Payload) > 0 && j.Payload[0] == '"' {
 		return nil
 	}
-	var product string
-	if err := json.Unmarshal(j.Payload, &product); err != nil {
+	var purchase purchaseShoutout
+	if err := json.Unmarshal(j.Payload, &purchase); err != nil {
+		return err
+	}
+	if s.deps.Profile == nil {
+		return nil
+	}
+	profile, err := s.deps.Profile(ctx, j.Player)
+	if err != nil || !namePattern.MatchString(profile.GetName()) {
+		return err
+	}
+	var prefs discordPreferences
+	err = s.db.update(ctx, "discord", func(tx transaction) error {
+		var err error
+		prefs, err = read[discordPreferences](tx, "discord-player:"+j.Player)
+		return err
+	})
+	if err != nil || !prefs.Shoutouts || prefs.ShoutoutsSince.After(purchase.PurchasedAt) {
 		return err
 	}
 	return s.discord.announce(ctx, announcement{
 		Title:       "Thanks for supporting Nexus!",
-		Description: "`" + profile.GetName() + "` purchased `" + product + "`.",
+		Description: "`" + profile.GetName() + "` purchased `" + purchase.Product + "`.",
 	})
 }

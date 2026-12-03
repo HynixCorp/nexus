@@ -113,6 +113,17 @@ func TestDiscordIdentityAnnouncementAndOptIn(t *testing.T) {
 	if len(received) != 2 || received[0].Title != "Highlight · Final match" || !strings.Contains(received[1].Description, "SamplePlayer") {
 		t.Fatalf("deliveries: %v", received)
 	}
+	// A renewed opt-in covers only purchases from the new consent period.
+	fact.ID = "purchase:before-opt-out"
+	require.NoError(t, s.observeEconomy(ctx, fact))
+	now = now.Add(time.Minute)
+	_, err = s.SetPurchaseShoutouts(rpc, connect.NewRequest(&v1.SetPurchaseShoutoutsRequest{}))
+	require.NoError(t, err)
+	now = now.Add(time.Minute)
+	_, err = s.SetPurchaseShoutouts(rpc, connect.NewRequest(&v1.SetPurchaseShoutoutsRequest{Enabled: true}))
+	require.NoError(t, err)
+	drain(t, s)
+	require.Len(t, received, 2)
 	if _, err := s.UnlinkDiscord(rpc, connect.NewRequest(&v1.UnlinkDiscordRequest{})); err != nil {
 		t.Fatal(err)
 	}
