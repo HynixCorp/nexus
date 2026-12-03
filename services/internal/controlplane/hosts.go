@@ -119,10 +119,10 @@ func (c *hostCache) set(host string, record serverRecord, epoch uint64, now time
 	}
 }
 
-func (s *Service) lookupHost(ctx context.Context, host string) (serverRecord, error) {
+func (s *Service) lookupHost(ctx context.Context, host string, cacheable bool) (serverRecord, error) {
 	now := s.now()
 	record, hit, epoch := s.hostCache.get(host, now)
-	if hit {
+	if cacheable && hit {
 		return record, nil
 	}
 	err := s.store.Read(ctx, func(tx transaction) error {
@@ -130,7 +130,7 @@ func (s *Service) lookupHost(ctx context.Context, host string) (serverRecord, er
 		record, err = hostServer(tx, host)
 		return err
 	})
-	if err == nil {
+	if cacheable && err == nil {
 		s.hostCache.set(host, record, epoch, now)
 	}
 	return record, err
@@ -167,7 +167,8 @@ func (s *Service) ResolveHost(ctx context.Context, req *connect.Request[v1.Resol
 	if err != nil {
 		return nil, err
 	}
-	record, err := s.lookupHost(ctx, host)
+	// Other replicas can revoke membership or change routes between pings and login.
+	record, err := s.lookupHost(ctx, host, msg.IsPing && !msg.IsLogin && player == "")
 	if err != nil {
 		return nil, err
 	}

@@ -263,3 +263,27 @@ func TestGuestStartVisibilityAndOptOut(t *testing.T) {
 		})
 	}
 }
+
+func TestLoginUsesCurrentMembershipAcrossReplicas(t *testing.T) {
+	stores(t, func(t *testing.T, store Store) {
+		writer, _ := testServiceWith(t, store)
+		reader, _ := testServiceWith(t, store)
+		world := create(t, writer, ownerID, "Private", v1.Visibility_VISIBILITY_PRIVATE)
+		phase(t, writer, world.Id, api.MinecraftServerStatus{Phase: api.PhaseReady, PodIP: "10.0.0.20", Port: 25565})
+		_, err := writer.UpdateServer(lobby(t), connect.NewRequest(&v1.UpdateServerRequest{
+			Id: world.Id, ActorUuid: ownerID, AddMemberUuids: []string{friendID},
+		}))
+		must(t, err)
+		host := world.Hostnames[0]
+		if reply := resolve(t, reader, host, friendID, false, true); reply.Server.GetAddress() == nil {
+			t.Fatal("member did not receive a ready route")
+		}
+		_, err = writer.UpdateServer(lobby(t), connect.NewRequest(&v1.UpdateServerRequest{
+			Id: world.Id, ActorUuid: ownerID, RemoveMemberUuids: []string{friendID},
+		}))
+		must(t, err)
+		if reply := resolve(t, reader, host, friendID, false, true); reply.DenyReason == "" || reply.Server != nil {
+			t.Fatal("login used revoked membership from another replica's cache")
+		}
+	})
+}
