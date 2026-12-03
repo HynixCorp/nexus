@@ -42,6 +42,17 @@ final class RealmStore {
                 if (schema == 1) json.addProperty("version", Realm.VERSION);
                 else for (String key : new String[]{"listings", "sales", "nextDeed", "nextListing"})
                     if (!json.has(key) || json.get(key).isJsonNull()) throw new IOException("Missing " + key);
+                if (schema == Realm.VERSION) {
+                    for (var player : json.getAsJsonObject("players").asMap().values()) {
+                        var miner = player.getAsJsonObject();
+                        // lastReportedHour was introduced after v2 and has a migration default.
+                        for (String key : new String[]{"name", "rank", "prestige", "bag", "deed", "efficiency",
+                            "fortune", "wind", "multiplier", "backpack", "autosell", "balance", "blocksMined",
+                            "rankups", "sessions"}) {
+                            if (!miner.has(key) || miner.get(key).isJsonNull()) throw new IOException("Missing miner field " + key);
+                        }
+                    }
+                }
                 var realm = gson.fromJson(json, Realm.class);
                 realm.validate();
                 writer = realm.writerCopy();

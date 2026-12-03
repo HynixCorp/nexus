@@ -182,6 +182,20 @@ class PrisonTest {
         }
     }
 
+    @Test void missingBalanceCannotSilentlyResetMiner() throws Exception {
+        var path = directory.resolve("realm.json");
+        var json = new com.google.gson.Gson().toJsonTree(realm).getAsJsonObject();
+        json.getAsJsonObject("players").getAsJsonObject(id.toString()).remove("balance");
+        Files.writeString(path, json.toString());
+        var store = new RealmStore(path, Logger.getAnonymousLogger());
+        try {
+            assertThatThrownBy(() -> store.load().join()).hasRootCauseMessage("Missing miner field balance");
+        } finally {
+            store.close(null);
+        }
+        assertThat(Files.readString(path)).isEqualTo(json.toString());
+    }
+
     @Test void refusesUnknownSchemaWithoutReplacingSave() throws Exception {
         var path = directory.resolve("realm.json");
         var bytes = "{\"version\":300}";
