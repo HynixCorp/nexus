@@ -159,3 +159,30 @@ func TestKeygen(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDestructiveCommandsRequireConfirmation(t *testing.T) {
+	t.Setenv("NEXUS_TOKEN", "")
+	for _, args := range [][]string{
+		{"servers", "delete", "world"},
+		{"growth", "delete-player-data", "player"},
+		{"progression", "season", "end", "winter"},
+		{"progression", "reset", "-key", "support", "-reason", "requested", "player"},
+		{"progression", "remove-best-stat", "-key", "support", "-reason", "invalid", "player", "races", "time"},
+	} {
+		t.Run(strings.Join(args[:2], "_"), func(t *testing.T) {
+			name, tail := commandName(args)
+			for _, flag := range [][]string{nil, {"-confirm=false"}, {"-confirm"}} {
+				command := append(append(strings.Fields(name), flag...), tail...)
+				var out bytes.Buffer
+				err := Run(t.Context(), command, &out, &out)
+				want := "-confirm"
+				if len(flag) > 0 && flag[0] == "-confirm" {
+					want = "NEXUS_TOKEN is required"
+				}
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("%s %v returned %v, want %s", name, flag, err, want)
+				}
+			}
+		})
+	}
+}

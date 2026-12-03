@@ -38,7 +38,7 @@ func TestGrowthDeletePlayerData(t *testing.T) {
 	} {
 		t.Run(tc.format, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			err := Run(t.Context(), []string{"growth", "delete-player-data", "-o", tc.format, growthDeletePlayer}, &stdout, &stderr)
+			err := Run(t.Context(), []string{"growth", "delete-player-data", "-confirm", "-o", tc.format, growthDeletePlayer}, &stdout, &stderr)
 			require.NoError(t, err, stderr.String())
 			require.Contains(t, stdout.String(), tc.want)
 			require.Contains(t, stdout.String(), growthDeletePlayer)

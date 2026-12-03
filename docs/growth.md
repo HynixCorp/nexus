@@ -75,7 +75,7 @@ Use the chart's `monitoring.enabled` and `monitoring.dashboard` to load the Nexu
 Growth stores recent daily activity, game-join, checkout and payer flags, vote and referral counts, and session counts by player UUID. Set `growth.config.analyticsRetentionDays` in Helm or `analyticsRetentionDays` in `NEXUS_GROWTH_CONFIG`. The default is 120 UTC days and the allowed range is 60–3,660. The leader purges rows, event deduplication keys, and daily reward receipts older than the cutoff at startup and then hourly. It saves mature aggregate activity, funnel and cohort statistics before removing their source rows. Historical revenue and game playtime totals are stored as aggregates. After a player has been absent for the full retention window, a return can count as a new first observation.
 
 ```sh
-nexusctl growth delete-player-data PLAYER_UUID
+nexusctl growth delete-player-data -confirm PLAYER_UUID
 ```
 
 `DeleteGrowthPlayerData` requires an operator bearer credential and can be retried for the same UUID. It removes the player's growth activity, current presence, daily rewards, voting history, referral code and relationships as referrer or referee, Discord link and consent, and queued personal growth deliveries. Linked roles are queued for removal when Discord role sync is enabled. Historical aggregate reports and economy transactions remain available. New network activity can create new growth records for the same UUID.

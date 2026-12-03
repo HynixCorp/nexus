@@ -61,12 +61,12 @@ func TestProgressionAdminCommands(t *testing.T) {
 		want string
 	}{
 		{[]string{"season", "start", "-name", "Winter Season", "-ends", "2027-03-01T00:00:00Z", "winter"}, "Winter Season"},
-		{[]string{"season", "end", "winter"}, "winter"},
+		{[]string{"season", "end", "-confirm", "winter"}, "winter"},
 		{[]string{"grant-xp", "-xp", "350", "-reason", "event", "-key", "a", "player"}, "350"},
 		{[]string{"review-ranked", "-reason", "evidence", "arena", "round-2", "clear"}, "clear"},
 		{[]string{"review-ranked", "-reason", "evidence", "arena", "round-2", "confirm"}, "confirm"},
-		{[]string{"reset", "-reason", "support", "-key", "b", "player"}, "Progression reset"},
-		{[]string{"remove-best-stat", "-key", "race-1", "-reason", "invalid finish", "-mode", "boat",
+		{[]string{"reset", "-confirm", "-reason", "support", "-key", "b", "player"}, "Progression reset"},
+		{[]string{"remove-best-stat", "-confirm", "-key", "race-1", "-reason", "invalid finish", "-mode", "boat",
 			"-period", "season", "-season", "winter", "player", "races", "best_time_ms"}, "Best stat entry removed"},
 	} {
 		var out, stderr bytes.Buffer

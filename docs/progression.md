@@ -75,11 +75,11 @@ The [bundled defaults](../services/internal/progression/defaults.json) define XP
 An operator can use these commands with an admin bearer token. Supply options before positional arguments.
 
 ```sh
-nexusctl progression season end season-1
+nexusctl progression season end -confirm season-1
 nexusctl progression season start -name 'Season 2' -starts 2027-03-01T00:00:00Z -ends 2027-06-01T00:00:00Z season-2
 nexusctl progression grant-xp -xp 100 -key support-42 -reason 'Event participation' PLAYER_UUID
-nexusctl progression reset -key support-43 -reason 'Requested progression reset' PLAYER_UUID
-nexusctl progression remove-best-stat -mode boat -key support-44 -reason 'Invalid finish confirmed' PLAYER_UUID races best_time_ms
+nexusctl progression reset -confirm -key support-43 -reason 'Requested progression reset' PLAYER_UUID
+nexusctl progression remove-best-stat -confirm -mode boat -key support-44 -reason 'Invalid finish confirmed' PLAYER_UUID races best_time_ms
 ```
 
 Best-stat removal targets the requested player's entry in one board. Omit `-mode` for the game-wide board. Use `-period` to select `all-time` (the default), the current UTC `daily`, `weekly` or `monthly` board, or `season`. Use `-season` to select a specific season. Progression records the operator, resolved board and reason in the audit journal. Reuse the same key on retry to receive the original result. A later verified finish can qualify for that board.

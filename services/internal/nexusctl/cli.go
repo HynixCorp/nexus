@@ -138,9 +138,17 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if prepare == nil {
 		return fmt.Errorf("unknown command %q; run nexusctl -h for usage", name)
 	}
+	var confirmed *bool
+	switch name {
+	case "servers delete", "growth delete-player-data", "progression reset", "progression remove-best-stat", "progression season end":
+		confirmed = c.flags.Bool("confirm", false, "confirm this irreversible operation")
+	}
 	call, err := prepare(c, args)
 	if err != nil {
 		return helpOrError(err)
+	}
+	if confirmed != nil && !*confirmed {
+		return fmt.Errorf("%s requires -confirm before the target", name)
 	}
 	if err := validateOutput(opts.output); err != nil {
 		return err
